@@ -59,6 +59,8 @@ typedef struct {
   const char* extended_key_usage;
   int nocheck;
   int unknown_critical;
+  /* A critical cRLDistributionPoints. */
+  int critical_distribution;
   int no_rev_avail, no_rev_avail_critical;
   /* OpenSSL extension values, or NULL to omit the extension. */
   const char* subject_alt_name;
@@ -105,6 +107,9 @@ static X509* issue(const certificate_spec* spec)
     add_extension(certificate, NID_subject_alt_name, spec->subject_alt_name);
   if (spec->name_constraints)
     add_extension(certificate, NID_name_constraints, spec->name_constraints);
+  if (spec->critical_distribution)
+    add_extension(certificate, NID_crl_distribution_points,
+                  "critical,URI:http://crl.example/ca.crl");
   if (spec->unknown_critical) {
     X509_EXTENSION* extension = unknown_extension(1);
     munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
@@ -1809,6 +1814,59 @@ TC_TEST(delegate_exceptions)
   return MUNIT_OK;
 }
 
+/* RFC 5280 section 4.2.1.13 allows a critical cRLDistributionPoints, which
+ * revocation checking processes. OCSP verification reports the delegate, and
+ * the path check then needs a CRL that proves it unrevoked. */
+TC_TEST(delegate_critical_distribution)
+{
+  TC_X509_ocsp_report result;
+  TC_X509_revocation_report path;
+  hierarchy_init();
+  certificate_spec fields = delegate_spec();
+  fields.critical_distribution = 1;
+  X509* delegate = issue(&fields);
+  const TC_bytes delegate_der = certificate_der(delegate, delegate_bytes);
+  response_spec spec = response_by(delegate, pki.responder_key);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_size(result.responder_certificate.length, ==, delegate_der.length);
+  munit_assert_int(result.responder_nocheck, ==, 0);
+
+  const TC_bytes good = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(good, EMPTY_CRL, NULL, &path), ==, TC_TLV_OK);
+  munit_assert_int(path.status, ==, TC_X509_REVOCATION_GOOD);
+  munit_assert_int(check_path(good, NO_CRL, NULL, &path), ==, TC_TLV_UNSUPPORTED);
+  /* A revoked delegate decides nothing, so its REVOKED answer is dropped and
+   * the CRL, which lists only the delegate, clears the target. */
+  spec.status = V_OCSP_CERTSTATUS_REVOKED;
+  spec.reason = OCSP_REVOKED_STATUS_SUPERSEDED;
+  const TC_bytes revoked = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(revoked, NO_CRL, NULL, &path), ==, TC_TLV_OK);
+  munit_assert_int(path.status, ==, TC_X509_REVOCATION_REVOKED);
+  munit_assert_int(check_path(revoked, CRL_REVOKES_DELEGATE, NULL, &path), ==, TC_TLV_OK);
+  munit_assert_int(path.status, ==, TC_X509_REVOCATION_GOOD);
+  X509_free(delegate);
+
+  /* ocsp-nocheck skips the revocation check that would process the critical
+   * extension, so the pair stays unsupported. */
+  fields.nocheck = 1;
+  delegate = issue(&fields);
+  spec = response_by(delegate, pki.responder_key);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_UNSUPPORTED);
+  munit_assert_int(check_path(build_response(&spec, response_bytes), NO_CRL, NULL, &path), ==,
+                   TC_TLV_UNSUPPORTED);
+  X509_free(delegate);
+  fields.nocheck = 0;
+
+  /* Any other critical extension the library cannot process still refuses it. */
+  fields.unknown_critical = 1;
+  delegate = issue(&fields);
+  spec = response_by(delegate, pki.responder_key);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_UNSUPPORTED);
+  X509_free(delegate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -1832,6 +1890,8 @@ int main(int argc, char** argv)
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-path-controls", delegate_path_controls, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-exceptions", path_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-critical-distribution", delegate_critical_distribution, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-exceptions", delegate_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/ocsp/openssl", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

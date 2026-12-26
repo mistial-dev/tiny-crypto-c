@@ -588,6 +588,40 @@ static TC_X509_path_status cms_path_status(const algorithm_case* item, TC_bytes 
                                        &report);
 }
 
+/* The hash selections of a build bound the CMS digests it accepts. Ed448 pairs
+ * SHAKE256 and Ed25519 with SHA-512. The SignerInfo names that digest with and
+ * without signed attributes (RFC 8419 sections 3.1 and 3.2). */
+TC_TEST(cms_hash_selection)
+{
+  const TC_bytes raw = {content, sizeof content};
+  int checked = 0;
+  setup();
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    const algorithm_case* item = &cases[i];
+    const unsigned bit = !strcmp(item->name, "Ed448")     ? 64u
+                         : !strcmp(item->name, "Ed25519") ? 16u
+                                                          : 0;
+    if (!item->enabled || !bit)
+      continue;
+    const int selected = TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS == TC_CMS_VERIFY_ALL_HASHES ||
+                         (TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS & bit) != 0;
+    munit_logf(MUNIT_LOG_DEBUG, "%s, selected %d", item->name, selected);
+    ++checked;
+    message_view view = read_message(item, item->attributes);
+    munit_assert_int(
+        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+        selected ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_UNSUPPORTED);
+    munit_assert_int(cms_path_status(item, item->attributes, NULL, 0), ==,
+                     selected ? TC_X509_PATH_VALID : TC_X509_PATH_UNSUPPORTED);
+    view = read_message(item, item->direct);
+    munit_assert_int(
+        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+        selected ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_UNSUPPORTED);
+  }
+  munit_assert_int(checked, ==, TC_ENABLE_ED25519 + TC_ENABLE_ED448);
+  return MUNIT_OK;
+}
+
 static TC_X509_signature_result accept_message(void* context, const TC_bytes* message, size_t parts,
                                                const TC_DER_algorithm* algorithm,
                                                TC_bytes signature, const TC_X509_public_key* key,
@@ -729,6 +763,7 @@ int main(int argc, char** argv)
       {"/crl", crl, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/cms-hash-selection", cms_hash_selection, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mldsa-disabled-sets", mldsa_disabled_sets, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mldsa-encodings", mldsa_encodings, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cms-signer-checks", cms_signer_checks, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

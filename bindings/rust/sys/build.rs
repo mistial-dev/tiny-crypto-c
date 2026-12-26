@@ -804,6 +804,15 @@ fn main() {
             || selected.contains("piv-cvc-signer-authenticate"),
         "twic-cvc-signer-authenticate requires piv-cvc-signer-authenticate"
     );
+    assert!(
+        !selected
+            .iter()
+            .any(|id| id.starts_with("cms-") && id.ends_with("-shake256"))
+            || selected
+                .iter()
+                .any(|id| id == "ed448" || id.starts_with("ml-dsa-")),
+        "CMS SHAKE256 selections require ed448 or an ml-dsa parameter set"
+    );
     if selected.contains("cms-validation") {
         assert!(
             ["validation-workspace", "x509-trust-validate", "x509-certificate-read"]

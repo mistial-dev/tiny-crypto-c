@@ -16,7 +16,7 @@ See [calling conventions](#call-the-abi) for layout checks and ownership.
 
 | Library | Host ABI | Python distribution      | .NET package and assembly        |
 | ------- | -------- | ------------------------ | -------------------------------- |
-| 3.0.1   | 3        | tiny-crypto-python 3.0.1 | OpenPhysical.TinyCryptoNet 3.0.1 |
+| 4.0.0   | 4        | tiny-crypto-python 4.0.0 | OpenPhysical.TinyCryptoNet 4.0.0 |
 
 The shared library exposes the operations in the [host header](../ffi/tiny_crypto/ffi.h).
 The native build selects available operations. The [C API](api.md) and
@@ -24,7 +24,7 @@ The native build selects available operations. The [C API](api.md) and
 
 Choose the interface by the operation you need.
 
-| Task         | Host ABI 3                                                                                                                                            | Direct native API                                                                                     |
+| Task         | Host ABI 4                                                                                                                                            | Direct native API                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | EC and RSA   | [Signature verification](#digests-and-signature-verification), EC key generation, ECDSA signing, point arithmetic, RSA encoding and public operations | [EC](ec.md) and [RSA](rsa.md)                                                                         |
 | Data formats | [TLV readers](#tlv-readers), [encoding](#definite-length-tlv-encoding), [DER readers](#der-readers)                                                   | [TLV parsing and encoding](tlv.md)                                                                    |
@@ -34,7 +34,7 @@ Choose the interface by the operation you need.
 The [Rust host module](#rust-host-abi) declares the ABI directly. Its convenience wrappers
 cover selected operations. The safe crate builds from source with its own Cargo features.
 
-ABI version 3 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
+ABI version 4 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
 
 For [elliptic curves](ec.md#keys-and-ecdh), call `TC_FFI_ec_point_work` with the curve and
 operation first. A zero cost means the selection is unavailable. A build can enable ECDH
@@ -205,7 +205,7 @@ Python checks the common records when loading the library. .NET caches the commo
 checks on first use. Both check protocol records when opening the corresponding
 session. In standalone Rust, call `ffi::layouts_match()` once after loading the
 library to check the version and every record. Rebuild clients and the shared
-library from the same ABI 3 source revision.
+library from the same ABI 4 source revision.
 
 For standalone operations, Python and .NET translate `TC_FFI_ARGUMENT` to
 `ValueError` and `ArgumentException`. Resource limits raise `OverflowError` or

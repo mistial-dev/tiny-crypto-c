@@ -8,6 +8,7 @@ changed, when a vector file is missing from its manifest, or when a manifest
 entry escapes its directory.
 """
 from collections import Counter
+import functools
 import hashlib
 import json
 import re
@@ -187,9 +188,12 @@ def native_case_count(name, data):
         records, *_ = wycheproof.primality_records(data)
         return len(records.splitlines())
     # Use the readers' parameter filters, including groups with no usable cases.
+    signatures = functools.partial(
+        wycheproof.rsa_signature_records,
+        widths=wycheproof.RSA_SIGNATURE_WIDTHS + wycheproof.RSA_VERIFY_ONLY_WIDTHS)
     for prefix, select in (("rsa_oaep_", wycheproof.oaep_records),
                            ("rsa_pkcs1_", wycheproof.rsa_generation_records),
-                           ("rsa_", wycheproof.rsa_signature_records)):
+                           ("rsa_", signatures)):
         if name.startswith(prefix):
             records, _ = select(data, Counter())
             return len(records.splitlines())
@@ -253,8 +257,12 @@ class Manifests(unittest.TestCase):
             outcomes.update(case["result"] for case in cases)
             selected += native_case_count(name, data)
         self.assertEqual(outcomes, {"valid": 24821, "invalid": 27701, "acceptable": 1495})
-        for document in ("README.md", "docs/verification.md"):
-            self.check_documented(document, f"{selected:,} Wycheproof cases")
+        self.check_documented("docs/verification.md", f"{selected:,} Wycheproof cases")
+        # The README rounds down, so new cases leave it true.
+        claimed = re.search(r"more than \*\*([\d,]+) Wycheproof cases",
+                            " ".join((PROJECT / "README.md").read_text(encoding="utf-8").split()))
+        self.assertIsNotNone(claimed, "README.md states no Wycheproof total")
+        self.assertLess(int(claimed[1].replace(",", "")), selected)
         self.check_documented("docs/verification.md", f"{sum(outcomes.values()):,} source records")
         schemas = {path.name for path in (root / "schemas").glob("*.json")}
         self.assertEqual(schemas, referenced)

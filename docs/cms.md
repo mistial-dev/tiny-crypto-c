@@ -88,7 +88,9 @@ standalone C parser, also select the DER or BER SignerInfo reader.
 signed attributes in digest mode. The caller's precomputed content digest
 still follows the SignerInfo algorithm. In content mode,
 `TINY_CRYPTO_CMS_VERIFY_CONTENT_HASH_ALGORITHMS` limits the hashes for
-both content and signed attributes.
+both content and signed attributes. Add `shake256` to these selections for
+Ed448 signers (RFC 8419 section 3). It requires
+Ed448 or ML-DSA in the build.
 
 In Rust, use `cms::SignerVerification` with the complete encoded SignerInfo.
 Select `cms-verify-content-sha256` to hash original content bytes, or

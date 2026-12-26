@@ -100,7 +100,8 @@ TC_TLV_result tc_pki_source_guard_anchor(void* context, size_t index, size_t* wo
                             anchor.title_language,
                             anchor.policy_set,
                             anchor.extensions,
-                            anchor.certificate_extensions};
+                            anchor.certificate_extensions,
+                            anchor.certificate_serial};
   for (size_t i = 0; i < sizeof spans / sizeof *spans; ++i) {
     result = tc_pki_source_guard_input(guard, spans[i], work);
     if (result != TC_TLV_OK)

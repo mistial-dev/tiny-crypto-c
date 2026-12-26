@@ -59,11 +59,11 @@ EVIDENCE = (*frames("validation", "tc_x509_validate_evidence"), *REVOCATION)
 
 # Entry frame ceiling, cumulative ceiling in bytes, and representative chain.
 LIMITS = (
-    (1024, 10012, (*frames("credential", "TC_PIV_biometric_validate"), *CREDENTIAL)),
-    (968, 9956, (*frames("credential", "TC_PIV_CHUID_validate"), *CREDENTIAL)),
-    (800, 10236, (*frames("credential_signer", "TC_PIV_CVC_validate", "signer_validate"),
+    (1024, 9932, (*frames("credential", "TC_PIV_biometric_validate"), *CREDENTIAL)),
+    (968, 9876, (*frames("credential", "TC_PIV_CHUID_validate"), *CREDENTIAL)),
+    (800, 10156, (*frames("credential_signer", "TC_PIV_CVC_validate", "signer_validate"),
                   *frames("validation", "TC_X509_validate"), *EVIDENCE)),
-    (736, 9124, EVIDENCE),
+    (736, 9044, EVIDENCE),
     (544, 4212, (*frames("x509_ocsp", "tc_x509_ocsp_response_verify_path", "try_candidate"),
                  *ANCHOR)),
 )

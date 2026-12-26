@@ -905,8 +905,8 @@ static TC_NOINLINE TC_TLV_result verify_signature(const ocsp_response* response,
  * anyExtendedKeyUsage does not authorize it. */
 static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_request* request,
                                    const tc_x509_ocsp_issuer_path* above,
-                                   const TC_X509_path_workspace* workspace, size_t* work,
-                                   TC_X509_public_key* key)
+                                   const TC_X509_path_workspace* workspace, int nocheck,
+                                   size_t* work, TC_X509_public_key* key)
 {
   const size_t count = above->count + 1;
   const TC_bytes* chain = &encoded;
@@ -932,6 +932,12 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
   options.purpose = (TC_bytes){ocsp_signing_oid, sizeof ocsp_signing_oid};
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
                   TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
+  /* RFC 5280 section 4.2.1.13 allows a critical cRLDistributionPoints. The
+   * report names the delegate, and its revocation check follows in
+   * TC_X509_path_check_revocation or in the caller (issue #125). The
+   * certificates above the delegate are members of the checked path. No check
+   * follows for a delegate with ocsp-nocheck, which stays UNSUPPORTED. */
+  options.revocation_follows = !nocheck;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
                                                             workspace, 0, work, &validated);
   if (status == TC_X509_PATH_VALID)
@@ -990,9 +996,9 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
   if (status == TC_TLV_OK)
     status = tc_pki_signing_usage_check(&signer, request->parsing, work);
   if (status == TC_TLV_OK)
-    status = delegate_path(encoded, request, above, workspace, work, &key);
-  if (status == TC_TLV_OK)
     status = delegate_nocheck(&signer, request->parsing, work, &nocheck);
+  if (status == TC_TLV_OK)
+    status = delegate_path(encoded, request, above, workspace, nocheck, work, &key);
   if (status == TC_TLV_OK)
     status = verify_signature(response, &key, request, work);
   if (status == TC_TLV_OK) {

@@ -60,7 +60,7 @@ internal static unsafe partial class NativeAbi
                 (nuint)fields.Length) == 1;
     }
 
-    internal const uint AbiVersion = 3;
+    internal const uint AbiVersion = 4;
 
     private static readonly Lazy<bool> LayoutsMatch = new(() =>
         TC_FFI_abi_version() == AbiVersion &&

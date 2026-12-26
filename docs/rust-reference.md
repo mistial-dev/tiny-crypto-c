@@ -1096,7 +1096,8 @@ and provide at least `algorithm.digest_len()` output bytes. The returned
 slice covers the digest and can be shared across signers using that hash.
 
 Use `cms-verify-content-sha256` or the equivalent selector for your hash
-to authenticate a signer over content bytes. If you already have the
+to authenticate a signer over content bytes. Ed448 signers use
+`cms-verify-content-shake256`, together with `ed448`. If you already have the
 content digest, use `cms-verify-digest`. Add a digest-mode hash selector
 such as `cms-verify-digest-sha256` to authenticate signed attributes.
 Enable `cms-verify-ber` and choose `SignerEncoding::Ber` for a BER

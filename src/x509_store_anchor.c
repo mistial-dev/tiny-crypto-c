@@ -179,6 +179,7 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
   out->certificate_version = (uint8_t)certificate->version;
   out->not_before = certificate->not_before;
   out->not_after = certificate->not_after;
+  out->certificate_serial = certificate->serial;
   if (certificate->version < 3)
     out->usage |= TC_X509_ANCHOR_USAGE_CRL_SIGN;
   if (!certificate->extensions.data)
