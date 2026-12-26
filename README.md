@@ -70,19 +70,21 @@ It runs on [Arduino and PlatformIO](docs/building.md#platformio) boards,
 
 ## Supported Algorithms
 
-| Operation                    | Algorithms and modes                            |
-| ---------------------------- | ----------------------------------------------- |
-| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV              |
-| Key wrap                     | AES-KW, AES-KWP                                 |
-| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s                  |
-| Message authentication       | HMAC, AES-CMAC, KMAC256                         |
-| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF                      |
-| Random generation            | Hash_DRBG, HMAC_DRBG, CTR_DRBG                  |
-| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH          |
-| Existing cards and data      | DES and TDEA, Blowfish decryption, NXP LRP, MD5 |
+| Operation                    | Algorithms and modes                              |
+| ---------------------------- | ------------------------------------------------- |
+| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV                |
+| Key wrap                     | AES-KW, AES-KWP                                   |
+| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s                    |
+| Message authentication       | HMAC, AES-CMAC, KMAC256                           |
+| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF                        |
+| Random generation            | Hash_DRBG, HMAC_DRBG, CTR_DRBG                    |
+| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH            |
+| Certificate and CMS checks   | The signatures above, plus Ed25519, Ed448, ML-DSA |
+| Existing cards and data      | DES and TDEA, Blowfish decryption, NXP LRP, MD5   |
 
 Defaults are strict. Certificate checks follow RFC 5280, and weak keys and SHA-1 signatures are
-refused unless you set the named exception. The default build leaves out DES, MD5, Blowfish and LRP.
+refused unless you set the named exception. The default build leaves out DES, MD5, Blowfish and LRP,
+and verification with Ed25519, Ed448 and ML-DSA. The `full` profile adds ML-DSA.
 The [configuration reference](docs/configuration.md) lists every option.
 
 ## Quick Start
