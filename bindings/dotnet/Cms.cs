@@ -360,7 +360,7 @@ public readonly unsafe ref struct CmsSignedAttributes
         CmsAttributeEncoding encoding, CmsAttributeOids oids, CmsOtherAttributes other)
     {
         NativeAbi.CheckAbi();
-        Span<nuint> layout = stackalloc nuint[HostConstants.CmsAttributeEntries];
+        Span<nuint> layout = new nuint[HostConstants.CmsAttributeEntries];
         nuint work = limits.Work;
         fixed (byte* data = encoded)
         fixed (nuint* row = layout)
