@@ -39,7 +39,11 @@
   (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT || TC_ENABLE_CMS_SIGNER_PATH)
 #define TC_CMS_NEEDS_VERIFY                                                                        \
   (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT || TC_CMS_NEEDS_SIGNER_PATH)
+/* CMS hash selections: one bit per hash, or exactly ALL_HASHES for every hash
+ * in the build. SHAKE256 with a 512-bit output is the Ed448 digest (RFC 8419
+ * section 2.3) and one of the ML-DSA digests (RFC 9882 section 3.3). */
 #define TC_CMS_VERIFY_ALL_HASHES 32u
+#define TC_CMS_VERIFY_SHAKE256 64u
 #ifndef TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
 #define TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS TC_CMS_VERIFY_ALL_HASHES
 #endif
@@ -54,7 +58,8 @@
 #endif
 #define TC_CMS_VERIFY_HASH_PROVIDERS                                                               \
   ((TC_ENABLE_SHA1 * 1u) | (TC_ENABLE_SHA224 * 2u) | (TC_ENABLE_SHA256 * 4u) |                     \
-   (TC_ENABLE_SHA384 * 8u) | (TC_ENABLE_SHA512 * 16u))
+   (TC_ENABLE_SHA384 * 8u) | (TC_ENABLE_SHA512 * 16u) |                                            \
+   (TC_HAS_SHAKE256_DIGEST ? TC_CMS_VERIFY_SHAKE256 : 0u))
 #if (TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                           \
      (TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS)) ||                    \
     (TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                          \

@@ -100,9 +100,9 @@ Largest PKI stack frame, including name and path processing: 234 bytes.
 | KBKDF counter mode, HMAC-SHA-256 | 8,076 | 24.65% | 190 | 9.28% | 0 / 0 |
 | KBKDF feedback mode, HMAC-SHA-256 | 9,288 | 28.34% | 206 | 10.06% | 0 / 0 |
 | KBKDF counter mode, AES-128 CMAC | 3,734 | 11.40% | 198 | 9.67% | 0 / 0 |
-| KMAC256, 32-byte output | 4,256 | 12.99% | 194 | 9.47% | 0 / 0 |
-| KMAC256, 48-byte output | 4,256 | 12.99% | 194 | 9.47% | 0 / 0 |
-| PIV Auto KMAC256 derivation | 5,088 | 15.53% | 392 | 19.14% | 0 / 0 |
+| KMAC256, 32-byte output | 4,306 | 13.14% | 194 | 9.47% | 0 / 0 |
+| KMAC256, 48-byte output | 4,306 | 13.14% | 194 | 9.47% | 0 / 0 |
+| PIV Auto KMAC256 derivation | 5,138 | 15.68% | 392 | 19.14% | 0 / 0 |
 | TLV definite-length reader | 1,774 | 5.41% | 136 | 6.64% | 0 / 0 |
 | TLV bounded tree walk | 2,446 | 7.46% | 136 | 6.64% | 0 / 0 |
 | TLV BER incremental reader | 3,038 | 9.27% | 138 | 6.74% | 0 / 0 |
@@ -113,8 +113,8 @@ Largest PKI stack frame, including name and path processing: 234 bytes.
 | EAC CVC RSA-2048 | 8,692 | 26.53% | 786 | 38.38% | 0 / 0 |
 | EAC CVC explicit EC-256 | 8,440 | 25.76% | 534 | 26.07% | 0 / 0 |
 | EAC CVC inherited EC with encoding checks | 8,796 | 26.84% | 614 | 29.98% | 0 / 0 |
-| X.509 RSA-2048 certificate reader | 20,224 | 61.72% | 726 | 35.45% | 0 / 0 |
-| X.509 EC-256 certificate reader | 20,014 | 61.08% | 522 | 25.49% | 0 / 0 |
+| X.509 RSA-2048 certificate reader | 20,266 | 61.85% | 734 | 35.84% | 0 / 0 |
+| X.509 EC-256 certificate reader | 20,054 | 61.20% | 528 | 25.78% | 0 / 0 |
 
 ## Raspberry Pi Pico 2
 
@@ -158,9 +158,9 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | KBKDF counter mode, HMAC-SHA-256 | 8,536 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
 | KBKDF feedback mode, HMAC-SHA-256 | 8,544 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
 | KBKDF counter mode, AES-128 CMAC | 8,192 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KMAC256, 32-byte output | 7,216 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KMAC256, 48-byte output | 7,224 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
-| PIV Auto KMAC256 derivation | 7,552 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KMAC256, 32-byte output | 7,392 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KMAC256, 48-byte output | 7,392 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
+| PIV Auto KMAC256 derivation | 7,720 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
 | TLV definite-length reader | 6,456 | 0.15% | 1,284 | 0.24% | 2,048 / 2,048 |
 | TLV bounded tree walk | 6,936 | 0.17% | 1,284 | 0.24% | 2,048 / 2,048 |
 | TLV BER incremental reader | 7,184 | 0.17% | 1,284 | 0.24% | 2,048 / 2,048 |
@@ -171,8 +171,8 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | EAC CVC RSA-2048 | 10,788 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
 | EAC CVC explicit EC-256 | 10,536 | 0.25% | 1,284 | 0.24% | 2,048 / 2,048 |
 | EAC CVC inherited EC with encoding checks | 10,968 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
-| X.509 RSA-2048 certificate reader | 19,940 | 0.48% | 1,284 | 0.24% | 2,048 / 2,048 |
-| X.509 EC-256 certificate reader | 19,728 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
+| X.509 RSA-2048 certificate reader | 20,068 | 0.48% | 1,284 | 0.24% | 2,048 / 2,048 |
+| X.509 EC-256 certificate reader | 19,864 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
 | ECDH P-256, byte limbs | 9,488 | 0.23% | 2,216 | 0.42% | 2,048 / 2,048 |
 | ECDH P-256, native limbs | 9,528 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
 | ECDH P-384, byte limbs | 9,608 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |

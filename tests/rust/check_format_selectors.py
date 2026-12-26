@@ -491,6 +491,9 @@ def main():
                 selected.append("x509-crl-resolve")
             if "x509-crl-resolve" in selected:
                 selected.extend(("x509-crl-index", "x509-path-discover"))
+            if selector.startswith("cms-") and selector.endswith("-shake256"):
+                # SHAKE256 comes with an algorithm that signs with it.
+                selected.append("ed448")
             if family == "piv_chuid_authentication":
                 selected.extend((*CHUID_TRUST, "piv-certificate-profile", "piv-object-chuid"))
             if family == "piv_cvc_signer_authentication":

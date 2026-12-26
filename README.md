@@ -70,19 +70,21 @@ It runs on [Arduino and PlatformIO](docs/building.md#platformio) boards,
 
 ## Supported Algorithms
 
-| Operation                    | Algorithms and modes                            |
-| ---------------------------- | ----------------------------------------------- |
-| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV              |
-| Key wrap                     | AES-KW, AES-KWP                                 |
-| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s                  |
-| Message authentication       | HMAC, AES-CMAC, KMAC256                         |
-| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF                      |
-| Random generation            | Hash_DRBG, HMAC_DRBG, CTR_DRBG                  |
-| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH          |
-| Existing cards and data      | DES and TDEA, Blowfish decryption, NXP LRP, MD5 |
+| Operation                    | Algorithms and modes                              |
+| ---------------------------- | ------------------------------------------------- |
+| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV                |
+| Key wrap                     | AES-KW, AES-KWP                                   |
+| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s                    |
+| Message authentication       | HMAC, AES-CMAC, KMAC256                           |
+| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF                        |
+| Random generation            | Hash_DRBG, HMAC_DRBG, CTR_DRBG                    |
+| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH            |
+| Certificate and CMS checks   | The signatures above, plus Ed25519, Ed448, ML-DSA |
+| Existing cards and data      | DES and TDEA, Blowfish decryption, NXP LRP, MD5   |
 
 Defaults are strict. Certificate checks follow RFC 5280, and weak keys and SHA-1 signatures are
-refused unless you set the named exception. The default build leaves out DES, MD5, Blowfish and LRP.
+refused unless you set the named exception. The default build leaves out DES, MD5, Blowfish and LRP,
+and verification with Ed25519, Ed448 and ML-DSA. The `full` profile adds ML-DSA.
 The [configuration reference](docs/configuration.md) lists every option.
 
 ## Quick Start
@@ -113,19 +115,20 @@ and [examples](docs/examples.md). For a card reader,
 
 ## Test coverage
 
-The full native suite checks **116,707 NIST vector cases** and **33,550 Wycheproof cases**.
-For example, AES-GCM tests cover 23,625 encryption records and 23,625 decryption
-records from NIST. The credential tests include 421 certificate path cases from
-Limbo and BetterTLS, 55 ICAM card inventories and 32 recorded TWIC test cards.
+The full native suite checks more than **116,000 NIST vector cases** and more than
+**34,000 Wycheproof cases**. For example, AES-GCM tests cover 23,625 encryption
+records and 23,625 decryption records from NIST. The credential tests include 421
+certificate path cases from Limbo and BetterTLS, 55 ICAM card inventories and
+32 recorded TWIC test cards.
 
-In version 3.0.0 the full build selects **2,630 C cases** across build configurations.
-The C++ suite runs **244 test cases**. Rust runs **1,667 tests** with all features
-and extended tests enabled. The installed Python client replays **10,133** of
-the Wycheproof cases. Python, .NET and Rust also test the native library under
-four build profiles each.
+The full build selects more than **2,800 C cases** across build configurations.
+The C++ suite adds about 250 test cases. Rust runs more than **1,700 tests** with all
+features and extended tests enabled. The installed Python client replays more than
+**10,000** of the Wycheproof cases. Python, .NET and Rust also test the native
+library under four build profiles each.
 
 Run `make test` for quick feedback or `make test-full` for the full native suite
-with OpenSSL comparisons. See [test counts by suite and algorithm](docs/verification.md#test-counts),
+with OpenSSL comparisons. See [exact test counts by suite and algorithm](docs/verification.md#test-counts),
 [host and hardware tests](docs/testing.md) and [Rust tests](docs/rust-testing.md).
 
 ## Versioning

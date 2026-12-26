@@ -1199,11 +1199,11 @@ class Native:
     """Require evidence for every member, including one with noRevAvail."""
     VALIDATION_REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
-    VERSION_MAJOR = 3
+    VERSION_MAJOR = 4
     """The major component of the native library version."""
     VERSION_MINOR = 0
     """The minor component of the native library version."""
-    VERSION_PATCH = 1
+    VERSION_PATCH = 0
     """The patch component of the native library version."""
     X509_ANCHOR_REPLACED_NAMES = 4
     """CertPathControls overrides the anchor certificate name constraints."""
@@ -1330,7 +1330,7 @@ class Native:
 class Host:
     """Host constants from the installed interface."""
 
-    ABI_VERSION = 3
+    ABI_VERSION = 4
     """Expected host ABI major version. Check it before sharing records."""
     AEAD_DEFAULT = 0
     """Use the standard tag length range for the selected authenticated cipher."""
@@ -1984,7 +1984,7 @@ class Host:
     """Number of output entries in the X.509 SKI layout."""
     X509_TIME_FIELDS = 6
     """Number of fields in X.509 time."""
-    X509_TRUST_ANCHOR_ENTRIES = 52
+    X509_TRUST_ANCHOR_ENTRIES = 54
     """Number of output entries in the X.509 trust anchor layout."""
     X509_USAGE_ENTRIES = 1
     """Number of output entries in the X.509 usage layout."""

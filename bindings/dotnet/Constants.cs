@@ -1200,11 +1200,11 @@ public static class NativeConstants
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_VALIDATION_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int ValidationRevocationWhenAvailable = 1;
     /// <summary>The major component of the native library version. See <c>TC_VERSION_MAJOR</c>.</summary>
-    public const int VersionMajor = 3;
+    public const int VersionMajor = 4;
     /// <summary>The minor component of the native library version. See <c>TC_VERSION_MINOR</c>.</summary>
     public const int VersionMinor = 0;
     /// <summary>The patch component of the native library version. See <c>TC_VERSION_PATCH</c>.</summary>
-    public const int VersionPatch = 1;
+    public const int VersionPatch = 0;
     /// <summary>CertPathControls overrides the anchor certificate name constraints. See <c>TC_X509_ANCHOR_REPLACED_NAMES</c>.</summary>
     public const int X509AnchorReplacedNames = 4;
     /// <summary>CertPathControls overrides the path length in basicConstraints. See <c>TC_X509_ANCHOR_REPLACED_PATH_LEN</c>.</summary>
@@ -1331,7 +1331,7 @@ public static class NativeConstants
 public static class HostConstants
 {
     /// <summary>Expected host ABI major version. Check it before sharing records. See <c>TC_FFI_ABI_VERSION</c>.</summary>
-    public const int AbiVersion = 3;
+    public const int AbiVersion = 4;
     /// <summary>Use the standard tag length range for the selected authenticated cipher. See <c>TC_FFI_AEAD_DEFAULT</c>.</summary>
     public const int AeadDefault = 0;
     /// <summary>Explicitly allow short authentication tags where supported. See <c>TC_FFI_AEAD_SHORT</c>.</summary>
@@ -1985,7 +1985,7 @@ public static class HostConstants
     /// <summary>Number of fields in X.509 time. See <c>TC_FFI_X509_TIME_FIELDS</c>.</summary>
     public const int X509TimeFields = 6;
     /// <summary>Number of output entries in the X.509 trust anchor layout. See <c>TC_FFI_X509_TRUST_ANCHOR_ENTRIES</c>.</summary>
-    public const int X509TrustAnchorEntries = 52;
+    public const int X509TrustAnchorEntries = 54;
     /// <summary>Number of output entries in the X.509 usage layout. See <c>TC_FFI_X509_USAGE_ENTRIES</c>.</summary>
     public const int X509UsageEntries = 1;
 }

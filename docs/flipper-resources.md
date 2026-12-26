@@ -82,10 +82,10 @@ Both use uFBT Arm GCC 12.3.1 for Cortex-M4 with Thumb, hard float and `-Os`.
 
 | Function                            | Frame ceiling (bytes) | Chain ceiling (bytes) |
 | ----------------------------------- | --------------------: | --------------------: |
-| `TC_PIV_biometric_validate`         |                 1,024 |                10,012 |
-| `TC_PIV_CHUID_validate`             |                   968 |                 9,956 |
-| `TC_PIV_CVC_validate`               |                   800 |                10,236 |
-| `tc_x509_validate_evidence`         |                   736 |                 9,124 |
+| `TC_PIV_biometric_validate`         |                 1,024 |                 9,932 |
+| `TC_PIV_CHUID_validate`             |                   968 |                 9,876 |
+| `TC_PIV_CVC_validate`               |                   800 |                10,156 |
+| `tc_x509_validate_evidence`         |                   736 |                 9,044 |
 | `tc_x509_ocsp_response_verify_path` |                   544 |                 4,212 |
 
 The first four chains follow revocation checking through CRL dependencies,

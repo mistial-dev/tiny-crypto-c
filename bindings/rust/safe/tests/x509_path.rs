@@ -11,8 +11,6 @@ use tiny_crypto_rust::x509::path::validate;
     tc_capability = "x509-path-discover"
 ))]
 use tiny_crypto_rust::x509::path::CertificateDer;
-#[cfg(tc_capability = "x509-path-validate")]
-use tiny_crypto_rust::x509::path::PathExceptions;
 #[cfg(any(
     tc_capability = "x509-path-discover",
     tc_capability = "x509-path-discover-source"
@@ -27,7 +25,7 @@ use tiny_crypto_rust::x509::path::{
 use tiny_crypto_rust::{
     tlv::Limits,
     x509::{
-        path::{PathCapacity, PathOptions, PathStorage, PathWorkspace},
+        path::{PathCapacity, PathExceptions, PathOptions, PathStorage, PathWorkspace},
         trust_anchor::TrustAnchor,
         AlgorithmIdentifier, PublicKey, PublicKeyKind, UtcTime,
     },
@@ -84,7 +82,6 @@ const SIGNATURE_OID: &[u8] = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
 
 /// Options for [`anchor_fixture`]. Its 12-bit RSA key and its certificate
 /// without the RFC 5280 profile extensions need two named exceptions.
-#[cfg(tc_capability = "x509-path-validate")]
 fn fixture_options(mut options: PathOptions<'_>) -> PathOptions<'_> {
     options.exceptions = PathExceptions::ALLOW_WEAK_KEYS | PathExceptions::ALLOW_PROFILE_VIOLATIONS;
     options

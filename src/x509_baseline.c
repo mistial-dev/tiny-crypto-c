@@ -572,6 +572,16 @@ static TC_TLV_result policies_permitted(const baseline_context* c,
   return require(reserved == 1);
 }
 
+/* 1 for the INTEGER contents of a number above zero and below 2^159 (sections
+ * 7.1.2.1, 7.1.2.2, 7.1.2.6 and 7.1.2.7). RFC 5280 section 4.1.2.2 also allows
+ * 20 octets with the top bit set, which take a leading zero octet here. */
+static int serial_permitted(TC_bytes serial)
+{
+  enum { MAX_CONTENT_BYTES = 20 };
+  return serial.length && serial.length <= MAX_CONTENT_BYTES && !(serial.data[0] & 0x80) &&
+         (serial.data[0] || serial.length > 1);
+}
+
 /* 1 when issuerUniqueID [1] or subjectUniqueID [2] follows the
  * SubjectPublicKeyInfo in the TBSCertificate (RFC 5280 section 4.1). */
 static int unique_identifier_present(const TC_X509_certificate* certificate)
@@ -591,10 +601,12 @@ static TC_NOINLINE TC_TLV_result root_permitted(const baseline_context* c,
   baseline_subject subject = {&extensions, &anchor->trust.public_key, {NULL, 0}, {NULL, 0}};
   TC_TLV_reader reader;
   TC_TLV_result result;
-  /* A name and key carry nothing to check. */
-  if (!anchor->certificate_version)
+  /* A name and key carry nothing to check, nor does a record built without the
+   * certificate's serial number. */
+  if (!anchor->certificate_version || !anchor->certificate_serial.data)
     return TC_TLV_UNSUPPORTED;
-  if (anchor->certificate_version != 3 || !anchor->certificate_extensions.data)
+  if (anchor->certificate_version != 3 || !anchor->certificate_extensions.data ||
+      !serial_permitted(anchor->certificate_serial))
     return TC_TLV_INVALID;
   result =
       tc_tlv_reader_init(&reader, anchor->certificate_extensions, TC_TLV_DER, c->input->limits);
@@ -642,7 +654,7 @@ TC_TLV_result tc_x509_baseline_check(const tc_x509_path_input* input,
      * signature algorithm. */
     if (tc_pki_work_charge(work, issuer_name.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    if (certificate->version != 3 || !tc_x509_serial_conforms(certificate) ||
+    if (certificate->version != 3 || !serial_permitted(certificate->serial) ||
         unique_identifier_present(certificate) || !tc_pki_equal(certificate->issuer, issuer_name))
       return TC_TLV_INVALID;
     result = signature_permitted(&certificate->signature_algorithm, issuer_key);

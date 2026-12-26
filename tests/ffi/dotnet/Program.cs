@@ -56,7 +56,7 @@ internal static unsafe partial class Program
         NativeLibrary.SetDllImportResolver(typeof(Native).Assembly,
             (name, _, _) => name == Native.Library ? library : 0);
 
-        Require(Native.TC_FFI_abi_version() == 3, "Unexpected ABI version.");
+        Require(Native.TC_FFI_abi_version() == 4, "Unexpected ABI version.");
         nuint workspaceSize = (nuint)sizeof(Workspace);
         nuint capacityOffset = (nuint)Marshal.OffsetOf<Workspace>(nameof(Workspace.Capacity));
         nuint* offsets = stackalloc nuint[] { 0, capacityOffset };

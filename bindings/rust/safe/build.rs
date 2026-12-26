@@ -391,6 +391,11 @@ fn main() {
                 || crl_resolve,
         ),
         ("tc_x509_path", path_validation || cms_signer_path),
+        // Path validation and OCSP responder paths take the same exceptions.
+        (
+            "tc_x509_path_exceptions",
+            path_validation || cms_signer_path || ocsp_verify,
+        ),
         ("tc_x509_store_snapshot", enabled("x509-store-snapshot")),
         (
             "tc_x509_path_workspace",

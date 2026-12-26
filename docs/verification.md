@@ -18,24 +18,24 @@ same case. Keep those counts separate.
 
 ### Tests by language
 
-These counts use the 3.0.0 source. On macOS with OpenSSL 3 and the AVR tools
-installed, the default Release build lists **435** fast CTest entries.
-The full Release build lists **749** entries, including 281 extended entries.
+These counts use the 4.0.0 source. On macOS with OpenSSL 3 and the AVR tools
+installed, the default Release build lists **472** fast CTest entries.
+The full Release build lists **788** entries, including 282 extended entries.
 The set depends on the platform, tools and build options.
 
-- **C.** The full build registers 312 µnit runs. Their parameters and fixture
-  selections give **2,630 cases** after profile exclusions. This count includes
-  repeated tests under different build configurations.
-- **C++.** 52 doctest executables run **244 cases**. The native suite also has
+- **C.** The full build registers 338 µnit runs outside the Python vector readers.
+  Their parameters and fixture selections give **2,855 cases** after profile
+  exclusions. This count includes repeated tests under different build configurations.
+- **C++.** 55 doctest executables run **250 cases**. The native suite also has
   21 CTest entries named for examples, including eight µnit and two doctest entries.
-- **Rust.** The all-feature workspace runs **1,667 tests**. These comprise
-  15 unit tests, 1,584 integration tests and 68 documentation tests. The
-  [extended command](rust-testing.md#run-the-extended-tests) includes 139 of
+- **Rust.** The all-feature workspace runs **1,727 tests**. These comprise
+  15 unit tests, 1,644 integration tests and 68 documentation tests. The
+  [extended command](rust-testing.md#run-the-extended-tests) includes 140 of
   the integration tests that the regular run leaves out.
 - **Python, Rust FFI and .NET.** The [installed library matrix](ffi.md#interop-examples)
   runs each client against four profiles (enabled, disabled, card and full),
-  giving **12 client runs** per platform. The full profile exercises 85 Python
-  check functions, 76 Rust FFI check functions and 83 .NET check methods.
+  giving **12 client runs** per platform. The full profile exercises 91 Python
+  check functions, 79 Rust FFI check functions and 89 .NET check methods.
   The Rust FFI client also runs 21 documentation tests separately from the
   Cargo workspace.
 - **Python vector replay.** With `python3 tests/ffi/matrix.py --full`, the installed
@@ -83,7 +83,7 @@ Some records reuse a key.
 
 ### Wycheproof
 
-The full native suite checks **33,550 Wycheproof cases** from **54,017 source records**.
+The full native suite checks **34,326 Wycheproof cases** from **54,017 source records**.
 The [native adapter](../tests/wycheproof.py) and [HKDF runner](../tests/kdf/hkdf_wycheproof.py)
 select the following cases across all workers.
 
@@ -91,7 +91,7 @@ select the following cases across all workers.
 | ------------------------------------- | ------------: | -------------------------------------------------------- |
 | ECDSA                                 |        14,338 | DER and fixed-width signatures on seven curves           |
 | ECDH                                  |         6,915 | SEC 1 points and encoded public keys                     |
-| RSA signature verification            |         5,090 | PKCS #1 v1.5 and PSS                                     |
+| RSA signature verification            |         5,866 | PKCS #1 v1.5 and PSS, 776 of them with 8,192-bit keys    |
 | RSA signing                           |           126 | PKCS #1 v1.5                                             |
 | RSA-OAEP                              |           838 | Decryption with supported key widths and hash pairs      |
 | Primality                             |           316 | Includes 14 signed inputs checked as unsigned magnitudes |
@@ -101,8 +101,8 @@ select the following cases across all workers.
 | Ed25519 and Ed448                     |           238 | RFC 8032 verification                                    |
 | ML-DSA signature verification         |           631 | ML-DSA-44, 65 and 87 external pure verification          |
 
-The remaining **20,467** records fall outside the native replay. Nine other
-curves account for 15,565 ECDSA cases. RSA accounts for 4,609 verification,
+The remaining **19,691** records fall outside the native replay. Nine other
+curves account for 15,565 ECDSA cases. RSA accounts for 3,833 verification,
 260 OAEP and 32 signing cases with other modulus widths, hashes or mask
 generators. The primality reader tests odd RSA candidates and leaves out
 the prime 2. The suite separately checks 157 RSA-PSS public key structures

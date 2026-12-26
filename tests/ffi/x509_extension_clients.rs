@@ -633,6 +633,7 @@ fn check_trust_anchors(mode: &str) {
     };
     assert_eq!(certificate.not_before, at(2010, 1, 1));
     assert_eq!(certificate.not_after, at(2030, 12, 31));
+    assert_eq!(certificate.serial, [1]);
     assert_eq!(anchor.public_key.bits.unwrap().get(), 2048);
     let PublicKeyKind::Rsa {
         modulus,

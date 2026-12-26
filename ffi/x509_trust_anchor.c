@@ -59,6 +59,7 @@ static void anchor_fields(const uint8_t* base, const TC_X509_store_anchor* ancho
   const int present = anchor->certificate_version != 0;
   ffi_write_time(row + 40, present ? &anchor->not_before : &none);
   ffi_write_time(row + 46, present ? &anchor->not_after : &none);
+  ffi_fields(base, &anchor->certificate_serial, 1, row + 52);
 }
 #endif
 

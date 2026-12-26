@@ -18,9 +18,9 @@ For a card reader, select secure channels, certificate validation and PIV or TWI
 
 ## Features
 
-- **`tiny-crypto-rust` 3.0.1** provides the safe API. Rust values own keys and
+- **`tiny-crypto-rust` 4.0.0** provides the safe API. Rust values own keys and
   contexts. You supply output buffers and reusable workspaces for larger operations.
-- **`tiny-crypto-c-sys` 3.0.1** builds the native archive and generates raw
+- **`tiny-crypto-c-sys` 4.0.0** builds the native archive and generates raw
   bindings with bindgen. Use it directly when you need the C interface and
   can uphold its pointer, lifetime and buffer requirements. The safe crate
   depends on this exact version.
@@ -49,7 +49,7 @@ such as `piv-get-data`, `twic-get-data` and `twic-uuid-match`.
 
 ## Quick Start
 
-Use the matching 3.0.1 checkout. Install Rust 1.85 or newer, CMake 3.24 or newer,
+Use the matching 4.0.0 checkout. Install Rust 1.85 or newer, CMake 3.24 or newer,
 a C compiler for your target
 and [libclang for bindgen](https://rust-lang.github.io/rust-bindgen/requirements.html).
 If bindgen cannot locate libclang, set `LIBCLANG_PATH` to its directory.

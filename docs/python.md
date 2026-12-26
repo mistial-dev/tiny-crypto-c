@@ -36,7 +36,7 @@ For additional features, see [host builds](ffi.md#build-and-install).
 
 Save this as `verify.py` at the checkout root and run `python verify.py`. It verifies the
 P-256 signature from RFC 6979, Appendix A.2.5. `Crypto` takes the absolute path of the
-trusted library and checks ABI 3 and the workspace layout.
+trusted library and checks ABI 4 and the workspace layout.
 
 ```python
 import sys

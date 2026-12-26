@@ -51,7 +51,7 @@ The native build selects which operations and key sizes are available.
 
 ## Quick Start
 
-From the 3.0.1 source root on Linux or macOS, use a C compiler, CMake 3.24+
+From the 4.0.0 source root on Linux or macOS, use a C compiler, CMake 3.24+
 and the .NET 8 SDK. These commands create a temporary local package feed
 and console project.
 
@@ -63,7 +63,7 @@ cmake -S . -B "$work/native" -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$work/native" --target tiny-crypto-c-ffi
 dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o "$work/feed"
 dotnet new console -f net8.0 -o "$work/demo" --no-restore
-dotnet add "$work/demo" package OpenPhysical.TinyCryptoNet --version 3.0.1 \
+dotnet add "$work/demo" package OpenPhysical.TinyCryptoNet --version 4.0.0 \
   --source "$work/feed" --package-directory "$work/packages"
 ```
 
@@ -102,7 +102,7 @@ BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD
 ```
 
 On Windows, place `tiny-crypto-c-ffi.dll` beside the application. The binding
-checks host ABI 3 and native record layouts on first use. A mismatch raises
+checks host ABI 4 and native record layouts on first use. A mismatch raises
 `PlatformNotSupportedException`.
 
 ## API Reference

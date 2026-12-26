@@ -240,12 +240,16 @@ jobs:
           rustup toolchain install 1.85.0 --profile minimal
           rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf
           rustup target add --toolchain 1.85.0 riscv32imac-unknown-none-elf
-      - name: Install and verify Pico C++ headers and embedded emulators
+      - name: Install and verify the Pico C++ runtime and embedded emulators
         if: env.TC_PRE_RELEASE == 'true'
         run: |
-          # The Pico SDK compiles new_delete.cpp even when the firmware links as C.
-          sudo apt-get install --no-install-recommends -y libstdc++-arm-none-eabi-dev qemu-system-arm qemu-system-riscv
+          # The Pico SDK compiles new_delete.cpp, so examples/pico links as C++.
+          # The -dev package holds the headers and -newlib the libraries.
+          sudo apt-get install --no-install-recommends -y libstdc++-arm-none-eabi-dev \
+            libstdc++-arm-none-eabi-newlib qemu-system-arm qemu-system-riscv
           printf '#include <cassert>\n' | arm-none-eabi-g++ -mcpu=cortex-m0plus -mthumb -x c++ -fsyntax-only -
+          # GCC prints a bare name when it cannot find the library.
+          test -f "$(arm-none-eabi-g++ -mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -print-file-name=libstdc++.a)"
           qemu-system-arm --version
           qemu-system-riscv32 --version
       - name: Test representative host configurations
