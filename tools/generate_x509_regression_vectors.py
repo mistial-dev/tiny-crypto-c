@@ -182,12 +182,12 @@ def revoked_entry(serial, reason=None, date=UPDATE, extra=()):
 
 
 def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE, digest="sha256",
-        critical_number=False):
-    """number None omits cRLNumber."""
+        critical_number=False, expires=END):
+    """number None omits cRLNumber. expires is nextUpdate."""
     numbered = [] if number is None else [constraint(20, integer(number), critical_number)]
     extensions = [authority_key(issuer_key), *numbered, *extra]
     fields = [integer(1), signature_algorithm(issuer_key, digest), name(issuer.encode()),
-              utc(update), utc(END)]
+              utc(update), utc(expires)]
     if revoked:
         fields.append(seq(*(entry if isinstance(entry, bytes) else revoked_entry(entry)
                             for entry in revoked)))
@@ -556,6 +556,30 @@ def unusable_listings():
         case(113, f"listing in a {label} signed by another key", LEAF, anchors=[ANCHOR],
              candidates=[CA], crls=[ROOT_CRL, full, forged], revocation="unrevoked",
              settings={"TC_X509_DELTA": "1"})
+    # An unnumbered delta cannot be ordered against its base, so that key and scope give no
+    # verdict (RFC 5280 section 5.2.4). A revocation from another key stands.
+    unnumbered = crl("CA", CA_KEY, None, extra=[indicator])
+    lists = crl("CA", CA_KEY, 5, [200])
+    for label, crls, candidates, status in (
+            ("the base that lists the certificate", [lists, unnumbered], [CA], "unsupported"),
+            ("a numbered delta that lists the certificate",
+             [full, crl("CA", CA_KEY, 6, [200], extra=[indicator]), unnumbered], [CA],
+             "unsupported"),
+            ("its base and a second key that lists the certificate",
+             [full, crl("CA", second_key, 5, [200]), unnumbered], [CA, second], "revoked")):
+        for order, supplied in (("", crls), (", reversed", crls[::-1])):
+            case(113, f"empty numberless delta CRL beside {label}{order}", LEAF, anchors=[ANCHOR],
+                 candidates=candidates, crls=[ROOT_CRL, *supplied], revocation=status,
+                 settings={"TC_X509_DELTA": "1"})
+    # A delta that is unauthenticated or out of date has no effect.
+    altered = unnumbered[:-1] + bytes((unnumbered[-1] ^ 1,))
+    stale = crl("CA", CA_KEY, None, extra=[indicator], update=datetime.datetime(2026, 4, 1),
+                expires=datetime.datetime(2026, 5, 1))
+    for label, ignored in (("an altered signature", altered), ("a past nextUpdate", stale)):
+        for order, crls in (("", [full, ignored]), (", reversed", [ignored, full])):
+            case(113, f"numberless delta CRL with {label}{order}", LEAF, anchors=[ANCHOR],
+                 candidates=[CA], crls=[ROOT_CRL, *crls], revocation="unrevoked",
+                 settings={"TC_X509_DELTA": "1"})
     # A CRL counts only while its signer is unrevoked, whether or not it can be ranked.
     signer_revoked = crl("Root", ROOT_KEY, 2, [101])
     for kind, number in (("numbered", 9), ("numberless", None)):
