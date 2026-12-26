@@ -151,7 +151,9 @@ add_subdirectory(path/to/tiny-crypto-c tiny-crypto-c)
 target_link_libraries(your_program PRIVATE tiny-crypto-c pico_stdlib)
 ```
 
-Build it with Pico SDK 2.3.1. The program prints its result on UART0 and lights the LED.
+Build it with Pico SDK 2.3.1. On Debian and Ubuntu, also install
+`libstdc++-arm-none-eabi-newlib`, which the SDK needs to link. The program prints its
+result on UART0 and lights the LED.
 
 ```sh
 export PICO_SDK_PATH=/path/to/pico-sdk
