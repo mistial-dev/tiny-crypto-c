@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/rsa.h>
 #include "internal_ffi.h"
+#include "rsa_key_internal.h"
 
 #if TC_ENABLE_RSA
 typedef struct {
@@ -51,7 +52,10 @@ static int32_t request_init(rsa_request* r, uint32_t op, const TC_FFI_bytes* key
   if (!tc_internal_writes_disjoint(writes, n, parts, 4 + count))
     return TC_FFI_ARGUMENT;
   r->width = key[0].length;
-  if (r->width > TC_RSA_MAX_MODULUS_BYTES || !TC_RSA_modulus_supported(r->width * 8))
+  /* Every operation here encrypts or uses the private key, so a width that only
+   * verification accepts has neither a cost nor a result. */
+  if (r->width > TC_RSA_MAX_MODULUS_BYTES || !TC_RSA_modulus_supported(r->width * 8) ||
+      tc_rsa_verify_only_size(r->width))
     return TC_FFI_UNSUPPORTED;
   const int oaep = op == TC_FFI_RSA_ENCRYPT || op == TC_FFI_RSA_DECRYPT || op == TC_FFI_RSA_PADDING;
   const int pss = op == TC_FFI_RSA_SIGN_PSS;
