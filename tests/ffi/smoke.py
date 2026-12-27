@@ -4,6 +4,7 @@
 
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import os
@@ -16,6 +17,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bindings" / "python"))
 
+from check_nupkg import FRAMEWORKS, PACKAGE
 from _tiny_crypto_session import (
     ABI_VERSION, _Span as ByteSpan, _Workspace as Workspace, _Limits, _Trust,
     _ValidationReport, _CardCertificateRequest, _CmsRequest, _Entropy,
@@ -6045,21 +6047,94 @@ def installed_file(prefix, name):
     return paths[0]
 
 
-def select_dotnet_sdk(scratch, environment):
-    installed = subprocess.run(
-        ["dotnet", "--list-sdks"], cwd=scratch, env=environment, check=True,
-        capture_output=True, text=True,
-    ).stdout
-    patches = re.findall(r"^8\.0\.([0-9]+) \[", installed, flags=re.MULTILINE)
-    if not patches:
-        raise RuntimeError("The .NET 8 SDK must be installed for the FFI smoke client")
-    # The offline restore uses the SDK's bundled .NET 8 targeting packs.
-    version = f"8.0.{max(map(int, patches))}"
-    config = {"sdk": {"version": version, "rollForward": "disable"}}
+def installed_dotnet_sdks():
+    """Map each supported target framework to its newest installed release SDK."""
+    installed = subprocess.run(["dotnet", "--list-sdks"], check=True,
+                               capture_output=True, text=True).stdout
+    sdks = {}
+    for framework in FRAMEWORKS:
+        release = re.escape(framework.removeprefix("net"))
+        patches = re.findall(rf"^{release}\.([0-9]+) \[", installed, flags=re.MULTILINE)
+        if patches:
+            sdks[framework] = f"{framework.removeprefix('net')}.{max(map(int, patches))}"
+    return sdks
+
+
+def select_dotnet_frameworks(required):
+    """Pair the frameworks to test with their SDKs. A required framework needs its SDK."""
+    sdks = installed_dotnet_sdks()
+    missing = [framework for framework in required or FRAMEWORKS if framework not in sdks]
+    if required and missing:
+        raise RuntimeError(f"Install the .NET SDK for {', '.join(missing)}")
+    if not sdks:
+        raise RuntimeError(f"Install a .NET SDK for one of {', '.join(FRAMEWORKS)}")
+    if missing:
+        print(f"Skipping {', '.join(missing)}: SDK not installed", flush=True)
+    return {framework: sdks[framework] for framework in required or sdks}
+
+
+def run_dotnet_client(framework, sdk, scratch, path, arguments):
+    """Build and run the client for one framework. Return its output directory and log."""
+    root = CLIENTS.parents[1]
+    ignore_build = shutil.ignore_patterns("bin", "obj")
+    for source in ("tests/ffi/dotnet", "bindings/dotnet"):
+        shutil.copytree(root / source, scratch / source, ignore=ignore_build)
+    project = scratch / "tests/ffi/dotnet/FfiSmoke.csproj"
+    packages = scratch / "packages"
+    packages.mkdir()
+    # The offline restore uses the targeting packs bundled with the matching SDK.
+    config = {"sdk": {"version": sdk, "rollForward": "disable"}}
     (scratch / "global.json").write_text(json.dumps(config) + "\n", encoding="utf-8")
+    output = scratch / "dotnet-out"
+    target = f"-p:TargetFrameworks={framework}"
+    log = []
+
+    def run(*command):
+        result = subprocess.run(
+            ["dotnet", *map(str, command)], cwd=scratch, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "TC_VALIDATION_VECTORS": str(CLIENTS.parent / "vectors")})
+        log.append(result.stdout)
+        if result.returncode:
+            details = b"".join(log).decode("utf-8", "backslashreplace")
+            raise RuntimeError(f"{framework} client failed\n{details}")
+
+    run("restore", project, target, "--source", packages)
+    run("build", project, target, "--no-restore", "--configuration", "Release",
+        "-p:UseSharedCompilation=false", "-nodeReuse:false", "--output", output)
+    # Exercise default native-library resolution from the app directory.
+    native = output / path.name
+    shutil.copy2(path, native)
+    run(output / "FfiSmoke.dll", native, *arguments, framework)
+    return output, b"".join(log)
 
 
-def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output):
+def check_dotnet_clients(scratch, path, arguments, frameworks, destination):
+    """Test each framework in its own directory, then stage the tested assemblies."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        clients = {framework: pool.submit(run_dotnet_client, framework, sdk,
+                                          scratch / framework, path, arguments)
+                   for framework, sdk in select_dotnet_frameworks(frameworks).items()}
+        outputs = {}
+        for framework, client in clients.items():
+            outputs[framework], log = client.result()
+            # Pass the bytes through because the console may use another encoding.
+            sys.stdout.flush()
+            sys.stdout.buffer.write(log)
+            sys.stdout.buffer.flush()
+    if destination is None:
+        return
+    root = CLIENTS.parents[1]
+    for framework, output in outputs.items():
+        (destination / framework).mkdir(parents=True, exist_ok=True)
+        for extension in ("dll", "xml"):
+            shutil.copy2(output / f"{PACKAGE}.{extension}", destination / framework)
+    shutil.copy2(path, destination)
+    for name in ("bindings/dotnet/README.md", "LICENSE", "LICENSES/Unicode-3.0.txt"):
+        shutil.copy2(root / name, destination)
+
+
+def check_external_clients(path, link_dir, mode, loader_variable, frameworks, dotnet_output):
     environment = dict(os.environ)
     environment["TC_VALIDATION_VECTORS"] = str(CLIENTS.parent / "vectors")
     existing = environment.get(loader_variable)
@@ -6097,44 +6172,7 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
             subprocess.run(["rustdoc", *options, "--test", host, "--extern",
                             f"tiny_crypto_host={archive}"], cwd=scratch, env=environment, check=True)
 
-        dotnet_source = scratch / "tests" / "ffi" / "dotnet"
-        ignore_build = shutil.ignore_patterns("bin", "obj")
-        shutil.copytree(CLIENTS / "dotnet", dotnet_source, ignore=ignore_build)
-        root = CLIENTS.parents[1]
-        shutil.copytree(root / "bindings" / "dotnet", scratch / "bindings" / "dotnet",
-                        ignore=ignore_build)
-        project = dotnet_source / "FfiSmoke.csproj"
-        packages = scratch / "packages"
-        packages.mkdir()
-        select_dotnet_sdk(scratch, environment)
-        subprocess.run(
-            ["dotnet", "restore", str(project), "--source", str(packages)],
-            cwd=scratch, env=environment, check=True,
-        )
-        output = scratch / "dotnet-out"
-        subprocess.run(
-            ["dotnet", "build", str(project), "--no-restore", "--configuration", "Release",
-             "-p:UseSharedCompilation=false",
-             "--output", str(output)],
-            cwd=scratch, env=environment, check=True,
-        )
-        # Exercise default native-library resolution from the app directory.
-        native = output / path.name
-        shutil.copy2(path, native)
-        subprocess.run(
-            ["dotnet", str(output / "FfiSmoke.dll"), str(native), *arguments[1:]],
-            cwd=scratch, check=True,
-            env={**os.environ, "TC_VALIDATION_VECTORS": environment["TC_VALIDATION_VECTORS"]},
-        )
-        if dotnet_output is None:
-            return
-        dotnet_output.mkdir(parents=True, exist_ok=True)
-        for extension in ("dll", "xml"):
-            shutil.copy2(output / f"OpenPhysical.TinyCryptoNet.{extension}", dotnet_output)
-        shutil.copy2(native, dotnet_output)
-        shutil.copy2(root / "bindings/dotnet/README.md", dotnet_output)
-        for license_file in ("LICENSE", "LICENSES/Unicode-3.0.txt"):
-            shutil.copy2(root / license_file, dotnet_output)
+        check_dotnet_clients(scratch, path, arguments[1:], frameworks, dotnet_output)
 
 
 def main():
@@ -6143,6 +6181,8 @@ def main():
     parser.add_argument("--mode", choices=("enabled", "disabled", "card", "full"), required=True)
     parser.add_argument("--dotnet-output", type=Path,
                         help="test and stage assemblies for a full-profile native install")
+    parser.add_argument("--dotnet-frameworks", nargs="+", choices=FRAMEWORKS,
+                        help="require these .NET versions (default: every installed SDK)")
     parser.add_argument("--vectors", action="store_true", help="run full-profile Wycheproof cases")
     args = parser.parse_args()
     if args.dotnet_output is not None:
@@ -6219,7 +6259,8 @@ def main():
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))
         check_scp11_python(path, enabled)
-    check_external_clients(path, link_dir, args.mode, loader_variable, args.dotnet_output)
+    check_external_clients(path, link_dir, args.mode, loader_variable,
+                           args.dotnet_frameworks, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")
 
 

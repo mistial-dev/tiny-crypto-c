@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using OpenPhysical.TinyCryptoNet;
 
 [StructLayout(LayoutKind.Sequential)]
@@ -36,14 +38,27 @@ internal static unsafe partial class Program
     private static void Main(string[] args)
     {
         CheckProfile(args);
-        Console.WriteLine($".NET FFI smoke passed ({args[1]}).");
+        Console.WriteLine($".NET {Environment.Version} FFI smoke passed ({args[1]}).");
+    }
+
+    /// <summary>Check that the binding was built for the runtime that is testing it.</summary>
+    private static void CheckFramework(string framework)
+    {
+        string version = framework["net".Length..];
+        string target = typeof(Digest).Assembly
+            .GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
+        Require(Environment.Version.ToString(2) == version,
+            $"Expected the .NET {version} runtime, found {Environment.Version}.");
+        Require(target == $".NETCoreApp,Version=v{version}",
+            $"Expected a binding for .NET {version}, found {target}.");
     }
 
     private static void CheckProfile(string[] args)
     {
-        Require(args.Length == 15 && Path.IsPathFullyQualified(args[0]) &&
+        Require(args.Length == 16 && Path.IsPathFullyQualified(args[0]) &&
                 (args[1] is "enabled" or "disabled" or "card" or "full"),
-            "Expected a library path, build mode and ECDSA, RSA and EC point fixtures.");
+            "Expected a library path, build mode, ECDSA, RSA and EC point fixtures and a target framework.");
+        CheckFramework(args[15]);
         bool enabled = args[1] != "disabled";
         bool full = args[1] == "full";
         byte[] publicKey = Convert.FromHexString(args[2]);
