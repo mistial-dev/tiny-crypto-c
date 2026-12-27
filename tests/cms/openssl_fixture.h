@@ -222,7 +222,7 @@ static inline size_t encode_issuer_crl(X509* issuer, EVP_PKEY* key, X509* revoke
   return encode_issuer_crl_entries(issuer, key, revoked, 0, out, capacity);
 }
 
-static void set_cms_signer_name(CMS_ContentInfo* cms, X509_NAME* name)
+static void set_cms_signer_name(CMS_ContentInfo* cms, const X509_NAME* name)
 {
   ASN1_OBJECT* oid = OBJ_txt2obj("2.16.840.1.101.3.6.5", 1);
   CMS_SignerInfo* signer = sk_CMS_SignerInfo_value(CMS_get0_SignerInfos(cms), 0);
@@ -343,17 +343,16 @@ static inline size_t encode_biometric_record(const biometric_signer* signing,
       cms_fixture_omit_rsa_parameters(cms);
     CMS_SignerInfo* signer = sk_CMS_SignerInfo_value(CMS_get0_SignerInfos(cms), 0);
     munit_assert_int(CMS_SignerInfo_verify(signer), ==, 1);
-    const int signature_length = ASN1_STRING_length(CMS_SignerInfo_get0_signature(signer));
+    const size_t signature_length = asn1_string_length(CMS_SignerInfo_get0_signature(signer));
     const int length = i2d_CMS_ContentInfo(cms, NULL);
     munit_assert_int(length, >, 0);
     munit_assert_size((size_t)length, <=, capacity - signed_bytes);
-    const int ready =
-        expected == (size_t)length && (size_t)signature_length == target_signature_length;
+    const int ready = expected == (size_t)length && signature_length == target_signature_length;
     if (ready) {
       unsigned char* cursor = out + signed_bytes;
       munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, length);
     }
-    expected = (size_t)length + target_signature_length - (size_t)signature_length;
+    expected = (size_t)length + target_signature_length - signature_length;
     CMS_ContentInfo_free(cms);
     BIO_free(input);
     ASN1_OBJECT_free(type);

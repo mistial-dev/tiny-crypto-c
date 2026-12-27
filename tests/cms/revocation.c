@@ -2904,7 +2904,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
               idp->distpoint->type = FULL_NAME;
               idp->distpoint->name.fullname = sk_GENERAL_NAME_new_null();
               munit_assert_not_null(idp->distpoint->name.fullname);
-              munit_assert_int(ASN1_STRING_set(uri, locator, sizeof locator - 1), ==, 1);
+              set_ia5_string(uri, locator);
               GENERAL_NAME_set0_value(location, GEN_URI, uri);
               munit_assert_int(sk_GENERAL_NAME_push(idp->distpoint->name.fullname, location), >, 0);
               munit_assert_int(X509_CRL_add1_ext_i2d(named, NID_issuing_distribution_point, idp, 1,

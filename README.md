@@ -39,7 +39,7 @@ checks a card reader applies.
 
 | Library                                                               | Language      | Packages                                                                                                                                                           | How you use it                                                                                      |
 | --------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | [PlatformIO](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) · [Flipper source](https://github.com/mistial-dev/tiny-crypto-c/tree/flipper-v3.0.1) | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
+| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | [PlatformIO](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) · [Flipper source](https://github.com/mistial-dev/tiny-crypto-c/tree/flipper-v4.0.0) | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
 | [Tiny-Crypto-Rust](https://tiny-crypto.mistial.dev/rust/)             | Rust          | crates.io · [Safe API](https://crates.io/crates/tiny-crypto-rust) · [Raw bindings](https://crates.io/crates/tiny-crypto-c-sys)                                     | Choose operations with Cargo features and use the safe `no_std` API or raw bindings.                |
 | [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) | .NET 8        | [NuGet](https://www.nuget.org/packages/OpenPhysical.TinyCryptoNet)                                                                                                 | Pass spans to a managed assembly with no third-party managed dependencies.                          |
 | [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)         | Python 3.9+   | [PyPI](https://pypi.org/project/tiny-crypto-python/)                                                                                                               | Import `tiny_crypto` and load a matching native library to verify signatures or run card protocols. |
@@ -67,6 +67,13 @@ operations each client exposes through the [host ABI](docs/ffi.md).
 It runs on [Arduino and PlatformIO](docs/building.md#platformio) boards,
 [ESP-IDF](docs/esp32-p4.md), the [Pico SDK](docs/embedded-sizes.md#use-it-with-the-pico-sdk) and
 [Flipper Zero](docs/flipper.md).
+
+Projects that use Tiny-Crypto:
+
+- [DFC core](https://github.com/cindersocket/dfc-core), a C library that reads and emulates DESFire
+  cards
+- [Seader](https://github.com/bettse/seader), a Flipper Zero app that reads HID iCLASS, DESFire and
+  Seos credentials
 
 ## Supported Algorithms
 

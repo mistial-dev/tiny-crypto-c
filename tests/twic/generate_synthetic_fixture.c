@@ -336,8 +336,12 @@ static void write_trust_anchor_info(const char* directory, X509* root, EVP_PKEY*
   path_length += field(path + path_length, 0xa0, certificate_body.data, certificate_body.length);
   size_t info_length = (size_t)spki_length;
   memcpy(info, spki, info_length);
-  size_t key_field_length = field(info + info_length, 4, ski->data, (size_t)ski->length);
-  info_length += key_field_length;
+  /* TrustAnchorInfo keyId is an OCTET STRING (RFC 5914 section 2). OpenSSL 4
+   * hides the ASN1_STRING members, so OpenSSL encodes the whole element. */
+  cursor = info + info_length;
+  int key_field_length = i2d_ASN1_OCTET_STRING(ski, &cursor);
+  munit_assert_int(key_field_length, >, 0);
+  info_length += (size_t)key_field_length;
   size_t path_start = info_length;
   info_length += field(info + info_length, 0x30, path, path_length);
   size_t choice_length = field(choice, 0x30, info, info_length);
@@ -383,7 +387,7 @@ static void write_trust_anchor_info(const char* directory, X509* root, EVP_PKEY*
   path_length = (size_t)name_length;
   memcpy(path, name, path_length);
   path_length += field(path + path_length, 0xa0, certificate_body.data, certificate_body.length);
-  info_length = (size_t)spki_length + key_field_length;
+  info_length = (size_t)spki_length + (size_t)key_field_length;
   info_length += field(info + info_length, 0x30, path, path_length);
   choice_length = field(choice, 0x30, info, info_length);
   wrapper_length = field(list, 0xa2, choice, choice_length);
