@@ -8,7 +8,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check_nupkg import FRAMEWORKS
+# Tests import this file as a module, which leaves its directory off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_nupkg import FRAMEWORKS  # noqa: E402
 
 FEATURES = {
     "enabled": (
