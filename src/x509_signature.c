@@ -114,7 +114,8 @@ TC_X509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* a
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(MESSAGE) || TC_X509_SIG_SELECTED(CERTIFICATE) ||        \
-    TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
+    TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY ||                                               \
+    (TC_CMS_NEEDS_VERIFY && TC_HAS_MESSAGE_SIGNATURES)
 TC_X509_signature_result tc_x509_signature_verify_message(
     const TC_bytes* message, size_t count, const TC_DER_algorithm* algorithm, TC_bytes signature,
     const TC_X509_public_key* issuer_key, const TC_X509_signature_provider* provider, size_t* work)

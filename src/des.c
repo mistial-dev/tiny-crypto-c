@@ -15,20 +15,7 @@
 #if TC_ENABLE_DES || TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02
 #include "internal.h"
 #include "des_internal.h"
-
-/* AVR uses separate program and data address spaces. Plain const arrays are
- * copied into scarce SRAM at startup, so tables need both PROGMEM placement
- * and explicit reads. Other targets use normal memory accesses. */
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_DES_TABLE_STORAGE PROGMEM
-#define TC_DES_READ_U32(table, index) pgm_read_dword(&(table)[(index)])
-#define TC_DES_READ_U8(table, index) pgm_read_byte(&(table)[(index)])
-#else
-#define TC_DES_TABLE_STORAGE
-#define TC_DES_READ_U32(table, index) ((table)[(index)])
-#define TC_DES_READ_U8(table, index) ((table)[(index)])
-#endif
+#include "progmem_internal.h"
 
 /*****************************************************************************/
 /* Private Lookup Tables (ROM/Flash)                                         */
@@ -36,7 +23,7 @@
 
 /* Combined S-Box & P-Permutation Tables (8 x 64 uint32_t = 2KB ROM) */
 #if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
-static const uint32_t SP1[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP1[64] TC_FLASH_STORAGE = {
     0x00808200U, 0x00000000U, 0x00008000U, 0x00808202U, 0x00808002U, 0x00008202U, 0x00000002U,
     0x00008000U, 0x00000200U, 0x00808200U, 0x00808202U, 0x00000200U, 0x00800202U, 0x00808002U,
     0x00800000U, 0x00000002U, 0x00000202U, 0x00800200U, 0x00800200U, 0x00008200U, 0x00008200U,
@@ -48,7 +35,7 @@ static const uint32_t SP1[64] TC_DES_TABLE_STORAGE = {
     0x00000202U, 0x00800200U, 0x00800200U, 0x00000000U, 0x00008002U, 0x00008200U, 0x00000000U,
     0x00808002U};
 
-static const uint32_t SP2[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP2[64] TC_FLASH_STORAGE = {
     0x40084010U, 0x40004000U, 0x00004000U, 0x00084010U, 0x00080000U, 0x00000010U, 0x40080010U,
     0x40004010U, 0x40000010U, 0x40084010U, 0x40084000U, 0x40000000U, 0x40004000U, 0x00080000U,
     0x00000010U, 0x40080010U, 0x00084000U, 0x00080010U, 0x40004010U, 0x00000000U, 0x40000000U,
@@ -60,7 +47,7 @@ static const uint32_t SP2[64] TC_DES_TABLE_STORAGE = {
     0x00084000U, 0x00000000U, 0x40004000U, 0x00004010U, 0x40000000U, 0x40080010U, 0x40084010U,
     0x00084000U};
 
-static const uint32_t SP3[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP3[64] TC_FLASH_STORAGE = {
     0x00000104U, 0x04010100U, 0x00000000U, 0x04010004U, 0x04000100U, 0x00000000U, 0x00010104U,
     0x04000100U, 0x00010004U, 0x04000004U, 0x04000004U, 0x00010000U, 0x04010104U, 0x00010004U,
     0x04010000U, 0x00000104U, 0x04000000U, 0x00000004U, 0x04010100U, 0x00000100U, 0x00010100U,
@@ -72,7 +59,7 @@ static const uint32_t SP3[64] TC_DES_TABLE_STORAGE = {
     0x04010000U, 0x04000104U, 0x00000104U, 0x04010000U, 0x00010104U, 0x00000004U, 0x04010004U,
     0x00010100U};
 
-static const uint32_t SP4[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP4[64] TC_FLASH_STORAGE = {
     0x80401000U, 0x80001040U, 0x80001040U, 0x00000040U, 0x00401040U, 0x80400040U, 0x80400000U,
     0x80001000U, 0x00000000U, 0x00401000U, 0x00401000U, 0x80401040U, 0x80000040U, 0x00000000U,
     0x00400040U, 0x80400000U, 0x80000000U, 0x00001000U, 0x00400000U, 0x80401000U, 0x00000040U,
@@ -84,7 +71,7 @@ static const uint32_t SP4[64] TC_DES_TABLE_STORAGE = {
     0x80001000U, 0x00001040U, 0x00400000U, 0x80401000U, 0x00000040U, 0x00400000U, 0x00001000U,
     0x00401040U};
 
-static const uint32_t SP5[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP5[64] TC_FLASH_STORAGE = {
     0x00000080U, 0x01040080U, 0x01040000U, 0x21000080U, 0x00040000U, 0x00000080U, 0x20000000U,
     0x01040000U, 0x20040080U, 0x00040000U, 0x01000080U, 0x20040080U, 0x21000080U, 0x21040000U,
     0x00040080U, 0x20000000U, 0x01000000U, 0x20040000U, 0x20040000U, 0x00000000U, 0x20000080U,
@@ -96,7 +83,7 @@ static const uint32_t SP5[64] TC_DES_TABLE_STORAGE = {
     0x00040080U, 0x01000080U, 0x20000080U, 0x00040000U, 0x00000000U, 0x20040000U, 0x01040080U,
     0x20000080U};
 
-static const uint32_t SP6[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP6[64] TC_FLASH_STORAGE = {
     0x10000008U, 0x10200000U, 0x00002000U, 0x10202008U, 0x10200000U, 0x00000008U, 0x10202008U,
     0x00200000U, 0x10002000U, 0x00202008U, 0x00200000U, 0x10000008U, 0x00200008U, 0x10002000U,
     0x10000000U, 0x00002008U, 0x00000000U, 0x00200008U, 0x10002008U, 0x00002000U, 0x00202000U,
@@ -108,7 +95,7 @@ static const uint32_t SP6[64] TC_DES_TABLE_STORAGE = {
     0x00002000U, 0x00200008U, 0x10002008U, 0x00000000U, 0x10202000U, 0x10000000U, 0x00200008U,
     0x10002008U};
 
-static const uint32_t SP7[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP7[64] TC_FLASH_STORAGE = {
     0x00100000U, 0x02100001U, 0x02000401U, 0x00000000U, 0x00000400U, 0x02000401U, 0x00100401U,
     0x02100400U, 0x02100401U, 0x00100000U, 0x00000000U, 0x02000001U, 0x00000001U, 0x02000000U,
     0x02100001U, 0x00000401U, 0x02000400U, 0x00100401U, 0x00100001U, 0x02000400U, 0x02000001U,
@@ -120,7 +107,7 @@ static const uint32_t SP7[64] TC_DES_TABLE_STORAGE = {
     0x00000000U, 0x00100401U, 0x02100000U, 0x00000400U, 0x02000001U, 0x02000400U, 0x00000400U,
     0x00100001U};
 
-static const uint32_t SP8[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t SP8[64] TC_FLASH_STORAGE = {
     0x08000820U, 0x00000800U, 0x00020000U, 0x08020820U, 0x08000000U, 0x08000820U, 0x00000020U,
     0x08000000U, 0x00020020U, 0x08020000U, 0x08020820U, 0x00020800U, 0x08020800U, 0x00020820U,
     0x00000800U, 0x00000020U, 0x08020000U, 0x08000020U, 0x08000800U, 0x00000820U, 0x00020800U,
@@ -134,11 +121,11 @@ static const uint32_t SP8[64] TC_DES_TABLE_STORAGE = {
 #else
 /* Algebraic normal form for the eight S-boxes after the P permutation.
  * Each word evaluates one monomial for all 32 output bits in parallel. */
-static const uint32_t des_sbox_output_masks[8] TC_DES_TABLE_STORAGE = {
+static const uint32_t des_sbox_output_masks[8] TC_FLASH_STORAGE = {
     0x00808202U, 0x40084010U, 0x04010104U, 0x80401040U,
     0x21040080U, 0x10202008U, 0x02100401U, 0x08020820U};
 
-static const uint32_t des_sbox_anf[64] TC_DES_TABLE_STORAGE = {
+static const uint32_t des_sbox_anf[64] TC_FLASH_STORAGE = {
     0xd8d8dbbcU, 0x0fed827dU, 0x5bde2ffdU, 0xb1409cc2U, 0xc4344efeU, 0x994199c4U, 0xb74b9f80U,
     0x18a17754U, 0xaacffd09U, 0x310456d4U, 0x6423d3eeU, 0x30048804U, 0x5b802384U, 0x7984ae84U,
     0x73c0208dU, 0xb154ad95U, 0x57d29dbeU, 0xa85bd242U, 0xa80102e6U, 0xe86318c4U, 0x291da33dU,
@@ -152,23 +139,22 @@ static const uint32_t des_sbox_anf[64] TC_DES_TABLE_STORAGE = {
 #endif
 
 /* Permuted Choice 1 (PC-1) matrices */
-static const uint8_t PC1_C[28] TC_DES_TABLE_STORAGE = {57, 49, 41, 33, 25, 17, 9,  1,  58, 50,
-                                                       42, 34, 26, 18, 10, 2,  59, 51, 43, 35,
-                                                       27, 19, 11, 3,  60, 52, 44, 36};
+static const uint8_t PC1_C[28] TC_FLASH_STORAGE = {57, 49, 41, 33, 25, 17, 9,  1,  58, 50,
+                                                   42, 34, 26, 18, 10, 2,  59, 51, 43, 35,
+                                                   27, 19, 11, 3,  60, 52, 44, 36};
 
-static const uint8_t PC1_D[28] TC_DES_TABLE_STORAGE = {63, 55, 47, 39, 31, 23, 15, 7,  62, 54,
-                                                       46, 38, 30, 22, 14, 6,  61, 53, 45, 37,
-                                                       29, 21, 13, 5,  28, 20, 12, 4};
+static const uint8_t PC1_D[28] TC_FLASH_STORAGE = {63, 55, 47, 39, 31, 23, 15, 7,  62, 54,
+                                                   46, 38, 30, 22, 14, 6,  61, 53, 45, 37,
+                                                   29, 21, 13, 5,  28, 20, 12, 4};
 
 /* Permuted Choice 2 (PC-2) matrix */
 /* DES_ prefix avoids AVR register macros such as PC2. */
-static const uint8_t DES_PC2[48] TC_DES_TABLE_STORAGE = {
+static const uint8_t DES_PC2[48] TC_FLASH_STORAGE = {
     14, 17, 11, 24, 1,  5,  3,  28, 15, 6,  21, 10, 23, 19, 12, 4,  26, 8,  16, 7,  27, 20, 13, 2,
     41, 52, 31, 37, 47, 55, 30, 40, 51, 45, 33, 48, 44, 49, 39, 56, 34, 53, 46, 42, 50, 36, 29, 32};
 
 /* Subkey Left Shift Schedule */
-static const uint8_t SHIFTS[16] TC_DES_TABLE_STORAGE = {1, 1, 2, 2, 2, 2, 2, 2,
-                                                        1, 2, 2, 2, 2, 2, 2, 1};
+static const uint8_t SHIFTS[16] TC_FLASH_STORAGE = {1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1};
 
 /*****************************************************************************/
 /* Private Helper Functions                                                  */
@@ -193,7 +179,7 @@ int tc_des_keys_equal(const uint8_t* left, const uint8_t* right)
 #if TC_DES_REJECT_WEAK_KEYS
 /* The four weak and twelve semi-weak DES keys. Parity bits are ignored when
  * comparing, so equivalent encodings are rejected too. */
-static const uint8_t des_weak_keys[16][TC_DES_KEYLEN] TC_DES_TABLE_STORAGE = {
+static const uint8_t des_weak_keys[16][TC_DES_KEYLEN] TC_FLASH_STORAGE = {
     {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01},
     {0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe},
     {0xe0, 0xe0, 0xe0, 0xe0, 0xf1, 0xf1, 0xf1, 0xf1},
@@ -220,7 +206,7 @@ static int tc_des_key_is_weak(const uint8_t* key)
   for (candidate = 0; candidate < 16; ++candidate) {
     uint8_t diff = 0;
     for (i = 0; i < TC_DES_KEYLEN; ++i)
-      diff |= (uint8_t)((key[i] ^ TC_DES_READ_U8(des_weak_keys[candidate], i)) & 0xfeu);
+      diff |= (uint8_t)((key[i] ^ TC_FLASH_BYTE(&des_weak_keys[candidate][i])) & 0xfeu);
     weak |= tc_des_is_zero(diff);
   }
   return weak;
@@ -256,19 +242,19 @@ void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key)
   uint32_t D = 0;
 
   for (uint8_t i = 0; i < 28; ++i) {
-    C = (C << 1) | tc_des_get_key_bit(key, TC_DES_READ_U8(PC1_C, i));
-    D = (D << 1) | tc_des_get_key_bit(key, TC_DES_READ_U8(PC1_D, i));
+    C = (C << 1) | tc_des_get_key_bit(key, TC_FLASH_BYTE(&PC1_C[i]));
+    D = (D << 1) | tc_des_get_key_bit(key, TC_FLASH_BYTE(&PC1_D[i]));
   }
 
   for (uint8_t r = 0; r < 16; ++r) {
-    uint8_t shift = TC_DES_READ_U8(SHIFTS, r);
+    uint8_t shift = TC_FLASH_BYTE(&SHIFTS[r]);
     C = ((C << shift) | (C >> (28 - shift))) & 0x0FFFFFFFU;
     D = ((D << shift) | (D >> (28 - shift))) & 0x0FFFFFFFU;
 
     memset(sk[r], 0, sizeof(sk[r]));
 
     for (uint8_t i = 0; i < 48; ++i) {
-      uint8_t bit_pos = TC_DES_READ_U8(DES_PC2, i);
+      uint8_t bit_pos = TC_FLASH_BYTE(&DES_PC2[i]);
       uint8_t bit_val;
       if (bit_pos <= 28)
         bit_val = (uint8_t)((C >> (28u - bit_pos)) & 1u);
@@ -293,17 +279,14 @@ void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key)
  * and K3, where two-key TDEA repeats K1 as K3. */
 void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen)
 {
-  tc_des_key_schedule(&sk[0], key);
+  tc_des_schedule_stages(sk, key, keylen);
 #if TC_DES_TDEA_PRIMITIVE
   if (keylen == TC_DES_KEYLEN)
     return;
-  tc_des_key_schedule(&sk[16], key + TC_DES_KEYLEN);
   if (keylen == TC_DES_KEYLEN_2KEY)
     memcpy(&sk[32], &sk[0], 16u * sizeof(sk[0]));
   else
     tc_des_key_schedule(&sk[32], key + TC_DES_KEYLEN_2KEY);
-#else
-  (void)keylen;
 #endif
 }
 
@@ -376,7 +359,7 @@ static uint32_t tc_des_input_plane(const uint8_t inputs[8], uint8_t bit)
 
   for (uint8_t box = 0; box < 8; ++box) {
     uint32_t selected = 0u - (uint32_t)((inputs[box] >> bit) & 1u);
-    plane |= selected & TC_DES_READ_U32(des_sbox_output_masks, box);
+    plane |= selected & TC_FLASH_DWORD(&des_sbox_output_masks[box]);
   }
   return plane;
 }
@@ -385,7 +368,7 @@ static uint32_t tc_des_input_plane(const uint8_t inputs[8], uint8_t bit)
 static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uint32_t low[8],
                              uint32_t high[8])
 {
-  uint32_t result = TC_DES_READ_U32(des_sbox_anf, 0);
+  uint32_t result = TC_FLASH_DWORD(&des_sbox_anf[0]);
 
   for (uint8_t bit = 0; bit < 6; ++bit)
     variables[bit] = tc_des_input_plane(inputs, bit);
@@ -412,13 +395,13 @@ static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uin
   high[7] = high[3] & variables[5];
 
   for (uint8_t monomial = 1; monomial < 64; ++monomial)
-    result ^= (low[monomial & 7u] & high[monomial >> 3]) & TC_DES_READ_U32(des_sbox_anf, monomial);
+    result ^= (low[monomial & 7u] & high[monomial >> 3]) & TC_FLASH_DWORD(&des_sbox_anf[monomial]);
   return result;
 }
 #else
 static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6])
 {
-  uint32_t result = TC_DES_READ_U32(des_sbox_anf, 0);
+  uint32_t result = TC_FLASH_DWORD(&des_sbox_anf[0]);
 
   for (uint8_t bit = 0; bit < 6; ++bit)
     variables[bit] = tc_des_input_plane(inputs, bit);
@@ -429,7 +412,7 @@ static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6])
       if ((monomial & (1u << bit)) != 0)
         term &= variables[bit];
     }
-    result ^= term & TC_DES_READ_U32(des_sbox_anf, monomial);
+    result ^= term & TC_FLASH_DWORD(&des_sbox_anf[monomial]);
   }
   return result;
 }
@@ -462,11 +445,11 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 
 #if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
     t = ((R << 1) | (R >> 31)) ^ sk[r][0];
-    f_res = TC_DES_READ_U32(SP8, t & 0x3fu) ^ TC_DES_READ_U32(SP6, (t >> 8) & 0x3fu) ^
-            TC_DES_READ_U32(SP4, (t >> 16) & 0x3fu) ^ TC_DES_READ_U32(SP2, (t >> 24) & 0x3fu);
+    f_res = TC_FLASH_DWORD(&SP8[t & 0x3fu]) ^ TC_FLASH_DWORD(&SP6[(t >> 8) & 0x3fu]) ^
+            TC_FLASH_DWORD(&SP4[(t >> 16) & 0x3fu]) ^ TC_FLASH_DWORD(&SP2[(t >> 24) & 0x3fu]);
     t = ((R >> 3) | (R << 29)) ^ sk[r][1];
-    f_res ^= TC_DES_READ_U32(SP7, t & 0x3fu) ^ TC_DES_READ_U32(SP5, (t >> 8) & 0x3fu) ^
-             TC_DES_READ_U32(SP3, (t >> 16) & 0x3fu) ^ TC_DES_READ_U32(SP1, (t >> 24) & 0x3fu);
+    f_res ^= TC_FLASH_DWORD(&SP7[t & 0x3fu]) ^ TC_FLASH_DWORD(&SP5[(t >> 8) & 0x3fu]) ^
+             TC_FLASH_DWORD(&SP3[(t >> 16) & 0x3fu]) ^ TC_FLASH_DWORD(&SP1[(t >> 24) & 0x3fu]);
 #else
     /* Split the packed 48 bits at 6-bit boundaries without 64-bit arithmetic. */
     const uint8_t* packed = sk[r];
@@ -519,6 +502,20 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 #endif
 }
 
+#if TC_DES_TDEA_PRIMITIVE
+/* Rows of the third TDEA stage. A two-key context stores no K3 rows and reuses
+ * the K1 rows. */
+static inline const TC_DES_round_key* tc_des_third_stage(const TC_DES_round_key* sk, int triple)
+{
+#if TC_DES_CONTEXT_KEYS == 2
+  return &sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32];
+#else
+  (void)triple;
+  return &sk[32];
+#endif
+}
+#endif
+
 #if TC_DES_NEED_FORWARD
 /* Run one DES stage or the EDE bundle selected by the key length. */
 void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
@@ -528,11 +525,7 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
     tc_des_cipher_block(&sk[16], block, 1);
-#if TC_DES_CONTEXT_KEYS == 2
-    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 0);
-#else
-    tc_des_cipher_block(&sk[32], block, 0);
-#endif
+    tc_des_cipher_block(tc_des_third_stage(sk, triple), block, 0);
   }
 #else
   (void)triple;
@@ -547,11 +540,7 @@ void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
-#if TC_DES_CONTEXT_KEYS == 2
-    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 1);
-#else
-    tc_des_cipher_block(&sk[32], block, 1);
-#endif
+    tc_des_cipher_block(tc_des_third_stage(sk, triple), block, 1);
     tc_des_cipher_block(&sk[16], block, 0);
   }
 #else

@@ -17,9 +17,11 @@ int tc_credential_session_open(tc_credential_session* session, const TC_validati
 {
   session->revocation_checked = 0;
   session->profile = profile;
-  return tc_validation_policies(context, &session->policy, &session->crl_policy,
-                                &session->revocation) &&
-         tc_credential_profile(profile, context->options, &session->oids);
+  if (!tc_validation_policies(context, &session->policy, &session->crl_policy,
+                              &session->revocation))
+    return 0;
+  session->crl_policy.flags |= TC_CREDENTIAL_PATH_EXCEPTIONS;
+  return tc_credential_profile(profile, context->options, &session->oids);
 }
 
 TC_TLV_result tc_credential_session_bind(tc_credential_session* session,

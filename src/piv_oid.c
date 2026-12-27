@@ -11,7 +11,7 @@
 #include "piv_oid_rows_internal.h"
 
 /* 2.16.840.1.101.3 */
-static const uint8_t piv_root[] = {0x60, 0x86, 0x48, 1, 0x65, 3};
+static const uint8_t piv_root[] = {TC_OID_PIV_ROOT};
 
 /* SP 800-73 CMS, SAN, and CardAuth EKU OIDs shared across PIV, PIV-I, and CIV. */
 static const oid_row shared_piv_oids[] = {
@@ -89,6 +89,12 @@ static const uint8_t fpki_common_content_signing[] = {
 static const TC_bytes content_signing_policy = {fpki_common_content_signing,
                                                 sizeof fpki_common_content_signing};
 
+/* CertiPath id-civContentSigning, 1.3.6.1.4.1.24019.1.1.2.4. */
+static const uint8_t certipath_civ_content_signing[] = {0x2b, 6,    1, 4, 1, 0x81,
+                                                        0xbb, 0x53, 1, 1, 2, 4};
+static const TC_bytes civ_content_signing_policy = {certipath_civ_content_signing,
+                                                    sizeof certipath_civ_content_signing};
+
 static const uint8_t fpki_pivi_fbca_content_signing[] = {
     0x60, 0x86, 0x48, 1, 0x65, 3, PIVI_BRIDGE_SIGNING_POLICY};
 static const uint8_t fpki_pivi_common_content_signing[] = {
@@ -147,14 +153,18 @@ TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
 
 TC_bytes TC_PIV_civ_content_signing_policy(void)
 {
-  static const uint8_t oid[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
-  return (TC_bytes){oid, sizeof oid};
+  return *tc_civ_content_signing_policy_oid();
 }
 #endif
 
 const TC_bytes* tc_piv_content_signing_policy_oid(void)
 {
   return &content_signing_policy;
+}
+
+const TC_bytes* tc_civ_content_signing_policy_oid(void)
+{
+  return &civ_content_signing_policy;
 }
 
 const TC_bytes* tc_pivi_content_signing_policy_oids(size_t* count)

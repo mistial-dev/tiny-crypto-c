@@ -96,12 +96,6 @@ typedef struct {
   int pending_only;
 } tc_x509_crl_proposal;
 
-/* Merge authenticated scope proposals using the configured freshness order. */
-TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
-                                         const tc_x509_crl_proposal* candidate,
-                                         TC_X509_crl_order_policy policy,
-                                         const tc_pki_tree_workspace* tree);
-
 /* Called after signature/path validation and scope selection, before publication.
  * selected borrows the effective base/delta pair, or is NULL when no pair could
  * be ranked. A ranked pair can still have failed scope/entry checks. Callback
@@ -166,8 +160,10 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
                                        const tc_pki_tree_workspace* tree,
                                        const TC_X509_name_workspace* names,
                                        TC_X509_revocation_scope* slots, size_t capacity);
-/* Search each reference key before ranking authenticated scope proposals.
- * Inputs and storage are validated by the caller. Search preserves work limits. */
+/* Search each reference key and combine the authenticated proposals of the
+ * reference scope. Returns OK with out->result holding OK and out->evidence, or
+ * the INVALID or UNSUPPORTED that blocks a good result. Inputs and storage are
+ * validated by the caller. Search preserves work limits. */
 TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
                                 const tc_x509_crl_scope_processing* processing,
                                 const tc_x509_crl_trust* trust, int* source_failed,
@@ -244,7 +240,7 @@ typedef struct {
 /* Node status of a certificate that no indexed CRL covers. It is stable for
  * the operation, since the index and the evaluation time are fixed. The
  * value extends TC_X509_revocation_status inside the resolver only. */
-enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_REVOKED + 1 };
+enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_UNKNOWN + 1 };
 
 typedef struct {
   const tc_x509_crl_operation_source* candidates;
@@ -254,6 +250,8 @@ typedef struct {
   size_t anchor_index;
   TC_X509_crl_delta_policy delta_policy;
   TC_X509_crl_order_policy order_policy;
+  /* TC_X509_revocation_options.require_no_rev_avail_evidence. */
+  uint8_t require_no_rev_avail_evidence;
   /* CRL freshness time, checked by the public entry. */
   const TC_X509_revocation_time* time;
 } tc_x509_crl_resolution;
@@ -291,8 +289,10 @@ TC_TLV_result tc_x509_crl_dependency_add(tc_x509_crl_dependencies* dependencies,
                                          TC_bytes certificate, size_t* work, size_t* index);
 
 /* Anchor signatures establish a root. Other signer paths need resolved
- * dependencies. A NULL selected (no current pair in scope) returns VALID, since
- * the attempt keeps its END or failure result and publishes nothing. */
+ * dependencies. selected may hold a CRL that cannot be ranked, whose signer
+ * needs the same status before the CRL blocks a result. A NULL selected (no
+ * current pair in scope) returns VALID, since the attempt keeps its END or
+ * INVALID result and publishes nothing. */
 TC_X509_path_status tc_x509_crl_dependencies_check(void* context, const TC_X509_search_report* path,
                                                    const tc_x509_crl_selected* selected,
                                                    size_t* work);
@@ -326,7 +326,9 @@ typedef TC_TLV_result (*tc_x509_crl_node_evaluate)(void* context, size_t index,
                                                    TC_X509_crl_evidence* evidence, int* stop);
 /* Retry pending nodes while evaluation discovers dependencies or resolves nodes.
  * Evaluators append within capacity and consume work. Nodes remain provisional.
- * OK publishes determined root evidence. stop marks an operation-wide failure.
+ * OK publishes determined root evidence. A revoked root is evaluated again
+ * until no signer node makes progress, so the reported revocation includes
+ * every signer that can be established. stop marks an operation-wide failure.
  * An evaluator result of END (no indexed CRL applies) marks the node
  * TC_X509_CRL_NODE_UNCOVERED, and returns END at once for the root. */
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,
@@ -342,17 +344,21 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
                                                tc_x509_crl_held_path* path,
                                                TC_X509_crl_evidence* out);
 
-/* index is the member's position in the chain. */
+/* index is the member's position in the chain. OK with exempt set marks a
+ * member that noRevAvail exempts, without evidence. exempt starts at zero.
+ * REVOCATION_UNKNOWN marks a member that only an OCSP "unknown" answers. */
 typedef TC_TLV_result (*tc_x509_crl_certificate_resolve)(void* context, size_t index,
                                                          TC_bytes certificate,
-                                                         TC_X509_crl_evidence* evidence);
+                                                         TC_X509_crl_evidence* evidence,
+                                                         int* exempt);
 /* Resolve an anchor-issued-first chain. resolve guards the whole held chain
  * before reading bytes or using scratch. It returns END, or OK with
  * incomplete evidence, for a member without evidence. With report_uncovered
  * zero such a member returns UNSUPPORTED at once. Otherwise the remaining
  * members are still resolved: a REVOKED member or a failure takes
  * precedence, and else out holds UNDETERMINED with the index of the first
- * uncovered member and zero evidence. out changes only on OK. */
+ * uncovered member and zero evidence. Otherwise an exempted member makes out
+ * NOT_AVAILABLE with the index of the first one. out changes only on OK. */
 TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
                                        tc_x509_crl_certificate_resolve resolve, void* context,
                                        int report_uncovered, TC_X509_revocation_report* out);
@@ -558,7 +564,8 @@ TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t 
 /* Select the highest-numbered current delta signed by the validated base's
  * signer. Caller has authenticated the base and established signer trust.
  * Bad signatures are skipped. Provider failures and limits stop selection.
- * Conflicting TBS bytes at the highest authenticated number are INVALID.
+ * Conflicting TBS bytes at the highest authenticated number are INVALID. A
+ * current authenticated delta without cRLNumber is UNSUPPORTED.
  * END means no usable delta. A non-NULL cache reuses verified signatures, and
  * a non-NULL conflict reports a conflict in place of returning INVALID. Scope,
  * entries and signer revocation are separate. Stable/disjoint inputs and

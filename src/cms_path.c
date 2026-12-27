@@ -9,10 +9,12 @@
 #include <tiny_crypto/piv_oid.h>
 #if TC_CMS_NEEDS_SIGNER_PATH
 #include "cms_internal.h"
+#include "internal.h"
 #include "credential_status_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_octets_internal.h"
 #include "cms_signature_internal.h"
+#include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
 
@@ -35,18 +37,46 @@ typedef struct {
   unsigned hashes;
 } cms_signer_attempt_options;
 
-static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
-                                        TC_X509_search_report* out)
+/* 1 when the signer digests its content with SHA-1 and options do not allow it
+ * (NIST SP 800-131A Rev. 2 Table 8). RFC 4056 section 3 lets RSASSA-PSS sign
+ * the attributes with a different hash, which hides the content hash from the
+ * signature provider. An algorithm this reader rejects fails verification. */
+static int cms_content_digest_rejected(const tc_cms_signer_search* trust)
 {
-  const cms_signer_attempt_options* attempt = context;
+  TC_hash_algorithm hash;
+  return !(trust->options->flags & TC_X509_PATH_ALLOW_SHA1) &&
+         !tc_cms_signer_digest_ignored(trust->signer) &&
+         tc_pki_hash_algorithm_profile(&trust->signer->digest_algorithm,
+                                       tc_cms_envelope_profile(trust->policy),
+                                       &hash) == TC_TLV_OK &&
+         hash == TC_HASH_SHA1;
+}
+
+/* Check that candidate may sign, that its key verifies the signature and that it
+ * has the name the signer's attributes give. */
+static TC_NOINLINE TC_TLV_result cms_signer_authenticate(const cms_signer_attempt_options* attempt,
+                                                         const TC_X509_certificate* candidate)
+{
   const tc_cms_signer_search* trust = attempt->search;
   TC_bytes signer_name = {NULL, 0};
+  tc_x509_strength_guard guard;
+  if (cms_content_digest_rejected(trust))
+    return TC_TLV_INVALID;
+  const TC_X509_signature_provider* signatures =
+      tc_x509_strength_guard_bind(&guard, &trust->options->signatures, trust->options->flags);
   const TC_CMS_signer_verify_request verify = {
-      trust->signer,          trust->content_type,         trust->policy,
-      &candidate->public_key, &trust->options->signatures, &trust->options->parsing};
+      trust->signer, trust->content_type,      trust->policy,     &candidate->public_key,
+      signatures,    &trust->options->parsing, candidate->encoded};
+  /* A certificate that may not sign is rejected before its signature costs work. */
+  if (trust->policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING) {
+    const TC_TLV_result allowed =
+        tc_pki_signing_usage_check(candidate, &trust->options->parsing, trust->tree->work);
+    if (allowed != TC_TLV_OK)
+      return allowed;
+  }
   TC_X509_signature_result signature = tc_cms_signer_verify_hashes(
       &verify, trust->digest, TC_CMS_VERIFY_DIGEST, attempt->hashes, trust->signature,
-      trust->tree->work, &signer_name, trust->signed_attrs);
+      trust->tree->work, &signer_name, trust->signed_attrs, trust->message);
   if (signature != TC_X509_SIGNATURE_VALID)
     return tc_pki_signature_status(signature);
   if (signer_name.data) {
@@ -60,6 +90,17 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
     if (!matched)
       return TC_TLV_INVALID;
   }
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
+                                        TC_X509_search_report* out)
+{
+  const cms_signer_attempt_options* attempt = context;
+  const tc_cms_signer_search* trust = attempt->search;
+  const TC_TLV_result authentic = cms_signer_authenticate(attempt, candidate);
+  if (authentic != TC_TLV_OK)
+    return authentic;
   return tc_x509_path_result_status(tc_x509_path_build_work(candidate->encoded, trust->path_source,
                                                             trust->options, trust->validation,
                                                             trust->search, trust->tree->work, out));
@@ -71,7 +112,8 @@ static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
 {
   if (!search || !search->signer || !search->path_source || !search->options ||
       !search->signature || !search->validation || !search->search || !search->content_type.data ||
-      !search->content_type.length || !search->digest.data || !search->digest.length ||
+      !search->content_type.length || !search->digest.data ||
+      (!search->digest.length && !tc_cms_signer_digest_ignored(search->signer)) ||
       !tc_cms_verification_policy_valid(search->policy))
     return TC_X509_PATH_ERROR;
   const cms_signer_filter filter = {search->signer, tc_cms_envelope_profile(search->policy),
@@ -218,11 +260,13 @@ static TC_TLV_result cms_selected_certificate(void* context, size_t index, size_
 }
 
 /* All inputs and source records are covered by the caller's storage preflight. */
-static TC_X509_path_status
-cms_signer_path_build(const TC_CMS_signer_path_request* request, const TC_X509_store_source* source,
-                      const TC_CMS_path_options* options, const TC_CMS_path_workspace* workspace,
-                      size_t* work, TC_X509_search_report* out,
-                      const TC_bytes writes[CMS_PATH_WRITE_COUNT], unsigned hashes)
+static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_request* request,
+                                                 const TC_X509_store_source* source,
+                                                 const TC_CMS_path_options* options,
+                                                 const TC_CMS_path_workspace* workspace,
+                                                 size_t* work, TC_X509_search_report* out,
+                                                 const TC_bytes writes[CMS_PATH_WRITE_COUNT],
+                                                 unsigned hashes, const tc_cms_message* message)
 {
   /* The single-record source borrows this copy as its context. */
   TC_bytes selected = request->signer_certificate;
@@ -270,7 +314,8 @@ cms_signer_path_build(const TC_CMS_signer_path_request* request, const TC_X509_s
                                        &signature,
                                        &workspace->validation,
                                        &workspace->search,
-                                       &signed_attrs};
+                                       &signed_attrs,
+                                       message};
   const TC_X509_path_status status = cms_signer_find(&candidates, &search, hashes, out);
   TC_secure_zero(workspace->signed_digest, TC_CMS_SIGNED_DIGEST_BYTES);
   return status;
@@ -302,7 +347,8 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
     return tc_x509_path_status(result);
   const unsigned hashes = TC_ENABLE_CMS_SIGNER_PATH ? TC_CMS_SIGNER_PATH_HASH_ALGORITHMS
                                                     : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS;
-  status = cms_signer_path_build(request, source, options, workspace, work, out, writes, hashes);
+  status =
+      cms_signer_path_build(request, source, options, workspace, work, out, writes, hashes, NULL);
   if (status == TC_X509_PATH_VALID)
     out->validation.work_used = initial_work - *work;
   return status;
@@ -348,7 +394,6 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
   TC_CMS_signed_data data;
   TC_CMS_signer_info signer;
   TC_hash_algorithm algorithm;
-  tc_hash_info hash;
   uint8_t digest[MAX_DIGEST_BYTES];
   TC_TLV_result result;
   TC_X509_path_status status;
@@ -403,22 +448,43 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
     if (result != TC_TLV_OK)
       return tc_x509_path_status(result);
   }
+  /* An ignored digestAlgorithm leaves only the set to parse. */
+  const int needs_digest = !tc_cms_signer_digest_ignored(&signer);
   result = tc_cms_digest_algorithms_profile(data.digest_algorithms, envelope,
-                                            &signer.digest_algorithm, limits, &tree, &algorithm);
+                                            needs_digest ? &signer.digest_algorithm : NULL, limits,
+                                            &tree, &algorithm);
   if (result != TC_TLV_OK)
     return tc_x509_path_status(result);
   const unsigned hashes =
       select_hashes ? TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS : TC_CMS_VERIFY_ALL_HASHES;
-  if (!tc_cms_verify_hash_selected(algorithm, hashes) || !tc_hash_available(algorithm) ||
-      !tc_hash_info_get(algorithm, &hash))
-    return TC_X509_PATH_UNSUPPORTED;
-  result = cms_signed_content_digest(&data, detached_content, detached_count, algorithm, envelope,
-                                     limits, &tree, digest);
+  size_t digest_bytes = 0;
+  if (needs_digest) {
+    digest_bytes = tc_cms_digest_length(algorithm);
+    if (!tc_cms_verify_hash_selected(algorithm, hashes) || !tc_hash_available(algorithm) ||
+        !digest_bytes)
+      return TC_X509_PATH_UNSUPPORTED;
+    result = cms_signed_content_digest(&data, detached_content, detached_count, algorithm, envelope,
+                                       limits, &tree, digest);
+  }
   const TC_CMS_signer_path_request signer_request = {
-      &signer, data.content_type, {digest, hash.digest_length}, data.certificates, selected};
+      &signer, data.content_type, {digest, digest_bytes}, data.certificates, selected};
+  /* A signature over the content needs it in whole parts (RFC 8419 section
+   * 3.2). Constructed attached content stays unavailable, and such a signer
+   * returns UNSUPPORTED. */
+  const tc_cms_message* message = NULL;
+#if TC_HAS_MESSAGE_SIGNATURES
+  TC_bytes part;
+  tc_cms_message content = {detached_content, detached_count};
+  if (data.has_content)
+    content = (tc_cms_message){&part, 1};
+  if (!data.has_content ||
+      tc_cms_primitive_octets(data.content, envelope, limits, &part) == TC_TLV_OK)
+    message = &content;
+#endif
   if (result == TC_TLV_OK)
     status = cms_signer_path_build(&signer_request, source, options, workspace, work, out, writes,
-                                   select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS);
+                                   select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS,
+                                   message);
   else
     status = tc_x509_path_status(result);
   TC_secure_zero(digest, sizeof digest);
@@ -474,7 +540,8 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                              revocation->delta_policy,
                                              revocation->order_policy,
                                              time,
-                                             ocsp};
+                                             ocsp,
+                                             revocation->require_no_rev_avail_evidence};
   const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(workspace);
   TC_X509_revocation_report checked;
   TC_TLV_result result = tc_x509_path_revocation_coverage(workspace->held_path, path->count,
@@ -483,14 +550,31 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
     return cms_credential_error(result);
   if (checked.status == TC_X509_REVOCATION_REVOKED)
     return TC_CREDENTIAL_REVOKED;
+  /* Under every evidence rule an OCSP "unknown" is withheld acceptance. */
+  if (checked.status == TC_X509_REVOCATION_UNKNOWN)
+    return TC_CREDENTIAL_REVOCATION_UNKNOWN;
   const int covered = checked.status == TC_X509_REVOCATION_GOOD;
   /* RFC 5280 6.3.3 leaves an uncovered member UNDETERMINED. The evidence
-   * rule decides whether that blocks acceptance. */
-  if (!covered && (!evidence || !evidence->evidence_optional))
+   * rule decides whether that blocks acceptance. A member that noRevAvail
+   * exempted is accepted and counts as unchecked. */
+  if (checked.status == TC_X509_REVOCATION_UNDETERMINED &&
+      (!evidence || !evidence->evidence_optional))
     return TC_CREDENTIAL_UNAVAILABLE;
   if (evidence && evidence->checked)
     *evidence->checked = (uint8_t)covered;
   return TC_CREDENTIAL_VALID;
+}
+
+/* Build the signer path for a caller that checks its revocation next, which
+ * processes a critical cRLDistributionPoints. */
+static TC_NOINLINE TC_X509_path_status cms_path_before_revocation(
+    const TC_CMS_validation_request* request, const tc_cms_prepared_signed_data* prepared,
+    const TC_X509_store_source* source, const TC_CMS_path_options* options,
+    const TC_CMS_path_workspace* workspace, size_t* work, TC_X509_search_report* out)
+{
+  TC_CMS_path_options checked = *options;
+  checked.path.revocation_follows = 1;
+  return cms_signed_data_path_build(request, prepared, source, &checked, workspace, work, out, 0);
 }
 
 TC_credential_status tc_cms_credential_validate_internal(
@@ -573,8 +657,8 @@ TC_credential_status tc_cms_credential_validate_internal(
   tc_pki_source_guard guard = {source, writes, WRITE_COUNT};
   const TC_X509_store_source guarded = tc_pki_source_guard_bind(&guard);
   *work = budget;
-  const TC_credential_status status = tc_credential_path_status(cms_signed_data_path_build(
-      request, prepared, &guarded, options, workspace->path, work, &path, 0));
+  const TC_credential_status status = tc_credential_path_status(cms_path_before_revocation(
+      request, prepared, &guarded, options, workspace->path, work, &path));
   if (status != TC_CREDENTIAL_VALID)
     return status;
   return tc_cms_path_revocation_check(&path, &guarded, revocation, workspace,

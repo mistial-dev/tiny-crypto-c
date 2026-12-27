@@ -70,4 +70,27 @@ TC_TLV_result tc_pki_name_appended_equal(TC_bytes left, TC_bytes left_rdn, TC_by
                                          TC_bytes right_rdn, const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace,
                                          const tc_pki_tree_workspace* tree, int* matched);
+/* The Name inside GeneralNames that hold exactly one directoryName (RFC 5280
+ * section 4.2.1.6). names holds the GeneralName list without its outer header.
+ * OK with an empty *out for another first choice or a second name. The Name
+ * itself stays unchecked. Parsing statuses, including END for an empty list,
+ * leave *out unchanged. */
+static inline TC_TLV_result tc_pki_directory_name(TC_bytes names, TC_TLV_profile profile,
+                                                  const TC_TLV_limits* limits,
+                                                  const tc_pki_tree_workspace* tree, TC_bytes* out)
+{
+  enum { DIRECTORY_NAME = 0xa4 };
+  TC_TLV_element element;
+  TC_TLV_result result;
+  if (!names.length)
+    return TC_TLV_END;
+  result = tc_pki_tree_read(names, profile, limits, tree, &element);
+  if (result != TC_TLV_OK)
+    return result;
+  if (element.encoded.length == names.length && tc_tlv_tag_is(&element, DIRECTORY_NAME))
+    *out = element.value;
+  else
+    *out = (TC_bytes){NULL, 0};
+  return TC_TLV_OK;
+}
 #endif

@@ -5,22 +5,20 @@
 
 #if TC_ENABLE_LRP
 #include "aes_internal.h"
-#include "byte_order_internal.h"
+#include "internal.h"
 #include "mac_core_internal.h"
 
-enum { BLOCK_SIZE = 16, AES128_SCHEDULE_SIZE = 176, AES128_ROUNDS = 10 };
+enum { BLOCK_SIZE = 16 };
 
-static TC_result aes_block(const uint8_t* key, uint8_t* block, int decrypt)
+/* One AES-128 block in place. The wrapper fixes the key length, so the round
+ * count is a constant. Kept out of line so callers stay small on AVR. */
+static TC_NOINLINE TC_result aes_block(const uint8_t* key, uint8_t* block, int decrypt)
 {
-  uint8_t schedule[AES128_SCHEDULE_SIZE];
-  TC_result status = tc_aes_expand_variable(schedule, (TC_bytes){key, BLOCK_SIZE});
-  if (status == TC_OK)
-    status = decrypt ? tc_aes_inverse_rounds((state_t*)block, schedule, AES128_ROUNDS)
-                     : tc_aes_cipher_rounds((state_t*)block, schedule, AES128_ROUNDS);
-  TC_secure_zero(schedule, sizeof schedule);
-  return status;
+  return tc_aes_single_block((TC_bytes){key, BLOCK_SIZE}, block, decrypt);
 }
 
+/* AES-128 of the constant block fill..fill, the step AN12304 algorithms 1 to 3
+ * build on. block may alias key and changes only on success. */
 static TC_result derive(const uint8_t* key, uint8_t fill, uint8_t block[BLOCK_SIZE])
 {
   uint8_t value[BLOCK_SIZE];
@@ -81,6 +79,7 @@ static void select_plaintext(const struct TC_LRP_ctx* ctx, unsigned index, uint8
   }
 }
 
+/* Algorithm 3: each nibble selects the plaintext that becomes the next key. */
 static TC_result evaluate(const struct TC_LRP_ctx* ctx, const uint8_t* input, size_t nibbles,
                           int finalize, uint8_t* output)
 {
@@ -103,6 +102,7 @@ static TC_result evaluate(const struct TC_LRP_ctx* ctx, const uint8_t* input, si
   return status;
 }
 
+/* A live context and a usable span outside it, a multiple of multiple bytes. */
 static int args(const struct TC_LRP_ctx* ctx, const void* span, size_t length, size_t multiple)
 {
   return tc_block_mode_args(ctx, sizeof *ctx, span, length, multiple) && ctx->active == 1;

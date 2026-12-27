@@ -17,11 +17,16 @@ typedef enum {
   TC_KEY_RSA,
   TC_KEY_RSA_PSS,
   TC_KEY_EC,
+  /* Deprecated. Identifies a DSA key so a caller can report it. No build
+   * verifies DSA signatures (FIPS 186-5 section 4 ends DSA signing). */
   TC_KEY_DSA,
   TC_KEY_ED25519,
   TC_KEY_ED448,
   TC_KEY_X25519,
-  TC_KEY_X448
+  TC_KEY_X448,
+  TC_KEY_ML_DSA_44,
+  TC_KEY_ML_DSA_65,
+  TC_KEY_ML_DSA_87
 } TC_key_type;
 
 /** Selects the signature encoding and verification operation. */

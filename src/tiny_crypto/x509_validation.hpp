@@ -77,7 +77,8 @@ TC_CPP_NODISCARD inline result name_within(bytes name, bytes subtree, const limi
 
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
 /** Test a decoded name against one subtree. Different name forms do not match, except
- * SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598). */
+ * SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598). Wildcard, otherName,
+ * leading-period and failure rules are those of TC_X509_general_name_within. */
 TC_CPP_NODISCARD inline result general_name_within(const ::TC_X509_general_name& name,
                                                    const ::TC_X509_general_subtree& subtree,
                                                    const limits& bounds,
@@ -90,7 +91,8 @@ TC_CPP_NODISCARD inline result general_name_within(const ::TC_X509_general_name&
 
 #if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 /** Check one decoded name against one certificate's constraint lists. A name must match at
- * least one permitted subtree of its form, if any, and no excluded subtree. */
+ * least one permitted subtree of its form, if any, and no excluded subtree. A wildcard dNSName
+ * needs one permitted subtree holding all of its names and no excluded one holding any. */
 TC_CPP_NODISCARD inline result check_name_constraints(const ::TC_X509_general_name& name,
                                                       const ::TC_X509_name_constraints& constraints,
                                                       const limits& bounds,
@@ -331,6 +333,9 @@ public:
 typedef ::TC_X509_path_workspace path_workspace;
 typedef ::TC_X509_path_capacity path_capacity;
 typedef ::TC_X509_path_storage path_storage;
+/** C path options. flags takes the TC_X509_PATH_* bits. Zero applies every default check, and each
+ * TC_X509_PATH_ALLOW_* bit accepts paths the defaults reject. TC_X509_PATH_BASELINE_REQUIREMENTS
+ * adds the CA/Browser Forum TLS server rules. See x509_path.h. */
 typedef ::TC_X509_path_options path_options;
 typedef ::TC_X509_path_report path_report;
 typedef ::TC_X509_search_workspace search_workspace;
@@ -530,7 +535,11 @@ typedef ::TC_X509_revocation_workspace revocation_workspace;
 typedef ::TC_X509_revocation_report revocation_report;
 
 /** Supply the validated chain outside search scratch. On TC_OK inspect
- * out.status for GOOD or REVOKED before relying on the result. */
+ * out.status before relying on the result and accept only GOOD, or
+ * NOT_AVAILABLE for a certificate noRevAvail exempted. REVOKED and UNKNOWN
+ * reject. A listing in the
+ * newest CRL of any key that shares the issuer name, in any applicable scope,
+ * gives REVOKED. TC_X509_path_check_revocation documents the full contract. */
 TC_CPP_NODISCARD inline result check_revocation(const bytes* chain, size_t count,
                                                 const revocation_options& options,
                                                 const revocation_workspace& scratch, size_t& work,
@@ -595,7 +604,9 @@ TC_CPP_NODISCARD inline result read_ocsp_response(bytes encoded, const limits& b
 #if TC_X509_NEEDS_OCSP_VERIFY
 typedef ::TC_X509_ocsp_verify_request ocsp_verify_request;
 typedef ::TC_X509_ocsp_report ocsp_report;
-/** Inspect status and delegated responder obligations on success. */
+/** Inspect status and delegated responder obligations on success. status is GOOD,
+ * REVOKED or UNKNOWN, and only GOOD accepts. request.nonce_mode selects whether
+ * a response without the expected nonce is rejected. */
 TC_CPP_NODISCARD inline result verify_ocsp_response(const ocsp_verify_request& request,
                                                     const path_workspace& scratch, size_t& work,
                                                     ocsp_report& out) noexcept

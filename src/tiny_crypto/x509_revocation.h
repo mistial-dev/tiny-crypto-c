@@ -18,11 +18,18 @@ extern "C" {
 #endif
 
 /** Revocation status shared by CRL and OCSP evidence. UNDETERMINED means no
- * evidence covers the certificate. */
+ * evidence covers the certificate. NOT_AVAILABLE means that a certificate
+ * with noRevAvail was accepted without a check: its issuer publishes no
+ * revocation information for it (RFC 9608 section 4). It differs from GOOD,
+ * which rests on evidence. UNKNOWN is an authenticated OCSP answer that the
+ * responder does not know the certificate (RFC 6960 section 2.2), with no CRL
+ * evidence to decide it. It is never GOOD. */
 typedef enum {
   TC_X509_REVOCATION_UNDETERMINED,
   TC_X509_REVOCATION_GOOD,
-  TC_X509_REVOCATION_REVOKED
+  TC_X509_REVOCATION_REVOKED,
+  TC_X509_REVOCATION_NOT_AVAILABLE,
+  TC_X509_REVOCATION_UNKNOWN
 } TC_X509_revocation_status;
 
 /** Freshness rule shared by CRLs and OCSP responses. at must pass
@@ -73,7 +80,8 @@ typedef enum { TC_X509_CRL_ORDER_NUMBER, TC_X509_CRL_ORDER_THIS_UPDATE } TC_X509
  * verified with TC_X509_ocsp_response_verify against the member's issuer
  * (the selected anchor for chain[0], chain[i - 1] otherwise), without a
  * nonce. Delegate candidates come from the options source. max_responses and
- * max_certificates bound each response as in TC_X509_ocsp_verify_request. */
+ * max_certificates bound each response as in TC_X509_ocsp_verify_request. The
+ * TC_X509_PATH_EXCEPTIONS bits of signer_policy.flags apply to responders. */
 typedef struct {
   const TC_bytes* responses;
   size_t count;
@@ -91,6 +99,11 @@ typedef struct {
   /* Evaluation time and freshness limits for CRLs and OCSP responses. */
   TC_X509_revocation_time time;
   TC_X509_revocation_ocsp ocsp;
+  /* A certificate with the noRevAvail extension (RFC 9608) skips the
+   * revocation step by default, zero: a path member is then reported
+   * NOT_AVAILABLE unless an OCSP response says REVOKED, and a CRL signer or OCSP delegate needs no status of its
+   * own. Nonzero requires evidence for it as for any other certificate. */
+  uint8_t require_no_rev_avail_evidence;
 } TC_X509_revocation_options;
 /** Temporary storage for matching, authenticating and evaluating revocation evidence. */
 typedef struct {
@@ -132,6 +145,15 @@ typedef struct {
  * unavailable, or when GOOD lacks the required delegate proof. A build
  * without OCSP verification uses CRLs for every member.
  *
+ * Several signing keys can share a CRL issuer name (RFC 5280 sections 5.2.3
+ * and 6.3.3). CRL number and thisUpdate rank the CRLs of one key. A listing in
+ * the newest current CRL of any authenticated key, in any applicable scope,
+ * gives REVOKED. Among several the evidence holds the earliest revocation
+ * date, then a reason other than certificateHold, then the lower reason code,
+ * then an entry with an invalidity date, then the earlier one. Every
+ * applicable scope is read. Conflicting or unsupported CRLs from one key block
+ * GOOD whatever other keys publish.
+ *
  * states needs one byte per indexed CRL. nodes covers the path, OCSP
  * delegates without nocheck and distinct signer dependencies. Each node is
  * 2 size_t larger for lookup links. scopes needs one slot per indexed CRL.
@@ -146,7 +168,8 @@ typedef struct {
  * OK means a determined result: callers must inspect status. REVOKED includes
  * the member index and evidence. For OCSP evidence, revocation.revoked_at is
  * the revocationTime and reason the CRLReason, or unspecified when absent.
- * GOOD uses SIZE_MAX and zero evidence.
+ * GOOD uses SIZE_MAX and zero evidence. UNKNOWN names the first member whose OCSP
+ * responder does not know it, with zero evidence, and is never good.
  * ARGUMENT: a required pointer is NULL, options->time.at fails
  *   TC_X509_time_check or differs from signer_policy->at, ocsp.count is
  *   neither zero nor count, or OCSP responses are supplied with a zero
@@ -157,7 +180,7 @@ typedef struct {
  * INVALID: a member has no accepted OCSP response, and its candidate CRLs
  *   failed as invalid data with none unsupported. Causes include a CRL
  *   signature that fails verification, no signer candidate with a valid path to
- *   the anchor, a revoked CRL signer, conflicting CRLs in one scope and
+ *   the anchor, a revoked CRL signer, conflicting CRLs from one key and
  *   malformed CRL entries.
  * LIMIT: signer_path or signer_policies below the required capacity, before
  *   any work, or exhausted work, storage or a parsing limit.

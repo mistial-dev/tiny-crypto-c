@@ -573,6 +573,12 @@
 #if !defined(TC_ENABLE_EAC_CVC_READ) || TC_ENABLE_EAC_CVC_READ != 0
 #error "TC_ENABLE_EAC_CVC_READ mismatch"
 #endif
+#if !defined(TC_ENABLE_ED25519) || TC_ENABLE_ED25519 != 0
+#error "TC_ENABLE_ED25519 mismatch"
+#endif
+#if !defined(TC_ENABLE_ED448) || TC_ENABLE_ED448 != 0
+#error "TC_ENABLE_ED448 mismatch"
+#endif
 #if !defined(TC_ENABLE_FASCN) || TC_ENABLE_FASCN != 0
 #error "TC_ENABLE_FASCN mismatch"
 #endif
@@ -596,6 +602,9 @@
 #endif
 #if !defined(TC_ENABLE_MD5) || TC_ENABLE_MD5 != 0
 #error "TC_ENABLE_MD5 mismatch"
+#endif
+#if !defined(TC_ENABLE_ML_DSA) || TC_ENABLE_ML_DSA != 0
+#error "TC_ENABLE_ML_DSA mismatch"
 #endif
 #if !defined(TC_ENABLE_OSDP_SC) || TC_ENABLE_OSDP_SC != 0
 #error "TC_ENABLE_OSDP_SC mismatch"
@@ -719,6 +728,9 @@
 #endif
 #if !defined(TC_ENABLE_X509_ANCHOR_CONVERSION) || TC_ENABLE_X509_ANCHOR_CONVERSION != 0
 #error "TC_ENABLE_X509_ANCHOR_CONVERSION mismatch"
+#endif
+#if !defined(TC_ENABLE_X509_BASELINE_REQUIREMENTS) || TC_ENABLE_X509_BASELINE_REQUIREMENTS != 0
+#error "TC_ENABLE_X509_BASELINE_REQUIREMENTS mismatch"
 #endif
 #if !defined(TC_ENABLE_X509_CERTIFICATE) || TC_ENABLE_X509_CERTIFICATE != 0
 #error "TC_ENABLE_X509_CERTIFICATE mismatch"
@@ -963,6 +975,15 @@
 #if !defined(TC_MIN_TAG_LEN) || TC_MIN_TAG_LEN != 8
 #error "TC_MIN_TAG_LEN mismatch"
 #endif
+#if !defined(TC_MLDSA_ENABLE_44) || TC_MLDSA_ENABLE_44 != 0
+#error "TC_MLDSA_ENABLE_44 mismatch"
+#endif
+#if !defined(TC_MLDSA_ENABLE_65) || TC_MLDSA_ENABLE_65 != 0
+#error "TC_MLDSA_ENABLE_65 mismatch"
+#endif
+#if !defined(TC_MLDSA_ENABLE_87) || TC_MLDSA_ENABLE_87 != 0
+#error "TC_MLDSA_ENABLE_87 mismatch"
+#endif
 #if !defined(TC_MP_MONTGOMERY_MODE) || TC_MP_MONTGOMERY_MODE != 1
 #error "TC_MP_MONTGOMERY_MODE mismatch"
 #endif
@@ -1128,6 +1149,9 @@
 #if !defined(TC_RSA_ENABLE_USE) || TC_RSA_ENABLE_USE != 0
 #error "TC_RSA_ENABLE_USE mismatch"
 #endif
+#if !defined(TC_RSA_ENABLE_VERIFY_8192) || TC_RSA_ENABLE_VERIFY_8192 != 0
+#error "TC_RSA_ENABLE_VERIFY_8192 mismatch"
+#endif
 #if !defined(TC_RSA_ENCODE_V15_SHA1_BITS) || TC_RSA_ENCODE_V15_SHA1_BITS != 16
 #error "TC_RSA_ENCODE_V15_SHA1_BITS mismatch"
 #endif
@@ -1233,6 +1257,9 @@
 #if !defined(TC_RSA_PSS_VERIFY_4096_PAIRS) || TC_RSA_PSS_VERIFY_4096_PAIRS != 33554432
 #error "TC_RSA_PSS_VERIFY_4096_PAIRS mismatch"
 #endif
+#if !defined(TC_RSA_PSS_VERIFY_8192_PAIRS) || TC_RSA_PSS_VERIFY_8192_PAIRS != 33554432
+#error "TC_RSA_PSS_VERIFY_8192_PAIRS mismatch"
+#endif
 #if !defined(TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS) || TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS != 33554432
 #error "TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS mismatch"
 #endif
@@ -1244,6 +1271,9 @@
 #endif
 #if !defined(TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS) || TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS != 33554432
 #error "TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS mismatch"
+#endif
+#if !defined(TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS) || TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS != 33554432
+#error "TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS mismatch"
 #endif
 #if !defined(TC_RSA_RAW_PRIVATE_BITS) || TC_RSA_RAW_PRIVATE_BITS != 16
 #error "TC_RSA_RAW_PRIVATE_BITS mismatch"
@@ -1500,7 +1530,7 @@
 #if !defined(TC_X509_OCSP_REQUEST_HASH_ALGORITHMS) || TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != 32
 #error "TC_X509_OCSP_REQUEST_HASH_ALGORITHMS mismatch"
 #endif
-#if !defined(TC_X509_PUBLIC_KEY_TYPES) || TC_X509_PUBLIC_KEY_TYPES != 511
+#if !defined(TC_X509_PUBLIC_KEY_TYPES) || TC_X509_PUBLIC_KEY_TYPES != 1023
 #error "TC_X509_PUBLIC_KEY_TYPES mismatch"
 #endif
 #if !defined(TC_X509_SIGNATURE_OPERATIONS) || TC_X509_SIGNATURE_OPERATIONS != 7

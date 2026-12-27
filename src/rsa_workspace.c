@@ -22,7 +22,8 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return TC_RSA_VERIFY_MASK & tc_rsa_modulus_mask(bits / 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(bits)
                                                               : 0;
   case TC_RSA_OPERATION_ENCRYPT:
-    return (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_ENCRYPT_MASK & tc_rsa_modulus_mask(bits / 8)))
+    return (!tc_rsa_verify_only_size(bits / 8) &&
+            (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_ENCRYPT_MASK & tc_rsa_modulus_mask(bits / 8))))
                ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits)
                : 0;
   case TC_RSA_OPERATION_RAW_PUBLIC:
@@ -39,7 +40,8 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return (TC_RSA_SIGN_MASK & tc_rsa_modulus_mask(bits / 8)) ? TC_RSA_SIGN_WORKSPACE_WORDS(bits)
                                                               : 0;
   case TC_RSA_OPERATION_DECRYPT:
-    return (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_DECRYPT_MASK & tc_rsa_modulus_mask(bits / 8)))
+    return (!tc_rsa_verify_only_size(bits / 8) &&
+            (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_DECRYPT_MASK & tc_rsa_modulus_mask(bits / 8))))
                ? TC_RSA_DECRYPT_WORKSPACE_WORDS(bits)
                : 0;
   case TC_RSA_OPERATION_RAW_PRIVATE:

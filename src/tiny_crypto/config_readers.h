@@ -241,6 +241,10 @@
   (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE || TC_ENABLE_TRUST_ANCHOR_FORMAT ||                \
    TC_ENABLE_X509_ANCHOR_CONVERSION || TC_X509_NEEDS_PATH ||                                       \
    TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE || TC_ENABLE_PIV_CERTIFICATE_IDENTITY)
+/* The workspace-free certificate prefix reader. Path search ranks issuers with
+ * it. CMS verification compares signingCertificate with the signer (RFC 5035
+ * section 4), including in builds without the certificate reader. */
+#define TC_X509_NEEDS_PREFIX (TC_X509_NEEDS_PATH_SEARCH || TC_CMS_NEEDS_VERIFY)
 
 /* Set to 0 to compare only ASCII directory strings and omit Unicode tables. */
 #ifndef TC_X509_NAME_UNICODE
@@ -304,7 +308,8 @@
 #define TC_X509_KEY_TYPE_X25519 (1u << 6)
 #define TC_X509_KEY_TYPE_X448 (1u << 7)
 #define TC_X509_KEY_TYPE_UNKNOWN (1u << 8)
-#define TC_X509_KEY_TYPE_ALL 511u
+#define TC_X509_KEY_TYPE_ML_DSA (1u << 9)
+#define TC_X509_KEY_TYPE_ALL 1023u
 #ifndef TC_X509_PUBLIC_KEY_TYPES
 #define TC_X509_PUBLIC_KEY_TYPES TC_X509_KEY_TYPE_ALL
 #endif

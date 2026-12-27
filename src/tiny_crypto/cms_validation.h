@@ -77,7 +77,12 @@ typedef struct {
  * 6). Embedded certificates precede source candidates. The SignerInfo
  * identifier selects candidates: issuer and serial for version 1, subject key
  * identifier for version 3. A pivSigner-DN attribute must equal the
- * certificate subject. Trust comes from source anchors alone. Unsigned
+ * certificate subject. Under options->verification.signer_key_usage, a
+ * candidate with keyUsage needs digitalSignature or nonRepudiation (RFC 8550
+ * section 4.4.2). A signingCertificate or signingCertificateV2 attribute
+ * must name the candidate under options->verification.signing_certificate,
+ * and a cmsAlgorithmProtection attribute must name SignerInfo's algorithms.
+ * Trust comes from source anchors alone. Unsigned
  * attributes, including countersignatures, stay unauthenticated.
  * A certificate parsing error encountered during signer discovery stops
  * the search. Signature and path failures can allow another candidate.
@@ -130,8 +135,10 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
  * detached spans with a count, an expected type with malformed OID
  * contents, or detached spans for attached content. The last two are found
  * after the storage check charges work. LIMIT as in TC_CMS_signer_path_build.
- * UNSUPPORTED for a digest outside SHA-1 and SHA-2 or one disabled in this
- * build. INVALID for a malformed envelope, a missing signer, a content type
+ * UNSUPPORTED for a digest outside SHA-1 and SHA-2 (and SHAKE256 for Ed448)
+ * or one disabled in this build. An EdDSA or ML-DSA signer without signed attributes
+ * signs the content, so constructed attached content is UNSUPPORTED for it
+ * (RFC 8419 section 3.2, RFC 9882 section 3.3). INVALID for a malformed envelope, a missing signer, a content type
  * other than expected_type, an unlisted digest and the path failures of
  * TC_CMS_signer_path_build. out changes only on VALID. */
 TC_X509_path_status TC_CMS_signed_data_path_build(const TC_CMS_validation_request* request,
@@ -148,6 +155,10 @@ typedef struct {
   size_t max_candidate_bytes;
   TC_X509_crl_delta_policy delta_policy;
   TC_X509_crl_order_policy order_policy;
+  /* As TC_X509_revocation_options.require_no_rev_avail_evidence. Zero, the
+   * default, accepts a certificate with noRevAvail without evidence, and
+   * the validation reports it unchecked. */
+  uint8_t require_no_rev_avail_evidence;
 } TC_CMS_revocation_policy;
 
 /** Caller storage for signer identification, certificate validation and signature checks. */

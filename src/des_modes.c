@@ -205,11 +205,8 @@ TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key)
     return TC_ERROR;
 #endif
 #if TC_DES_CONTEXT_KEYS == 2
-  tc_des_key_schedule(ctx->schedule, key.data);
-  if (key.length == TC_DES_KEYLEN_2KEY) {
-    tc_des_key_schedule(ctx->schedule + 16, key.data + TC_DES_KEYLEN);
-    ctx->triple = TC_DES_SCHEDULE_REUSE_FIRST;
-  }
+  tc_des_schedule_stages(ctx->schedule, key.data, key.length);
+  ctx->triple = key.length == TC_DES_KEYLEN ? TC_DES_SCHEDULE_SINGLE : TC_DES_SCHEDULE_REUSE_FIRST;
 #else
   tc_des_schedule_key(ctx->schedule, key.data, key.length);
   ctx->triple = key.length == TC_DES_KEYLEN ? TC_DES_SCHEDULE_SINGLE : TC_DES_SCHEDULE_FULL;

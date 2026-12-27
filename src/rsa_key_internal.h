@@ -17,9 +17,19 @@ static inline unsigned tc_rsa_modulus_mask(size_t length)
     return 4u;
   case 512:
     return 8u;
+  case 1024:
+    /* 0, as for any unknown size, when TC_RSA_ENABLE_VERIFY_8192 is off. */
+    return TC_RSA_VERIFY_ONLY_WIDTHS;
   default:
     return 0;
   }
+}
+
+/* Whether only verification accepts this modulus length. A constant 0 when
+ * no such width is built, so the callers' checks compile away. */
+static inline int tc_rsa_verify_only_size(size_t length)
+{
+  return (TC_RSA_VERIFY_ONLY_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
 }
 
 /* RSA public-key shape over minimal big-endian magnitudes (RFC 8017 section

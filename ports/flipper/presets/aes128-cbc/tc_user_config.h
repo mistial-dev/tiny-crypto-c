@@ -8,11 +8,11 @@
 
 #define TC_USER_CONFIG_CHECK "tc_user_config_check.h"
 
-#define TC_CONFIG_FINGERPRINT 0xa97355ee02118eb6ULL
+#define TC_CONFIG_FINGERPRINT 0x9ef24830f53f0a51ULL
 
 #define TC_PRESET_AES128_CBC 1
 
-#include <tiny_crypto/tc_presets_19c99008230a5d7d_defaults.h>
+#include <tiny_crypto/tc_presets_26beec3946056a38_defaults.h>
 #ifndef TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS
 #define TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS 0
 #endif
@@ -199,6 +199,6 @@
 #ifndef TC_SHA512_PUBLIC_ONESHOT
 #define TC_SHA512_PUBLIC_ONESHOT 0
 #endif
-#define TC_MANIFEST_SHA256 "e0db65212ce64700ef8599bc1b2db63adec14498a8a1855acf85ef6210bc6f63"
+#define TC_MANIFEST_SHA256 "ff05e34b3c86b5cd2bfe8756e49682ee5676710756e4715e282e81f1b5535d4c"
 #endif
 // clang-format on

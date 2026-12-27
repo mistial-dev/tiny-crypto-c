@@ -25,10 +25,12 @@ static TC_credential_status signer_validate(TC_bytes certificate, tc_credential_
     return tc_validation_status(checked);
   const TC_X509_path_options* path = &session->policy.path;
   TC_validation_options options = *context->options;
+  options.crl_signer.flags |= TC_CREDENTIAL_PATH_EXCEPTIONS;
   options.certificate =
       (TC_validation_certificate_policy){path->initial_policies, path->initial_policy_count,
                                          path->anchor_names,     path->purpose,
-                                         path->key_usage,        path->flags};
+                                         path->key_usage,        path->flags,
+                                         path->max_depth,        path->has_max_depth};
   TC_validation_context signer_context = *context;
   signer_context.options = &options;
   signer_context.trust.certificates = &session->source;

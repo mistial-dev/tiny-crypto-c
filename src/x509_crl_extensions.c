@@ -637,8 +637,8 @@ TC_TLV_result tc_x509_crl_entry_info_read(TC_bytes encoded, const TC_TLV_limits*
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, crl_entry_extension_visit,
-                                   &context);
+  result = tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, 0,
+                                   crl_entry_extension_visit, &context);
   if (result != TC_TLV_OK)
     return result;
   *out = parsed;
@@ -655,8 +655,8 @@ TC_TLV_result tc_x509_crl_extension_info_read(TC_bytes encoded, const TC_TLV_lim
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result =
-      tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, crl_extension_visit, &context);
+  result = tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, 0, crl_extension_visit,
+                                   &context);
   if (result != TC_TLV_OK)
     return result;
   *out = parsed;

@@ -236,6 +236,8 @@ static void path_policy(TC_X509_path_options* path, const TC_validation_options*
   path->purpose = policy->purpose;
   path->key_usage = policy->key_usage;
   path->flags = policy->flags;
+  path->max_depth = policy->max_depth;
+  path->has_max_depth = policy->has_max_depth;
 }
 
 static int validation_context_valid(const TC_validation_context* context)
@@ -255,6 +257,8 @@ static void revocation_policy(const TC_validation_context* context, TC_X509_path
   revocation->max_candidate_bytes = options->max_candidate_bytes;
   revocation->delta_policy = options->delta_policy;
   revocation->order_policy = options->order_policy;
+  revocation->require_no_rev_avail_evidence =
+      options->revocation == TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
 }
 
 int tc_validation_policies(const TC_validation_context* context, TC_CMS_path_options* cms,
@@ -390,6 +394,7 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
   TC_X509_search_report path;
   TC_X509_path_options policy;
   path_policy(&policy, context->options, &context->options->certificate);
+  policy.revocation_follows = 1;
   const TC_X509_path_status found =
       tc_x509_path_build_work(encoded, &source, &policy, &workspace->path->validation,
                               &workspace->path->search, work, &path);

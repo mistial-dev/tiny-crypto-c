@@ -28,34 +28,8 @@ TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* read
 
 /* GeneralNames contents, also used by IMPLICIT authorityCertIssuer.
  * Input and writable ranges must be disjoint. */
-static inline TC_TLV_result tc_pki_general_names_contents_check(TC_bytes contents,
-                                                                const TC_TLV_limits* limits,
-                                                                const tc_pki_tree_workspace* tree)
-{
-  TC_X509_general_names_reader reader;
-  TC_X509_general_name name;
-  TC_TLV_result result;
-  if (!tree || !tree->work)
-    return TC_TLV_ARGUMENT;
-  if (!contents.length)
-    return TC_TLV_INVALID;
-  /* The reader scans framing and then the name's value. */
-  if (tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK ||
-      tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK)
-    return TC_TLV_LIMIT;
-  result = tc_x509_general_names_contents_init(&reader, contents, limits,
-                                               (TC_TLV_frames){tree->frames, tree->capacity});
-  if (result != TC_TLV_OK)
-    return result;
-  while (!tc_pki_end(&reader.reader)) {
-    if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
-      return TC_TLV_LIMIT;
-    result = tc_x509_general_name_next(&reader, &name);
-    if (result != TC_TLV_OK)
-      return result;
-  }
-  return TC_TLV_OK;
-}
+TC_TLV_result tc_pki_general_names_contents_check(TC_bytes contents, const TC_TLV_limits* limits,
+                                                  const tc_pki_tree_workspace* tree);
 
 /* Validate an RDN without its SET wrapper, including nested DER values. */
 static inline TC_TLV_result tc_pki_rdn_contents_check(TC_bytes contents,
@@ -86,36 +60,10 @@ static inline TC_TLV_result tc_pki_rdn_contents_check(TC_bytes contents,
 
 /* DistributionPointName CHOICE, without the enclosing explicit [0].
  * The relative form borrows RDN contents. Callers resolve it against the issuer Name. */
-static inline TC_TLV_result tc_pki_distribution_name_read(TC_bytes encoded,
-                                                          const TC_TLV_limits* limits,
-                                                          const tc_pki_tree_workspace* tree,
-                                                          TC_X509_distribution_name* out)
-{
-  enum { FULL_NAME = 0xa0, RELATIVE_NAME = 0xa1 };
-  TC_TLV_element element;
-  TC_X509_distribution_name parsed;
-  TC_TLV_result result;
-  if (!out)
-    return TC_TLV_ARGUMENT;
-  result = tc_pki_tree_read(encoded, TC_TLV_DER, limits, tree, &element);
-  if (result != TC_TLV_OK)
-    return result;
-  if (element.encoded.length != encoded.length ||
-      (!tc_tlv_tag_is(&element, FULL_NAME) && !tc_tlv_tag_is(&element, RELATIVE_NAME)))
-    return TC_TLV_INVALID;
-  parsed.encoded = element.encoded;
-  parsed.contents = element.value;
-  parsed.relative = tc_tlv_tag_is(&element, RELATIVE_NAME);
-  if (!parsed.relative) {
-    result = tc_pki_general_names_contents_check(parsed.contents, limits, tree);
-  } else {
-    result = tc_pki_rdn_contents_check(parsed.contents, limits, tree);
-  }
-  if (result != TC_TLV_OK)
-    return result;
-  *out = parsed;
-  return TC_TLV_OK;
-}
+TC_TLV_result tc_pki_distribution_name_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                                            const tc_pki_tree_workspace* tree,
+                                            TC_X509_distribution_name* out);
+
 /* Charge two passes over a Name, check that it is a SEQUENCE of RDNs and
  * open reader at its first RDN. The second pass pays for the RDN matching
  * that follows. reader changes only on OK. */

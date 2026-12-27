@@ -79,11 +79,40 @@ place. The caller selects the IV and handles session state, framing, padding,
 and checksums. The native DES tests replay cryptograms from the `dfc-core`
 EV3 handshake capture.
 
-Firmware that only uses D40 can generate its configuration with the `desfire`
-preset and `TC_DES_CONTEXT_MAX_KEYS=d40` as a selector override. The setting
-accepts both D40 key lengths and saves one schedule per context. Use that same
-generated configuration across the library and application. The stock preset
-keeps three-key support.
+Firmware that only uses D40 can select two-key storage. Generate the `desfire`
+configuration with one override, and use it for the library and the application.
+
+```sh
+python3 "$CRYPTO_ROOT/tools/select_sources.py" --preset desfire \
+  --define TC_DES_CONTEXT_MAX_KEYS=d40 --output-dir .
+```
+
+The `d40` setting accepts 8-byte and 16-byte keys. The stock preset keeps
+three-key support. The `tc_probe` sample loads a 24-byte key, so it reports failure
+under `d40`.
+
+Proxmark3 `tdes_nxp_send` and `tdes_nxp_receive` run standard TDEA CBC. Their
+replacements are `TC_DES_CBC_encrypt` and `TC_DES_CBC_decrypt`, with
+`TC_DES_set_iv` to load the IV. The tiny-crypto functions work in place and keep
+the chaining value in the context.
+
+#### DES context size
+
+Sizes of `sizeof(struct TC_DES_ctx)` in bytes with CBC selected and CTR off,
+measured with `arm-none-eabi-gcc` (Cortex-M4) and `avr-gcc` (ATmega328P) at `-Os`.
+The two targets agree except for one byte of padding in `fast` mode.
+
+| S-box mode    | `full`         | `d40`          | `single`       |
+| ------------- | -------------- | -------------- | -------------- |
+| constant-time | 299            | 203            | 107            |
+| fast          | 396 (AVR: 395) | 268 (AVR: 267) | 140 (AVR: 139) |
+
+Four static contexts take 1196, 812 and 428 bytes in constant-time mode, so `d40`
+saves 384 bytes (512 in `fast` mode). CTR mode adds 10 bytes to each constant-time
+context. In constant-time mode the `d40` setting adds 14 bytes of flash on
+Cortex-M4 and 46 bytes on AVR to `des.c` and `des_modes.c`. The largest stack
+frame in those files is the same for all three settings. Turning
+`TC_DES_ENABLE_TDES` off gives the `single` sizes.
 
 ```sh
 port=lib/tiny-crypto-c/ports/flipper
@@ -243,3 +272,22 @@ screenshots:
 ```sh
 python3 tools/bundle.py applications/<category>/<appid>/manifest.yml bundle.zip
 ```
+
+## Blowfish and LRP cost
+
+Both are off in every preset. Enable them in a custom selection. Object sizes are
+for `blowfish.c` and `lrp.c` alone at `-Os` before linking. LRP also needs the
+AES and CMAC code.
+
+| Item                            | Cortex-M4  | AVR (ATmega2560) |
+| ------------------------------- | ---------- | ---------------- |
+| `blowfish.c` flash              | 4860 bytes | 5828 bytes       |
+| `struct TC_Blowfish_ctx`        | 4172 bytes | 4169 bytes       |
+| Largest Blowfish stack frame    | 48 bytes   | 33 bytes         |
+| `lrp.c` flash                   | 1126 bytes | 2194 bytes       |
+| `struct TC_LRP_ctx`             | 273 bytes  | 273 bytes        |
+| Largest LRP frame (`aes_block`) | 200 bytes  | 187 bytes        |
+
+The Blowfish flash figure includes its 4168-byte constant table. Put the context
+in static or heap storage. It is larger than the 4096-byte stack of the sample
+application.

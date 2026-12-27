@@ -15,8 +15,8 @@ uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulu
     return 0;
 #if !TC_RSA_ENABLE_USE
   const uint32_t pairs = TC_RSA_HASH_PAIRS_AT(PSS_ENCODE, modulus_bytes) |
-                         TC_RSA_HASH_PAIRS_AT(PSS_VERIFY, modulus_bytes) |
-                         TC_RSA_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, modulus_bytes) |
+                         TC_RSA_VERIFY_HASH_PAIRS_AT(PSS_VERIFY, modulus_bytes) |
+                         TC_RSA_VERIFY_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, modulus_bytes) |
                          TC_RSA_HASH_PAIRS_AT(PSS_SIGN_FULL, modulus_bytes) |
                          TC_RSA_HASH_PAIRS_AT(PSS_SIGN_CRT, modulus_bytes);
   if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))

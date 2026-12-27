@@ -46,7 +46,8 @@ TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_l
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
+#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH || TC_X509_NEEDS_CRL_EXTENSIONS ||                        \
+    TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
 TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                     TC_X509_authority_key_identifier* out)
 {

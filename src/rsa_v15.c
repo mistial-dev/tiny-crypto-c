@@ -14,7 +14,9 @@ uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulu
   if (!options || !tc_hash_info_get(options->hash, &info))
     return 0;
 #if TC_RSA_ENABLE_USE
-  const unsigned allowed = TC_RSA_ENABLED_WIDTHS;
+  /* Encoding and signing apply their own masks, which hold no
+   * verification-only width. */
+  const unsigned allowed = TC_RSA_VERIFY_WIDTHS;
 #else
   const tc_rsa_v15_widths widths = tc_rsa_v15_selection(options->hash);
   const unsigned allowed =

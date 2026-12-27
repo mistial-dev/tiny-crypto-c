@@ -281,8 +281,8 @@ static TC_RSA_result tc_rsa_verify_pss_cost(const TC_RSA_public_key* key,
                                             uint32_t* cost)
 {
   const size_t length = key->modulus.length;
-  const uint32_t pairs = prepared ? TC_RSA_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, length)
-                                  : TC_RSA_HASH_PAIRS_AT(PSS_VERIFY, length);
+  const uint32_t pairs = prepared ? TC_RSA_VERIFY_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, length)
+                                  : TC_RSA_VERIFY_HASH_PAIRS_AT(PSS_VERIFY, length);
   if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
     return TC_RSA_UNSUPPORTED;
   size_t padding_cost;

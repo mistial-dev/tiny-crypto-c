@@ -102,12 +102,8 @@ typedef struct {
 
 /* AVR builds keep descriptors in program memory, and the core copies one out
  * per public call. Define descriptors with this storage class. */
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_HASH_INFO_STORAGE PROGMEM
-#else
-#define TC_HASH_INFO_STORAGE
-#endif
+#include "progmem_internal.h"
+#define TC_HASH_INFO_STORAGE TC_FLASH_STORAGE
 
 /* Descriptors for the enabled SHA algorithms, defined in hash.c and sha512.c. */
 #if TC_ENABLE_SHA1
@@ -301,5 +297,50 @@ void tc_hash_store_be32_words(uint8_t* digest, const void* state, size_t words);
 void tc_hash_store_be64_words(uint8_t* digest, const void* state, size_t words);
 void tc_hash_store_le32_words(uint8_t* digest, const void* state, size_t words);
 
+#else  /* !TC_HASH_CORE_ENABLED */
+/* Without the hash core every lookup finds nothing. */
+typedef struct tc_hash_algorithm_info tc_hash_algorithm_info;
+
+static inline const tc_hash_algorithm_info* tc_hash_core_lookup(TC_hash_algorithm algorithm)
+{
+  (void)algorithm;
+  return NULL;
+}
+
+static inline TC_status tc_hash_core_init(const tc_hash_algorithm_info* info, void* context)
+{
+  (void)info;
+  (void)context;
+  return TC_ERROR;
+}
+
+static inline TC_status tc_hash_core_update(const tc_hash_algorithm_info* info, void* context,
+                                            const uint8_t* data, size_t length)
+{
+  (void)info;
+  (void)context;
+  (void)data;
+  (void)length;
+  return TC_ERROR;
+}
+
+static inline TC_status tc_hash_core_update_parts(const tc_hash_algorithm_info* info, void* context,
+                                                  const TC_bytes* parts, size_t count)
+{
+  (void)info;
+  (void)context;
+  (void)parts;
+  (void)count;
+  return TC_ERROR;
+}
+
+static inline TC_status tc_hash_core_final(const tc_hash_algorithm_info* info, void* context,
+                                           uint8_t* digest)
+{
+  (void)info;
+  (void)context;
+  (void)digest;
+  return TC_ERROR;
+}
 #endif /* TC_HASH_CORE_ENABLED */
 #endif

@@ -8,7 +8,9 @@
 #include "der_internal.h"
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
+#include "x509_profile_internal.h"
 #include "pki_extensions_internal.h"
+#include "pki_distribution_internal.h"
 #include "internal.h"
 
 #if TC_SCP_ENABLE_11
@@ -39,6 +41,10 @@ static int summary_slot(unsigned id)
     return TC_X509_SUMMARY_EXTENDED_KEY_USAGE;
   case TC_PKI_EXT_INHIBIT_ANY_POLICY:
     return TC_X509_SUMMARY_INHIBIT_ANY;
+  case TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER:
+    return TC_X509_SUMMARY_AUTHORITY_KEY;
+  case TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER:
+    return TC_X509_SUMMARY_SUBJECT_KEY;
   default:
     return -1;
   }
@@ -62,17 +68,81 @@ static TC_TLV_result summary_decode(TC_X509_extension_summary* summary, int slot
   }
 }
 
-static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
-                                  const TC_TLV_limits* limits, size_t* work,
-                                  TC_X509_extension_summary* out)
+/* Nonzero *present when authorityInfoAccess holds an id-ad-ocsp access
+ * method (RFC 5280 section 4.2.2.1). */
+static TC_TLV_result ocsp_access_present(TC_bytes value, const TC_TLV_limits* limits, size_t* work,
+                                         int* present)
 {
-  TC_TLV_reader reader;
-  TC_X509_extension extension;
-  TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
+  static const uint8_t ad_ocsp[] = {0x2b, 6, 1, 5, 5, 7, 48, 1};
+  TC_TLV_reader list, description;
+  TC_TLV_element item, method;
+  *present = 0;
+  if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  TC_bytes contents;
+  TC_TLV_result result = tc_der_sequence(value, &contents);
+  if (result == TC_TLV_OK)
+    result = tc_pki_contents_reader(&list, contents, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
-    const int slot = summary_slot(tc_pki_extension_id(&extension));
+  while ((result = tc_tlv_next(&list, &item)) == TC_TLV_OK) {
+    if (!tc_tlv_tag_is(&item, TC_ASN1_SEQUENCE) ||
+        tc_pki_contents_reader(&description, item.value, limits) != TC_TLV_OK ||
+        tc_pki_field(&description, 0x06, &method) != TC_TLV_OK)
+      return TC_TLV_INVALID;
+    if (tc_pki_equal(method.value, (TC_bytes){ad_ocsp, sizeof ad_ocsp}))
+      *present = 1;
+  }
+  return result == TC_TLV_END ? TC_TLV_OK : result;
+}
+
+/* RFC 9608 section 3: a certificate with noRevAvail is invalid as a CA, or
+ * with cRLDistributionPoints, freshestCRL or an OCSP access location. */
+static TC_TLV_result no_rev_avail_permitted(const TC_X509_extension_summary* summary,
+                                            int revocation_pointers, TC_bytes access,
+                                            const TC_TLV_limits* limits, size_t* work)
+{
+  if (revocation_pointers ||
+      (tc_x509_summary_has(summary, TC_X509_SUMMARY_BASIC_CONSTRAINTS) && summary->basic.ca))
+    return TC_TLV_INVALID;
+  if (!access.data)
+    return TC_TLV_OK;
+  int ocsp;
+  const TC_TLV_result result = ocsp_access_present(access, limits, work, &ocsp);
+  return result != TC_TLV_OK ? result : ocsp ? TC_TLV_INVALID : TC_TLV_OK;
+}
+
+static TC_TLV_result summary_fill(TC_TLV_reader* reader, const TC_TLV_limits* limits, size_t* work,
+                                  TC_X509_extension_summary* out)
+{
+  TC_X509_extension extension;
+  /* Pointers to revocation information, which noRevAvail excludes. */
+  static const uint8_t info_access[] = {0x2b, 6, 1, 5, 5, 7, 1, 1};
+  TC_bytes access = {NULL, 0};
+  int revocation_pointers = 0;
+  TC_TLV_result result;
+  while ((result = tc_pki_extension_next(reader, work, &extension)) == TC_TLV_OK) {
+    const unsigned id = tc_pki_extension_id(&extension);
+    const int slot = summary_slot(id);
+    if (id == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS || id == TC_PKI_EXT_FRESHEST_CRL)
+      revocation_pointers = 1;
+    if (tc_pki_equal(extension.oid, (TC_bytes){info_access, sizeof info_access}))
+      access = extension.value;
+    if (extension.critical && tc_x509_extension_never_critical(&extension))
+      out->misplaced_critical = 1;
+    if (id == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS && extension.critical) {
+      if (out->critical_distribution_points)
+        return TC_TLV_INVALID;
+      out->critical_distribution_points = 1;
+      continue;
+    }
+    if (id == TC_PKI_EXT_NO_REV_AVAIL) {
+      if (out->no_rev_avail || tc_der_null(extension.value) != TC_TLV_OK)
+        return TC_TLV_INVALID;
+      /* It has no summary slot, so a critical one also counts as unhandled
+       * below (RFC 9608 section 2). */
+      out->no_rev_avail = 1;
+    }
     if (slot < 0) {
       if (extension.critical)
         out->unknown_critical = 1;
@@ -80,6 +150,8 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
     }
     if (tc_x509_summary_has(out, (unsigned)slot))
       return TC_TLV_INVALID;
+    if (slot == TC_X509_SUMMARY_AUTHORITY_KEY)
+      out->authority_key_named = (uint8_t)tc_x509_names_authority_key(extension.value, limits);
     out->present |= (uint16_t)(1u << slot);
     if (extension.critical)
       out->critical |= (uint16_t)(1u << slot);
@@ -89,17 +161,19 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
     if (result != TC_TLV_OK)
       return result;
   }
-  return result == TC_TLV_END ? TC_TLV_OK : result;
+  if (result != TC_TLV_END)
+    return result;
+  return out->no_rev_avail ? no_rev_avail_permitted(out, revocation_pointers, access, limits, work)
+                           : TC_TLV_OK;
 }
 
-TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
-                                           const TC_TLV_limits* limits, size_t* work,
-                                           TC_X509_extension_summary* out)
+TC_TLV_result tc_x509_extensions_summarize_list(TC_TLV_reader* reader, const TC_TLV_limits* limits,
+                                                size_t* work, TC_X509_extension_summary* out)
 {
   /* The summary is filled in place to keep it off the stack, so a failure
    * wipes the partial result. */
   memset(out, 0, sizeof *out);
-  const TC_TLV_result result = summary_fill(certificate, limits, work, out);
+  const TC_TLV_result result = summary_fill(reader, limits, work, out);
   if (result != TC_TLV_OK) {
     memset(out, 0, sizeof *out);
     return result;
@@ -108,13 +182,44 @@ TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificat
   return TC_TLV_OK;
 }
 
+/* Parse every point of the certificate's cRLDistributionPoints. The summary
+ * keeps only its presence, so the value is read again here. */
+static TC_NOINLINE TC_TLV_result distribution_points_check(const TC_X509_certificate* certificate,
+                                                           const TC_TLV_limits* limits,
+                                                           const TC_TLV_frames* frames,
+                                                           size_t* work)
+{
+  TC_bytes value;
+  TC_TLV_reader points;
+  const TC_TLV_result result = tc_pki_extension_find_id(
+      certificate, TC_PKI_EXT_CRL_DISTRIBUTION_POINTS, limits, work, &value);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!value.data)
+    return TC_TLV_INVALID;
+  const tc_pki_tree_workspace tree = {frames->data, frames->capacity, work};
+  return tc_pki_distribution_points_check(value, limits, &tree, &points);
+}
+
+TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
+                                           const TC_TLV_limits* limits, size_t* work,
+                                           TC_X509_extension_summary* out)
+{
+  TC_TLV_reader reader;
+  const TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
+  if (result != TC_TLV_OK) {
+    memset(out, 0, sizeof *out);
+    return result;
+  }
+  return tc_x509_extensions_summarize_list(&reader, limits, work, out);
+}
+
 /* An EKU permits the requested purpose, or anyExtendedKeyUsage unless inhibited. */
 static TC_TLV_result extended_key_usage_permits(TC_bytes value, const tc_x509_path_usage* usage,
                                                 const tc_x509_extension_workspace* workspace,
                                                 const TC_TLV_limits* limits, size_t* work,
                                                 int* permitted)
 {
-  static const uint8_t any_eku[] = {0x55, 0x1d, TC_PKI_EXT_EXTENDED_KEY_USAGE, 0};
   size_t i, count;
   TC_TLV_result result;
   *permitted = !usage->purpose.length;
@@ -128,7 +233,7 @@ static TC_TLV_result extended_key_usage_permits(TC_bytes value, const tc_x509_pa
     const TC_bytes oid = workspace->oids[i];
     if (tc_pki_work_charge(work, oid.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    if ((!usage->inhibit_any_purpose && tc_pki_equal(oid, (TC_bytes){any_eku, sizeof any_eku})) ||
+    if ((!usage->inhibit_any_purpose && tc_pki_equal(oid, tc_x509_any_purpose_oid())) ||
         tc_pki_equal(oid, usage->purpose))
       *permitted = 1;
   }
@@ -251,6 +356,63 @@ static TC_TLV_result scp11_leaf_extensions(const TC_X509_certificate* certificat
 }
 #endif
 
+/* 1 when a present keyUsage suits the subject key. The rules bind issuers:
+ *
+ * - EC keys cannot encipher (RFC 8813 section 3).
+ * - X25519 and X448 keys only agree on keys (RFC 9295 section 3).
+ * - Ed25519 and Ed448 keys only sign, and a CA's must sign certificates
+ *   (RFC 9295 section 3).
+ * - ML-DSA keys need a signature bit and no encipherment or agreement bit
+ *   (RFC 9881 section 5).
+ * - RSASSA-PSS keys must allow some signature use (RFC 4055 section 1.2).
+ *   keyCertSign needs cA TRUE, which the caller checks. cRLSign alone is
+ *   accepted for a CRL issuer, which RFC 4055 leaves out.
+ *
+ * An rsaEncryption key supports every use, and an unknown key has no rule. */
+static int key_usage_suits_key(uint16_t usage, TC_key_type type, int ca)
+{
+  enum {
+    ENCIPHERS = TC_KEY_USAGE_KEY_ENCIPHERMENT | TC_KEY_USAGE_DATA_ENCIPHERMENT,
+    AGREES = TC_KEY_USAGE_KEY_AGREEMENT | TC_KEY_USAGE_ENCIPHER_ONLY | TC_KEY_USAGE_DECIPHER_ONLY,
+    SIGNS = TC_KEY_USAGE_DIGITAL_SIGNATURE | TC_KEY_USAGE_CONTENT_COMMITMENT |
+            TC_KEY_USAGE_CERT_SIGN | TC_KEY_USAGE_CRL_SIGN
+  };
+  switch (type) {
+  case TC_KEY_EC:
+    return !(usage & ENCIPHERS);
+  case TC_KEY_X25519:
+  case TC_KEY_X448:
+    return (usage & TC_KEY_USAGE_KEY_AGREEMENT) && !(usage & (ENCIPHERS | SIGNS));
+  case TC_KEY_ED25519:
+  case TC_KEY_ED448:
+    return (usage & (ca ? TC_KEY_USAGE_CERT_SIGN : SIGNS)) && !(usage & (ENCIPHERS | AGREES));
+#if TC_ENABLE_ML_DSA
+  case TC_KEY_ML_DSA_44:
+  case TC_KEY_ML_DSA_65:
+  case TC_KEY_ML_DSA_87:
+    return (usage & SIGNS) && !(usage & (ENCIPHERS | AGREES));
+#endif
+  case TC_KEY_RSA_PSS:
+    return (usage & SIGNS) != 0;
+  default:
+    return 1;
+  }
+}
+
+/* 1 when certificate index is self-signed (RFC 5280 section 3.2): its issuer
+ * shares its name and key. The names and signature were already chained, so
+ * equal encodings are enough. */
+static int self_signed(const tc_x509_path_input* input, size_t index,
+                       const TC_X509_certificate* certificate)
+{
+  const TC_X509_certificate* loaded = input->certificates ? input->certificates : input->cache;
+  const TC_X509_public_key* issuer = index           ? &loaded[index - 1].public_key
+                                     : input->anchor ? &input->anchor->public_key
+                                                     : NULL;
+  return issuer && tc_pki_equal(certificate->subject, certificate->issuer) &&
+         tc_pki_equal(certificate->public_key.key, issuer->key);
+}
+
 TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                       const tc_x509_path_usage* usage,
                                       const tc_x509_extension_workspace* workspace, size_t* work,
@@ -258,6 +420,9 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
 {
   const TC_X509_name_constraints unrestricted = {{NULL, 0}, {NULL, 0}};
   size_t i;
+  /* SCP11 certificates follow the GlobalPlatform profile that
+   * scp11_path_role checks. */
+  int profiled = 1;
   if (!tc_x509_path_source_valid(input) || !usage || !workspace || !work || !accepted ||
       !input->limits || !input->count || (usage->purpose.length && !usage->purpose.data) ||
       (usage->require_extended_key_usage && !usage->purpose.length) ||
@@ -268,6 +433,8 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
   if (usage->scp11_peer != 0 && usage->scp11_peer != TC_X509_PATH_SCP11_OCE &&
       usage->scp11_peer != TC_X509_PATH_SCP11_SD)
     return TC_TLV_ARGUMENT;
+  if (usage->scp11_peer)
+    profiled = 0;
 #endif
   if (input->count > input->max_certificates)
     return TC_TLV_LIMIT;
@@ -286,14 +453,29 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
     if (tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
       san = extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME];
     result = tc_x509_certificate_names_check_san(certificate, san, &unrestricted, input->limits,
-                                                 &workspace->names, work, &valid);
+                                                 &workspace->names, work, 0, &valid);
     if (result != TC_TLV_OK)
       return result;
     if (!valid) {
       *accepted = 0;
       return TC_TLV_OK;
     }
+    if (profiled && !tc_x509_profile_conforms(certificate, extensions, i + 1 < input->count,
+                                              self_signed(input, i, certificate), input->flags))
+      return TC_TLV_INVALID;
     int unhandled_critical = extensions->unknown_critical;
+    /* RFC 5280 4.2.1.13 allows a critical cRLDistributionPoints. Revocation
+     * checking processes it. */
+    if (extensions->critical_distribution_points) {
+      if (!usage->revocation_follows) {
+        unhandled_critical = 1;
+      } else {
+        result =
+            distribution_points_check(certificate, input->limits, &workspace->names.frames, work);
+        if (result != TC_TLV_OK)
+          return result;
+      }
+    }
 #if TC_SCP_ENABLE_11
     if (usage->scp11_peer && i + 1 == input->count) {
       result = scp11_leaf_extensions(certificate, input->limits, work, usage->scp11_peer);
@@ -344,6 +526,10 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
     /* nameConstraints and keyCertSign are CA-only (RFC 5280 4.2.1.9, 4.2.1.3). */
     if ((has_constraints || (has_usage && (extensions->key_usage & TC_KEY_USAGE_CERT_SIGN))) &&
         !extensions->basic.ca)
+      return TC_TLV_INVALID;
+    if (has_usage && !(input->flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) &&
+        !key_usage_suits_key(extensions->key_usage, certificate->public_key.type,
+                             extensions->basic.ca))
       return TC_TLV_INVALID;
     if (i + 1 == input->count &&
         ((usage->require_key_usage && !has_usage) ||

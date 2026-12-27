@@ -120,6 +120,23 @@ static inline void tc_mp_to_be(uint8_t* out, const tc_mp_word* words, size_t len
   }
 }
 
+/* Import length little-endian bytes into width bytes of limb storage, with the
+ * preconditions of tc_mp_from_be_padded. */
+static inline void tc_mp_from_le_padded(tc_mp_word* out, const uint8_t* bytes, size_t length,
+                                        size_t width)
+{
+  memset(out, 0, width);
+  for (size_t i = 0; i < length; ++i)
+    out[i / sizeof *out] |= (tc_mp_word)((tc_mp_wide)bytes[i] << (8 * (i % sizeof *out)));
+}
+
+/* Write the low length bytes of a limb array, little-endian. */
+static inline void tc_mp_to_le(uint8_t* out, const tc_mp_word* words, size_t length)
+{
+  for (size_t i = 0; i < length; ++i)
+    out[i] = (uint8_t)(words[i / sizeof *words] >> (8 * (i % sizeof *words)));
+}
+
 static inline tc_mp_word tc_mp_subtract(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
                                         size_t n)
 {

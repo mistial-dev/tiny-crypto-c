@@ -168,17 +168,10 @@ const tc_hash_algorithm_info tc_sha1_info TC_HASH_INFO_STORAGE = {
 
 #if TC_HASH_SHA256_CORE
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define HASH_K256_STORAGE PROGMEM
-#define HASH_K256_READ(i) pgm_read_dword(&K256[(i)])
-#else
-#define HASH_K256_STORAGE
-#define HASH_K256_READ(i) K256[(i)]
-#endif
+#include "progmem_internal.h"
 
 /* Round constants (ROM/Flash, 256 bytes) */
-static const uint32_t K256[64] HASH_K256_STORAGE = {
+static const uint32_t K256[64] TC_FLASH_STORAGE = {
     0x428A2F98U, 0x71374491U, 0xB5C0FBCFU, 0xE9B5DBA5U, 0x3956C25BU, 0x59F111F1U, 0x923F82A4U,
     0xAB1C5ED5U, 0xD807AA98U, 0x12835B01U, 0x243185BEU, 0x550C7DC3U, 0x72BE5D74U, 0x80DEB1FEU,
     0x9BDC06A7U, 0xC19BF174U, 0xE49B69C1U, 0xEFBE4786U, 0x0FC19DC6U, 0x240CA1CCU, 0x2DE92C6FU,
@@ -235,7 +228,7 @@ static void sha256_compress(void* chaining, const uint8_t* block)
 
   /* Rounds 0..15 */
   for (t = 0; t < 16; ++t) {
-    TC_SHA256_STEP(a, b, c, d, e, f, g, h, HASH_K256_READ(t), W[t]);
+    TC_SHA256_STEP(a, b, c, d, e, f, g, h, TC_FLASH_DWORD(&K256[t]), W[t]);
   }
 
   /* Rounds 16..63 */
@@ -243,7 +236,7 @@ static void sha256_compress(void* chaining, const uint8_t* block)
     uint32_t w = TC_SHA256_SSIG1(W[(t - 2U) & 15U]) + W[(t - 7U) & 15U] +
                  TC_SHA256_SSIG0(W[(t - 15U) & 15U]) + W[t & 15U];
     W[t & 15U] = w;
-    TC_SHA256_STEP(a, b, c, d, e, f, g, h, HASH_K256_READ(t), w);
+    TC_SHA256_STEP(a, b, c, d, e, f, g, h, TC_FLASH_DWORD(&K256[t]), w);
   }
 
   state[0] += a;

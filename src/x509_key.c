@@ -9,6 +9,8 @@
 #include "pki_internal.h"
 #include "pki_key_internal.h"
 #include "rsa_key_internal.h"
+#include "mldsa_internal.h"
+#include "pki_signature_oid_internal.h"
 #include <limits.h>
 #include <string.h>
 
@@ -140,6 +142,18 @@ static unsigned key_type(TC_bytes oid, TC_key_type* type)
       return TC_X509_KEY_TYPE_ED448;
     }
   }
+#if TC_ENABLE_ML_DSA
+  /* id-ml-dsa-44, -65 and -87, 2.16.840.1.101.3.4.3.17 to .19 (RFC 9881
+   * section 2). */
+  static const uint8_t ml_dsa[] = {TC_PKI_SIGALGS_OID};
+  if (oid.length == sizeof ml_dsa + 1 && !memcmp(oid.data, ml_dsa, sizeof ml_dsa)) {
+    const uint8_t last = oid.data[sizeof ml_dsa];
+    if (last >= 17 && last <= 19) {
+      *type = (TC_key_type)(TC_KEY_ML_DSA_44 + (last - 17));
+      return TC_X509_KEY_TYPE_ML_DSA;
+    }
+  }
+#endif
   *type = TC_KEY_UNKNOWN;
   return TC_X509_KEY_TYPE_UNKNOWN;
 }
@@ -197,11 +211,25 @@ static TC_TLV_result check_key(unsigned format, TC_X509_public_key* key)
     return TC_TLV_OK;
   }
 #endif
+#if TC_ENABLE_ML_DSA && TC_X509_KEY_NEEDED(ML_DSA)
+  case TC_X509_KEY_TYPE_ML_DSA: {
+    /* RFC 9881 sections 2 and 4: absent parameters and the FIPS 204 public key
+     * encoding of the parameter set. */
+    const size_t bytes = tc_mldsa_encoded_sizes(tc_mldsa_key_parameter_set(key->type)).public_key;
+    return key->algorithm.parameters.length || key->key.length != bytes ? TC_TLV_INVALID
+                                                                        : TC_TLV_OK;
+  }
+#endif
   default:
     (void)key;
     return TC_TLV_UNSUPPORTED;
   }
 }
+
+/* The key types this build reads. Without ML-DSA no OID yields its bit, and
+ * leaving the bit out of the mask lets the compiler drop the mask check. */
+#define KEY_TYPES_BUILT                                                                            \
+  (TC_ENABLE_ML_DSA ? TC_X509_KEY_TYPE_ALL : TC_X509_KEY_TYPE_ALL & ~TC_X509_KEY_TYPE_ML_DSA)
 
 static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_key* out)
 {
@@ -228,14 +256,14 @@ static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_k
 #if TC_X509_NEEDS_CERTIFICATE
 TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
-  return read_key(encoded, TC_X509_KEY_TYPE_ALL, out);
+  return read_key(encoded, KEY_TYPES_BUILT, out);
 }
 #endif
 
 #if TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES
 TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
-  const TC_TLV_result result = read_key(encoded, TC_X509_PUBLIC_KEY_TYPES, out);
+  const TC_TLV_result result = read_key(encoded, TC_X509_PUBLIC_KEY_TYPES & KEY_TYPES_BUILT, out);
   return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
 }
 #endif

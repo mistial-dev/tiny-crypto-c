@@ -131,6 +131,10 @@ TC_TLV_result tc_x509_crl_delta_select(const tc_x509_crl_signature_cache* signer
       continue;
     if (result != TC_TLV_OK)
       return result;
+    /* RFC 5280 section 5.2.3 requires the number in every CRL. Without it the
+     * delta cannot be combined, and ignoring it could lose a revocation. */
+    if (!(candidate.delta_info->present & TC_X509_CRL_EXT_NUMBER))
+      return TC_TLV_UNSUPPORTED;
     if (chosen.delta) {
       int order;
       result = tc_x509_crl_number_compare(candidate.delta_info->number, chosen.delta_info->number,

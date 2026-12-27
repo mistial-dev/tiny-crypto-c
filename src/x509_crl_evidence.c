@@ -31,6 +31,41 @@ TC_TLV_result tc_x509_crl_evidence_status(const TC_X509_crl_evidence* evidence,
   return TC_TLV_OK;
 }
 
+/* Set *order below zero when left is reported in place of right: the earlier
+ * revocation date, then a reason other than certificateHold, which a later CRL
+ * can lift (RFC 5280 section 5.3.1), then the lower reason code, then a match
+ * with an invalidity date, then the earlier one. */
+static TC_TLV_result crl_match_order(const TC_X509_crl_match* left, const TC_X509_crl_match* right,
+                                     int* order)
+{
+  TC_TLV_result result = tc_x509_time_compare(&left->revoked_at, &right->revoked_at, order);
+  if (result != TC_TLV_OK || *order)
+    return result;
+  *order = tc_pki_crl_reason_rank(left->reason) - tc_pki_crl_reason_rank(right->reason);
+  if (*order)
+    return TC_TLV_OK;
+  if (left->has_invalidity_date != right->has_invalidity_date)
+    *order = right->has_invalidity_date - left->has_invalidity_date;
+  else if (left->has_invalidity_date)
+    return tc_x509_time_compare(&left->invalidity_date, &right->invalidity_date, order);
+  return TC_TLV_OK;
+}
+
+TC_TLV_result tc_x509_crl_match_prefer(const TC_X509_crl_match* candidate, TC_X509_crl_match* best)
+{
+  if (!candidate->found)
+    return TC_TLV_OK;
+  int order = -1;
+  if (best->found) {
+    TC_TLV_result result = crl_match_order(candidate, best, &order);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  if (order < 0)
+    *best = *candidate;
+  return TC_TLV_OK;
+}
+
 TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
                                          const TC_X509_crl_evidence* right, int* equal)
 {
@@ -48,31 +83,13 @@ TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
     *equal = 0;
     return TC_TLV_OK;
   }
+  order = 0;
   if (a == TC_X509_REVOCATION_REVOKED) {
-    const TC_X509_crl_match* x = &left->revocation;
-    const TC_X509_crl_match* y = &right->revocation;
-    if (x->reason != y->reason || x->has_invalidity_date != y->has_invalidity_date) {
-      *equal = 0;
-      return TC_TLV_OK;
-    }
-    result = tc_x509_time_compare(&x->revoked_at, &y->revoked_at, &order);
+    result = crl_match_order(&left->revocation, &right->revocation, &order);
     if (result != TC_TLV_OK)
       return result;
-    if (order) {
-      *equal = 0;
-      return TC_TLV_OK;
-    }
-    if (x->has_invalidity_date) {
-      result = tc_x509_time_compare(&x->invalidity_date, &y->invalidity_date, &order);
-      if (result != TC_TLV_OK)
-        return result;
-      if (order) {
-        *equal = 0;
-        return TC_TLV_OK;
-      }
-    }
   }
-  *equal = 1;
+  *equal = !order;
   return TC_TLV_OK;
 }
 
@@ -181,7 +198,6 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
   const tc_pki_tree_workspace* tree = decode->tree;
   const TC_X509_name_workspace* names = decode->names;
   const unsigned shared = TC_X509_CRL_EXT_DISTRIBUTION | TC_X509_CRL_EXT_AUTHORITY;
-  const unsigned delta_required = TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA;
   TC_TLV_result result;
   int order, equal;
   if (!base || !delta || !base_info || !delta_info || !tree || !tree->work || !compatible)
@@ -194,7 +210,7 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
     return result;
   if ((base_info->present & TC_X509_CRL_EXT_DELTA) ||
       !(base_info->present & TC_X509_CRL_EXT_NUMBER) ||
-      (delta_info->present & delta_required) != delta_required ||
+      !(delta_info->present & TC_X509_CRL_EXT_DELTA) ||
       (base_info->present & shared) != (delta_info->present & shared)) {
     *compatible = 0;
     return TC_TLV_OK;
@@ -207,12 +223,14 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
     *compatible = 0;
     return TC_TLV_OK;
   }
-  result = tc_x509_crl_number_compare(base_info->number, delta_info->number, tree->work, &order);
-  if (result != TC_TLV_OK)
-    return result;
-  if (order >= 0) {
-    *compatible = 0;
-    return TC_TLV_OK;
+  if (delta_info->present & TC_X509_CRL_EXT_NUMBER) {
+    result = tc_x509_crl_number_compare(base_info->number, delta_info->number, tree->work, &order);
+    if (result != TC_TLV_OK)
+      return result;
+    if (order >= 0) {
+      *compatible = 0;
+      return TC_TLV_OK;
+    }
   }
   result = tc_x509_crl_scope_equal(base, base_info, delta, delta_info, limits, tree, names, &equal);
   if (result != TC_TLV_OK)
