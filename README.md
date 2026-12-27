@@ -68,6 +68,9 @@ It runs on [Arduino and PlatformIO](docs/building.md#platformio) boards,
 [ESP-IDF](docs/esp32-p4.md), the [Pico SDK](docs/embedded-sizes.md#use-it-with-the-pico-sdk) and
 [Flipper Zero](docs/flipper.md).
 
+[Seader](https://github.com/bettse/seader), a Flipper Zero app that reads HID iCLASS, DESFire and Seos
+credentials, uses Tiny-Crypto.
+
 ## Supported Algorithms
 
 | Operation                    | Algorithms and modes                              |
