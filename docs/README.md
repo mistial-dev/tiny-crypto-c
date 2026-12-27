@@ -8,7 +8,7 @@ Choose a Tiny-Crypto library for your application.
 
 - [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/) for C99 firmware and C++11 wrappers.
 - [Tiny-Crypto-Rust](https://tiny-crypto.mistial.dev/rust/) for `no_std` applications and raw C bindings.
-- [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) for .NET 8 applications.
+- [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) for .NET 8, 9, 10 and 11 applications.
 - [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/) for Python scripts and card readers.
 
 All four use the same native code. The [build instructions](building.md) and

@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# OpenPhysical.TinyCryptoNet · Cryptography and smart card protocols for .NET 8
+# OpenPhysical.TinyCryptoNet · Cryptography and smart card protocols for .NET
 
 OpenPhysical.TinyCryptoNet is the .NET library in the Tiny-Crypto family.
 Hash a message directly from a `ReadOnlySpan<byte>` into a buffer you own,
@@ -29,7 +29,9 @@ library with only the operations and key sizes your application uses.
   sessions while your application handles transport.
 
 The NuGet package supplies `OpenPhysical.TinyCryptoNet.dll` and XML API
-documentation. Build the native `tiny-crypto-c-ffi` library
+documentation for .NET 8, 9, 10 and 11. Microsoft ended support for .NET 8 and
+.NET 9 on [November 10, 2026](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core),
+so prefer .NET 10 or 11 for new applications. Build the native `tiny-crypto-c-ffi` library
 from the same revision for the application's OS and process architecture.
 The separate full-profile CI artifact bundles both libraries.
 
@@ -52,7 +54,7 @@ The native build selects which operations and key sizes are available.
 ## Quick Start
 
 From the 4.0.0 source root on Linux or macOS, use a C compiler, CMake 3.24+
-and the .NET 8 SDK. These commands create a temporary local package feed
+and the .NET 8 SDK or newer. These commands create a temporary local package feed
 and console project.
 
 ```sh
@@ -62,10 +64,13 @@ cmake -S . -B "$work/native" -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_ENABLE_SHA256=ON
 cmake --build "$work/native" --target tiny-crypto-c-ffi
 dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o "$work/feed"
-dotnet new console -f net8.0 -o "$work/demo" --no-restore
+dotnet new console -o "$work/demo" --no-restore
 dotnet add "$work/demo" package OpenPhysical.TinyCryptoNet --version 4.0.0 \
   --source "$work/feed" --package-directory "$work/packages"
 ```
+
+The demo targets the .NET version of your SDK. The package holds an assembly for each
+supported version up to that one.
 
 Replace `$work/demo/Program.cs` with this example.
 

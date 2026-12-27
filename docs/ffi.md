@@ -2041,12 +2041,14 @@ Use the handshake calls above to establish protected messaging.
 ## .NET
 
 Build the managed assembly from the repository root with the .NET 8 SDK or newer.
+The project targets .NET 8, 9, 10 and 11. Each SDK builds the versions up to its own, so use the
+.NET 11 SDK to build all four.
 
 ```sh
 dotnet build bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release
 ```
 
-Reference the project from a .NET 8 console application and deploy the matching
+Reference the project from a console application for one of these versions and deploy the matching
 native library beside the executable. This example prints the SHA-256 digest of
 `abc`. An unavailable digest returns a size of zero.
 
@@ -2063,11 +2065,14 @@ Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
 ```
 
 The full-profile CI artifact for your OS and process architecture includes
-`OpenPhysical.TinyCryptoNet.dll`, its XML documentation and the native shared
-library. Reference the assembly, keep the XML file beside it and copy the native
+the native shared library and one folder for each .NET version, such as `net10.0`. Each folder holds
+`OpenPhysical.TinyCryptoNet.dll` and its XML documentation. Reference the assembly for your
+application's version, keep the XML file beside it and copy the native
 library to your application's output directory.
 
-Install the .NET 8 SDK, Python 3.9 or newer and Rust to build and test the same artifact locally.
+Install Python 3.9 or newer, Rust and a .NET SDK for each version you want to test, from 8 to 11,
+to build and test the artifact locally. The script tests every version whose SDK is installed and
+reports the ones it skips. Pass `--dotnet-frameworks net10.0 net11.0` to require specific versions.
 This host profile enables 128-, 192- and 256-bit keys for AES-CMAC generation
 and verification and for each half of the AES-SIV key. The native defaults
 use the configured AES key width.
@@ -2295,7 +2300,8 @@ and the link probe. `python3 tests/test_binding_parity.py` checks both files.
 
 ## Interop examples
 
-Run `python3 tests/ffi/matrix.py` with Python 3.9 or newer, Rust and the .NET 8 SDK.
+Run `python3 tests/ffi/matrix.py` with Python 3.9 or newer, Rust and at least one .NET SDK from
+8 to 11.
 All three clients exercise the enabled, disabled, card and full profiles.
 The card profile checks NEXGEN validation with CRL-only revocation checking.
 Each client checks version, layout, and rejected calls. The enabled and full profiles

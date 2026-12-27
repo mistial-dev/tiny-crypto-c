@@ -4,6 +4,17 @@
 
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `OpenPhysical.TinyCryptoNet` includes assemblies for .NET 9, 10 and 11 beside .NET 8. Building all
+  four from source needs the .NET 11 SDK. An older SDK builds the versions it supports.
+
+### Changed
+
+- The `tiny-crypto-dotnet` CI artifacts hold one folder of managed files for each .NET version.
+
 ## 4.0.0
 
 This release changes the C API and the host ABI, which is now version 4. Rebuild every client. See
