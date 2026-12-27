@@ -174,7 +174,7 @@ This release changes the C API and the host ABI, which is now version 4. Rebuild
 - Safe Rust trust anchors built from certificates keep the certificate version and validity period,
   so path validation checks them as C does. Before, an expired or `cA` FALSE root passed.
   `TrustAnchorList` records in Rust FFI, Python and .NET report the same three values, and the host
-  row grew to 52 slots.
+  row grew to 54 slots.
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
 - An authenticated CRL without cRLNumber now blocks a good result with `TC_TLV_UNSUPPORTED`, even
