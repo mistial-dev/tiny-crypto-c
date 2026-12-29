@@ -81,7 +81,7 @@ Largest PKI stack frame, including name and path processing: 234 bytes.
 | Empty firmware | 510 | 1.56% | 122 | 5.96% | 0 / 0 |
 | AES-128 CTR | 2,122 | 6.48% | 126 | 6.15% | 0 / 0 |
 | AES-128 CBC | 2,580 | 7.87% | 122 | 5.96% | 0 / 0 |
-| AES-128 GCM, bitwise GHASH | 5,628 | 17.18% | 210 | 10.25% | 0 / 0 |
+| AES-128 GCM, bitwise GHASH | 5,610 | 17.12% | 210 | 10.25% | 0 / 0 |
 | AES-128 CCM | 4,634 | 14.14% | 210 | 10.25% | 0 / 0 |
 | AES-128 EAX | 3,022 | 9.22% | 186 | 9.08% | 0 / 0 |
 | AES-128 CMAC | 2,396 | 7.31% | 194 | 9.47% | 0 / 0 |

@@ -53,3 +53,37 @@ refresh the report, run the following commands with both toolchains available.
 python3 tools/sbox_benchmark.py --write
 make benchmark-report
 ```
+
+To compare fast AES-128 CBC with `TC_AES_WIDE_OPS` off and on, run the following
+command. This mode cannot be combined with `--write`. The default run still checks
+all seven original counts with wide AES rounds disabled.
+
+```sh
+python3 tools/sbox_benchmark.py --compare-wide
+```
+
+The fixture treats the same 256 ascending bytes as plaintext for encryption and
+ciphertext for decryption. Each operation includes key and IV setup and checks
+the result against an independent OpenSSL reference. The counts are guest
+instructions. Device cycles depend on the target and memory system. Compare
+[linked flash and caller storage](flipper-resources.md#fast-aes-comparison)
+before selecting wide operations.
+
+## Keep unused operations out of an embedded image
+
+For a GNU Arm firmware target named `firmware`, enable split sections before
+adding the library, then turn on linker garbage collection for the application.
+
+```cmake
+set(TINY_CRYPTO_BUILD_SPLIT_SECTIONS ON CACHE BOOL "Split library functions and data")
+add_subdirectory(lib/tiny-crypto-c)
+target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
+target_link_options(firmware PRIVATE -Wl,--gc-sections)
+```
+
+Run `bash tests/arm_sections.sh` with the PlatformIO Arm toolchain above on
+`PATH`. It builds the same desktop configuration with Unicode name matching
+disabled, first without split sections and then with them. Both links use
+garbage collection. The check compares the generated feature headers, enforces
+separate flash budgets for SHA-256, SHA-512 and X.509 name equality, and confirms
+a configured AES block callback survives the final link.

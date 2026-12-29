@@ -802,8 +802,8 @@ jobs:
           pip install platformio==6.1.19
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             pio pkg install --global --tool "platformio/toolchain-atmelavr@1.70300.191015"
-            pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
           fi
+          pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
       - name: Cache the budget compiler
         id: avr-gcc-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -854,8 +854,7 @@ jobs:
       - name: Validate fixtures and check benchmark report
         if: github.event_name != 'pull_request'
         run: make benchmark-report-check
-      - name: Check Cortex-M4 linker removal and ASCII name budgets
-        if: github.event_name != 'pull_request'
+      - name: Check Cortex-M4 split sections, callbacks and flash budgets
         run: |
           export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
           bash tests/arm_sections.sh
