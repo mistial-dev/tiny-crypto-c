@@ -136,8 +136,19 @@ static inline int tc_internal_parts_valid(const TC_bytes* parts, size_t count, c
 
 static inline void tc_internal_xor(uint8_t* dst, const uint8_t* src, size_t length)
 {
-  size_t i;
-  for (i = 0; i < length; ++i)
+  size_t i = 0;
+#if defined(__ARM_FEATURE_UNALIGNED) && !defined(__OPTIMIZE_SIZE__) && TC_PROFILE_VALUE(0, 0, 1, 1)
+  /* Unaligned word access is a single load or store on these cores. */
+  for (; length - i >= 4; i += 4) {
+    uint32_t a;
+    uint32_t b;
+    memcpy(&a, dst + i, 4);
+    memcpy(&b, src + i, 4);
+    a ^= b;
+    memcpy(dst + i, &a, 4);
+  }
+#endif
+  for (; i < length; ++i)
     dst[i] ^= src[i];
 }
 

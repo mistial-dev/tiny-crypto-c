@@ -194,7 +194,7 @@ tc_add_linked_test(test_scp03_exchange_runtime_sbox tiny-crypto-c-test-aes-runti
   examples/scp03_exchange.c)
 
 # The opt-in S-box modes run the whole AES suite with the default key size.
-foreach(sbox_mode packed runtime-words)
+foreach(sbox_mode packed runtime-words fast)
   string(TOUPPER ${sbox_mode} sbox_macro)
   string(REPLACE "-" "_" sbox_macro ${sbox_macro})
   tc_add_test_library(tiny-crypto-c-test-aes-${sbox_mode}
@@ -209,7 +209,7 @@ foreach(sbox_mode packed runtime-words)
     TC_AES_ENABLE_EAX=1 TC_AES_ENABLE_EAX_PRIME=0 TC_AES_ENABLE_SIV=1
     TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1
     TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_${sbox_macro} TC_AES_GCM_GHASH_MODE=0
-    TC_AES_WIDE_OPS=0 TC_AES_TINY=0 TC_AES_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>
+    TC_AES_WIDE_OPS=$<STREQUAL:${sbox_mode},fast> TC_AES_TINY=0 TC_AES_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>
     TC_KDF_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>)
 endforeach()
 

@@ -366,7 +366,7 @@ TC_TEST(test_secure_zero_and_clear)
 #endif
 #endif
 
-#if TC_AES_ENABLE_ECB
+#if TC_AES_PUBLIC_ECB
 TC_TEST(test_ecb)
 {
   struct TC_AES_ctx ctx;
@@ -374,13 +374,17 @@ TC_TEST(test_ecb)
 
   test_initialize_sbox();
   TC_AES_init(&ctx, (TC_bytes){TEST_KEY, TC_AES_KEYLEN});
+#if TC_AES_ENABLE_ECB_ENCRYPT
   memcpy(buffer, nist_plaintext, TC_AES_BLOCKLEN);
   munit_assert_int(TC_AES_ECB_encrypt(&ctx.key, (TC_buffer){buffer, TC_AES_BLOCKLEN}), ==, TC_OK);
   munit_assert_memory_equal(TC_AES_BLOCKLEN, buffer, TEST_ECB_CIPHERTEXT);
-
+#else
+  memcpy(buffer, TEST_ECB_CIPHERTEXT, TC_AES_BLOCKLEN);
+#endif
+#if TC_AES_ENABLE_ECB_DECRYPT
   munit_assert_int(TC_AES_ECB_decrypt(&ctx.key, (TC_buffer){buffer, TC_AES_BLOCKLEN}), ==, TC_OK);
   munit_assert_memory_equal(TC_AES_BLOCKLEN, buffer, nist_plaintext);
-
+#endif
   return MUNIT_OK;
 }
 #endif
@@ -1621,7 +1625,7 @@ static MunitTest test_suite_tests[] = {
     {"/mode-overlap", test_mode_overlap, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/iv-required", test_iv_required, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
-#if TC_AES_ENABLE_ECB
+#if TC_AES_PUBLIC_ECB
     {"/ecb", test_ecb, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_AES_ENABLE_CBC

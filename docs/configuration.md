@@ -823,6 +823,11 @@ bytes at once in one 32-bit word, which suits cores with wide registers and cost
 the same convention: its `constant-time` mode computes all eight S-boxes algebraically and reduces
 flash use, while `fast` uses the eight combined S-box/permutation tables.
 
+With `TINY_CRYPTO_AES_SBOX_MODE=fast`, `TINY_CRYPTO_AES_WIDE_OPS=ON` selects 32-bit
+rounds on little-endian targets with at least 32-bit pointers and compiler byte-order
+macros. The default and micro profiles leave wide operations off to save flash.
+This option also controls automatic GHASH selection. It never selects the fast S-box.
+
 Build the library and every consumer with the same `TC_DES_SBOX_MODE`. Each round key
 uses two 32-bit words in fast mode and six bytes in constant-time mode. A mismatch
 changes the context layout. See [Cortex-M4 instruction counts](benchmarks.md#speed-by-s-box-mode).

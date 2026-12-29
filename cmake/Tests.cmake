@@ -936,16 +936,29 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_CTR=1 TC_AES_ENABLE_OFB=1)
   tc_add_c_test(test_aes_mode_failure tiny-crypto-c-test-aes-modes tests/aes/mode_failure.c
     src/aes_modes.c src/block_modes.c)
-  tc_add_test_library(tiny-crypto-c-test-aes-hardware
-    src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
-    src/aes_mac.c src/aes_cmac.c)
-  target_compile_definitions(tiny-crypto-c-test-aes-hardware PUBLIC
-    TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0
-    TC_AES_ENABLE_ECB_ENCRYPT=1 TC_AES_ENABLE_ECB_DECRYPT=1
-    TC_AES_ENABLE_CBC_ENCRYPT=1 TC_AES_ENABLE_CMAC=1
-    TC_AES_HARDWARE_BLOCK=1 TC_AES_HARDWARE_CBC_ENCRYPT=1
-    TC_AES_HARDWARE_CBC_MAC=1 TC_AES_HARDWARE_DECRYPT_BLOCK=1)
+  tc_add_test_library(tiny-crypto-c-test-aes-decrypt-only
+    src/common.c src/aes.c src/aes_modes.c src/block_modes.c)
+  target_compile_definitions(tiny-crypto-c-test-aes-decrypt-only PUBLIC
+    TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0 TC_AES_ENABLE_ECB_DECRYPT=1
+    TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_FAST TC_AES_WIDE_OPS=1)
+  tc_add_c_test(test_aes_decrypt_only tiny-crypto-c-test-aes-decrypt-only tests/aes/test.c)
+  # Fast mode has its own rounds, which must reach the hooks too.
+  foreach(tc_suffix IN ITEMS "" "-fast")
+    tc_add_test_library(tiny-crypto-c-test-aes-hardware${tc_suffix}
+      src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
+      src/aes_mac.c src/aes_cmac.c)
+    target_compile_definitions(tiny-crypto-c-test-aes-hardware${tc_suffix} PUBLIC
+      TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0
+      TC_AES_ENABLE_ECB_ENCRYPT=1 TC_AES_ENABLE_ECB_DECRYPT=1
+      TC_AES_ENABLE_CBC_ENCRYPT=1 TC_AES_ENABLE_CMAC=1
+      TC_AES_HARDWARE_BLOCK=1 TC_AES_HARDWARE_CBC_ENCRYPT=1
+      TC_AES_HARDWARE_CBC_MAC=1 TC_AES_HARDWARE_DECRYPT_BLOCK=1)
+  endforeach()
+  target_compile_definitions(tiny-crypto-c-test-aes-hardware-fast PUBLIC
+    TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_FAST TC_AES_WIDE_OPS=1)
   tc_add_c_test(test_aes_hardware_block tiny-crypto-c-test-aes-hardware
+    tests/aes/hardware_block.c)
+  tc_add_c_test(test_aes_hardware_block_fast tiny-crypto-c-test-aes-hardware-fast
     tests/aes/hardware_block.c)
   tc_add_test_library(tiny-crypto-c-test-aes-hardware-mix
     src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
@@ -2336,6 +2349,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_mac_core tiny-crypto-c-test tests/aes/mac_core.c)
   tc_add_aes_test(test_aes_192 tiny-crypto-c-test-aes192)
   tc_add_aes_test(test_aes_256 tiny-crypto-c-test-aes256)
+  tc_add_aes_test(test_aes_fast_wide tiny-crypto-c-test-aes-fast)
   tc_add_aes_test(test_aes_packed tiny-crypto-c-test-aes-packed)
   tc_add_aes_test(test_aes_runtime_words tiny-crypto-c-test-aes-runtime-words)
   tc_add_c_test(test_aes_runtime_words_sbox tiny-crypto-c-test-aes-runtime-words

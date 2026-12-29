@@ -464,8 +464,20 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv)
 }
 #endif
 
+/* Fast mode on a little-endian 32-bit core: the state is four column words,
+ * row r in bits 8r. The S-box stays the 256-octet table that fast mode already
+ * indexes with secrets; no further tables are added. */
+#if TC_AES_WIDE_OPS && TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST && !defined(__AVR__) &&           \
+    defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) &&                                 \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && UINTPTR_MAX >= 0xffffffffu
+#define TC_AES_WORD_ROUNDS 1
+#else
+#define TC_AES_WORD_ROUNDS 0
+#endif
+
 #if TC_AES_NEED_FORWARD || TC_AES_NEED_INVERSE
 
+#if !TC_AES_WORD_ROUNDS
 /* Add the selected round key to the state. */
 static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* round_key)
 {
@@ -495,10 +507,52 @@ static void tc_aes_mix_columns(state_t* state)
     (*state)[i][3] ^= Tm ^ Tmp;
   }
 }
+#else
+/* Keep the four columns in registers even when building with -Os. */
+#if defined(__GNUC__)
+#define TC_AES_INLINE static inline __attribute__((always_inline))
+#else
+#define TC_AES_INLINE static inline
+#endif
 
+TC_AES_INLINE uint32_t tc_aes_load(const void* bytes)
+{
+  uint32_t word;
+  memcpy(&word, bytes, 4);
+  return word;
+}
+
+TC_AES_INLINE uint32_t tc_aes_ror(uint32_t word, unsigned count)
+{
+  return (word >> count) | (word << (32u - count));
+}
+
+TC_AES_INLINE uint32_t tc_aes_xtime_word(uint32_t word)
+{
+  return ((word & 0x7f7f7f7fu) << 1) ^ (((word >> 7) & 0x01010101u) * 0x1bu);
+}
+
+TC_AES_INLINE uint32_t tc_aes_mix_word(uint32_t word)
+{
+  const uint32_t next = tc_aes_ror(word, 8);
+  const uint32_t pair = word ^ next;
+  return tc_aes_xtime_word(pair) ^ next ^ tc_aes_ror(pair, 16);
+}
+
+/* Byte substitution and row shift together: rows 0..3 of one output column
+ * come from the four input columns a, b, c and d. */
+TC_AES_INLINE uint32_t tc_aes_sub_column(const uint8_t* table, uint32_t a, uint32_t b, uint32_t c,
+                                         uint32_t d)
+{
+  return (uint32_t)table[a & 0xffu] | ((uint32_t)table[(b >> 8) & 0xffu] << 8) |
+         ((uint32_t)table[(c >> 16) & 0xffu] << 16) | ((uint32_t)table[d >> 24] << 24);
+}
+#undef TC_AES_INLINE
+#endif
 #endif
 
 #if TC_AES_NEED_FORWARD
+#if !TC_AES_WORD_ROUNDS
 static void tc_aes_sub_bytes(state_t* state)
 {
   uint8_t row;
@@ -532,6 +586,8 @@ static void tc_aes_shift_rows(state_t* state)
   (*state)[1][3] = temp;
 }
 
+#endif
+
 TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
 #if TC_AES_HARDWARE_BLOCK
@@ -540,6 +596,37 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
   if (hardware_status != TC_RESULT_UNSUPPORTED)
     return hardware_status == TC_OK ? TC_OK : TC_ERROR;
 #endif
+#if TC_AES_WORD_ROUNDS
+  uint8_t* bytes = (uint8_t*)state;
+  uint32_t a = tc_aes_load(bytes) ^ tc_aes_load(round_key);
+  uint32_t b = tc_aes_load(bytes + 4) ^ tc_aes_load(round_key + 4);
+  uint32_t c = tc_aes_load(bytes + 8) ^ tc_aes_load(round_key + 8);
+  uint32_t d = tc_aes_load(bytes + 12) ^ tc_aes_load(round_key + 12);
+  unsigned round;
+
+  for (round = 1;; ++round) {
+    const uint32_t e = tc_aes_sub_column(sbox, a, b, c, d);
+    const uint32_t f = tc_aes_sub_column(sbox, b, c, d, a);
+    const uint32_t g = tc_aes_sub_column(sbox, c, d, a, b);
+    const uint32_t h = tc_aes_sub_column(sbox, d, a, b, c);
+    round_key += 16;
+    if (round == rounds) {
+      a = e ^ tc_aes_load(round_key);
+      b = f ^ tc_aes_load(round_key + 4);
+      c = g ^ tc_aes_load(round_key + 8);
+      d = h ^ tc_aes_load(round_key + 12);
+      break;
+    }
+    a = tc_aes_mix_word(e) ^ tc_aes_load(round_key);
+    b = tc_aes_mix_word(f) ^ tc_aes_load(round_key + 4);
+    c = tc_aes_mix_word(g) ^ tc_aes_load(round_key + 8);
+    d = tc_aes_mix_word(h) ^ tc_aes_load(round_key + 12);
+  }
+  memcpy(bytes, &a, 4);
+  memcpy(bytes + 4, &b, 4);
+  memcpy(bytes + 8, &c, 4);
+  memcpy(bytes + 12, &d, 4);
+#else
   uint8_t round = 0;
   tc_aes_add_round_key(0, state, round_key);
 
@@ -553,6 +640,7 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
     tc_aes_add_round_key(round, state, round_key);
   }
   tc_aes_add_round_key(rounds, state, round_key);
+#endif
   return TC_OK;
 }
 
@@ -563,6 +651,7 @@ TC_status tc_aes_cipher(state_t* state, const uint8_t* round_key)
 #endif
 
 #if TC_AES_NEED_INVERSE
+#if !TC_AES_WORD_ROUNDS
 #if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_PACKED
 static uint8_t tc_aes_inverse_sbox_value(uint8_t num)
 {
@@ -643,6 +732,7 @@ static void tc_aes_inverse_shift_rows(state_t* state)
   (*state)[3][3] = temp;
 }
 
+#endif
 TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
 #if TC_AES_HARDWARE_DECRYPT_BLOCK
@@ -651,6 +741,47 @@ TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_
   if (hardware_status != TC_RESULT_UNSUPPORTED)
     return hardware_status == TC_OK ? TC_OK : TC_ERROR;
 #endif
+#if TC_AES_WORD_ROUNDS
+  uint8_t* bytes = (uint8_t*)state;
+  const uint8_t* key = round_key + 16u * rounds;
+  uint32_t a = tc_aes_load(bytes) ^ tc_aes_load(key);
+  uint32_t b = tc_aes_load(bytes + 4) ^ tc_aes_load(key + 4);
+  uint32_t c = tc_aes_load(bytes + 8) ^ tc_aes_load(key + 8);
+  uint32_t d = tc_aes_load(bytes + 12) ^ tc_aes_load(key + 12);
+  unsigned round;
+
+  for (round = rounds - 1u;; --round) {
+    uint32_t e = tc_aes_sub_column(rsbox, a, d, c, b);
+    uint32_t f = tc_aes_sub_column(rsbox, b, a, d, c);
+    uint32_t g = tc_aes_sub_column(rsbox, c, b, a, d);
+    uint32_t h = tc_aes_sub_column(rsbox, d, c, b, a);
+    key -= 16;
+    e ^= tc_aes_load(key);
+    f ^= tc_aes_load(key + 4);
+    g ^= tc_aes_load(key + 8);
+    h ^= tc_aes_load(key + 12);
+    if (round == 0) {
+      a = e;
+      b = f;
+      c = g;
+      d = h;
+      break;
+    }
+    /* InvMixColumns: whiten by 4*(a^c) and 4*(b^d), then MixColumns. */
+    e ^= tc_aes_xtime_word(tc_aes_xtime_word(e ^ tc_aes_ror(e, 16)));
+    f ^= tc_aes_xtime_word(tc_aes_xtime_word(f ^ tc_aes_ror(f, 16)));
+    g ^= tc_aes_xtime_word(tc_aes_xtime_word(g ^ tc_aes_ror(g, 16)));
+    h ^= tc_aes_xtime_word(tc_aes_xtime_word(h ^ tc_aes_ror(h, 16)));
+    a = tc_aes_mix_word(e);
+    b = tc_aes_mix_word(f);
+    c = tc_aes_mix_word(g);
+    d = tc_aes_mix_word(h);
+  }
+  memcpy(bytes, &a, 4);
+  memcpy(bytes + 4, &b, 4);
+  memcpy(bytes + 8, &c, 4);
+  memcpy(bytes + 12, &d, 4);
+#else
   uint8_t round = 0;
   tc_aes_add_round_key(rounds, state, round_key);
 
@@ -663,9 +794,9 @@ TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_
     }
     tc_aes_inverse_mix_columns(state);
   }
+#endif
   return TC_OK;
 }
-
 #endif
 
 #if TC_AES_CAVP
