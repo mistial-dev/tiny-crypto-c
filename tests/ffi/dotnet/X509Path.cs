@@ -51,6 +51,21 @@ internal static unsafe partial class Program
         }
         else RequireUnsupported(() => job.OcspRequest(card, issuer, limits));
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
+        // Warm up after a failed call. Reusing scratch must leave prior reports owned by the caller.
+        ReadOnlyMemory<byte>[] chain = [issuer];
+        var recovered = job.Validate(card, root, chain, policy);
+        Require(recovered.IntermediateIndices is [0] &&
+            !ReferenceEquals(ordered.IntermediateIndices, recovered.IntermediateIndices) &&
+            bare.Policies[0].AsSpan().SequenceEqual(Convert.FromHexString("2B0601040181E35202010311")),
+            "Path reports changed after workspace reuse.");
+
+        // A fresh array of native policy spans alone would exhaust this allocation budget.
+        long descriptorBytes = (long)new PathCapacity().Policies * 2 * IntPtr.Size;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 4; ++i)
+            job.Validate(card, root, chain, policy);
+        Require(GC.GetAllocatedBytesForCurrentThread() - start < 4 * descriptorBytes,
+            "Path validation allocated a new policy buffer per call.");
     }
 
     /// <summary>An authenticated "unknown" is its own status, never good.</summary>

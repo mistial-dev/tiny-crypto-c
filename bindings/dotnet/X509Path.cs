@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -191,36 +192,46 @@ public sealed unsafe class PathWorkspace : IDisposable
         using var issuers = new PinnedParts(candidates);
         using var initial = new PinnedParts(policy.InitialPolicies.Span);
         var row = new nuint[4 + candidates.Length];
-        var accepted = new NativeBytes[policies];
         var job = storage.View();
         var at = policy.At.UtcDateTime;
-        fixed (byte* leaf = target, key = spki, oid = policy.Purpose.Span)
-        fixed (NativeBytes* a = roots.Descriptors, c = issuers.Descriptors, p = initial.Descriptors,
-            results = accepted)
-        fixed (nuint* output = row)
+        var rental = ArrayPool<NativeBytes>.Shared.Rent(policies);
+        try
         {
-            var trust = new NativeTrust
+            // A pooled array can be larger than the caller's policy limit.
+            var accepted = rental.AsSpan(0, policies);
+            fixed (byte* leaf = target, key = spki, oid = policy.Purpose.Span)
+            fixed (NativeBytes* a = roots.Descriptors, c = issuers.Descriptors, p = initial.Descriptors,
+                results = accepted)
+            fixed (nuint* output = row)
             {
-                Anchors = a, AnchorCount = (nuint)anchors.Length,
-                Candidates = c, CandidateCount = (nuint)candidates.Length,
-                Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
-                Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
-                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
-                PathFlags = (uint)policy.Exceptions
-            };
-            trust.SetMaxDepth(policy.MaxDepth);
-            Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
-                new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
-                policy.Flags | (policy.BaselineRequirements
-                    ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
-                policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
-                (nuint)row.Length, results, (nuint)accepted.Length));
-            if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
-                throw new InvalidOperationException("Invalid path report.");
-            var selected = new byte[(int)row[2]][];
-            for (int i = 0; i < selected.Length; ++i)
-                selected[i] = new ReadOnlySpan<byte>(accepted[i].Data, checked((int)accepted[i].Length)).ToArray();
-            return new PathReport(row[1], row.AsSpan(4, (int)row[3]).ToArray(), selected, row[0]);
+                var trust = new NativeTrust
+                {
+                    Anchors = a, AnchorCount = (nuint)anchors.Length,
+                    Candidates = c, CandidateCount = (nuint)candidates.Length,
+                    Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
+                    Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
+                    Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
+                    PathFlags = (uint)policy.Exceptions
+                };
+                trust.SetMaxDepth(policy.MaxDepth);
+                Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
+                    new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
+                    policy.Flags | (policy.BaselineRequirements
+                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                    policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
+                    (nuint)row.Length, results, (nuint)accepted.Length));
+                if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
+                    throw new InvalidOperationException("Invalid path report.");
+                var selected = new byte[(int)row[2]][];
+                for (int i = 0; i < selected.Length; ++i)
+                    selected[i] = new ReadOnlySpan<byte>(accepted[i].Data, checked((int)accepted[i].Length)).ToArray();
+                return new PathReport(row[1], row.AsSpan(4, (int)row[3]).ToArray(), selected, row[0]);
+            }
+        }
+        finally
+        {
+            // Descriptors borrow native storage. Only the copied OIDs outlive this call.
+            ArrayPool<NativeBytes>.Shared.Return(rental, clearArray: true);
         }
     }
 
