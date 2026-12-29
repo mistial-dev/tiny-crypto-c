@@ -21,10 +21,12 @@ void tc_benchmark_consume(const void* value);
 static inline void tc_benchmark_profile(void)
 {
   printf("compiler=%s build=%s sanitizer=%s AES=%d key_bits=%d aes_sbox=%d "
-         "ghash=%d wide=%d DES=%d des_sbox=%d\n",
+         "ghash=%d wide=%d DES=%d des_sbox=%d resource=%d SHA256=%d SHA512=%d "
+         "CMS=%d X509=%d duration=%.6f\n",
          TC_BENCHMARK_COMPILER, TC_BENCHMARK_BUILD_TYPE, TC_BENCHMARK_SANITIZE, TC_ENABLE_AES,
          TC_AES_KEY_BITS, TC_AES_SBOX_MODE, TC_AES_GCM_GHASH_MODE, TC_AES_WIDE_OPS, TC_ENABLE_DES,
-         TC_DES_SBOX_MODE);
+         TC_DES_SBOX_MODE, TC_RESOURCE_PROFILE, TC_ENABLE_SHA256, TC_ENABLE_SHA512, TC_ENABLE_CMS,
+         TC_ENABLE_X509, (double)TC_BENCHMARK_SECONDS);
 #if TC_ENABLE_AES && TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif

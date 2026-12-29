@@ -65,6 +65,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter QUIET)
   endif()
   if(Python3_Interpreter_FOUND)
+    add_test(NAME test_benchmark_pairs COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark_pairs.py)
     add_test(NAME test_benchmark_report
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark_report.py)
     add_test(NAME test_embedded_sizes COMMAND ${Python3_EXECUTABLE}

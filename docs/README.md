@@ -50,7 +50,8 @@ Check [config.h](../src/tiny_crypto/config.h) for defaults and dependencies.
 
 ## Examples and automated checks
 
-[Build an example](examples.md), check [program sizes on RP2350 and STM32WB55](embedded-sizes.md) or
+[Build an example](examples.md), [compare host benchmarks](host-benchmarks.md),
+check [program sizes on RP2350 and STM32WB55](embedded-sizes.md) or
 [reproduce the embedded measurements](benchmarking.md).
 
 | Example                                                                                                                              | How it is checked                                                                                                |

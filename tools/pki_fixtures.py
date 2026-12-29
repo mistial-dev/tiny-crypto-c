@@ -82,6 +82,35 @@ def benchmark_certificate(key_kind, bits):
         extension("551d13", seq()), extension("551d0f", tlv(3, b"\x07\x80"), 255)])
 
 
+def benchmark_cms(payload, attached, distinct):
+    """Two synthetic SignerInfos with real content digests and placeholder signatures."""
+    import hashlib
+
+    data = oid("1.2.840.113549.1.7.1")
+    content = seq(data, tlv(0xa0, tlv(4, payload)) if attached else b"")
+    signature = seq(oid("1.2.840.113549.1.1.1"), tlv(5, b""))
+    algorithms, signers = set(), []
+    for index, suffix in enumerate((1, 3 if distinct else 1), 1):
+        algorithm = seq(oid(f"2.16.840.1.101.3.4.2.{suffix}"))
+        algorithms.add(algorithm)
+        digest = (hashlib.sha256 if suffix == 1 else hashlib.sha512)(payload).digest()
+        attributes = [seq(oid("1.2.840.113549.1.9.3"), tlv(0x31, data)),
+                      seq(oid("1.2.840.113549.1.9.4"), tlv(0x31, tlv(4, digest)))]
+        signers.append(seq(integer(3), tlv(0x80, bytes([index])), algorithm,
+                           tlv(0xa0, b"".join(sorted(attributes))), signature, tlv(4, bytes(1))))
+    envelope = seq(integer(3), tlv(0x31, b"".join(sorted(algorithms))), content,
+                   tlv(0x31, b"".join(sorted(signers))))
+    return seq(oid("1.2.840.113549.1.7.2"), tlv(0xa0, envelope))
+
+
+def benchmark_crl(entries):
+    algorithm = seq(oid("1.2.840.113549.1.1.11"), tlv(5, b""))
+    issued = tlv(0x17, b"260101000000Z")
+    revoked = seq(*(seq(integer(serial), issued) for serial in range(1, entries + 1)))
+    tbs = seq(integer(1), algorithm, name(), issued, revoked)
+    return seq(tbs, algorithm, tlv(3, b"\x00\x01"))
+
+
 def uuid4(first):
     """16 bytes counting from first, with the RFC 4122 variant and version 4 bits."""
     value = bytearray(range(first, first + 16))
@@ -152,14 +181,29 @@ if __name__ == "__main__":
     from pathlib import Path
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--crl", action="store_true")
     args = parser.parse_args()
-    fixtures = (("TC_ENABLE_PIV_CHUID", "chuid", chuid()),
+    if args.crl:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text("".join("static " + c_array(benchmark_crl(n), f"crl{n}") + "\n"
+                                       for n in (8, 96)), encoding="utf-8")
+        raise SystemExit
+    cms = "TC_ENABLE_CMS && TC_SHA256_PUBLIC_ONESHOT && TC_SHA512_PUBLIC_ONESHOT"
+    payload = bytes(range(256)) * 16
+    fixtures = ((cms, "cms_payload", payload),
+                (cms, "cms_attached_shared", benchmark_cms(payload, True, False)),
+                (cms, "cms_attached_distinct", benchmark_cms(payload, True, True)),
+                (cms, "cms_detached_shared", benchmark_cms(payload, False, False)),
+                (cms, "cms_detached_distinct", benchmark_cms(payload, False, True)),
+                ("TC_ENABLE_PIV_CHUID", "chuid", chuid()),
                 ("TC_ENABLE_PIV_CHUID", "twic_unsigned", chuid(unsigned=True)),
                 ("TC_ENABLE_EAC_CVC", "eac_rsa", eac_certificate("rsa")),
                 ("TC_ENABLE_EAC_CVC", "eac_ec", eac_certificate()),
                 ("TC_ENABLE_EAC_CVC", "eac_inherited", eac_certificate(domain=False)),
                 ("TC_ENABLE_EAC_CVC", "eac_domain", eac_key()),
                 ("TC_ENABLE_PIV_CVC", "cvc", cvc()),
+                ("TC_ENABLE_X509_PATH", "other_name", name(b"Other")),
+                ("TC_ENABLE_X509_PATH", "unrelated", certificate(subject=name(b"Other"), bits=2048)),
                 ("TC_ENABLE_X509", "rsa", benchmark_certificate("rsa", 2048)),
                 ("TC_ENABLE_X509", "ec", benchmark_certificate("ec", 256)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
