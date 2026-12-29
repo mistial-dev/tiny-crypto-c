@@ -159,6 +159,11 @@ Callers upgrading from 1.x follow
 
 Report vulnerabilities as described in the [security policy](SECURITY.md).
 
+## Copyright
+
+The Tiny-Crypto suite of families is Copyright 2026, The CORE Group.  Available under GPL, or
+alternate commercial license.
+
 ## License
 
 Project code is licensed under [GPL-2.0-or-later](LICENSE), with an additional permission to link
@@ -168,4 +173,4 @@ substantially unmodified Espressif ESP-IDF libraries, including by static linkin
 licenses under `tests/` and `LICENSES/` and are excluded from installed packages and embedded
 builds.
 
-For alternate licensing terms, email [licensing@mistial.dev](mailto:licensing@mistial.dev).
+For alternate licensing terms, email licensing@thecoregroup.net.
