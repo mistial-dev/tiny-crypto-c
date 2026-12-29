@@ -36,6 +36,16 @@ def manifest_entries(manifest):
 
 
 class ReplayChecks(unittest.TestCase):
+    def test_secret_flow_inventory(self):
+        names = [f"test_ct_{case.format(level)}" for level in ("o1", "o2", "o3", "os")
+                 for case in ("ec_secret_{}", "rsa_secret_{}_binary", "rsa_secret_{}_window")]
+        full_replay.require_secret_flow([*names, "test_hash"])
+        for missing in names:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, missing):
+                full_replay.require_secret_flow(set(names) - {missing})
+        with self.assertRaisesRegex(ValueError, "test_ct_ec_secret_o0"):
+            full_replay.require_secret_flow([*names, "test_ct_ec_secret_o0"])
+
     def test_shard_arguments_must_match_registration(self):
         commands = {f"{name}_{index}": ["reader", flag, str(index), str(total)]
                     for name, (flag, total) in full_replay.SHARDS.items()

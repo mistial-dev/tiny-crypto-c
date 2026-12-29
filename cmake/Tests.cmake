@@ -241,6 +241,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
 
   include(${CMAKE_CURRENT_LIST_DIR}/TestProfiles.cmake)
   if(TINY_CRYPTO_SANITIZE MATCHES "memory")
+    set(tc_secret_tests)
     set(tc_secret_hash_definitions
       TC_ENABLE_AES=0 TC_ENABLE_DES=0
       TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0 TC_ENABLE_SHA256=1
@@ -264,7 +265,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
       # Carry scalar poison through calls to check branches and addresses
       # inside the operation.
       target_compile_options(${ec_library} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
-      tc_add_c_test(${ec_test} ${ec_library} tests/ct/ec_secret.c)
+      tc_add_c_test(${ec_test} ${ec_library} LOCAL_SUPPORT tests/ct/ec_secret.c)
+      list(APPEND tc_secret_tests ${ec_test})
       target_compile_options(${ec_test} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
     endforeach()
     foreach(optimization O1 O2 O3 Os)
@@ -282,10 +284,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
           TC_RSA_ENABLE_3072=0 TC_RSA_ENABLE_4096=0 TC_RSA_GENERATE_BITS=2
           TC_RSA_POWER_MODE=TC_RSA_POWER_MODE_${power_mode})
         target_compile_options(${rsa_library} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
-        tc_add_c_test(${rsa_test} ${rsa_library} tests/ct/rsa_secret.c)
+        tc_add_c_test(${rsa_test} ${rsa_library} LOCAL_SUPPORT tests/ct/rsa_secret.c)
+        list(APPEND tc_secret_tests ${rsa_test})
         target_compile_options(${rsa_test} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
       endforeach()
     endforeach()
+    add_custom_target(test_secret_flow DEPENDS ${tc_secret_tests})
+    set_property(TEST ${tc_secret_tests} APPEND PROPERTY LABELS secret-flow)
   endif()
   tc_add_c_test(test_support_hex tiny-crypto-c-test tests/support/hex_test.c)
   set(tc_ffi_identity_sources ffi/identity.c src/aamva.c src/credential_text_internal.c
@@ -834,7 +839,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   foreach(scheme rsa ecdsa)
     foreach(mode efuse single)
       set(policy_target test_idf_signature_policy_${scheme}_${mode})
-      tc_add_c_test(${policy_target} tiny-crypto-c-test
+      tc_add_c_test(${policy_target} tiny-crypto-c-test LOCAL_SUPPORT
         tests/esp_idf/policy.c ports/esp-idf/bootloader_hash.c
         ports/esp-idf/vendor/bootloader_support/src/secure_boot_v2/secure_boot_signatures_app.c)
       target_include_directories(${policy_target} PRIVATE tests/esp_idf/policy_include
@@ -883,7 +888,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set(TINY_CRYPTO_TEST_ESP_SIGNED_IMAGE "" CACHE FILEPATH "Espressif RSA-3072 signed application fixture")
   foreach(scheme rsa ecdsa)
     set(policy_target test_idf_image_policy_${scheme})
-    tc_add_c_test_executable(${policy_target} tiny-crypto-c-test
+    tc_add_c_test_executable(${policy_target} tiny-crypto-c-test LOCAL_SUPPORT
       tests/esp_idf/policy.c ports/esp-idf/bootloader_hash.c
       ports/esp-idf/signed_update_${scheme}.c
       ports/esp-idf/vendor/bootloader_support/src/secure_boot_v2/secure_boot_signatures_app.c)

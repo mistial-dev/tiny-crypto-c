@@ -70,11 +70,32 @@ function(tc_add_linked_test target library)
   add_test(NAME ${target} COMMAND ${target})
 endfunction()
 
+# These helpers include only standard and test-support headers. Keep library
+# feature definitions on the test cases. Null guards force-include a header
+# that depends on each test's definitions, so those builds stay per-target.
+set(tc_munit_sources tests/support/cavp.c tests/support/test_util.c tests/support/munit.c)
+if(NOT TINY_CRYPTO_TEST_NULL_GUARD)
+  add_library(tc_munit_support OBJECT ${tc_munit_sources})
+  tc_warnings(tc_munit_support)
+  if(MSVC)
+    target_compile_definitions(tc_munit_support PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
+  if(tc_sanitize_flags)
+    target_compile_options(tc_munit_support PRIVATE ${tc_sanitize_flags})
+  endif()
+endif()
+
 # Builds a munit executable without registering a CTest entry. Callers that
 # split one executable into several CTest shards register each shard.
+# Use LOCAL_SUPPORT for a different C standard or target-specific runner flags.
 function(tc_add_c_test_executable target library)
-  tc_add_test_executable(${target} ${ARGN}
-    tests/support/cavp.c tests/support/test_util.c tests/support/munit.c)
+  cmake_parse_arguments(PARSE_ARGV 2 test "LOCAL_SUPPORT" "" "")
+  tc_add_test_executable(${target} ${test_UNPARSED_ARGUMENTS})
+  if(test_LOCAL_SUPPORT OR TINY_CRYPTO_TEST_NULL_GUARD)
+    target_sources(${target} PRIVATE ${tc_munit_sources})
+  else()
+    target_link_libraries(${target} PRIVATE tc_munit_support)
+  endif()
   target_link_libraries(${target} PRIVATE ${library})
   target_include_directories(${target} PRIVATE tests/support)
 endfunction()

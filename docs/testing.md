@@ -17,6 +17,15 @@ Use `ctest --test-dir build --show-only` to list the configured tests. Build the
 selecting its test with `ctest -R`. After a fix, use `--rerun-failed --output-on-failure` to rerun
 the failures.
 
+For a focused run, build just the executables you need. This example exercises
+hash dispatch, certificate paths and AES. Use the full checks before submission.
+
+```sh
+cmake --build build --config Release --target test_hash_dispatch test_x509_path test_aes
+ctest --test-dir build -C Release --no-tests=error --output-on-failure \
+  -R '^test_(hash_dispatch|x509_path|aes)$'
+```
+
 ## Make targets
 
 **Fast checks**
@@ -133,6 +142,19 @@ addresses driven by those values. EC tests run at `-O1`, `-O2`, `-O3`, and
 `-Os`. The harness permits the existing input-validity, signing-retry,
 and computation-fault verdicts. ECDSA charges the work budget for every
 nonce attempt, so the caller can observe how many attempts were used.
+
+On Linux with Clang, build just the 12 secret-flow tests in a separate directory.
+The label covers EC and both RSA power modes at all four optimization levels.
+Use CTest's `-R` filter to select a subset for a lab run. The full suite still runs all 12.
+These checks do not establish constant execution time on a device.
+
+```sh
+CC=clang CXX=clang++ cmake -S . -B build-lab -DCMAKE_BUILD_TYPE=Debug \
+  -DTINY_CRYPTO_BUILD_TESTS=ON -DTINY_CRYPTO_SANITIZE=memory
+cmake --build build-lab --target test_secret_flow
+ctest --test-dir build-lab -L '^secret-flow$' --no-tests=error --output-on-failure
+ctest --test-dir build-lab -L '^secret-flow$' -R '_o2(_|$)' --no-tests=error --output-on-failure
+```
 
 ## Profiles and feature configurations
 
