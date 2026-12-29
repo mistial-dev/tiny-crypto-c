@@ -361,27 +361,41 @@ TC_status tc_hmac_core_final(const tc_hash_algorithm_info* stored, void* context
                         (tc_hash_length_encoding)info->length_encoding, info->compress);
   info->digest_out(hmac.outer_state, tag);
 
+  /* Multipart callers rely on successful finalization consuming the whole context. */
   TC_secure_zero(hmac.context, hmac.size);
   return TC_OK;
 }
+
+#if TC_HMAC_NEED_MULTIPART || TC_HMAC_NEED_RESUME_PARTS
+/* AVR spills the arguments and keeps a second frame without inlining. */
+#if defined(__AVR__) && defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline TC_status hmac_finish_parts(TC_status status, const tc_hash_algorithm_info* info,
+                                          void* context, const TC_bytes* parts, size_t count,
+                                          uint8_t* tag)
+{
+  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
+  for (; status == TC_OK && count; --count, ++parts)
+    status = tc_hmac_core_update(info, context, parts->data, parts->length);
+  if (status == TC_OK)
+    status = tc_hmac_core_final(info, context, full);
+  if (status == TC_OK)
+    memcpy(tag, full, tc_hash_core_digest_bytes(info));
+  else
+    tc_hmac_core_clear(info, context);
+  TC_secure_zero(full, sizeof full);
+  return status;
+}
+#endif
 
 #if TC_HMAC_NEED_MULTIPART
 TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, const uint8_t* key,
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag)
 {
-  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   TC_status status = tc_hmac_core_init(info, context, key, key_length);
-  for (size_t i = 0; status == TC_OK && i < count; ++i)
-    status = tc_hmac_core_update(info, context, parts[i].data, parts[i].length);
-  if (status == TC_OK)
-    status = tc_hmac_core_final(info, context, full);
-  if (status == TC_OK)
-    memcpy(tag, full, tc_hash_core_digest_bytes(info));
-  tc_hmac_core_clear(info, context);
-  TC_secure_zero(full, sizeof full);
-  return status;
+  return hmac_finish_parts(status, info, context, parts, count, tag);
 }
-
 #endif
 
 #if TC_HMAC_NEED_KEYED_SNAPSHOT
@@ -413,22 +427,10 @@ TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const 
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag)
 {
-  tc_hash_algorithm_info local;
-  const tc_hash_algorithm_info* info = load_info(stored, &local);
-  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   if (keyed == NULL || context == NULL)
     return TC_ERROR;
   tc_hmac_core_restore(stored, context, keyed);
-  TC_status status = TC_OK;
-  for (size_t i = 0; status == TC_OK && i < count; ++i)
-    status = tc_hmac_core_update(stored, context, parts[i].data, parts[i].length);
-  if (status == TC_OK)
-    status = tc_hmac_core_final(stored, context, full);
-  if (status == TC_OK)
-    memcpy(tag, full, info->digest_bytes);
-  tc_hmac_core_clear(stored, context);
-  TC_secure_zero(full, sizeof full);
-  return status;
+  return hmac_finish_parts(TC_OK, stored, context, parts, count, tag);
 }
 
 #endif
