@@ -445,7 +445,9 @@ def generate(ast, nullable):
     probes = []
     seen = set()
     for name, function_type, params in functions(ast):
-        if name in seen:
+        # The application supplies HAL definitions. Renaming them with the
+        # guard macros would redefine the wrappers in hardware fixtures.
+        if name in seen or name.startswith("TC_crypto_hal_"):
             continue
         seen.add(name)
         condition = conditions.condition(name)
