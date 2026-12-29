@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #pragma once
@@ -18,7 +19,7 @@ static inline TC_status tc_flipper_random_fill(void* context, uint8_t* output, s
     return TC_OK;
 }
 
-/** The Flipper HAL fills the entire buffer synchronously and returns void. */
+/** The Flipper HAL fills synchronously and reports no health or timeout status. */
 static inline TC_random_source tc_flipper_random_source(void) {
     const TC_random_source source = {tc_flipper_random_fill, NULL};
     return source;

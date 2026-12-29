@@ -1,4 +1,5 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * AES confidentiality modes (NIST SP 800-38A): ECB, CBC, CTR and OFB, plus
@@ -7,6 +8,9 @@
 #include <tiny_crypto/aes.h>
 #if TC_ENABLE_AES
 #include "aes_internal.h"
+#if TC_AES_HARDWARE_CBC_ENCRYPT
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 /* Every fixed-key entry validates once: tc_block_mode_args on the buffer,
  * then an active key schedule. An argument error leaves buf and ctx
@@ -71,6 +75,19 @@ TC_status TC_AES_CBC_encrypt(struct TC_AES_ctx* ctx, TC_buffer buffer)
 {
   if (!AES_IV_MODE_VALID(ctx, buffer.data, buffer.capacity, TC_AES_BLOCKLEN))
     return TC_ERROR;
+#if TC_AES_HARDWARE_CBC_ENCRYPT
+  if (buffer.capacity) {
+    const TC_status hardware_status = TC_crypto_hal_aes_cbc_encrypt(
+        ctx->key.round_key, TC_AES_KEYLEN, ctx->iv, buffer.data, buffer.capacity);
+    if (hardware_status == TC_OK)
+      return TC_OK;
+    if (hardware_status != TC_RESULT_UNSUPPORTED) {
+      TC_secure_zero(buffer.data, buffer.capacity);
+      TC_AES_ctx_clear(ctx);
+      return TC_ERROR;
+    }
+  }
+#endif
   const tc_aes_block_key key = tc_aes_ctx_key(ctx);
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
   if (tc_block_cbc_encrypt(&cipher, ctx->iv, buffer.data, buffer.capacity) != TC_OK) {

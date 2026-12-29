@@ -1,7 +1,11 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: The CORE Group
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "aes_mac_core_internal.h"
 #include "counter_internal.h"
 #include "aes_tag_internal.h"
+#if TC_AES_HARDWARE_CCM
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 #if TC_AES_ENABLE_CCM
 
@@ -156,6 +160,17 @@ static TC_status tc_aes_ccm_seal(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_
       !tc_aes_ccm_inputs_valid(key, nonce, aad, plaintext, ciphertext,
                                (TC_bytes){tag.data, tag.capacity}))
     return TC_ERROR;
+#if TC_AES_HARDWARE_CCM
+  const TC_status hardware_status =
+      TC_crypto_hal_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
+  if (hardware_status == TC_OK)
+    return TC_OK;
+  if (hardware_status != TC_RESULT_UNSUPPORTED) {
+    if (plaintext.length)
+      TC_secure_zero(ciphertext.data, plaintext.length);
+    return TC_ERROR;
+  }
+#endif
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_SEAL_MASK)];
   tc_aes_ccm_packet packet;
   TC_status status = TC_ERROR;
@@ -225,6 +240,17 @@ static TC_status tc_aes_ccm_open(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_OPEN_MASK, key.length) ||
       !tc_aes_ccm_inputs_valid(key, nonce, aad, ciphertext, plaintext, tag))
     return TC_ERROR;
+#if TC_AES_HARDWARE_CCM
+  const TC_status hardware_status =
+      TC_crypto_hal_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
+  if (hardware_status == TC_OK)
+    return TC_OK;
+  if (hardware_status != TC_RESULT_UNSUPPORTED) {
+    if (ciphertext.length)
+      TC_secure_zero(plaintext.data, ciphertext.length);
+    return hardware_status == TC_MISMATCH ? TC_MISMATCH : TC_ERROR;
+  }
+#endif
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_OPEN_MASK)];
   tc_aes_ccm_packet packet;
   TC_status status =

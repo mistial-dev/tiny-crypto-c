@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * SHA-1, SHA-224 and SHA-256 compression functions and their public hash and
@@ -17,6 +18,9 @@
 #include <tiny_crypto/hash.h>
 #include "hash_core_internal.h"
 #include "internal.h"
+#if TC_SHA256_HARDWARE_DIGEST
+#include <tiny_crypto/crypto_hal.h>
+#endif
 #if defined(_MSC_VER)
 #include <stdlib.h>
 #endif
@@ -382,7 +386,28 @@ TC_HASH_DEFINE_ONESHOT(SHA224, sha224)
 TC_HASH_DEFINE_STREAM(SHA256, sha256)
 #endif
 #if TC_SHA256_PUBLIC_ONESHOT
+#if TC_SHA256_HARDWARE_DIGEST
+TC_status TC_SHA256_digest(TC_bytes data, uint8_t digest[TC_SHA256_DIGESTLEN])
+{
+  struct TC_SHA256_ctx ctx;
+  uint8_t result[TC_SHA256_DIGESTLEN];
+  TC_status status;
+  if (!digest || !tc_internal_span_valid(data.data, data.length) ||
+      (uint64_t)data.length > (UINT64_MAX >> 3))
+    return TC_ERROR;
+  status = TC_crypto_hal_sha256_digest(data, result);
+  if (status == TC_RESULT_UNSUPPORTED)
+    status = tc_hash_core_digest(&tc_sha256_info, &ctx, data, result);
+  else if (status != TC_OK)
+    status = TC_ERROR;
+  if (status == TC_OK)
+    memcpy(digest, result, sizeof result);
+  TC_secure_zero(result, sizeof result);
+  return status;
+}
+#else
 TC_HASH_DEFINE_ONESHOT(SHA256, sha256)
+#endif
 #endif
 
 /*****************************************************************************/

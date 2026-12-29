@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /* Elliptic curves, point operations and arithmetic.
@@ -10,6 +11,19 @@
 
 #ifndef TC_ENABLE_EC
 #define TC_ENABLE_EC TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_EC_HARDWARE_ECDH
+#define TC_EC_HARDWARE_ECDH TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_EC_HARDWARE_ECDSA_VERIFY
+#define TC_EC_HARDWARE_ECDSA_VERIFY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_EC_HARDWARE_ECDH != 0 && TC_EC_HARDWARE_ECDH != 1) ||                                      \
+    (TC_EC_HARDWARE_ECDSA_VERIFY != 0 && TC_EC_HARDWARE_ECDSA_VERIFY != 1)
+#error "EC hardware switches must be 0 or 1"
+#endif
+#if (TC_EC_HARDWARE_ECDH || TC_EC_HARDWARE_ECDSA_VERIFY) && !TC_ENABLE_EC
+#error "EC hardware switches require EC"
 #endif
 #ifndef TC_EC_ENABLE_KEYGEN
 #define TC_EC_ENABLE_KEYGEN TC_ENABLE_EC

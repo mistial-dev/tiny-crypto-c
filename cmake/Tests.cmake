@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: The CORE Group
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 if(TINY_CRYPTO_BUILD_TESTS)
@@ -930,6 +931,111 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_CTR=1 TC_AES_ENABLE_OFB=1)
   tc_add_c_test(test_aes_mode_failure tiny-crypto-c-test-aes-modes tests/aes/mode_failure.c
     src/aes_modes.c src/block_modes.c)
+  tc_add_test_library(tiny-crypto-c-test-aes-hardware
+    src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
+    src/aes_mac.c src/aes_cmac.c)
+  target_compile_definitions(tiny-crypto-c-test-aes-hardware PUBLIC
+    TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0
+    TC_AES_ENABLE_ECB_ENCRYPT=1 TC_AES_ENABLE_ECB_DECRYPT=1
+    TC_AES_ENABLE_CBC_ENCRYPT=1 TC_AES_ENABLE_CMAC=1
+    TC_AES_HARDWARE_BLOCK=1 TC_AES_HARDWARE_CBC_ENCRYPT=1
+    TC_AES_HARDWARE_CBC_MAC=1 TC_AES_HARDWARE_DECRYPT_BLOCK=1)
+  tc_add_c_test(test_aes_hardware_block tiny-crypto-c-test-aes-hardware
+    tests/aes/hardware_block.c)
+  tc_add_test_library(tiny-crypto-c-test-aes-hardware-mix
+    src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
+    src/aes_mac.c src/aes_cmac.c)
+  target_compile_definitions(tiny-crypto-c-test-aes-hardware-mix PUBLIC
+    TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0
+    TC_AES_ENABLE_CBC_ENCRYPT=1 TC_AES_ENABLE_CMAC=1
+    TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS=1 TC_AES_HARDWARE_BLOCK=1)
+  tc_add_c_test(test_aes_hardware_mix tiny-crypto-c-test-aes-hardware-mix
+    tests/aes/hardware_mix.c)
+  foreach(tc_mode IN ITEMS cbc mac)
+    tc_add_test_library(tiny-crypto-c-test-aes-hardware-${tc_mode}
+      src/common.c src/aes.c src/aes_modes.c src/block_modes.c src/mac_core.c
+      src/aes_mac.c src/aes_cmac.c)
+    target_compile_definitions(tiny-crypto-c-test-aes-hardware-${tc_mode} PUBLIC
+      TC_ENABLE_AES=1 TC_ENABLE_SHA256=0 TC_AES_ENABLE_CTR=0
+      TC_AES_ENABLE_CBC_ENCRYPT=1 TC_AES_ENABLE_CMAC=1
+      TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS=1)
+    if(tc_mode STREQUAL "cbc")
+      target_compile_definitions(tiny-crypto-c-test-aes-hardware-${tc_mode} PUBLIC
+        TC_AES_HARDWARE_CBC_ENCRYPT=1)
+    else()
+      target_compile_definitions(tiny-crypto-c-test-aes-hardware-${tc_mode} PUBLIC
+        TC_AES_HARDWARE_CBC_MAC=1)
+    endif()
+    tc_add_c_test(test_aes_hardware_${tc_mode} tiny-crypto-c-test-aes-hardware-${tc_mode}
+      tests/aes/hardware_modes.c)
+  endforeach()
+  tc_add_test_library(tiny-crypto-c-test-aes-ccm-hardware
+    src/common.c ${tc_aes_sources})
+  target_compile_definitions(tiny-crypto-c-test-aes-ccm-hardware PUBLIC
+    TC_ENABLE_AES=1 TC_AES_ENABLE_CCM=1 TC_AES_HARDWARE_CCM=1
+    TC_AES_CCM_SEAL_WIDTHS=1 TC_AES_CCM_OPEN_WIDTHS=1)
+  tc_add_c_test(test_aes_ccm_hardware tiny-crypto-c-test-aes-ccm-hardware
+    tests/aes/hardware_ccm.c)
+  tc_add_test_library(tiny-crypto-c-test-ec-hardware src/common.c src/ec.c)
+  target_compile_definitions(tiny-crypto-c-test-ec-hardware PUBLIC
+    TC_ENABLE_EC=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
+    TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=0
+    TC_EC_HARDWARE_ECDH=1 TC_EC_HARDWARE_ECDSA_VERIFY=1)
+  tc_add_c_test(test_ec_hardware tiny-crypto-c-test-ec-hardware
+    tests/ec/hardware.c)
+  tc_add_test_library(tiny-crypto-c-test-sha256-hardware
+    src/common.c src/hash.c src/hash_core.c)
+  target_compile_definitions(tiny-crypto-c-test-sha256-hardware PUBLIC
+    TC_ENABLE_AES=0 TC_ENABLE_SHA256=1 TC_SHA256_HARDWARE_DIGEST=1
+    TC_ENABLE_HMAC=1 TC_HMAC_SHA256_HARDWARE_DIGEST=1)
+  tc_add_c_test(test_sha256_hardware_digest tiny-crypto-c-test-sha256-hardware
+    tests/hash/hardware_digest.c)
+  tc_add_test_library(tiny-crypto-c-test-sha512-hardware
+    src/common.c src/sha512.c src/hash_core.c)
+  target_compile_definitions(tiny-crypto-c-test-sha512-hardware PUBLIC
+    TC_ENABLE_AES=0 TC_ENABLE_SHA256=0 TC_ENABLE_SHA384=0 TC_ENABLE_SHA512=1
+    TC_ENABLE_HMAC=1 TC_SHA512_HARDWARE_DIGEST=1
+    TC_HMAC_SHA512_HARDWARE_DIGEST=1)
+  tc_add_c_test(test_sha512_hardware_digest tiny-crypto-c-test-sha512-hardware
+    tests/hash/hardware_sha512.c)
+  tc_add_test_library(tiny-crypto-c-test-rp2350-sha256
+    src/common.c ports/rp2350/sha256.c)
+  target_compile_definitions(tiny-crypto-c-test-rp2350-sha256 PUBLIC
+    TC_ENABLE_AES=0 TC_ENABLE_SHA256=1 TC_SHA256_HARDWARE_DIGEST=1 PICO_RP2350=1)
+  target_include_directories(tiny-crypto-c-test-rp2350-sha256 PRIVATE tests/rp2350)
+  tc_add_c_test(test_rp2350_sha256_adapter tiny-crypto-c-test-rp2350-sha256
+    tests/rp2350/sha256_adapter.c)
+  target_include_directories(test_rp2350_sha256_adapter PRIVATE tests/rp2350)
+  tc_add_test_library(tiny-crypto-c-test-rp2350-trng
+    src/common.c ports/rp2350/trng.c)
+  target_compile_definitions(tiny-crypto-c-test-rp2350-trng PUBLIC PICO_RP2350=1)
+  target_include_directories(tiny-crypto-c-test-rp2350-trng PRIVATE tests/rp2350)
+  tc_add_c_test(test_rp2350_trng_adapter tiny-crypto-c-test-rp2350-trng
+    tests/rp2350/trng_adapter.c)
+  target_include_directories(test_rp2350_trng_adapter PRIVATE tests/rp2350 ports/rp2350)
+  tc_add_c_test(test_flipper_random_adapter tiny-crypto-c-test
+    tests/flipper/random_adapter.c)
+  target_include_directories(test_flipper_random_adapter PRIVATE
+    tests/flipper ports/flipper)
+  tc_add_test_library(tiny-crypto-c-test-nrf52840-cc310
+    src/common.c ports/nrf52840/cc310.c)
+  target_compile_definitions(tiny-crypto-c-test-nrf52840-cc310 PUBLIC
+    TC_ENABLE_AES=1 TC_AES_HARDWARE_BLOCK=1 TC_AES_HARDWARE_CBC_ENCRYPT=1
+    TC_AES_HARDWARE_CBC_MAC=1 TC_AES_HARDWARE_DECRYPT_BLOCK=1
+    TC_AES_ENABLE_CCM=1 TC_AES_HARDWARE_CCM=1
+    TC_ENABLE_SHA256=1
+    TC_SHA256_HARDWARE_DIGEST=1 TC_ENABLE_SHA512=1 TC_SHA512_HARDWARE_DIGEST=1)
+  target_compile_definitions(tiny-crypto-c-test-nrf52840-cc310 PUBLIC
+    TC_ENABLE_HMAC=1 TC_HMAC_SHA256_HARDWARE_DIGEST=1
+    TC_HMAC_SHA512_HARDWARE_DIGEST=1)
+  target_compile_definitions(tiny-crypto-c-test-nrf52840-cc310 PUBLIC
+    TC_ENABLE_EC=1 TC_EC_HARDWARE_ECDH=1 TC_EC_HARDWARE_ECDSA_VERIFY=1)
+  target_include_directories(tiny-crypto-c-test-nrf52840-cc310 PRIVATE
+    tests/nrf52840)
+  tc_add_c_test(test_nrf52840_cc310_adapter tiny-crypto-c-test-nrf52840-cc310
+    tests/nrf52840/cc310_adapter.c)
+  target_include_directories(test_nrf52840_cc310_adapter PRIVATE
+    tests/nrf52840 ports/nrf52840)
   target_compile_definitions(test_aes_mode_failure PRIVATE
     tc_aes_cipher_rounds=tc_test_cipher_rounds tc_aes_inverse_rounds=tc_test_inverse_rounds
     tc_aes_cipher=tc_test_cipher)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Mistial Dev
+# SPDX-FileCopyrightText: The CORE Group
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Stage the bounded tree used for embedded package validation."""
 
@@ -26,6 +27,7 @@ COMMON_FILES = (
 FLIPPER_FILES = (
     "docs/flipper.md", "docs/flipper-resources.md",
     "ports/flipper/AGENTS.md", "ports/flipper/tc_flipper.fam",
+    "ports/flipper/stm32wb55_aes1.c",
     "ports/flipper/tc_flipper_random.h", "ports/flipper/template/application.fam",
     "ports/flipper/template/tc_probe.c", "ports/flipper/template/tc_probe.h",
 )

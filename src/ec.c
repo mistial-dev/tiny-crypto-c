@@ -1,8 +1,12 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "ec_internal.h"
 #include "internal.h"
 #if TC_ENABLE_EC
+#if TC_EC_HARDWARE_ECDH || TC_EC_HARDWARE_ECDSA_VERIFY
+#include <tiny_crypto/crypto_hal.h>
+#endif
 #include <tiny_crypto/hash.h>
 #include "hash_core_internal.h"
 #define TC_MP_WORD_BITS TC_EC_WORD_BITS
@@ -335,6 +339,16 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
   TC_EC_result status = charge(curve, TC_EC_OPERATION_ECDH, work);
   if (status != TC_EC_OK)
     return status;
+#if TC_EC_HARDWARE_ECDH
+  status = TC_crypto_hal_ecdh(curve, private_key, peer_public_key, secret);
+  if (status != TC_EC_UNSUPPORTED) {
+    if (status == TC_EC_OK)
+      memcpy(shared_secret.data, secret, bytes);
+    TC_secure_zero(secret, sizeof secret);
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+#endif
   status = key_operation(curve, private_key.data, peer_public_key.data, secret, workspace);
   if (status == TC_EC_OK)
     memcpy(shared_secret.data, secret, bytes);
@@ -425,6 +439,13 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
   TC_EC_result status = charge(curve, TC_EC_OPERATION_VERIFY, work);
   if (status != TC_EC_OK)
     return status;
+#if TC_EC_HARDWARE_ECDSA_VERIFY
+  status = TC_crypto_hal_ecdsa_verify(curve, public_key, digest, signature);
+  if (status != TC_EC_UNSUPPORTED) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+#endif
   return verify(curve, bytes, public_key.data, digest.data, digest.length, signature.data,
                 workspace);
 }

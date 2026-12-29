@@ -1,4 +1,5 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Shared hash and HMAC operations (FIPS 180-4, RFC 1321, FIPS 198-1). The
@@ -9,6 +10,9 @@
 #if TC_HASH_CORE_ENABLED
 #include <string.h>
 #include "internal.h"
+#if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 /* Streaming arguments: a live context and a data or digest span that does not
  * overlap it or wrap the address space. */
@@ -461,6 +465,29 @@ static TC_status tc_hmac_compute_tag(const tc_hash_algorithm_info* stored, void*
                  : tag_length < minimum) ||
       (message.length != 0 && message.data == NULL))
     return TC_ERROR;
+#if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
+  if (!tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_span_valid(message.data, message.length))
+    return TC_ERROR;
+  const tc_hmac_view view = info->hmac_view(workspace);
+  if (tc_internal_init_input_inside(view.context, view.size, key.data, key.length) ||
+      !tc_internal_ranges_disjoint(view.context, view.size, message.data, message.length))
+    return TC_ERROR;
+  TC_secure_zero(view.context, view.size);
+  status = TC_RESULT_UNSUPPORTED;
+#if TC_HMAC_SHA256_HARDWARE_DIGEST
+  if (stored == &tc_sha256_info)
+    status = TC_crypto_hal_hmac_sha256(key, message, full);
+#endif
+#if TC_HMAC_SHA512_HARDWARE_DIGEST
+  if (stored == &tc_sha512_info)
+    status = TC_crypto_hal_hmac_sha512(key, message, full);
+#endif
+  if (status == TC_OK)
+    return TC_OK;
+  if (status != TC_RESULT_UNSUPPORTED)
+    return TC_ERROR;
+#endif
   status = tc_hmac_core_init(stored, workspace, key.data, key.length);
   if (status == TC_OK)
     status = tc_hmac_core_update(stored, workspace, message.data, message.length);

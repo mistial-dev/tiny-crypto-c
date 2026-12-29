@@ -1,5 +1,7 @@
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
 
+<!-- SPDX-FileCopyrightText: The CORE Group -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
 # Tiny-Crypto library guide
@@ -25,7 +27,9 @@ All four use the same native code. The [build instructions](building.md) and
 - The [host ABI](ffi.md) serves [Python](python.md), [.NET](ffi.md#net)
   and [Rust FFI](ffi.md#rust-host-abi).
 - [Flipper](flipper.md), [Flipper resources](flipper-resources.md) and
-  [ESP-IDF](esp32-p4.md) cover firmware integration.
+  [ESP-IDF](esp32-p4.md) cover firmware integration. [RP2350](rp2350.md),
+  [nRF52840](nrf52840.md) and [hardware acceleration](hardware-acceleration.md) cover adapter selection,
+  fallback and consumer responsibilities.
 
 ## Selecting code
 

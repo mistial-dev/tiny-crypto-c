@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * AES block cipher (FIPS 197): S-box modes, key expansion, encryption and
@@ -13,6 +14,9 @@
 #include <tiny_crypto/aes.h>
 #if TC_ENABLE_AES
 #include "aes_internal.h"
+#if TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK
+#include <tiny_crypto/crypto_hal.h>
+#endif
 #include "progmem_internal.h"
 
 /* Fixed S-boxes stay in AVR flash. Runtime S-box mode keeps a writable SRAM
@@ -530,6 +534,12 @@ static void tc_aes_shift_rows(state_t* state)
 
 TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
+#if TC_AES_HARDWARE_BLOCK
+  TC_status hardware_status =
+      TC_crypto_hal_aes_encrypt_block(round_key, (size_t)(rounds - 6u) * 4u, (uint8_t*)state);
+  if (hardware_status != TC_RESULT_UNSUPPORTED)
+    return hardware_status == TC_OK ? TC_OK : TC_ERROR;
+#endif
   uint8_t round = 0;
   tc_aes_add_round_key(0, state, round_key);
 
@@ -635,6 +645,12 @@ static void tc_aes_inverse_shift_rows(state_t* state)
 
 TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
+#if TC_AES_HARDWARE_DECRYPT_BLOCK
+  TC_status hardware_status =
+      TC_crypto_hal_aes_decrypt_block(round_key, (size_t)(rounds - 6u) * 4u, (uint8_t*)state);
+  if (hardware_status != TC_RESULT_UNSUPPORTED)
+    return hardware_status == TC_OK ? TC_OK : TC_ERROR;
+#endif
   uint8_t round = 0;
   tc_aes_add_round_key(rounds, state, round_key);
 
