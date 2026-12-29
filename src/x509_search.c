@@ -14,6 +14,14 @@
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
 
+/* Reusing the child view saves repeated DER parsing for same-name issuers.
+ * Keep the smaller read path when optimizing for flash. */
+#if defined(__OPTIMIZE_SIZE__) || TC_RESOURCE_PROFILE == TC_RESOURCE_MICRO
+#define TC_X509_REUSE_CHILD 0
+#else
+#define TC_X509_REUSE_CHILD 1
+#endif
+
 typedef struct {
   const TC_X509_store_source* source;
   const TC_X509_path_options* options;
@@ -24,6 +32,7 @@ typedef struct {
   /* Certificates per path in this round, and whether a longer path exists. */
   size_t bound;
   uint8_t deeper;
+  uint8_t child_ready;
 } path_search;
 
 static TC_TLV_result search_read(const path_search* search, TC_bytes encoded,
@@ -95,6 +104,8 @@ static TC_X509_path_status search_try_anchor(path_search* search, TC_X509_search
   if (status != TC_X509_PATH_VALID)
     return status;
   TC_X509_search_report found;
+  if (TC_X509_REUSE_CHILD)
+    search->child_ready = 0; /* Validation reuses the certificate array. */
   status = tc_x509_path_validate_anchor(path, depth, &trust, search->options, search->validation, 1,
                                         search->work, &found.validation);
   if (status == TC_X509_PATH_ERROR)
@@ -164,7 +175,17 @@ static TC_NOINLINE TC_X509_path_status search_check_signature(path_search* searc
   TC_X509_certificate* below = search->validation->certificates;
   if (!below || !search->validation->certificate_capacity)
     return search_reject(search, TC_TLV_LIMIT);
-  TC_TLV_result result = search_read(search, encoded, below);
+  /* A run of same-name issuers can share the parsed child. The source holds
+   * its DER stable for the search. Charge every read and verify each key. */
+  TC_TLV_result result;
+  if (TC_X509_REUSE_CHILD && search->child_ready && below->encoded.data == encoded.data &&
+      below->encoded.length == encoded.length) {
+    result = tc_pki_work_charge(search->work, encoded.length);
+  } else {
+    result = search_read(search, encoded, below);
+    if (TC_X509_REUSE_CHILD)
+      search->child_ready = result == TC_TLV_OK;
+  }
   if (result == TC_TLV_OK)
     result =
         tc_pki_signature_status(tc_x509_signature_verify(below, key, signatures, search->work));
@@ -283,15 +304,18 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
     return TC_X509_PATH_INVALID;
   if (target.length > options->max_input)
     return TC_X509_PATH_LIMIT;
-  path_search context = {source, options, validation, work, *work, TC_X509_PATH_INVALID, 0, 1};
+  path_search context = {source, options, validation, work, *work, TC_X509_PATH_INVALID, 0, 1, 0};
   {
-    TC_X509_certificate certificate;
-    TC_TLV_result parsed = search_read(&context, target, &certificate);
+    TC_X509_certificate local;
+    context.child_ready =
+        TC_X509_REUSE_CHILD && validation->certificates && validation->certificate_capacity;
+    TC_X509_certificate* target_view = context.child_ready ? validation->certificates : &local;
+    TC_TLV_result parsed = search_read(&context, target, target_view);
     if (parsed != TC_TLV_OK)
       return tc_x509_path_status(parsed);
     search->path[capacity - 1] = target;
     /* Zero marks no candidate as verified, since verified counts from 1. */
-    search->frames[0] = (TC_X509_search_frame){0, 0, 0, certificate.issuer};
+    search->frames[0] = (TC_X509_search_frame){0, 0, 0, target_view->issuer};
   }
   /* Shorter paths first. Anyone can certify a CA's public key again, and the
    * certificates above such a copy multiply the longer paths (issue #120). */

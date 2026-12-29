@@ -484,6 +484,35 @@ static void alternate_issuers(X509* const certs[4], EVP_PKEY* const keys[4], con
                                     options, workspace, &search, &budget, &found),
                    ==, TC_X509_PATH_VALID);
   munit_assert_ptr_equal(found.path[1].data, encoded_path[1].data);
+  /* A repeated wrong issuer must not suppress verification with the right key.
+   * Reusing parsed views must charge the same budget even on a short run. */
+  {
+    const TC_bytes repeated[] = {candidates[0], candidates[0], candidates[1], candidates[2]};
+    const TC_X509_store_array issuers = {repeated, 4, &array_anchor, 1};
+    budget = 2000000;
+    munit_assert_int(
+        array_path_build(encoded_path[2], &issuers, options, workspace, &search, &budget, &found),
+        ==, TC_X509_PATH_VALID);
+    const size_t required = 2000000 - budget;
+    munit_assert_ptr_equal(found.path[1].data, encoded_path[1].data);
+    munit_assert_size(found.validation.work_used, ==, required);
+    budget = required - 1;
+    memcpy(&found, &saved, sizeof found);
+    munit_assert_int(
+        array_path_build(encoded_path[2], &issuers, options, workspace, &search, &budget, &found),
+        ==, TC_X509_PATH_LIMIT);
+    munit_assert_memory_equal(sizeof found, &found, &saved);
+    budget = required;
+    munit_assert_int(
+        array_path_build(encoded_path[2], &issuers, options, workspace, &search, &budget, &found),
+        ==, TC_X509_PATH_VALID);
+    munit_assert_size(budget, ==, 0);
+    budget = required + 1;
+    munit_assert_int(
+        array_path_build(encoded_path[2], &issuers, options, workspace, &search, &budget, &found),
+        ==, TC_X509_PATH_VALID);
+    munit_assert_size(budget, ==, 1);
+  }
   munit_assert_int(TC_X509_read(encoded_path[1], &options->parsing, &parser, &wrong_parsed), ==,
                    TC_TLV_OK);
   anchors[0].public_key = wrong_parsed.public_key;

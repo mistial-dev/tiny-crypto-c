@@ -120,8 +120,9 @@ TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
   TC_TLV_result result = TC_TLV_INVALID;
   if (tc_hash_init(algorithm, workspace) == TC_OK)
     result = tc_pki_octets(encoded, profile, limits, tree, cms_octets_hash_update, &state);
-  if (result == TC_TLV_OK && tc_hash_final(algorithm, workspace, digest) != TC_OK)
-    result = TC_TLV_INVALID;
+  /* Finalization wipes the full workspace even if it fails. */
+  if (result == TC_TLV_OK)
+    return tc_hash_final(algorithm, workspace, digest) == TC_OK ? TC_TLV_OK : TC_TLV_INVALID;
   TC_secure_zero(workspace, sizeof *workspace);
   return result;
 }
