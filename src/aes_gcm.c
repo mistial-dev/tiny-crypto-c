@@ -114,9 +114,10 @@ static void tc_aes_gcm_increment32(uint8_t* counter)
   (void)tc_internal_increment_be(counter + 12, 4);
 }
 
-/* GCTR (SP 800-38D section 6.5): XOR the counter keystream into buf. A
+/* GCTR (SP 800-38D section 6.5): The input may equal the output. A
  * partial keystream block left by the previous call is used first. */
-static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, uint8_t* buf, size_t length)
+static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, const uint8_t* input, uint8_t* buf,
+                                 size_t length)
 {
   while (length != 0) {
     size_t available;
@@ -133,7 +134,8 @@ static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, uint8_t* buf, size_
     available = TC_AES_BLOCKLEN - ctx->stream_pos;
     count = length < available ? length : available;
     for (i = 0; i < count; ++i)
-      buf[i] ^= ctx->stream[ctx->stream_pos + i];
+      buf[i] = input[i] ^ ctx->stream[ctx->stream_pos + i];
+    input += count;
     buf += count;
     length -= count;
     ctx->stream_pos = (uint8_t)(ctx->stream_pos + count);
@@ -267,7 +269,8 @@ static TC_status gcm_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad_span)
 }
 
 #if TC_AES_GCM_SEAL_MASK
-static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
+static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, const uint8_t* input,
+                                    TC_buffer buffer)
 {
   uint8_t* buf = buffer.data;
   const size_t length = buffer.capacity;
@@ -279,7 +282,7 @@ static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer
     return TC_ERROR;
 
   tc_aes_gcm_start_text(ctx);
-  if (tc_aes_gcm_gctr(ctx, buf, length) != TC_OK) {
+  if (tc_aes_gcm_gctr(ctx, input, buf, length) != TC_OK) {
     TC_secure_zero(buf, length);
     tc_aes_gcm_invalidate(ctx);
     return TC_ERROR;
@@ -328,7 +331,7 @@ TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad)
 
 TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
 {
-  return gcm_encrypt_update(ctx, buffer);
+  return gcm_encrypt_update(ctx, buffer.data, buffer);
 }
 
 TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag)
@@ -381,16 +384,17 @@ static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
     status = gcm_aad_update(&ctx, aad);
   if (status == TC_OK) {
     /* AAD is consumed before the text output is written, so it may overlap. */
-    if (plaintext.data != ciphertext.data && plaintext.length != 0)
-      memcpy(ciphertext.data, plaintext.data, plaintext.length);
-    status = gcm_encrypt_update(&ctx, (TC_buffer){ciphertext.data, plaintext.length});
+    status =
+        gcm_encrypt_update(&ctx, plaintext.data, (TC_buffer){ciphertext.data, plaintext.length});
   }
   if (status == TC_OK)
     status = gcm_encrypt_finish(&ctx, tag);
-  if (status != TC_OK && plaintext.length != 0)
-    TC_secure_zero(ciphertext.data, plaintext.length);
-
-  gcm_clear(&ctx);
+  /* A successful finish already cleared all key material. */
+  if (status != TC_OK) {
+    if (plaintext.length != 0)
+      TC_secure_zero(ciphertext.data, plaintext.length);
+    gcm_clear(&ctx);
+  }
   return status;
 }
 
@@ -426,11 +430,8 @@ static TC_status tc_aes_gcm_decrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
   /* Tags are secret until checked. The comparison runs in constant time. */
   if (status == TC_OK)
     status = TC_ct_equal((TC_bytes){expected, ctx.tag_len}, tag);
-  if (status == TC_OK && length != 0) {
-    if (plaintext.data != ciphertext.data)
-      memcpy(plaintext.data, ciphertext.data, length);
-    status = tc_aes_gcm_gctr(&ctx, plaintext.data, length);
-  }
+  if (status == TC_OK && length != 0)
+    status = tc_aes_gcm_gctr(&ctx, ciphertext.data, plaintext.data, length);
   if (status != TC_OK && length != 0)
     TC_secure_zero(plaintext.data, length);
 

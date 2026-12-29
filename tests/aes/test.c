@@ -1152,6 +1152,44 @@ TC_TEST(test_gcm_non96_iv)
 }
 #endif
 
+TC_TEST(test_gcm_partial_blocks)
+{
+  const struct gcm_test_vector* vector = &TEST_GCM_VECTOR;
+  const TC_bytes key = {vector->key, TC_AES_KEYLEN}, iv = {vector->iv, vector->iv_len};
+  const TC_bytes aad = {vector->aad, vector->aad_len};
+  uint8_t input[34], separate[34], shared[34], tag[16], other[16];
+  test_initialize_sbox();
+  for (size_t i = 0; i < sizeof input; ++i)
+    input[i] = (uint8_t)i;
+  for (size_t length = 0; length < sizeof input; ++length) {
+    memcpy(shared, input, sizeof shared);
+    memset(separate, 0xa5, sizeof separate);
+    munit_assert_int(TC_AES_GCM_encrypt(key, iv, aad, (TC_bytes){input, length},
+                                        (TC_buffer){separate, sizeof separate},
+                                        (TC_buffer){tag, sizeof tag}),
+                     ==, TC_OK);
+    munit_assert_int(TC_AES_GCM_encrypt(key, iv, aad, (TC_bytes){shared, length},
+                                        (TC_buffer){shared, sizeof shared},
+                                        (TC_buffer){other, sizeof other}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(length, separate, shared);
+    munit_assert_memory_equal(sizeof tag, tag, other);
+    munit_assert_uint8(separate[length], ==, 0xa5);
+    munit_assert_int(TC_AES_GCM_decrypt(key, iv, aad, (TC_bytes){separate, length},
+                                        (TC_bytes){tag, sizeof tag},
+                                        (TC_buffer){shared, sizeof shared}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(sizeof input, shared, input);
+    munit_assert_int(TC_AES_GCM_decrypt(key, iv, aad, (TC_bytes){separate, length},
+                                        (TC_bytes){tag, sizeof tag},
+                                        (TC_buffer){separate, sizeof separate}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(length, separate, input);
+    munit_assert_uint8(separate[length], ==, 0xa5);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(test_gcm_oneshot)
 {
   const struct gcm_test_vector* vector = &TEST_GCM_VECTOR;
@@ -1654,6 +1692,7 @@ static MunitTest test_suite_tests[] = {
 #if TC_AES_ENABLE_GCM
     {"/gcm-packet-limits", test_gcm_packet_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm", test_gcm, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/gcm-partial-blocks", test_gcm_partial_blocks, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm-oneshot", test_gcm_oneshot, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #if TC_AES_KEY_BITS == 128
     {"/gcm-non96-iv", test_gcm_non96_iv, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
