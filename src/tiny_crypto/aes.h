@@ -418,7 +418,9 @@ TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 /** ANSI C12.22 EAX'. Follows the one-shot AEAD contract above. The protocol
  * fixes the tag at four bytes, so EAX' is exempt from TC_MIN_TAG_LEN and has
  * no _short_tag form. The cleartext header is authenticated and serves as
- * the nonce. Each direction accepts its configured key widths. A NULL tag returns TC_ERROR. */
+ * the nonce. The tag is the last four bytes of the CMAC' sum, and an empty message is
+ * tagged by the header MAC alone. Each direction accepts its configured key widths. A NULL
+ * tag returns TC_ERROR. */
 TC_status TC_AES_EAX_PRIME_encrypt(TC_bytes key, TC_bytes cleartext, TC_bytes plaintext,
                                    TC_buffer ciphertext, TC_buffer tag);
 #endif

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Cross-check EAX' worked vectors with OpenSSL's AES-128 implementation."""
+"""Check the published EAX' vectors with OpenSSL's AES-128 implementation."""
 
 import json
 import subprocess
@@ -44,8 +44,8 @@ def cmac_prime(key, initial, data, complete, partial):
 
 def ctr_prime(key, initial, data):
     counter = bytearray(initial)
-    counter[1] &= 0x7f
-    counter[3] &= 0x7f
+    counter[12] &= 0x7f
+    counter[14] &= 0x7f
     output = bytearray()
     for offset in range(0, len(data), 16):
         stream = aes(key, bytes(counter))
@@ -70,9 +70,11 @@ def verify(path):
             q = double(d)
             nonce_mac = cmac_prime(key, d, cleartext, d, q)
             ciphertext = ctr_prime(key, nonce_mac, plaintext)
-            message_mac = cmac_prime(key, q, ciphertext, d, q)
-            tag = bytes(a ^ b for a, b in
-                        zip(nonce_mac, message_mac))[-4:][::-1]
+            total = nonce_mac
+            if ciphertext:
+                message_mac = cmac_prime(key, q, ciphertext, d, q)
+                total = bytes(a ^ b for a, b in zip(total, message_mac))
+            tag = total[-4:]
             if ciphertext.hex() != vector["ct"] or tag.hex() != vector["tag"]:
                 raise SystemExit("EAX' vector {} failed".format(vector["tcId"]))
             checked += 1
@@ -80,4 +82,4 @@ def verify(path):
 
 
 if __name__ == "__main__":
-    verify(ROOT / "tests/vectors/aes/eax/eax_prime_worked.json")
+    verify(ROOT / "tests/vectors/aes/eax/eax_prime_c12_22.json")

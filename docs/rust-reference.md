@@ -232,8 +232,8 @@ limit for that nonce length. A tag mismatch clears the output.
 **EAX and EAX-prime.** Seal or open a whole message in place or into another
 slice. For EAX, pass the nonce and associated data separately.
 `TagLength::FULL` gives a 16-byte tag. EAX-prime uses the cleartext header as
-its nonce and returns a four-byte tag in wire order. The ANSI C12.22 worked
-vectors use AES-128.
+its nonce and returns a four-byte tag in wire order. The published C12.22 EAX'
+test vectors use AES-128.
 
 **SIV.** Put the CMAC key first and the CTR key second. The selector names
 each key's width. For instance, `aes128-siv-seal` takes 32 key bytes and returns

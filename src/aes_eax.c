@@ -36,14 +36,15 @@ static TC_status tc_aes_eax_cmac(const tc_aes_block_key* key,
                      : tc_mac_cmac_parts(&cipher, initial, parts + 1, 1, &subkey, result);
 }
 
-/* CTR over the full 128-bit counter N', wrapping modulo 2^128. The shared
+/* CTR over the full 128-bit counter, wrapping modulo 2^128. EAX' first clears
+ * the top bit of bytes 12 and 14 (C12.22 mask FF..FF 7F FF 7F FF). The shared
  * loop in aes_mac.c explains why it stays apart from the SP 800-38A core. */
 static TC_status tc_aes_eax_ctr_xor(const tc_aes_block_key* key,
                                     const uint8_t initial[TC_AES_BLOCKLEN], const uint8_t* input,
                                     uint8_t* output, size_t length, int prime)
 {
   return tc_aes_mac_ctr_xor(key, initial, input, output, length,
-                            (tc_aes_mac_ctr_bits){1u, 3u, (uint8_t)prime});
+                            (tc_aes_mac_ctr_bits){12u, 14u, (uint8_t)prime});
 }
 
 #if TC_AES_ENABLE_EAX
@@ -229,12 +230,14 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   if (!decrypt && tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1) != TC_OK)
     goto done;
 #endif
-  if (tc_aes_eax_cmac(&aes, st.q, -1, decrypt ? input : output, input_len, st.d, st.message_mac) !=
-      TC_OK)
+  /* C12.22 leaves the ciphertext MAC out of the tag of an empty message. */
+  memset(st.message_mac, 0, sizeof(st.message_mac));
+  if (input_len != 0 && tc_aes_eax_cmac(&aes, st.q, -1, decrypt ? input : output, input_len, st.d,
+                                        st.message_mac) != TC_OK)
     goto done;
-  /* EAX-prime takes the trailing four bytes in reverse order. */
+  /* The tag is the last four bytes of the sum, in order. */
   for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i) {
-    const size_t offset = TC_AES_BLOCKLEN - 1u - i;
+    const size_t offset = TC_AES_BLOCKLEN - TC_AES_EAX_PRIME_TAG_LEN + i;
     st.message_mac[i] = (uint8_t)(st.message_mac[offset] ^ st.nonce_mac[offset]);
   }
 

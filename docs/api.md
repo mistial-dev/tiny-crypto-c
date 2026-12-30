@@ -475,7 +475,8 @@ unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1
 the leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into
 the computation. Supply the protocol’s required length when generating or verifying those tags.
 Call a `_short_tag` form only when the protocol fixes that tag length and limits failed
-verifications per key. EAX' uses the 4-byte tag fixed by ANSI C12.22.
+verifications per key. EAX' uses the 4-byte tag fixed by ANSI C12.22: the last four bytes of its CMAC' sum. An
+empty message is tagged by the header MAC alone.
 
 ### GCM short-tag limits
 

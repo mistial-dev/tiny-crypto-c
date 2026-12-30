@@ -5486,11 +5486,18 @@ def check_crypto_python(path, enabled, full):
     expect("EAX-prime seal", crypto.can_seal(prime, 16), full)
     expect("EAX-prime open", crypto.can_open(prime, 16), full)
     if full:
-        # Second C12.22 worked example in tests/aes/eax_test.c.
-        args = prime, bytes(range(16, 32)), b"\x10", b""
-        ct, tag = crypto.seal(*args, b"\xef", tag_length=4, short_tag=True)
-        expect("EAX-prime vector", (ct, tag), (b"\x88", bytes.fromhex("5915dfb3")))
-        expect("EAX-prime plaintext", crypto.open(*args, ct, tag, short_tag=True), b"\xef")
+        # Test vector 2 of the C12.22 EAX' description submitted to NIST.
+        header = bytes.fromhex(
+            "a20c060a607c86f7540116007b02a703020104a803020102ac0fa20da00ba109"
+            "800102810448f3d2f8be19281781159aa60d060b607c86f7540116007b821102"
+            "48f3d2f8"
+        )
+        message = bytes.fromhex("54454d500b40000700051a00000200e4")
+        args = prime, bytes.fromhex("01020304050607080102030405060708"), header, b""
+        ct, tag = crypto.seal(*args, message, tag_length=4, short_tag=True)
+        expect("EAX-prime vector", (ct, tag),
+               (bytes.fromhex("8d2fbb7a0a8c4d40edaa10a46431c9b8"), bytes.fromhex("fec6d9e8")))
+        expect("EAX-prime plaintext", crypto.open(*args, ct, tag, short_tag=True), message)
         rejects(ValueError, crypto.open, prime, args[1], b"\x11", b"", ct, tag, short_tag=True)
         rejects(ValueError, crypto.open, *args, ct, tag)
         rejects(ValueError, crypto.open, *args, ct, tag[:3], short_tag=True)

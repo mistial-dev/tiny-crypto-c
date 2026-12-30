@@ -2088,43 +2088,57 @@ macro_rules! eax_prime_vector {
     };
 }
 
-// Worked vector tcId 5 in eax_prime_worked.json.
+// Test vector 2 of the C12.22 EAX' description submitted to NIST.
 eax_prime_vector!(
     aes128_eax_prime,
     Aes128,
     "aes128-eax-prime-seal",
     "aes128-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "2e34247e1232420997a2a2390fd9808870",
-    "b6e79570",
+    "01020304050607080102030405060708",
+    "a20c060a607c86f7540116007b02a703020104a803020102ac0fa20da00ba109800102810448f3d2f8be19281781159aa60d060b607c86f7540116007b82110248f3d2f8",
+    "54454d500b40000700051a00000200e4",
+    "8d2fbb7a0a8c4d40edaa10a46431c9b8",
+    "fec6d9e8",
 );
 
-// The same worked vector with a wider key, evaluated with OpenSSL AES.
-eax_prime_vector!(
+// The published vectors are AES-128 only. The wider keys check round trips and
+// header authentication.
+macro_rules! eax_prime_round_trip {
+    ($test:ident, $key_type:ident, $len:literal, $seal:literal, $open:literal) => {
+        #[cfg(all(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
+
+            let key = $key_type::new([0x42; $len]);
+            let mut message = [0x17; 17];
+            let tag = key.seal_in_place(b"header", &mut message).unwrap();
+            let sealed = message;
+            key.open_in_place(b"header", &mut message, &tag).unwrap();
+            assert_eq!(message, [0x17; 17]);
+            let mut wrong = sealed;
+            assert_eq!(
+                key.open_in_place(b"other", &mut wrong, &tag),
+                Err(Error::Invalid)
+            );
+            assert_eq!(wrong, [0; 17]);
+        }
+    };
+}
+
+eax_prime_round_trip!(
     aes192_eax_prime,
     Aes192,
+    24,
     "aes192-eax-prime-seal",
-    "aes192-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f0001020304050607",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "4969297cf94b986b78d686962c00533298",
-    "5efeac62",
+    "aes192-eax-prime-open"
 );
-
-// The same worked vector with a wider key, evaluated with OpenSSL AES.
-eax_prime_vector!(
+eax_prime_round_trip!(
     aes256_eax_prime,
     Aes256,
+    32,
     "aes256-eax-prime-seal",
-    "aes256-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f000102030405060708090a0b0c0d0e0f",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "10387596c14e30c238197d218b7ae6eefe",
-    "95b41599",
+    "aes256-eax-prime-open"
 );
 
 #[cfg(all(

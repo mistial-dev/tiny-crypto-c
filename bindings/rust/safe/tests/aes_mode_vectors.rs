@@ -899,7 +899,7 @@ fn eax_prime_case(
 #[test]
 #[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
 fn c12_22_eax_prime_vectors() {
-    let file = "aes/eax/eax_prime_worked.json";
+    let file = "aes/eax/eax_prime_c12_22.json";
     let vectors = json(file);
     let mut tested = 0;
     for group in vectors["testGroups"].as_array().unwrap() {
@@ -919,24 +919,5 @@ fn c12_22_eax_prime_vectors() {
             tested += 1;
         }
     }
-    assert_eq!(tested, 12);
-    let file = "aes/eax/c12-22-eax-prime.txt";
-    let annex = corpus(file);
-    let field = |label| {
-        let (_, value) = annex.split_once(label).unwrap();
-        let hex: String = value
-            .trim_start()
-            .lines()
-            .take_while(|line| !line.is_empty())
-            .collect();
-        decode_hex(&hex, file)
-    };
-    eax_prime_case(
-        &field("Key (AES-128):"),
-        &field("Cleartext N (68 bytes):"),
-        &field("Plaintext P:"),
-        &field("Ciphertext C:"),
-        &field("Tag T (four bytes):"),
-        file,
-    );
+    assert_eq!(tested, 4);
 }
