@@ -35,12 +35,8 @@ int example_time_parse(const char* text, TC_X509_time* out);
  * restores the initial position and changes out only on success. */
 int example_stream_source(FILE* stream, uint64_t max_bytes, TC_source* out);
 
-typedef struct {
-  const TC_bytes* candidates;
-  size_t candidate_count;
-  const TC_X509_store_anchor* anchors;
-  size_t anchor_count;
-} ExampleX509Source;
+#if TC_X509_EXPOSE_ARRAY_SOURCE
+typedef TC_X509_store_array ExampleX509Source;
 
 /* Borrow arrays of issuer candidates and application-authorized anchors.
  * Keep arrays, records and source context stable while the returned view is
@@ -48,6 +44,7 @@ typedef struct {
  * work unit. Read outputs and work must be disjoint from all source storage.
  * Certificate parsing and path validation occur at use time. */
 TC_X509_store_source example_x509_source(ExampleX509Source* source);
+#endif
 
 #ifdef __cplusplus
 }

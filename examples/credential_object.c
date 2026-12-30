@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "credential_object.h"
+#include "pki_shared.h"
 #include <tiny_crypto/piv_cms.h>
 
 TC_result example_validation_options(const TC_CMS_path_options* path,
@@ -26,16 +27,8 @@ TC_result example_validation_options(const TC_CMS_path_options* path,
   converted.max_candidate_bytes = path->max_candidate_bytes < revocation->max_candidate_bytes
                                       ? path->max_candidate_bytes
                                       : revocation->max_candidate_bytes;
-  converted.certificate = (TC_validation_certificate_policy){
-      path->path.initial_policies, path->path.initial_policy_count,
-      path->path.anchor_names,     path->path.purpose,
-      path->path.key_usage,        path->path.flags,
-      path->path.max_depth,        path->path.has_max_depth};
-  converted.crl_signer = (TC_validation_certificate_policy){
-      revocation->signer_policy->initial_policies, revocation->signer_policy->initial_policy_count,
-      revocation->signer_policy->anchor_names,     revocation->signer_policy->purpose,
-      revocation->signer_policy->key_usage,        revocation->signer_policy->flags,
-      revocation->signer_policy->max_depth,        revocation->signer_policy->has_max_depth};
+  converted.certificate = example_certificate_policy(&path->path);
+  converted.crl_signer = example_certificate_policy(revocation->signer_policy);
   converted.verification = path->verification;
   converted.delta_policy = revocation->delta_policy;
   converted.order_policy = revocation->order_policy;

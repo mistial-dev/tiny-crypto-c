@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_inspect_crl.h"
+#include "crl_prepare.h"
 #include <string.h>
 
 enum {
@@ -22,12 +23,6 @@ void example_piv_inspect_crls_clear(ExamplePIVInspectCRLs* crls)
 static int crl_prepare(ExamplePIVInspectCRLs* crls, size_t i, const TC_source* source,
                        const ExamplePIVInspectTrust* trust)
 {
-  const uint64_t length = source->length;
-  /* The whole CRL, read in window-sized pieces: every byte at most a few
-   * times, and at most one entry per two bytes. */
-  const TC_X509_crl_prepare_options options = {
-      trust->options.parsing, length, length * 3 + EXAMPLE_PIV_CRL_WINDOW_BYTES,
-      length + EXAMPLE_PIV_CRL_METADATA_BYTES, length / 2 + 1};
   const TC_X509_crl_prepare_workspace workspace = {
       {(uint8_t*)crls->state[i], sizeof crls->state[i]},
       {crls->window, sizeof crls->window},
@@ -38,17 +33,11 @@ static int crl_prepare(ExamplePIVInspectCRLs* crls, size_t i, const TC_source* s
       trust->workspace.path.validation.names,
       crls->matches[i],
       EXAMPLE_PIV_CRL_TARGETS};
-  size_t work = STEP_WORK;
-  TC_TLV_result status = TC_X509_crl_prepare_begin(source, crls->targets, crls->target_count,
-                                                   &options, &workspace, &work, &crls->jobs[i]);
-  int complete = 0;
-  while (status == TC_TLV_OK && !complete) {
-    work = STEP_WORK;
-    status = TC_X509_crl_prepare_step(crls->jobs[i], STEP_ENTRIES, STEP_BYTES, &work, &complete);
-  }
-  if (status == TC_TLV_OK)
-    status = TC_X509_crl_prepare_finish(crls->jobs[i], &crls->records[i]);
-  return status == TC_TLV_OK;
+  const ExampleCRLStep step = {STEP_WORK, STEP_ENTRIES, STEP_BYTES};
+  return example_crl_prepare(source, crls->targets, crls->target_count, &trust->options.parsing,
+                             &workspace, EXAMPLE_PIV_CRL_WINDOW_BYTES,
+                             EXAMPLE_PIV_CRL_METADATA_BYTES, &step, &crls->jobs[i],
+                             &crls->records[i]) == TC_TLV_OK;
 }
 
 int example_piv_inspect_crls_prepare(ExamplePIVInspectCRLs* crls,

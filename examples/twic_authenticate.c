@@ -5,6 +5,8 @@
 #include "credential_system.h"
 #include "credential_validate.h"
 #include "pki_input.h"
+#include "pki_shared.h"
+#include "crl_prepare.h"
 #include "x509_revocation.h"
 #include <stdio.h>
 #include <string.h>
@@ -374,39 +376,6 @@ static TC_X509_workspace parser_workspace(void)
   return parser;
 }
 
-static int hex_nibble(char value, uint8_t* out)
-{
-  if (value >= '0' && value <= '9')
-    *out = (uint8_t)(value - '0');
-  else if (value >= 'a' && value <= 'f')
-    *out = (uint8_t)(value - 'a' + 10);
-  else if (value >= 'A' && value <= 'F')
-    *out = (uint8_t)(value - 'A' + 10);
-  else
-    return 0;
-  return 1;
-}
-
-static int sha256_matches(TC_bytes encoded, const char* expected)
-{
-  uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
-  if (!expected || strlen(expected) != sizeof supplied * 2)
-    return 0;
-  for (size_t i = 0; i < sizeof supplied; ++i) {
-    uint8_t high, low;
-    if (!hex_nibble(expected[i * 2], &high) || !hex_nibble(expected[i * 2 + 1], &low))
-      return 0;
-    supplied[i] = (uint8_t)((high << 4) | low);
-  }
-  struct TC_SHA256_ctx hash;
-  const int valid = TC_SHA256_init(&hash) == TC_OK && TC_SHA256_update(&hash, encoded) == TC_OK &&
-                    TC_SHA256_final(&hash, actual) == TC_OK &&
-                    memcmp(actual, supplied, sizeof actual) == 0;
-  TC_secure_zero(actual, sizeof actual);
-  TC_secure_zero(supplied, sizeof supplied);
-  return valid;
-}
-
 /* The builder carries the root's name constraints, policies and path length
  * into the anchor record. This command also requires a CA root and rejects
  * other critical extensions when the root is loaded. */
@@ -416,7 +385,7 @@ static int root_read(TC_bytes encoded, const char* expected_digest, const TC_TLV
   enum { BASIC_CONSTRAINTS = 19, KEY_USAGE = 15, NAME_CONSTRAINTS = 30 };
   const TC_X509_workspace parser = parser_workspace();
   TC_X509_certificate root;
-  if (!sha256_matches(encoded, expected_digest) ||
+  if (!example_sha256_matches(encoded, expected_digest) ||
       TC_X509_read(encoded, limits, &parser, &root) != TC_TLV_OK ||
       TC_X509_store_anchor_from_certificate(&root, limits, &parser, anchor) != TC_TLV_OK)
     return 0;
@@ -559,9 +528,6 @@ static int crls_prepare(const Options* options, TC_bytes card,
       fclose(file);
       return 0;
     }
-    const TC_X509_crl_prepare_options policy = {
-        *limits, source.length, source.length * 3 + CRL_STEP_BYTES,
-        source.length + CRL_METADATA_BYTES, source.length / 2 + 1};
     const TC_X509_crl_prepare_workspace workspace = {
         {(uint8_t*)sensitive.crl.state[i], sizeof sensitive.crl.state[i]},
         {sensitive.crl.window, sizeof sensitive.crl.window},
@@ -572,18 +538,10 @@ static int crls_prepare(const Options* options, TC_bytes card,
         path.validation.names,
         sensitive.crl.matches[i],
         CRL_TARGETS};
-    size_t budget = CRL_STEP_WORK;
-    TC_TLV_result status =
-        TC_X509_crl_prepare_begin(&source, sensitive.crl.targets, sensitive.crl.count, &policy,
-                                  &workspace, &budget, &sensitive.crl.jobs[i]);
-    int complete = 0;
-    while (status == TC_TLV_OK && !complete) {
-      budget = CRL_STEP_WORK;
-      status = TC_X509_crl_prepare_step(sensitive.crl.jobs[i], CRL_STEP_ENTRIES, CRL_STEP_BYTES,
-                                        &budget, &complete);
-    }
-    if (status == TC_TLV_OK)
-      status = TC_X509_crl_prepare_finish(sensitive.crl.jobs[i], &content_trust.records[i]);
+    const ExampleCRLStep step = {CRL_STEP_WORK, CRL_STEP_ENTRIES, CRL_STEP_BYTES};
+    const TC_TLV_result status = example_crl_prepare(
+        &source, sensitive.crl.targets, sensitive.crl.count, limits, &workspace, CRL_STEP_BYTES,
+        CRL_METADATA_BYTES, &step, &sensitive.crl.jobs[i], &content_trust.records[i]);
     const int closed = fclose(file) == 0;
     if (status != TC_TLV_OK || !closed)
       return 0;
@@ -868,11 +826,9 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   /* The card exception for weak keys stays with the card path. */
   const unsigned signer_flags = (card_policy->flags & ~(unsigned)TC_X509_PATH_ALLOW_WEAK_KEYS) |
                                 (options->allow_rsa1024_signer ? TC_X509_PATH_ALLOW_WEAK_KEYS : 0u);
-  validation.certificate = (TC_validation_certificate_policy){
-      card_policy->initial_policies, card_policy->initial_policy_count,
-      card_policy->anchor_names,     {NULL, 0},
-      card_policy->key_usage,        signer_flags,
-      card_policy->max_depth,        card_policy->has_max_depth};
+  validation.certificate = example_certificate_policy(card_policy);
+  validation.certificate.purpose = (TC_bytes){NULL, 0};
+  validation.certificate.flags = signer_flags;
   validation.crl_signer.key_usage = TC_KEY_USAGE_CRL_SIGN;
   const TC_validation_trust trust = {&content_trust.held->source, &content_trust.index};
   const TC_PIV_CHUID_validation_request request = {
@@ -1057,7 +1013,7 @@ int main(int argc, char** argv)
   if (!example_read_file(options.root, root_bytes, sizeof root_bytes, &root) ||
       !root_read(root, options.root_sha256, &limits, &anchor, &max_certificates) ||
       !example_read_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image) ||
-      !sha256_matches(image, options.ccl_sha256))
+      !example_sha256_matches(image, options.ccl_sha256))
     goto cleanup;
   for (size_t i = 0; i < options.issuer_count; ++i) {
     if (!example_read_file(options.issuers[i], issuer_bytes[i], sizeof issuer_bytes[i],

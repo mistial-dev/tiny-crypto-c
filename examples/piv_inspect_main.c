@@ -8,8 +8,8 @@
 #include "credential_pcsc.h"
 #include "credential_system.h"
 #include "pki_input.h"
+#include "pki_shared.h"
 #include "piv_inspect.h"
-#include <tiny_crypto/hash.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -180,36 +180,6 @@ static int arguments_parse(int argc, char** argv, Arguments* out)
   return out->reader && *out->reader && out->anchor_count;
 }
 
-static int hex_nibble(char value, uint8_t* out)
-{
-  if (value >= '0' && value <= '9')
-    *out = (uint8_t)(value - '0');
-  else if (value >= 'a' && value <= 'f')
-    *out = (uint8_t)(value - 'a' + 10);
-  else if (value >= 'A' && value <= 'F')
-    *out = (uint8_t)(value - 'A' + 10);
-  else
-    return 0;
-  return 1;
-}
-
-/* 1 when the SHA-256 of encoded equals the 64 hex digits of expected. */
-static int digest_match(TC_bytes encoded, const char* expected)
-{
-  uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
-  if (strlen(expected) != sizeof supplied * 2)
-    return 0;
-  for (size_t i = 0; i < sizeof supplied; ++i) {
-    uint8_t high, low;
-    if (!hex_nibble(expected[i * 2], &high) || !hex_nibble(expected[i * 2 + 1], &low))
-      return 0;
-    supplied[i] = (uint8_t)((high << 4) | low);
-  }
-  struct TC_SHA256_ctx hash;
-  return TC_SHA256_init(&hash) == TC_OK && TC_SHA256_update(&hash, encoded) == TC_OK &&
-         TC_SHA256_final(&hash, actual) == TC_OK && !memcmp(actual, supplied, sizeof actual);
-}
-
 /* Read a line without echo when input is a terminal. The line ending is
  * removed. */
 static int secret_read(const char* prompt, char* out, size_t capacity)
@@ -300,7 +270,8 @@ static int inputs_load(const Arguments* arguments, TC_bytes* anchors, TC_source*
 {
   for (size_t i = 0; i < arguments->anchor_count; ++i) {
     if (!example_read_file(arguments->anchors[i], inputs.anchors[i], FILE_BYTES, &anchors[i]) ||
-        (arguments->anchor_digests[i] && !digest_match(anchors[i], arguments->anchor_digests[i]))) {
+        (arguments->anchor_digests[i] &&
+         !example_sha256_matches(anchors[i], arguments->anchor_digests[i]))) {
       fprintf(stderr, "Unable to load or match anchor %s\n", arguments->anchors[i]);
       return 0;
     }
