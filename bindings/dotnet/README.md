@@ -105,6 +105,14 @@ On Windows, place `tiny-crypto-c-ffi.dll` beside the application. The binding
 checks host ABI 4 and native record layouts on first use. A mismatch raises
 `PlatformNotSupportedException`.
 
+The package contains the managed assembly. Deploy a native library built for the target
+platform with your application. To keep it elsewhere, select it by absolute path before the
+first call:
+
+```csharp
+NativeLibraryLocation.Use("/opt/example/lib/libtiny-crypto-c-ffi.so");
+```
+
 ## API Reference
 
 Use each stateful object from one thread at a time. A call that overlaps another on the same

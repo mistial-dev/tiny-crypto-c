@@ -44,6 +44,8 @@ internal static unsafe partial class Program
         Require(args.Length == 15 && Path.IsPathFullyQualified(args[0]) &&
                 (args[1] is "enabled" or "disabled" or "card" or "full"),
             "Expected a library path, build mode and ECDSA, RSA and EC point fixtures.");
+        RequireArgumentError(() => NativeLibraryLocation.Use("tiny-crypto-c-ffi"));
+        NativeLibraryLocation.Use(args[0]);
         bool enabled = args[1] != "disabled";
         bool full = args[1] == "full";
         byte[] publicKey = Convert.FromHexString(args[2]);
