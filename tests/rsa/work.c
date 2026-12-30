@@ -815,6 +815,50 @@ TC_TEST(crt_derive_preflight_limit)
   return MUNIT_OK;
 }
 
+/* Unit factors p == 1 or q == 1 are odd but produce a zero divisor in
+ * p - 1 or q - 1. Both validation and derivation must reject them. */
+TC_TEST(crt_unit_factor_rejected)
+{
+  const test_key* fixture = key_fixture();
+  static const uint8_t one_byte[] = {1};
+  static const uint8_t three_byte[] = {3};
+  static const uint8_t five_byte[] = {5};
+  const TC_bytes one = {one_byte, sizeof one_byte};
+  const TC_bytes three = {three_byte, sizeof three_byte};
+  const TC_bytes five = {five_byte, sizeof five_byte};
+  const TC_RSA_crt unit_crt = {three, three, one};
+  const TC_RSA_private_key cases[] = {
+      {fixture->key.public_key, three, five, one, NULL},
+      {fixture->key.public_key, three, one, five, NULL},
+  };
+  TC_RSA_word crt_words[TC_RSA_CRT_WORKSPACE_WORDS(BITS)];
+  uint8_t dp_out[PRIME_BYTES], dq_out[PRIME_BYTES], qinv_out[PRIME_BYTES];
+  const TC_RSA_crt_output crt_output = {
+      {dp_out, sizeof dp_out}, {dq_out, sizeof dq_out}, {qinv_out, sizeof qinv_out}};
+  const TC_RSA_workspace crt_ws = {crt_words, sizeof crt_words / sizeof *crt_words};
+
+  for (size_t case_idx = 0; case_idx < sizeof cases / sizeof *cases; ++case_idx) {
+    TC_work_budget validate_budget = {UINT32_MAX};
+    memset(crt_words, 0xa5, sizeof crt_words);
+    munit_assert_int(TC_RSA_validate_crt(&cases[case_idx], &unit_crt, &crt_ws, &validate_budget),
+                     ==, TC_RSA_INVALID);
+    munit_assert_true(all_bytes((const uint8_t*)crt_words, sizeof crt_words, 0));
+
+    TC_work_budget derive_budget = {UINT32_MAX};
+    memset(crt_words, 0xa5, sizeof crt_words);
+    memset(dp_out, 0x5a, sizeof dp_out);
+    memset(dq_out, 0x5a, sizeof dq_out);
+    memset(qinv_out, 0x5a, sizeof qinv_out);
+    munit_assert_int(TC_RSA_derive_crt(&cases[case_idx], &crt_output, &crt_ws, &derive_budget), ==,
+                     TC_RSA_INVALID);
+    munit_assert_true(all_bytes((const uint8_t*)crt_words, sizeof crt_words, 0));
+    munit_assert_true(all_bytes(dp_out, sizeof dp_out, 0x5a));
+    munit_assert_true(all_bytes(dq_out, sizeof dq_out, 0x5a));
+    munit_assert_true(all_bytes(qinv_out, sizeof qinv_out, 0x5a));
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -829,6 +873,8 @@ int main(int argc, char** argv)
       {"/argument-order", argument_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/crt-derive-preflight-limit", crt_derive_preflight_limit, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
+      {"/crt-unit-factor-rejected", crt_unit_factor_rejected, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/rsa/work", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

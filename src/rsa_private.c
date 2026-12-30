@@ -269,6 +269,25 @@ cleanup:
 
 #endif
 
+#if TC_RSA_VALIDATE_CRT_MASK || TC_RSA_DERIVE_CRT_MASK
+/* RFC 8017 3.2 requires odd prime factors. Both must also exceed 1 so
+ * decrementing them for modulo p - 1 and q - 1 never yields a zero divisor. */
+static int tc_rsa_crt_factor_valid(const tc_mp_word* factor, size_t words)
+{
+  if (!(factor[0] & 1u))
+    return 0;
+  tc_mp_word difference = factor[0] ^ 1u;
+  for (size_t idx = 1; idx < words; ++idx)
+    difference |= factor[idx];
+  return difference != 0;
+}
+
+static int tc_rsa_crt_factors_valid(const tc_mp_word* p, const tc_mp_word* q, size_t words)
+{
+  return tc_rsa_crt_factor_valid(p, words) && tc_rsa_crt_factor_valid(q, words);
+}
+#endif
+
 #if TC_RSA_VALIDATE_CRT_MASK
 TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratch area,
                                     uint32_t* work)
@@ -294,8 +313,8 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   tc_mp_from_be_padded(p, p_bytes.data, p_bytes.length, length);
   tc_mp_from_be_padded(q, q_bytes.data, q_bytes.length, length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
-  /* RFC 8017 3.2 requires odd prime factors. The low-limb decrement needs oddness. */
-  if (!(p[0] & q[0] & 1u)) {
+  /* RFC 8017 3.2 requires odd prime factors > 1. */
+  if (!tc_rsa_crt_factors_valid(p, q, n)) {
     TC_secure_zero(scratch, required * sizeof *scratch);
     return TC_RSA_INVALID;
   }
@@ -351,7 +370,7 @@ TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch ar
   tc_mp_from_be_padded(p, fields[0].data, fields[0].length, prime_length);
   tc_mp_from_be_padded(q, fields[1].data, fields[1].length, prime_length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
-  if (!(p[0] & q[0] & 1u)) {
+  if (!tc_rsa_crt_factors_valid(p, q, h)) {
     TC_secure_zero(scratch, required * sizeof *scratch);
     return TC_RSA_INVALID;
   }
