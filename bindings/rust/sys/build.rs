@@ -265,6 +265,8 @@ fn main() {
         install.join("lib").display()
     );
     println!("cargo:rustc-link-lib=static=tiny-crypto-c");
+    // Dependent build scripts read this as DEP_TINY_CRYPTO_C_INCLUDE.
+    println!("cargo:include={}", include.display());
     println!(
         "cargo:capabilities={}",
         selected.into_iter().collect::<Vec<_>>().join(",")

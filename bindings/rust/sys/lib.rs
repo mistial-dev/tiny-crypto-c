@@ -29,3 +29,5 @@ pub const BUILD_REPORT: &str = include_str!(concat!(env!("OUT_DIR"), "/build-rep
 mod block_modes;
 #[cfg(all(test, feature = "full"))]
 mod hardware_probe;
+#[cfg(all(test, feature = "full"))]
+mod pki;

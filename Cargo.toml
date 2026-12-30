@@ -15,8 +15,16 @@ links = "tiny_crypto_c"
 build = "bindings/rust/sys/build.rs"
 include = ["/Cargo.toml", "/CMakeLists.txt", "/cmake/**", "/src/**", "/ffi/**", "/bindings/rust/README.md", "/bindings/rust/sys/**", "/LICENSE", "/LICENSES/Unicode-3.0.txt"]
 
+[package.metadata.docs.rs]
+features = ["full"]
+
 [lib]
 path = "bindings/rust/sys/lib.rs"
+
+[[example]]
+name = "sha256"
+path = "bindings/rust/sys/examples/sha256.rs"
+required-features = ["sha256"]
 
 [features]
 default = []

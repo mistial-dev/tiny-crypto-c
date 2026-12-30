@@ -101,6 +101,15 @@ fn main() {
 }
 ```
 
+The sys crate's
+[raw SHA-256 example](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/examples/sha256.rs)
+calls C and checks its status. From a checkout, run it with
+`cargo run -p tiny-crypto-c-sys --features sha256 --example sha256`.
+
+A build script in a package that depends on `tiny-crypto-c-sys` finds the
+installed headers in `DEP_TINY_CRYPTO_C_INCLUDE`, for C code that calls the
+same library build.
+
 ## API Reference
 
 The [Rust guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/rust.md)
