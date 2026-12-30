@@ -1301,8 +1301,14 @@ TC_TEST(path_fallback)
   /* A revoking CRL overrides an accepted GOOD response. */
   munit_assert_int(check_path(good, CRL_REVOKES_TARGET, NULL, &result), ==, TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
-  /* An unranked CRL blocks GOOD with and without OCSP. */
-  munit_assert_int(check_path(good, CRL_UNNUMBERED_REVOKES_TARGET, NULL, &result), ==,
+  /* thisUpdate ranks a CRL without cRLNumber, so its listing counts. */
+  munit_assert_int(check_path(good, CRL_UNNUMBERED_REVOKES_TARGET, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  /* Ordering by number leaves that CRL unranked, and it blocks GOOD. */
+  TC_X509_revocation_options by_number =
+      revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, CRL_UNNUMBERED_REVOKES_TARGET, &good, 1);
+  by_number.order_policy = TC_X509_CRL_ORDER_NUMBER;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &by_number, &result), ==,
                    TC_TLV_UNSUPPORTED);
 
   /* An unauthorized responder falls back to the CRL, which decides. */
