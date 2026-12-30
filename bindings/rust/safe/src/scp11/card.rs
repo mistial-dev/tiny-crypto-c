@@ -3,8 +3,8 @@
 
 use super::{
     buffer, command_from_scp, handshake_scratch_bytes, scp_command_parts, span, status, sys,
-    Command, Curve, Error, HandshakeWorkspace, Identifiers, KeyWidth, MessagingStorage, Mode,
-    NativePolicy, SessionKeys,
+    Command, Curve, Error, HandshakeWorkspace, Identifiers, KeyUsage, KeyWidth, MessagingStorage,
+    Mode, NativePolicy, SessionKeys, Variant,
 };
 use crate::apdu::Response;
 use crate::borrowed_span;
@@ -27,7 +27,10 @@ pub struct CardHandshake<'a> {
     curve: Curve,
     parameters: sys::TC_SCP11_auth_parameters,
     key_width: KeyWidth,
-    host_id_length: usize,
+    host_id: &'a [u8],
+    ca_klcc_id: &'a [u8],
+    crt: &'a [u8],
+    oce_ephemeral_public: &'a [u8],
     command: &'a [u8],
 }
 
@@ -36,18 +39,27 @@ impl<'a> CardHandshake<'a> {
     pub fn parse(curve: Curve, key_version: u8, command_data: &'a [u8]) -> Result<Self, Error> {
         let mut command = MaybeUninit::uninit();
         // SAFETY: Only the native output descriptor is writable.
-        let mut parameters = unsafe {
+        let parsed = unsafe {
             status(sys::TC_SCP11_auth_command_parse(
                 curve as sys::TC_EC_curve,
                 key_version,
                 span(command_data),
                 command.as_mut_ptr(),
             ))?;
-            command.assume_init().parameters
+            command.assume_init()
         };
+        let mut parameters = parsed.parameters;
         let key_width =
             KeyWidth::from_bytes(parameters.key_length.into()).ok_or(Error::NativeFailure)?;
-        let host_id_length = parameters.host_id.length;
+        // An absent identifier is a null span.
+        let field = |native: sys::TC_bytes| match native.length {
+            0 => Ok(&[][..]),
+            _ => borrowed_span(command_data, native),
+        };
+        let host_id = field(parameters.host_id)?;
+        let ca_klcc_id = field(parameters.ca_klcc_id)?;
+        let crt = field(parsed.crt)?;
+        let oce_ephemeral_public = field(parsed.oce_ephemeral_public)?;
         // The native reply operation reads identifiers from the original command.
         parameters.host_id = span(&[]);
         parameters.ca_klcc_id = span(&[]);
@@ -55,9 +67,56 @@ impl<'a> CardHandshake<'a> {
             curve,
             parameters,
             key_width,
-            host_id_length,
+            host_id,
+            ca_klcc_id,
+            crt,
+            oce_ephemeral_public,
             command: command_data,
         })
+    }
+
+    /// The SCP11 variant selected by the command.
+    pub fn variant(&self) -> Result<Variant, Error> {
+        match self.parameters.variant {
+            sys::TC_SCP11_variant_TC_SCP11_A => Ok(Variant::A),
+            sys::TC_SCP11_variant_TC_SCP11_B => Ok(Variant::B),
+            sys::TC_SCP11_variant_TC_SCP11_C => Ok(Variant::C),
+            _ => Err(Error::NativeFailure),
+        }
+    }
+
+    /// The protection the host requested.
+    pub fn key_usage(&self) -> Result<KeyUsage, Error> {
+        [
+            KeyUsage::CommandAndResponseMac,
+            KeyUsage::CommandAndResponseEncryption,
+            KeyUsage::CommandEncryption,
+            KeyUsage::CommandEncryptionAndResponseMac,
+        ]
+        .into_iter()
+        .find(|usage| *usage as u8 == self.parameters.key_usage)
+        .ok_or(Error::NativeFailure)
+    }
+
+    /// The host identifier, empty when the command carries none. The card
+    /// policy checks it against the authorized host.
+    pub const fn host_id(&self) -> &'a [u8] {
+        self.host_id
+    }
+
+    /// The CA-KLCC identifier, empty when the command carries none.
+    pub const fn ca_klcc_id(&self) -> &'a [u8] {
+        self.ca_klcc_id
+    }
+
+    /// The encoded control reference template, which the receipt covers.
+    pub const fn control_reference_template(&self) -> &'a [u8] {
+        self.crt
+    }
+
+    /// The host's ephemeral public point.
+    pub const fn oce_ephemeral_public(&self) -> &'a [u8] {
+        self.oce_ephemeral_public
     }
 
     /// Return the negotiated AES key width for this session.
@@ -70,7 +129,7 @@ impl<'a> CardHandshake<'a> {
         handshake_scratch_bytes(
             self.curve,
             self.parameters.variant,
-            self.host_id_length,
+            self.host_id.len(),
             identifiers,
         )
     }
@@ -182,8 +241,8 @@ impl SessionKeys<'_> {
         self,
         words: &'storage mut [u64],
         mode: Mode,
-        variant: super::Variant,
-        usage: super::KeyUsage,
+        variant: Variant,
+        usage: KeyUsage,
         receipt: &[u8; 16],
         policy: Option<&'storage mut CardPolicy<'_>>,
     ) -> Result<ProvisionalCard<'storage>, Error> {
