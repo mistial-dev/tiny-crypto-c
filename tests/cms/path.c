@@ -2551,9 +2551,9 @@ int main(int argc, char** argv)
                        {"/distribution-points", distribution_points, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/issuer-serial-malformed", issuer_serial_malformed, path_setup,
-                        path_teardown, MUNIT_TEST_OPTION_NONE, NULL},
+                        path_teardown, MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/revocation-empty-path", revocation_empty_path, path_setup, path_teardown,
-                        MUNIT_TEST_OPTION_NONE, NULL},
+                        MUNIT_TEST_OPTION_NONE, identifier_params},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
