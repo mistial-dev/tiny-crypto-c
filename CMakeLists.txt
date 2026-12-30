@@ -164,6 +164,9 @@ if(TINY_CRYPTO_BUILD_FFI)
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES ffi/tiny_crypto/ffi.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tiny_crypto)
+  if(TINY_CRYPTO_BUILD_TESTS)
+    include(cmake/FfiTests.cmake)
+  endif()
 endif()
 install(DIRECTORY src/tiny_crypto DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   PATTERN build_config.h EXCLUDE)

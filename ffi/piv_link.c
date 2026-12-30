@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_link_ffi.h"
 #include "piv_application_ffi.h"
+#include <string.h>
 
 #if TC_PIV_COMMAND_NEEDS_LINK
 typedef struct {
@@ -260,8 +261,15 @@ int32_t TC_FFI_CALL TC_FFI_piv_get_data(const TC_FFI_workspace* job, TC_FFI_byte
     return TC_FFI_ARGUMENT;
   TC_PIV_data_object object;
   TC_PIV_result result = TC_PIV_get_data(link, ffi_bytes(tag), ffi_buffer(response), &object);
-  if (result == TC_PIV_OK)
-    *written = object.encoded.length;
+  if (result == TC_PIV_OK) {
+    /* Secure messaging decrypts in place behind the 87 header. The host
+     * reads the object from the start of response. */
+    const size_t length = object.encoded.length;
+    if (length && object.encoded.data != response.data)
+      memmove(response.data, object.encoded.data, length);
+    TC_secure_zero((uint8_t*)response.data + length, response.capacity - length);
+    *written = length;
+  }
   return ffi_result(result);
 #else
   (void)job;

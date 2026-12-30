@@ -1553,7 +1553,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_info(const TC_FFI_workspace* job,
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_select(const TC_FFI_workspace* job, uint32_t application,
                                                  uint32_t compatible, TC_FFI_workspace response,
                                                  size_t* row, size_t count);
-/** Request the selected object by tag. On success use written as the response length. */
+/** Request the selected object by tag. On success the complete encoded object
+ * is the first written bytes of response and the rest of response is zero,
+ * with and without secure messaging. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_get_data(const TC_FFI_workspace* job, TC_FFI_bytes tag,
                                                    TC_FFI_workspace response, size_t* written);
 /** Query with submit=0 and an empty PIN. Return verified, submitted, retries
