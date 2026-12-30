@@ -31,13 +31,28 @@ pub(super) fn check_digest_profile(
     profile: super::certificate_profile::Profile,
     oid: &[u8],
 ) -> Result<(), Error> {
-    if profile.is_twic()
-        // SAFETY: The policy query only reads this borrowed digest identifier.
-        && unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0
-    {
+    // SAFETY: The policy query only reads this borrowed digest identifier.
+    if unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0 {
         return Err(Error::Invalid);
     }
     Ok(())
+}
+
+/// The caller's verification policy with the card profile's identifier set.
+#[cfg(tc_capability = "piv-chuid-authenticate")]
+pub(super) fn profile_verification(
+    mut verification: VerificationPolicy,
+    profile: super::certificate_profile::Profile,
+) -> VerificationPolicy {
+    // SAFETY: The policy query receives only the selected profile by value.
+    let oids = unsafe { sys::tc_piv_profile_attribute_oids(profile.native()) };
+    verification.attributes.oids =
+        if oids == sys::TC_CMS_attribute_oids_TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC {
+            AttributeOids::PivTwic
+        } else {
+            AttributeOids::Piv
+        };
+    verification
 }
 
 /// A structurally checked CHUID ContentInfo and its embedded signer certificate.

@@ -431,6 +431,9 @@ mod twic {
                                 for changed in wrong_inputs {
                                     assert!(matches!(check(changed), Err(Error::Invalid)));
                                 }
+                                let mut encrypted = encoded.to_vec();
+                                encrypted[1] = 0x0f;
+                                assert!(matches!(check(&encrypted), Err(Error::Unsupported)));
                                 // The wider settings accept a record that meets the strict ones.
                                 let mut held_path = [const { CertificateDer::new(&[]) }; 3];
                                 let relaxed = bio::authenticate(

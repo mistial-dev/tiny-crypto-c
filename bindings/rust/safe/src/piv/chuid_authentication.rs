@@ -7,14 +7,11 @@ use super::{
     signed_objects::ChuidEnvelope,
 };
 use crate::{
-    cms::{
-        path::{
-            trust::{
-                authenticate_signed_data_with_policy, Options as CmsOptions, Scratch as CmsScratch,
-            },
-            MessagePart, SignedDataRequest,
+    cms::path::{
+        trust::{
+            authenticate_signed_data_with_policy, Options as CmsOptions, Scratch as CmsScratch,
         },
-        AttributeOids,
+        MessagePart, SignedDataRequest,
     },
     span, status,
     x509::{
@@ -248,20 +245,6 @@ pub struct Request<'input> {
 
 crate::opaque_debug!(['input] Request<'input>, Request);
 
-fn profile_matches(chuid: ChuidProfile, twic: bool) -> bool {
-    let _ = twic;
-    match chuid {
-        #[cfg(tc_capability = "piv-object-chuid")]
-        ChuidProfile::Piv => !twic,
-        #[cfg(tc_capability = "piv-object-chuid-legacy")]
-        ChuidProfile::PivSp80073_4 => true,
-        #[cfg(tc_capability = "twic-object-chuid-signed")]
-        ChuidProfile::TwicSigned => twic,
-        #[cfg(tc_capability = "twic-object-chuid-unsigned")]
-        ChuidProfile::TwicUnsigned => false,
-    }
-}
-
 /// Authenticate a signed CHUID and bind its identifiers to the card certificate.
 ///
 /// The two trust contexts must use the same evaluation time. The credential
@@ -286,8 +269,10 @@ pub fn authenticate<
 ) -> Result<OutcomeFor<AuthenticatedChuid<'input>>, Error> {
     let policy = trust.cms_path_inputs().1;
     let profile = card.identity.profile();
-    let twic = profile.is_twic();
-    if card.certificate.evaluation_time() != policy.at || !profile_matches(request.profile, twic) {
+    // SAFETY: The policy query receives only the two profile values.
+    let allowed =
+        unsafe { sys::tc_piv_chuid_profile_allowed(profile.native(), request.profile.native()) };
+    if card.certificate.evaluation_time() != policy.at || allowed == 0 {
         return Err(Error::Argument);
     }
     if request.encoded.len() > policy.parsing.max_input {
@@ -295,12 +280,7 @@ pub fn authenticate<
     }
     budget.charge(request.encoded.len())?;
 
-    let mut verification = options.verification;
-    verification.attributes.oids = if twic {
-        AttributeOids::PivTwic
-    } else {
-        AttributeOids::Piv
-    };
+    let verification = super::signed_objects::profile_verification(options.verification, profile);
     let options = CmsOptions {
         verification,
         max_candidate_bytes: options.max_candidate_bytes,

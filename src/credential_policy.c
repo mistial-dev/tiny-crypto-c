@@ -28,6 +28,10 @@
 #include "credential_policy_internal.h"
 #include "piv_chuid_authentication_internal.h"
 #include "piv_cvc_signer_internal.h"
+#include "piv_biometric_internal.h"
+#include "piv_cbeff_internal.h"
+#include "piv_certificate_identity_internal.h"
+#include "credential_session_internal.h"
 #include "piv_identifiers_internal.h"
 #include "credential_text_internal.h"
 #include "piv_certificate_identity_internal.h"
@@ -279,6 +283,77 @@ int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_optio
 #endif
 
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION
+int tc_piv_chuid_profile_allowed(TC_PIV_card_profile card, TC_PIV_CHUID_profile chuid)
+{
+  if (chuid == TC_CHUID_PROFILE_PIV_SP800_73_4)
+    return 1;
+#if TC_ENABLE_TWIC
+  if (tc_twic_card_profile(card))
+    return chuid == TC_CHUID_PROFILE_TWIC_SIGNED;
+#endif
+  (void)card;
+  return chuid == TC_CHUID_PROFILE_PIV;
+}
+
+TC_CMS_attribute_oids tc_piv_profile_attribute_oids(TC_PIV_card_profile profile)
+{
+  return tc_credential_attribute_oids(tc_piv_certificate_oid_profile(profile));
+}
+
+#if TC_PIV_HAS_BIOMETRIC_CONTENTS
+TC_TLV_result tc_piv_biometric_contents_check(TC_bytes encoded, TC_PIV_card_profile profile,
+                                              TC_PIV_CBEFF_format format, const TC_X509_time* at,
+                                              int require_current, TC_bytes fascn,
+                                              TC_PIV_CBEFF* cbeff, TC_PIV_CBEFF_metadata* metadata)
+{
+  if (!at || !cbeff || !metadata || !fascn.data)
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result parsed = tc_piv_cbeff_read(encoded, cbeff);
+  if (parsed == TC_TLV_OK)
+    parsed = tc_piv_cbeff_metadata_read(encoded, metadata);
+  if (parsed != TC_TLV_OK)
+    return parsed;
+  if (metadata->encrypted)
+    return TC_TLV_UNSUPPORTED;
+  if (tc_piv_cbeff_format_identify(metadata) != format)
+    return TC_TLV_INVALID;
+  if (require_current) {
+    int current;
+    if (tc_x509_time_window(at, 0, &metadata->valid_from, &metadata->valid_until, &current) !=
+            TC_TLV_OK ||
+        !current)
+      return TC_TLV_INVALID;
+  }
+  parsed = TC_TLV_UNSUPPORTED;
+#if TC_PIV_NEEDS_FINGERPRINT
+  if (format == TC_PIV_CBEFF_FINGERPRINT_TEMPLATE) {
+    TC_PIV_fingerprint_record fingerprint;
+    parsed = tc_piv_fingerprint_read(cbeff->record, &fingerprint);
+  }
+#endif
+#if TC_PIV_NEEDS_FACE
+  if (format == TC_PIV_CBEFF_FACE_IMAGE) {
+    TC_PIV_face_record face;
+    TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
+#if TC_ENABLE_TWIC
+    if (tc_twic_card_profile(profile))
+      face_profile = TC_PIV_FACE_PROFILE_TWIC;
+#else
+    (void)profile;
+#endif
+    parsed = tc_piv_face_read(cbeff->record, face_profile, &face);
+  }
+#else
+  (void)profile;
+#endif
+  if (parsed != TC_TLV_OK)
+    return parsed;
+  if (cbeff->fascn.length != fascn.length || memcmp(cbeff->fascn.data, fascn.data, fascn.length))
+    return TC_TLV_INVALID;
+  return TC_TLV_OK;
+}
+#endif
+
 TC_TLV_result tc_piv_chuid_binding(TC_bytes expiration, TC_bytes fascn, TC_bytes guid,
                                    const TC_PIV_card_identifiers* card, const TC_X509_time* at,
                                    int allow_missing_uuid, size_t* work)

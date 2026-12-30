@@ -13,7 +13,7 @@ use crate::{
             trust::{authenticate_signed_data_with_policy, Outcome},
             SignedDataRequest,
         },
-        AttributeOids, SignerEncoding,
+        SignerEncoding,
     },
     span, status,
     x509::{
@@ -214,12 +214,7 @@ where
     }
     budget.charge(request.encoded.len())?;
     let profile = chuid.profile();
-    let mut verification = options.verification;
-    verification.attributes.oids = if profile.is_twic() {
-        AttributeOids::PivTwic
-    } else {
-        AttributeOids::Piv
-    };
+    let verification = super::signed_objects::profile_verification(options.verification, profile);
     let options = Options {
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
@@ -305,9 +300,8 @@ where
         raw.assume_init()
     };
     if envelope.object().mapping.group_mask() != lds.groups
-        || (profile.is_twic()
-            // SAFETY: The policy query receives only the selected profile and parsed hash by value.
-            && unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0)
+        // SAFETY: The policy query receives only the selected profile and parsed hash by value.
+        || unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0
     {
         return Err(Error::Invalid);
     }

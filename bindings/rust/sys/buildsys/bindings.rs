@@ -102,6 +102,7 @@ pub fn generate(
         .allowlist_function("tc_piv_catalog_(access_met|digest_target)")
         .allowlist_function("tc_piv_cvc_signer_policy")
         .allowlist_function("tc_piv_chuid_binding|tc_piv_apply_content_signer_policy")
+        .allowlist_function("tc_piv_(chuid_profile_allowed|profile_attribute_oids|biometric_contents_check)")
         .allowlist_function("tc_piv_apply_distinct_biometric_signer_policy")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish|tc_piv_(discovery_(begin|finish)|vci_prepare|pairing_(begin|finish))")

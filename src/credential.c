@@ -17,24 +17,9 @@
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "piv_chuid_authentication_internal.h"
-#include "piv_biometric_internal.h"
-#include "piv_cbeff_internal.h"
 #include "piv_identifiers_internal.h"
 #include "piv_cms_internal.h"
 #include "twic_profile_internal.h"
-#include "x509_time_internal.h"
-
-/* The CHUID profile of a card profile: the PIV form (PIV, PIV-I, CIV), or the
- * signed TWIC form (TWIC Part 2 v5 4.6.1). */
-static TC_PIV_CHUID_profile card_chuid_profile(TC_PIV_card_profile profile)
-{
-#if TC_ENABLE_TWIC
-  if (tc_twic_card_profile(profile))
-    return TC_CHUID_PROFILE_TWIC_SIGNED;
-#endif
-  (void)profile;
-  return TC_CHUID_PROFILE_PIV;
-}
 
 TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request* request,
                                            const TC_validation_context* context, size_t* work,
@@ -46,8 +31,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
       /* twic_reader_policy is 0, or 1 in builds with TWIC support. */
       (request->twic_reader_policy != 0 && request->twic_reader_policy != TC_ENABLE_TWIC) ||
       (request->profile != TC_PIV_CARD && request->twic_reader_policy) ||
-      (request->chuid_profile != TC_CHUID_PROFILE_PIV_SP800_73_4 &&
-       request->chuid_profile != card_chuid_profile(request->profile)) ||
+      !tc_piv_chuid_profile_allowed(request->profile, request->chuid_profile) ||
       !tc_credential_session_open(&session, context, request->profile))
     return TC_CREDENTIAL_ERROR;
   /* The TWIC reader policy reads the PIV application of a TWIC card with the
@@ -126,47 +110,6 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
   return status;
 }
 
-/* Check the CBEFF header against the request and parse the record under the
- * card's profile. The FASC-N comes from the accepted CHUID. */
-static TC_credential_status
-biometric_contents_check(const TC_PIV_biometric_validation_request* request,
-                         const TC_validation_context* context, TC_PIV_CBEFF* cbeff,
-                         TC_PIV_CBEFF_metadata* metadata)
-{
-  TC_TLV_result parsed = tc_piv_cbeff_read(request->encoded, cbeff);
-  if (parsed == TC_TLV_OK)
-    parsed = tc_piv_cbeff_metadata_read(request->encoded, metadata);
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  if (tc_piv_cbeff_format_identify(metadata) != request->format)
-    return TC_CREDENTIAL_INVALID;
-  if (request->require_current) {
-    int current;
-    if (tc_x509_time_window(&context->options->at, 0, &metadata->valid_from, &metadata->valid_until,
-                            &current) != TC_TLV_OK ||
-        !current)
-      return TC_CREDENTIAL_INVALID;
-  }
-  if (request->format == TC_PIV_CBEFF_FINGERPRINT_TEMPLATE) {
-    TC_PIV_fingerprint_record fingerprint;
-    parsed = tc_piv_fingerprint_read(cbeff->record, &fingerprint);
-  } else {
-    TC_PIV_face_record face;
-    TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
-#if TC_ENABLE_TWIC
-    if (tc_twic_card_profile(request->profile))
-      face_profile = TC_PIV_FACE_PROFILE_TWIC;
-#endif
-    parsed = tc_piv_face_read(cbeff->record, face_profile, &face);
-  }
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  const TC_bytes fascn = request->chuid->object.fascn;
-  if (cbeff->fascn.length != fascn.length || memcmp(cbeff->fascn.data, fascn.data, fascn.length))
-    return TC_CREDENTIAL_INVALID;
-  return TC_CREDENTIAL_VALID;
-}
-
 TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation_request* request,
                                                const TC_validation_context* context, size_t* work,
                                                TC_PIV_biometric_report* out)
@@ -207,9 +150,12 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
 
   TC_PIV_CBEFF cbeff;
   TC_PIV_CBEFF_metadata metadata;
-  TC_credential_status status = biometric_contents_check(request, context, &cbeff, &metadata);
-  if (status != TC_CREDENTIAL_VALID)
-    return status;
+  parsed = tc_piv_biometric_contents_check(request->encoded, request->profile, request->format,
+                                           &context->options->at, request->require_current,
+                                           chuid->object.fascn, &cbeff, &metadata);
+  if (parsed != TC_TLV_OK)
+    return tc_validation_status(parsed);
+  TC_credential_status status;
   TC_PIV_CMS_object object;
   int matched = 0;
   session.policy.verification.attribute_oids = tc_credential_attribute_oids(session.oids);
