@@ -1124,9 +1124,27 @@ TC_TEST(arguments)
   munit_assert_int(
       TC_PIV_card_check(&request, &workspace, &work, (TC_PIV_card_report*)(void*)overlap), ==,
       TC_PIV_ARGUMENT);
+  /* Value bytes other than the ones encoded holds, and object bytes inside
+   * the workspace, are rejected before anything is written. */
+  request = check_request();
+  TC_PIV_object unbound = *TC_PIV_inventory_find(&inventory, 0xdb00);
+  unbound.value.data += 1;
+  unbound.value.length -= 1;
+  request.plain_copies = &unbound;
+  request.plain_copy_count = 1;
+  munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
+  TC_PIV_object inside_buffer = *TC_PIV_inventory_find(&inventory, 0xdb00);
+  munit_assert_size(inside_buffer.encoded.length, <=, workspace.lds_content.capacity);
+  memcpy(workspace.lds_content.data, inside_buffer.encoded.data, inside_buffer.encoded.length);
+  inside_buffer.value.data =
+      workspace.lds_content.data + (inside_buffer.value.data - inside_buffer.encoded.data);
+  inside_buffer.encoded.data = workspace.lds_content.data;
+  request.plain_copies = &inside_buffer;
+  munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   request = check_request();
   TC_PIV_object copy = *TC_PIV_inventory_find(&inventory, 0xdb00);
   copy.encoded = (TC_bytes){overlap, 16};
+  copy.state = TC_PIV_OBJECT_DENIED;
   request.plain_copies = &copy;
   request.plain_copy_count = 1;
   munit_assert_int(

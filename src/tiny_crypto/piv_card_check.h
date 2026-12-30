@@ -355,11 +355,15 @@ typedef struct {
  *                  info or a count above capacity, contexts without options
  *                  or workspace, different evaluation times, an unknown
  *                  profile or one that does not fit the inventory
- *                  application, plain copies NULL with a count or without
- *                  info, workspace buffers NULL with a capacity, or out or
- *                  *work overlapping the request, the inventory, its objects
- *                  or pool, the link, the plain copies and their bytes, the
- *                  OCSP responses, the card CVC or the workspace.
+ *                  application, plain copies NULL with a count, an inventory
+ *                  object or plain copy without info, with an invalid span,
+ *                  PRESENT with value other than the value of the one
+ *                  definite TLV in encoded, or EMPTY with value bytes, an
+ *                  invalid OCSP response or card CVC span, workspace buffers
+ *                  NULL with a capacity, out or *work overlapping the
+ *                  request, the inventory, its objects or pool, the link, the
+ *                  plain copies, any object, response or CVC bytes, or the
+ *                  workspace, or those bytes overlapping the workspace.
  * TC_PIV_LIMIT     more than TC_PIV_CARD_CHECKS_MAX entries.
  * TC_PIV_ERROR     a validator reported a broken contract.
  * An argument error leaves out, *work and the workspace unchanged. LIMIT and

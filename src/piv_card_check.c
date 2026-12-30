@@ -43,6 +43,7 @@ TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
 #include "x509_time_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "tlv_internal.h"
 #include "twic_profile_internal.h"
 #include <string.h>
 
@@ -70,12 +71,33 @@ static int profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inv
 #endif
 }
 
+/* The checks hash value and parse encoded, so both must name the same bytes:
+ * a PRESENT entry is one definite TLV spanning encoded whose value is value.
+ * An EMPTY entry has no value bytes. */
+static int object_valid(const TC_PIV_object* object)
+{
+  const TC_bytes encoded = object->encoded;
+  const TC_bytes value = object->value;
+  if (!object->info || !tc_internal_span_valid(encoded.data, encoded.length) ||
+      !tc_internal_span_valid(value.data, value.length))
+    return 0;
+  if (object->state == TC_PIV_OBJECT_EMPTY)
+    return !value.length;
+  if (object->state != TC_PIV_OBJECT_PRESENT)
+    return 1;
+  const TC_TLV_limits limits = {encoded.length, encoded.length, 1, 1};
+  TC_TLV_element element;
+  return tc_tlv_read_definite(encoded, TC_TLV_ISO7816, &limits, &element) == TC_TLV_OK &&
+         element.encoded.length == encoded.length && element.value.length == value.length &&
+         (!value.length || element.value.data == value.data);
+}
+
 static int objects_valid(const TC_PIV_object* objects, size_t count)
 {
   if (count && !objects)
     return 0;
   for (size_t i = 0; i < count; ++i)
-    if (!objects[i].info)
+    if (!object_valid(&objects[i]))
       return 0;
   return 1;
 }
@@ -102,27 +124,39 @@ static int disjoint(const void* first, size_t first_size, const void* second, si
   return tc_internal_ranges_disjoint(first, first_size, second, second_size);
 }
 
-/* Both write ranges are disjoint from span. */
-static int writes_disjoint(const void* data, size_t size, const size_t* work,
-                           const TC_PIV_card_report* out)
+/* span is valid and outside everything the check writes: out, *work and the
+ * workspace with its buffers. */
+static int evidence_outside_writes(TC_bytes span, const TC_PIV_card_check_workspace* workspace,
+                                   const size_t* work, const TC_PIV_card_report* out)
 {
-  return disjoint(data, size, out, sizeof *out) && disjoint(data, size, work, sizeof *work);
+  return tc_internal_span_valid(span.data, span.length) &&
+         disjoint(span.data, span.length, out, sizeof *out) &&
+         disjoint(span.data, span.length, work, sizeof *work) &&
+         disjoint(span.data, span.length, workspace, sizeof *workspace) &&
+         disjoint(span.data, span.length, workspace->certificates.data,
+                  workspace->certificates.capacity) &&
+         disjoint(span.data, span.length, workspace->lds_content.data,
+                  workspace->lds_content.capacity);
 }
 
-/* The bytes of the plain copies and the OCSP responses stay outside the
- * write ranges. */
-static int evidence_disjoint(const TC_PIV_card_check_request* request, const size_t* work,
+/* The bytes of every object, plain copy, OCSP response and card CVC. */
+static int evidence_disjoint(const TC_PIV_card_check_request* request,
+                             const TC_PIV_card_check_workspace* workspace, const size_t* work,
                              const TC_PIV_card_report* out)
 {
+  const TC_PIV_inventory* inventory = request->inventory;
+  for (size_t i = 0; i < inventory->count; ++i)
+    if (!evidence_outside_writes(inventory->objects[i].encoded, workspace, work, out) ||
+        !evidence_outside_writes(inventory->objects[i].value, workspace, work, out))
+      return 0;
   for (size_t i = 0; i < request->plain_copy_count; ++i)
-    if (!writes_disjoint(request->plain_copies[i].encoded.data,
-                         request->plain_copies[i].encoded.length, work, out))
+    if (!evidence_outside_writes(request->plain_copies[i].encoded, workspace, work, out) ||
+        !evidence_outside_writes(request->plain_copies[i].value, workspace, work, out))
       return 0;
   for (size_t i = 0; request->ocsp && i < TC_PIV_CARD_CERTIFICATES; ++i)
-    if (!writes_disjoint(request->ocsp->responses[i].data, request->ocsp->responses[i].length, work,
-                         out))
+    if (!evidence_outside_writes(request->ocsp->responses[i], workspace, work, out))
       return 0;
-  return 1;
+  return evidence_outside_writes(request->sm_card_cvc, workspace, work, out);
 }
 
 /* Every write range (out, *work) is disjoint from every input and from the
@@ -156,7 +190,7 @@ static int storage_disjoint(const TC_PIV_card_check_request* request,
                                        {(const uint8_t*)request, sizeof *request}};
   return tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
                                      sizeof inputs / sizeof *inputs) &&
-         evidence_disjoint(request, work, out) &&
+         evidence_disjoint(request, workspace, work, out) &&
          tc_internal_writes_disjoint(buffers, sizeof buffers / sizeof *buffers, protected_inputs,
                                      sizeof protected_inputs / sizeof *protected_inputs);
 }
@@ -169,12 +203,11 @@ static int arguments_valid(const TC_PIV_card_check_request* request,
     return 0;
   const TC_PIV_inventory* inventory = request->inventory;
   int order = 1;
-  return inventory_complete(inventory) &&
-         objects_valid(request->plain_copies, request->plain_copy_count) &&
+  return inventory_complete(inventory) && objects_valid(inventory->objects, inventory->count) &&
          request->plain_copy_count <= SIZE_MAX / sizeof *request->plain_copies &&
-         piv_card_chuid_valid(request->piv_card_chuid) &&
-         (request->sm_card_cvc.data || !request->sm_card_cvc.length) &&
-         context_complete(request->card) && context_complete(request->content) &&
+         objects_valid(request->plain_copies, request->plain_copy_count) &&
+         piv_card_chuid_valid(request->piv_card_chuid) && context_complete(request->card) &&
+         context_complete(request->content) &&
          tc_x509_time_compare(&request->card->options->at, &request->content->options->at,
                               &order) == TC_TLV_OK &&
          !order && profile_fits(request->profile, inventory) &&
