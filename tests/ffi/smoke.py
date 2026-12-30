@@ -2354,6 +2354,76 @@ def check_piv_secure(crypto):
         link.unsecure()
 
 
+def sd33_replay(name, opening):
+    """Return the session row and wire pairs that open one recorded SD 33 replay."""
+    path = CLIENTS.parent / "vectors/piv/sm_captures/fixtures/sd33_card2.txt"
+    rows = [line.split() for line in path.read_text().splitlines()]
+    start = rows.index(["replay", name, "contactless"]) + 1
+    wires = [tuple(map(bytes.fromhex, row[1:3])) for row in rows[start:start + opening]]
+    opacity = next(command for command, _ in wires if command[1] == 0x87)
+    session = next(row for row in rows
+                   if row[0] == "session" and bytes.fromhex(row[4]) == opacity)
+    return session, wires
+
+
+def check_piv_secured_read(crypto):
+    """Read a data object under secure messaging, with the card side computed here."""
+    from tiny_crypto import CipherDirection, CipherMode, Mac, ParseLimits, PivApplication
+    from tiny_crypto import PivObjectProfile, PivSmSuite
+
+    # SELECT, the CHUID, Discovery, key establishment and its GET RESPONSE.
+    session, wires = sd33_replay("vci_contactless_card01", 5)
+    wires.pop(1)
+    scalar, host_id, material = (bytes.fromhex(session[i]) for i in (2, 3, 6))
+    mac_key, encryption_key, response_key = (material[i:i + 32] for i in (32, 64, 96))
+    value = bytes.fromhex("5304deadbeef")
+    counter = bytes(15) + b"\x01"
+
+    def cipher(mode, direction, key, data, iv=None):
+        with crypto.cipher(mode, direction, key, iv=iv) as context:
+            return context.update(data)
+
+    def icv(first):
+        return cipher(CipherMode.AES_ECB, CipherDirection.ENCRYPT, encryption_key,
+                      bytes((first,)) + counter[1:])
+
+    def pad(data):
+        return data + b"\x80" + bytes(-(len(data) + 1) % 16)
+
+    def card(command):
+        expect("secured GET DATA header", command[:4], bytes.fromhex("0ccb3fff"))
+        data = command[5:5 + command[4]]
+        protected, mac = data[:-10], data[-8:]
+        expect("secured command data object", protected[:3], bytes.fromhex("871101"))
+        chained = bytes(16) + pad(command[:4]) + protected
+        expect("command MAC", mac, crypto.mac(Mac.AES_CMAC, mac_key, chained, 16)[:8])
+        expect("protected tag list",
+               cipher(CipherMode.AES_CBC, CipherDirection.DECRYPT, encryption_key,
+                      protected[3:19], icv(0)), pad(bytes.fromhex("5c035fc107")))
+        encrypted = cipher(CipherMode.AES_CBC, CipherDirection.ENCRYPT, encryption_key,
+                           pad(value), icv(0x80))
+        answer = bytes((0x87, len(encrypted) + 1, 1)) + encrypted + bytes.fromhex("99029000")
+        tag = crypto.mac(Mac.AES_CMAC, response_key, bytes(16) + answer, 16)[:8]
+        return answer + b"\x8e\x08" + tag + bytes.fromhex("9000")
+
+    def transmit(command, capacity):
+        if not wires:
+            return card(command)
+        expected, answer = wires.pop(0)
+        expect("recorded command", command, expected)
+        return answer
+
+    signer = (CLIENTS.parent / "vectors/piv/vci_trust_anchors/card-2-direct"
+              / "content-signing-certificate.der").read_bytes()
+    with crypto.piv_link(transmit, exchanges=10, contactless=True) as link:
+        link.select(PivApplication.PIV)
+        link.discovery_get(PivObjectProfile.PIV)
+        link.sm_key_request(PivSmSuite.CS7, host_id, entropy=lambda length: scalar)
+        link.sm_authenticate_response(signer, ParseLimits(8192, 8192, 4096, 32, 200_000_000))
+        link.secure()
+        expect("secured GET DATA", link.get_data(bytes.fromhex("5fc107")), value)
+
+
 def check_piv_sm(crypto, enabled):
     import copy
     from tiny_crypto import PivSmState, PivSmSuite, PivSmAuthenticationError
@@ -5627,6 +5697,7 @@ def check_crypto_python(path, enabled, full):
     check_piv_sm(crypto, full)
     if full:
         check_piv_secure(crypto)
+        check_piv_secured_read(crypto)
     check_drbg(crypto, full)
     check_gzip(crypto, full)
     check_identity(crypto, full)

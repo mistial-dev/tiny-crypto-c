@@ -92,7 +92,11 @@ internal static unsafe partial class Program
         CheckPivOids(args[1] is "card" or "full");
         CheckEacCvc(full);
         CheckPivSm(full);
-        if (full) CheckPivSecure();
+        if (full)
+        {
+            CheckPivSecure();
+            CheckPivSecuredRead();
+        }
         CheckTwicCcl(full);
         CheckValidation(full, args[1] == "card");
         CheckRsa(args);
