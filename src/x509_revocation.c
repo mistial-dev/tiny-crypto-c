@@ -319,9 +319,13 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
   if (!resolution || !workspace || !resolution->candidates || !!target == !!path ||
       (target && (!out || !target->encoded.data || !target->encoded.length)))
     return TC_TLV_ARGUMENT;
-  const tc_x509_crl_trust trust = {
-      resolution->source,    resolution->anchor_index, resolution->options, workspace->tree,
-      workspace->validation, workspace->search,        resolution->time};
+  const tc_x509_crl_trust trust = {.source = resolution->source,
+                                   .anchor_index = resolution->anchor_index,
+                                   .options = resolution->options,
+                                   .tree = workspace->tree,
+                                   .validation = workspace->validation,
+                                   .search = workspace->search,
+                                   .time = resolution->time};
   const tc_pki_distribution_point fallback = {0};
   const tc_x509_crl_query query = {target ? target : &no_target, &fallback, 0};
   if (!tc_x509_crl_index_arguments(resolution->index, &query, &trust, &prepared->scratch) ||
@@ -352,20 +356,15 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
   prepared->source_failed = 0;
   prepared->target = (TC_bytes){NULL, 0};
   prepared->blocked = TC_TLV_OK;
-  const tc_x509_crl_scope_processing processing = {resolution->index,
-                                                   0,
-                                                   resolution->delta_policy,
-                                                   resolution->order_policy,
-                                                   &query,
-                                                   workspace->states,
-                                                   workspace->state_capacity,
-                                                   &prepared->pending,
-                                                   NULL,
-                                                   NULL,
-                                                   NULL,
-                                                   workspace->scopes,
-                                                   workspace->signer_cache,
-                                                   NULL};
+  const tc_x509_crl_scope_processing processing = {.index = resolution->index,
+                                                   .delta_policy = resolution->delta_policy,
+                                                   .order_policy = resolution->order_policy,
+                                                   .query = &query,
+                                                   .states = workspace->states,
+                                                   .capacity = workspace->state_capacity,
+                                                   .evidence = &prepared->pending,
+                                                   .scopes = workspace->scopes,
+                                                   .signer_cache = workspace->signer_cache};
   result = tc_x509_crl_scope_prepare(resolution->candidates, &processing, &trust, NULL, &extra,
                                      path, &prepared->scratch, prepared->writes);
   if (result != TC_TLV_OK)
@@ -461,27 +460,28 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   node->dependencies->evaluating = index;
   prepared->pending = (TC_X509_crl_evidence){0};
   TC_TLV_result blocked = TC_TLV_OK;
-  const tc_x509_crl_scope_processing processing = {resolution->index,
-                                                   0,
-                                                   resolution->delta_policy,
-                                                   resolution->order_policy,
-                                                   &query,
-                                                   workspace->states,
-                                                   workspace->state_capacity,
-                                                   &prepared->pending,
-                                                   node->check,
-                                                   NULL,
-                                                   NULL,
-                                                   workspace->scopes,
-                                                   workspace->signer_cache,
-                                                   &blocked};
-  result = tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
-                                 &(tc_x509_crl_trust){resolution->source, resolution->anchor_index,
-                                                      resolution->options, workspace->tree,
-                                                      workspace->validation, workspace->search,
-                                                      resolution->time},
-                                 &(tc_x509_crl_scope_selection){NULL, 1, 1}, prepared->writes,
-                                 &prepared->source_failed, &prepared->scratch);
+  const tc_x509_crl_scope_processing processing = {.index = resolution->index,
+                                                   .delta_policy = resolution->delta_policy,
+                                                   .order_policy = resolution->order_policy,
+                                                   .query = &query,
+                                                   .states = workspace->states,
+                                                   .capacity = workspace->state_capacity,
+                                                   .evidence = &prepared->pending,
+                                                   .check = node->check,
+                                                   .scopes = workspace->scopes,
+                                                   .signer_cache = workspace->signer_cache,
+                                                   .authenticated_block = &blocked};
+  result =
+      tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
+                            &(tc_x509_crl_trust){.source = resolution->source,
+                                                 .anchor_index = resolution->anchor_index,
+                                                 .options = resolution->options,
+                                                 .tree = workspace->tree,
+                                                 .validation = workspace->validation,
+                                                 .search = workspace->search,
+                                                 .time = resolution->time},
+                            &(tc_x509_crl_scope_selection){.from_certificate = 1, .all_scopes = 1},
+                            prepared->writes, &prepared->source_failed, &prepared->scratch);
   *stop = prepared->source_failed;
   if (tc_pki_equal(certificate.encoded, prepared->target))
     prepared->blocked = blocked;
@@ -500,14 +500,14 @@ static TC_TLV_result x509_crl_resolve_target(x509_crl_prepared* prepared, TC_byt
 {
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   tc_x509_crl_held_path* path = prepared->path;
-  tc_x509_crl_dependencies dependencies = {resolution->options,
-                                           resolution->anchor_index,
-                                           prepared->workspace,
-                                           &prepared->anchor,
-                                           prepared->writes,
-                                           CRL_SCOPE_WRITES,
-                                           path ? path->dependency_count : 0,
-                                           SIZE_MAX};
+  tc_x509_crl_dependencies dependencies = {.options = resolution->options,
+                                           .anchor_index = resolution->anchor_index,
+                                           .workspace = prepared->workspace,
+                                           .anchor = &prepared->anchor,
+                                           .writes = prepared->writes,
+                                           .write_count = CRL_SCOPE_WRITES,
+                                           .count = path ? path->dependency_count : 0,
+                                           .evaluating = SIZE_MAX};
   const tc_x509_crl_path_check check = {&dependencies, tc_x509_crl_dependencies_check};
   x509_crl_node_context node = {prepared, &dependencies, &check};
   prepared->source_failed = 0;
@@ -893,8 +893,10 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   }
   const tc_pki_tree_workspace tree = {workspace->validation->frames.data,
                                       workspace->validation->frames.capacity, work};
-  tc_pki_store_candidates cursor = {options->source, options->signer_policy->parsing, 0,
-                                    options->source->candidate_count, options->max_candidate_bytes};
+  tc_pki_store_candidates cursor = {.source = options->source,
+                                    .limits = options->signer_policy->parsing,
+                                    .remaining = options->source->candidate_count,
+                                    .bytes_left = options->max_candidate_bytes};
   const TC_bytes candidate_metadata[] = {{(const uint8_t*)&cursor, sizeof cursor}};
   const tc_x509_crl_operation_source candidates = {
       {&cursor, options->source, tc_x509_crl_store_source_search},
