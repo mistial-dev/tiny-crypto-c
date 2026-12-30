@@ -50,3 +50,18 @@ fn lrp_an12304_eval() {
         ]
     );
 }
+
+#[cfg(tc_capability = "blowfish")]
+#[test]
+fn blowfish_prepares_in_caller_storage() {
+    use tiny_crypto_rust::legacy_ciphers::BlowfishStorage;
+    let mut storage = BlowfishStorage::new();
+    let mut block = [0; 8];
+    storage
+        .prepare(&[0; 8])
+        .unwrap()
+        .encrypt(&mut block)
+        .unwrap();
+    assert_eq!(block, [0x4e, 0xf9, 0x97, 0x45, 0x61, 0x98, 0xdd, 0x78]);
+    assert!(storage.prepare(&[]).is_err());
+}

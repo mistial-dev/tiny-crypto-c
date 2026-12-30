@@ -38,6 +38,24 @@ pub struct NativeVerifier {
 }
 
 impl NativeVerifier {
+    /// Size of the verifier in bytes. It is large for a task stack, so place it
+    /// in static storage with [Self::init_in] on small targets.
+    pub const BYTES: usize = core::mem::size_of::<Self>();
+
+    /// Initialize a verifier where it will live, without building it on the
+    /// stack first.
+    pub fn init_in(storage: &mut MaybeUninit<Self>, signature_work: usize) -> &mut Self {
+        let this = storage.as_mut_ptr();
+        // SAFETY: The scratch arrays are MaybeUninit and need no value. The
+        // two other fields are written before the value is assumed initialized.
+        unsafe {
+            ptr::addr_of_mut!((*this).signature_work).write(signature_work);
+            #[cfg(tc_ec_verify)]
+            ptr::addr_of_mut!((*this).ec).write(crate::ec::VerificationWorkspace::new());
+            storage.assume_init_mut()
+        }
+    }
+
     /// Construct a verifier with a work reservation per public-key operation.
     pub const fn new(signature_work: usize) -> Self {
         Self {

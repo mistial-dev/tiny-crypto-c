@@ -211,3 +211,10 @@ fn built_in_provider_verifies_an_exact_rsa_profile() {
         Ok(())
     );
 }
+
+#[test]
+fn verifier_initializes_in_place() {
+    let mut storage = core::mem::MaybeUninit::uninit();
+    let verifier = NativeVerifier::init_in(&mut storage, 1);
+    assert_eq!(core::mem::size_of_val(verifier), NativeVerifier::BYTES);
+}

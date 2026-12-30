@@ -54,6 +54,10 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Size of the scratch in bytes. [Self::new] is const, so it can live in
+    /// static storage.
+    pub const BYTES: usize = core::mem::size_of::<Self>();
+
     /// Reserve scratch without initializing it.
     pub const fn new() -> Self {
         Self {
