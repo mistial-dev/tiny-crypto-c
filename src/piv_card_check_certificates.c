@@ -62,7 +62,7 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     if (encoded.length > *work / 2)
       return TC_TLV_LIMIT;
     *work -= encoded.length * 2;
-    TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
+    TC_X509_workspace parser = tc_x509_path_parser(storage);
     TC_X509_certificate certificate;
     TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
     tc_piv_certificate_extensions fields = {0};

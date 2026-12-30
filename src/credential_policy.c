@@ -110,7 +110,7 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
                                         const TC_X509_path_workspace* storage, size_t* work,
                                         TC_X509_certificate* out)
 {
-  TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(storage);
   if (tc_pki_work_charge(work, certificate.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   return tc_x509_read(certificate, limits, &parser, out);

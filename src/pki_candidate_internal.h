@@ -5,6 +5,7 @@
 #include "pki_internal.h"
 #include <tiny_crypto/x509_path.h>
 #include "pki_budget_internal.h"
+#include "x509_path_internal.h"
 #include "x509_path_status_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_source_internal.h"
@@ -95,7 +96,7 @@ static inline TC_TLV_result tc_pki_certificate_search(
   if (!next || !checks || !checks->filter || !checks->attempt || !limits || !tree || !tree->work ||
       !validation || !out)
     return TC_TLV_ARGUMENT;
-  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(validation);
   TC_X509_path_status failure = TC_X509_PATH_INVALID;
   const size_t initial_work = *tree->work;
   for (;;) {

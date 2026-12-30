@@ -9,7 +9,6 @@
 #include "internal.h"
 
 enum { CRL_JOB_EMPTY, CRL_JOB_SCANNING, CRL_JOB_COMPLETE, CRL_JOB_FAILED };
-enum { CRL_DIGEST_BYTES = 64 };
 struct TC_X509_crl_job {
   TC_X509_crl_prepare_options options;
   TC_X509_crl_prepare_workspace workspace;
@@ -18,7 +17,7 @@ struct TC_X509_crl_job {
   tc_x509_crl_tbs_hash tbs;
   TC_X509_crl_record record;
   TC_X509_crl_prepared prepared;
-  uint8_t digest[CRL_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   unsigned phase;
 };
 typedef struct {
