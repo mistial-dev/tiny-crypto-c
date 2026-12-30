@@ -245,6 +245,10 @@ typedef struct {
  * the operation, since the index and the evaluation time are fixed. The
  * value extends TC_X509_revocation_status inside the resolver only. */
 enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_UNKNOWN + 1 };
+/* Node status of a certificate whose good status rests on a signer path
+ * member without evidence. Every later use of the node carries that reliance
+ * into *uncovered_used. */
+enum { TC_X509_CRL_NODE_GOOD_UNCOVERED = TC_X509_CRL_NODE_UNCOVERED + 1 };
 
 typedef struct {
   const tc_x509_crl_operation_source* candidates;
@@ -334,11 +338,13 @@ typedef TC_TLV_result (*tc_x509_crl_node_evaluate)(void* context, size_t index,
  * until no signer node makes progress, so the reported revocation includes
  * every signer that can be established. stop marks an operation-wide failure.
  * An evaluator result of END (no indexed CRL applies) marks the node
- * TC_X509_CRL_NODE_UNCOVERED, and returns END at once for the root. */
+ * TC_X509_CRL_NODE_UNCOVERED, and returns END at once for the root.
+ * uncovered_used, when set, is the evaluator's reliance flag. A node that
+ * turns out good while raising it becomes TC_X509_CRL_NODE_GOOD_UNCOVERED. */
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,
                                         size_t* count, size_t root, size_t* work,
-                                        tc_x509_crl_node_evaluate evaluate, void* context,
-                                        TC_X509_crl_evidence* out);
+                                        uint8_t* uncovered_used, tc_x509_crl_node_evaluate evaluate,
+                                        void* context, TC_X509_crl_evidence* out);
 
 /* Resolve a guarded target, reusing proven dependencies within the held path.
  * Caller prepares the source/anchor and checks operation storage first. */

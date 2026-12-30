@@ -35,7 +35,10 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
   TC_TLV_result result = tc_x509_crl_dependency_add(dependencies, target, work, &root);
   if (result != TC_TLV_OK)
     return result;
-  if (workspace->nodes[root].status == TC_X509_REVOCATION_GOOD) {
+  const int relies = (int)workspace->nodes[root].status == TC_X509_CRL_NODE_GOOD_UNCOVERED;
+  if (relies && workspace->uncovered_used)
+    *workspace->uncovered_used = 1;
+  if (relies || workspace->nodes[root].status == TC_X509_REVOCATION_GOOD) {
     /* A proven node already covers every revocation reason. */
     TC_X509_crl_evidence evidence = {0};
     evidence.reasons = TC_X509_CRL_ALL_REASONS;
@@ -44,8 +47,9 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
   }
   if ((int)workspace->nodes[root].status == TC_X509_CRL_NODE_UNCOVERED)
     return TC_TLV_END;
-  result = tc_x509_crl_nodes_resolve(workspace->nodes, workspace->node_capacity,
-                                     &dependencies->count, root, work, evaluate, context, out);
+  result =
+      tc_x509_crl_nodes_resolve(workspace->nodes, workspace->node_capacity, &dependencies->count,
+                                root, work, workspace->uncovered_used, evaluate, context, out);
   /* Keep nodes added by an unresolved target too. Their lookup links stay in
    * the table, and a later target of the held path (such as the member after
    * an OCSP delegate) must see them. LIMIT and ARGUMENT end the operation. */
@@ -199,8 +203,8 @@ static int crl_nodes_open(const TC_X509_revocation_node* nodes, size_t count, si
 
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,
                                         size_t* count, size_t root, size_t* work,
-                                        tc_x509_crl_node_evaluate evaluate, void* context,
-                                        TC_X509_crl_evidence* out)
+                                        uint8_t* uncovered_used, tc_x509_crl_node_evaluate evaluate,
+                                        void* context, TC_X509_crl_evidence* out)
 {
   if (!nodes || !count || !work || !evaluate || !out || *count > capacity || root >= *count)
     return TC_TLV_ARGUMENT;
@@ -219,7 +223,14 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
       TC_X509_crl_evidence evidence = {0};
       int stop = 0;
       const size_t before_work = *work, before_count = *count;
+      /* Measure what this node alone relies on, and keep the operation flag. */
+      const uint8_t relied_before = uncovered_used ? *uncovered_used : 0;
+      if (uncovered_used)
+        *uncovered_used = 0;
       TC_TLV_result result = evaluate(context, i, &evidence, &stop);
+      const uint8_t relies = uncovered_used ? *uncovered_used : 0;
+      if (uncovered_used)
+        *uncovered_used = relies | relied_before;
       if (*work > before_work) {
         *work = 0;
         return TC_TLV_ARGUMENT;
@@ -248,16 +259,20 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
         return result;
       if (status == TC_X509_REVOCATION_UNDETERMINED)
         continue;
+      const TC_X509_revocation_status node_status =
+          relies && status == TC_X509_REVOCATION_GOOD
+              ? (TC_X509_revocation_status)TC_X509_CRL_NODE_GOOD_UNCOVERED
+              : status;
       if (i == root) {
         if (status != TC_X509_REVOCATION_REVOKED || !crl_nodes_open(nodes, *count, root)) {
-          nodes[i].status = status;
+          nodes[i].status = node_status;
           *out = evidence;
           return TC_TLV_OK;
         }
         revoked = evidence;
         continue;
       }
-      nodes[i].status = status;
+      nodes[i].status = node_status;
       ++resolved;
     }
     if (!resolved && *count == previous_count) {
@@ -972,6 +987,7 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
       break;
     case TC_X509_REVOCATION_GOOD:
       break;
+    case TC_X509_CRL_NODE_GOOD_UNCOVERED:
     case TC_X509_CRL_NODE_UNCOVERED:
       /* Accepted only when the caller reports uncovered members. */
       if (workspace->uncovered_used)

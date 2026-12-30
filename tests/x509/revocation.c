@@ -679,8 +679,8 @@ TC_TEST(resolution)
     memset(&out, 0xa5, sizeof out);
     memcpy(&saved, &out, sizeof out);
     munit_assert_int(
-        tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_node, &state, &out), ==,
-        expected[scenario]);
+        tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, NULL, evaluate_node, &state, &out),
+        ==, expected[scenario]);
     if (scenario == RESOLVE_CHAIN) {
       munit_assert_uint(state.calls, ==, 3);
       munit_assert_uint(out.reasons, ==, TC_X509_CRL_ALL_REASONS);
@@ -691,6 +691,32 @@ TC_TEST(resolution)
       munit_assert_memory_equal(sizeof out, &out, &saved);
     }
   }
+  return MUNIT_OK;
+}
+
+/* Good evidence that rested on a signer without evidence. */
+static TC_TLV_result evaluate_reliant(void* context, size_t index, TC_X509_crl_evidence* evidence,
+                                      int* stop)
+{
+  uint8_t* uncovered_used = context;
+  (void)index;
+  (void)stop;
+  *uncovered_used = 1;
+  evidence->reasons = TC_X509_CRL_ALL_REASONS;
+  return TC_TLV_OK;
+}
+
+TC_TEST(resolution_reliance)
+{
+  TC_X509_revocation_node node = {0};
+  TC_X509_crl_evidence out = {0};
+  size_t count = 1, work = 100;
+  uint8_t uncovered_used = 0;
+  munit_assert_int(tc_x509_crl_nodes_resolve(&node, 1, &count, 0, &work, &uncovered_used,
+                                             evaluate_reliant, &uncovered_used, &out),
+                   ==, TC_TLV_OK);
+  munit_assert_uint(uncovered_used, ==, 1);
+  munit_assert_int(node.status, ==, TC_X509_CRL_NODE_GOOD_UNCOVERED);
   return MUNIT_OK;
 }
 
@@ -721,9 +747,9 @@ TC_TEST(revoked_root_open_signer)
   size_t count = 2, work = 2;
   resolution_fixture state = {nodes, &count, &work, 0, 0};
   TC_X509_crl_evidence out = {0};
-  munit_assert_int(
-      tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_revoked_root, &state, &out),
-      ==, TC_TLV_OK);
+  munit_assert_int(tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, NULL,
+                                             evaluate_revoked_root, &state, &out),
+                   ==, TC_TLV_OK);
   munit_assert_uint(state.calls, ==, 2);
   munit_assert_int(out.revocation.found, ==, 1);
   munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_REVOKED);
@@ -1847,6 +1873,7 @@ int main(int argc, char** argv)
   MunitTest tests[] = {
       {"/trust-arguments", trust_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/signer-search", signer_search, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/resolution-reliance", resolution_reliance, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dependencies", dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
