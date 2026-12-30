@@ -1543,16 +1543,13 @@ fn main() {
         .to_owned(),
     );
     let target_flags = embedded_flags(&target);
-    if !target_flags.is_empty() {
-        config
-            .define("CMAKE_TRY_COMPILE_TARGET_TYPE", "STATIC_LIBRARY")
-            .no_default_flags(true)
-            .cflag("-ffunction-sections")
-            .cflag("-fdata-sections");
-        for flag in target_flags {
-            config.cflag(flag);
-        }
+    // A bare-metal target has no startup code or C runtime for CMake's
+    // compiler check to link, whether or not this table knows its CPU.
+    let bare_metal = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
+    if bare_metal {
+        config.define("CMAKE_TRY_COMPILE_TARGET_TYPE", "STATIC_LIBRARY");
     }
+    configure_c_flags(&mut config, &target, target_flags);
     let install = build_native(&mut config, &out, &registry, &options);
     let include = install.join("include");
     let native_tuning = NativeTuning::default();
@@ -1732,8 +1729,8 @@ enum tc_rust_rsa_oaep_words {
         .clang_args(target_flags.iter().copied())
         // For bare-metal targets, use libclang's own freestanding headers.
         // Another clang executable can introduce a conflicting stdint.h wrapper.
-        .clang_args((!target_flags.is_empty()).then_some("-ffreestanding"))
-        .detect_include_paths(target_flags.is_empty())
+        .clang_args(bare_metal.then_some("-ffreestanding"))
+        .detect_include_paths(!bare_metal)
         .use_core()
         .derive_copy(false)
         .derive_debug(false)
@@ -1990,10 +1987,58 @@ enum tc_rust_rsa_oaep_words {
     );
 }
 
+/// Set the whole C flag variable. The `cmake` crate would otherwise ask `cc`
+/// for flags with warnings off, and `-w` also silences `-Werror=shadow`.
+fn configure_c_flags(config: &mut cmake::Config, target: &str, target_flags: &[&str]) {
+    let host = env::var("HOST").expect("Cargo did not provide HOST");
+    let mut build = cc::Build::new();
+    build
+        .cargo_metadata(false)
+        .opt_level(0)
+        .debug(false)
+        .warnings(true)
+        .extra_warnings(false)
+        .host(&host)
+        .target(target)
+        .no_default_flags(!target_flags.is_empty());
+    if !target_flags.is_empty() {
+        build.flag("-ffunction-sections").flag("-fdata-sections");
+        for flag in target_flags {
+            build.flag(flag);
+        }
+    }
+    let flags = build
+        .get_compiler()
+        .args()
+        .iter()
+        .map(|flag| flag.to_str().expect("C compiler flag is not UTF-8"))
+        // The CMake build type owns optimization and debug information.
+        .filter(|flag| !(flag.starts_with("-O") || flag.starts_with("/O") || *flag == "-g"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    config.define("CMAKE_C_FLAGS", &flags);
+    if target.contains("msvc") {
+        // Visual Studio generators read only the per-build-type variable.
+        config.define("CMAKE_C_FLAGS_MINSIZEREL", &flags);
+    }
+}
+
 fn embedded_flags(target: &str) -> &'static [&'static str] {
     match target {
         "thumbv6m-none-eabi" => &[
             "-mcpu=cortex-m0plus",
+            "-mthumb",
+            "-mfloat-abi=soft",
+            "-fno-short-enums",
+        ],
+        "thumbv7m-none-eabi" => &[
+            "-mcpu=cortex-m3",
+            "-mthumb",
+            "-mfloat-abi=soft",
+            "-fno-short-enums",
+        ],
+        "thumbv7em-none-eabi" => &[
+            "-mcpu=cortex-m4",
             "-mthumb",
             "-mfloat-abi=soft",
             "-fno-short-enums",

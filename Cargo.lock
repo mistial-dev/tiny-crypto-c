@@ -376,6 +376,7 @@ name = "tiny-crypto-c-sys"
 version = "4.0.0"
 dependencies = [
  "bindgen",
+ "cc",
  "cmake",
  "serde",
  "serde_json",
