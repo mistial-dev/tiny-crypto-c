@@ -415,7 +415,7 @@ impl<'a> Iterator for Extensions<'a> {
             self.ended = true;
             return None;
         }
-        let item = status(result).and_then(|()| {
+        let item = complete_read_status(result, Error::Invalid).and_then(|()| {
             // SAFETY: After excluding end of input, success supplies a complete extension.
             let extension = unsafe { extension.assume_init() };
             Ok(Extension {

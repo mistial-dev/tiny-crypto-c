@@ -109,7 +109,7 @@ impl<'a, 'link, T: Transport> Checked<'a, 'link, T> {
                 )
             }
         })?;
-        crate::status(result)?;
+        self.link.check(result)?;
         if self.raw.count.checked_sub(start) != Some(slots.len()) {
             return Err(Error::NativeFailure.into());
         }

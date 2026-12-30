@@ -119,16 +119,10 @@ fn rejects_out_of_range_transport_length_and_stops_the_channel() {
     let options = ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(2).unwrap());
     let mut channel = Channel::new(&mut transport, &mut scratch, options).unwrap();
     let command = Command::new(0, 0xca, [0, 0]);
-    assert_eq!(
-        channel.exchange(&command, &mut output),
-        Err(Error::NativeFailure)
-    );
+    assert_eq!(channel.exchange(&command, &mut output), Err(Error::Io));
     assert_eq!(output, [0; 16]);
     output.fill(0x55);
-    assert_eq!(
-        channel.exchange(&command, &mut output),
-        Err(Error::NativeFailure)
-    );
+    assert_eq!(channel.exchange(&command, &mut output), Err(Error::Io));
     assert_eq!(output, [0x55; 16]);
     assert_eq!(channel.exchanges_left(), 1);
     drop(channel);
@@ -158,10 +152,7 @@ fn transport_panic_stops_the_channel_and_wipes_partial_output() {
     assert!(unwind.is_err());
     assert_eq!(output, [0; 16]);
     assert_eq!(channel.exchanges_left(), 1);
-    assert_eq!(
-        channel.exchange(&command, &mut output),
-        Err(Error::NativeFailure)
-    );
+    assert_eq!(channel.exchange(&command, &mut output), Err(Error::Io));
     drop(channel);
     assert_eq!(scratch, [0; 261]);
 }

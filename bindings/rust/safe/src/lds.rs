@@ -28,7 +28,7 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(tc_lds_hash_check)]
 pub use crate::byte_part::BytePart as DataPart;
 pub use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, span, status, DigestAlgorithm, Error};
+use crate::{borrowed_span, read_status, span, status, DigestAlgorithm, Error};
 
 /// A remaining LDS work allowance. Storage checks, parsing and digest work
 /// charge this allowance, including work performed before a failure.
@@ -117,7 +117,7 @@ impl<'input> SecurityObject<'input> {
         let mut raw = MaybeUninit::uninit();
         // SAFETY: Exclusive scratch and output borrows keep the native inputs disjoint.
         let native = unsafe {
-            status(ffi::TC_LDS_read_content(
+            read_status(ffi::TC_LDS_read_content(
                 span(octets),
                 &limits.into(),
                 frames.native(),
@@ -188,7 +188,7 @@ impl<'input> SecurityObject<'input> {
         if result == ffi::TC_result_TC_RESULT_END {
             return Ok(None);
         }
-        status(result)?;
+        read_status(result)?;
         // SAFETY: Only a successful lookup initializes the span. Check its range before slicing.
         borrowed_span(self.encoded, unsafe { digest.assume_init() }).map(Some)
     }
@@ -246,7 +246,7 @@ impl<'input> SecurityObject<'input> {
         let mut output = MaybeUninit::uninit();
         // SAFETY: The decoder initializes the object on success and retains no scratch pointer.
         let native = unsafe {
-            status(parse(
+            read_status(parse(
                 span(input),
                 &limits.into(),
                 frames.native(),

@@ -94,7 +94,12 @@ fn seal(
     };
     // SAFETY: Callers below supply disjoint slices or one exact in-place range. The
     // detached tag occupies its own storage in either case.
-    status(unsafe { operation(span(key), span(nonce.0), span(aad), input, output, tag_out) })?;
+    // Rust slices satisfy the pointer checks, which leaves the SP 800-38D
+    // length bounds as the cause of a generic error.
+    crate::caused(
+        status(unsafe { operation(span(key), span(nonce.0), span(aad), input, output, tag_out) }),
+        Error::Limit,
+    )?;
     Ok(tag)
 }
 
@@ -121,7 +126,7 @@ fn open(
     };
     // SAFETY: Native open authenticates first and wipes the output range on failure.
     // The Rust callers provide disjoint slices or one exact in-place range.
-    status(unsafe {
+    let result = status(unsafe {
         operation(
             span(key),
             span(nonce.0),
@@ -130,7 +135,8 @@ fn open(
             span(tag.as_bytes()),
             output,
         )
-    })
+    });
+    crate::caused(result, Error::Limit)
 }
 
 /// In-place streaming encryption. Supply all associated data before the first
@@ -154,7 +160,10 @@ impl Sealer {
             sys::TC_AES_GCM_init
         };
         // SAFETY: The nonce and key stay readable and separate from the stream.
-        status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) })?;
+        crate::caused(
+            status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) }),
+            Error::Limit,
+        )?;
         Ok(Self {
             // SAFETY: Both initializer variants fill the keyed state on success.
             state: unsafe { crate::take_keyed(&mut state) },
@@ -162,16 +171,23 @@ impl Sealer {
         })
     }
 
-    /// Add associated data before the first plaintext update.
+    /// Add associated data before the first plaintext update. Data supplied
+    /// after it returns [`Error::Argument`].
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
         // SAFETY: The borrowed bytes are disjoint from the exclusive state.
-        status(unsafe { sys::TC_AES_GCM_aad_update(&mut self.state, span(aad)) })
+        crate::caused(
+            status(unsafe { sys::TC_AES_GCM_aad_update(&mut self.state, span(aad)) }),
+            Error::Argument,
+        )
     }
 
     /// Encrypt the next plaintext bytes in place.
     pub fn update(&mut self, plaintext: &mut [u8]) -> Result<(), Error> {
         // SAFETY: Both mutable ranges are exclusive and separate.
-        status(unsafe { sys::TC_AES_GCM_encrypt_update(&mut self.state, buffer(plaintext)) })
+        crate::caused(
+            status(unsafe { sys::TC_AES_GCM_encrypt_update(&mut self.state, buffer(plaintext)) }),
+            Error::Limit,
+        )
     }
 
     /// Finish encryption and return the detached authentication tag.

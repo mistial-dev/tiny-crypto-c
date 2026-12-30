@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{CardLimits, Command, LengthFormat, Response, Transport};
 use crate::card_transport::Exchange;
-use crate::{buffer, status, Error};
+use crate::{buffer, caused, status, Error};
 use core::{mem::MaybeUninit, num::NonZeroUsize};
 use tiny_crypto_c_sys as sys;
 
@@ -108,8 +108,8 @@ impl<'a, T: Transport> Channel<'a, T> {
 
     /// Send a command and collect its response into caller-owned storage.
     ///
-    /// The returned response borrows `output`. Transport failure stops this
-    /// channel. If the transport unwinds, the channel stops and wipes the
+    /// The returned response borrows `output`. Transport failure returns
+    /// [Error::Io] and stops this channel. If the transport unwinds, the channel stops and wipes the
     /// partial response. Drop it and open a new channel to recover the transport.
     pub fn exchange<'out>(
         &mut self,
@@ -139,19 +139,28 @@ impl<'a, T: Transport> Channel<'a, T> {
         let mut exchange = Exchange::new();
         let mut send = MaybeUninit::uninit();
         // SAFETY: All descriptors and the borrowed input and buffers are disjoint.
-        status(unsafe {
-            sys::TC_APDU_exchange_begin(
-                self.native.as_mut_ptr(),
-                exchange.native(),
-                &command.native(),
-                buffer(output),
-                proprietary.into(),
-                send.as_mut_ptr(),
-            )
-        })?;
+        // A failed transport or a stopped channel reports a generic error.
+        caused(
+            status(unsafe {
+                sys::TC_APDU_exchange_begin(
+                    self.native.as_mut_ptr(),
+                    exchange.native(),
+                    &command.native(),
+                    buffer(output),
+                    proprietary.into(),
+                    send.as_mut_ptr(),
+                )
+            }),
+            Error::Io,
+        )?;
         // SAFETY: Begin pinned the channel and borrowed buffers for this call.
-        let response = unsafe { exchange.run(self.transport, send.assume_init()) }
-            .map_err(|result| status(result).unwrap_err())?;
+        let response =
+            unsafe { exchange.run(self.transport, send.assume_init()) }.map_err(|result| {
+                match result {
+                    sys::TC_result_TC_RESULT_ERROR => Error::Io,
+                    other => status(other).err().unwrap_or(Error::NativeFailure),
+                }
+            })?;
         Response::from_native(output, response)
     }
 }

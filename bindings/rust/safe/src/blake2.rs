@@ -53,8 +53,9 @@ macro_rules! blake2 {
                 let mut state = MaybeUninit::zeroed();
                 // SAFETY: key is borrowed for this call. Only its length and
                 // the requested digest length can fail native initialization.
-                status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) })
-                    .map_err(|_| Error::Argument)?;
+                let result =
+                    status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) });
+                crate::caused(result, Error::Argument)?;
                 // SAFETY: successful initialization writes the whole context.
                 Ok(Self(unsafe { crate::take_keyed(&mut state) }))
             }
@@ -63,15 +64,16 @@ macro_rules! blake2 {
             /// [`Error::Limit`] and leaves the existing message intact.
             pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
                 // SAFETY: the owned context is active and separate from the input.
-                status(unsafe { sys::$update(&mut self.0, span(chunk)) }).map_err(|_| Error::Limit)
+                let result = status(unsafe { sys::$update(&mut self.0, span(chunk)) });
+                crate::caused(result, Error::Limit)
             }
 
             /// Consume the stream. A length different from the one selected
             /// at initialization returns [`Error::Argument`] and preserves the output.
             pub fn finalize_into(mut self, output: &mut [u8]) -> Result<(), Error> {
                 // SAFETY: output is exclusive and native code checks its length.
-                status(unsafe { sys::$final(&mut self.0, buffer(output)) })
-                    .map_err(|_| Error::Argument)
+                let result = status(unsafe { sys::$final(&mut self.0, buffer(output)) });
+                crate::caused(result, Error::Argument)
             }
         }
 

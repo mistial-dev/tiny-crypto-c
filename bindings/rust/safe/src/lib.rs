@@ -421,6 +421,7 @@ fn borrowed_in_place(
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
+    tc_lds,
     tc_piv_cms
 ))]
 fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
@@ -436,6 +437,7 @@ fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
+    tc_lds,
     tc_piv_cms,
     tc_x509_certificate,
     tc_capability = "eac-cvc-extensions"
@@ -448,6 +450,22 @@ fn complete_read_status(
         return Err(incomplete);
     }
     status(result)
+}
+
+/// Give the generic `TC_ERROR` of a primitive or channel its cause at the
+/// call site. Other statuses keep their own cause.
+#[cfg(any(
+    tc_capability = "apdu-channel",
+    tc_capability = "blake2",
+    tc_aes_gcm_seal_oneshot,
+    tc_aes_gcm_seal_stream,
+    tc_aes_gcm_open
+))]
+fn caused(result: Result<(), Error>, cause: Error) -> Result<(), Error> {
+    result.map_err(|error| match error {
+        Error::NativeFailure => cause,
+        other => other,
+    })
 }
 
 #[cfg(tc_has_status_result)]
