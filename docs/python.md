@@ -126,6 +126,11 @@ Each flag accepts paths the defaults reject. [Exceptions](x509-path.md#exception
 A valid result leaves the peer's identity to you. Finish the
 [checks that follow path validation](x509-path.md#after-path-validation).
 
+`PathFlags` add requirements. `Trust.policy_flags` takes `REQUIRE_EXPLICIT_POLICY`,
+`INHIBIT_MAPPING` and `INHIBIT_ANY_POLICY`, and `PathPolicy.flags` takes every member. Set
+`REQUIRE_EXPLICIT_POLICY` to make `initial_policies` binding on every chain. `Trust.anchor_lists`
+reads each anchor as a DER TrustAnchorList and keeps its controls.
+
 ## RSA verification
 
 Use the [full host build](ffi.md#net) and import `Crypto` and `Digest` from `tiny_crypto`.

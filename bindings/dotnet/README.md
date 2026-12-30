@@ -155,6 +155,11 @@ Certificate validation applies every default check. `PathExceptions` flags on
 defaults reject, so set only what your certificates need. See
 [Exceptions](../../docs/x509-path.md#exceptions).
 
+`PathFlags` add requirements. `ValidationTrust.PolicyFlags` takes `RequireExplicitPolicy`,
+`InhibitMapping` and `InhibitAnyPolicy`, and `PathPolicy.Flags` takes every member. Set
+`RequireExplicitPolicy` to make `InitialPolicies` binding on every chain.
+`ValidationTrust.AnchorLists` reads each anchor as a DER TrustAnchorList and keeps its controls.
+
 ### Card link, random bits and stores
 
 `PivLink` drives a card through a `PivTransmit` callback that writes response data followed by SW1

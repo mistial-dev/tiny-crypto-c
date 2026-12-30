@@ -119,6 +119,13 @@ internal static unsafe partial class Program
         var damaged = (byte[])good.Clone();
         damaged[^1] ^= 1;
         RequireRejected(() => Validation.ValidateCertificate(damaged, trust, at), Invalid);
+        // The initial policy set binds a chain once an explicit policy is required.
+        ReadOnlyMemory<byte>[] otherPolicy = [Convert.FromHexString("2a0304")];
+        var advisory = trust with { InitialPolicies = otherPolicy };
+        Validation.ValidateCertificate(good, advisory, at);
+        RequireRejected(() => Validation.ValidateCertificate(good,
+            advisory with { PolicyFlags = PathFlags.RequireExplicitPolicy }, at), Invalid);
+        RequireArgumentError(() => _ = trust with { PolicyFlags = PathFlags.Scp11Oce });
         RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at.AddTicks(1)));
         RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at, (RevocationPolicy)3));
         RequireArgumentError(() => new ValidationTrust([]));

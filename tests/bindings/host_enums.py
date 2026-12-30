@@ -152,6 +152,10 @@ def check_values(test, bindings):
             aliases={name: f"ALLOW_{name}" for name in
                      ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS",
                       "NONCRITICAL_CONSTRAINTS")})
+    groups["PATH_FLAGS_NONE"] = {"X509_PATH_NONE": 0}
+    compare(crypto.PathFlags, "PathFlags",
+            "PATH_FLAGS_NONE X509_PATH_REQUIRE_EXPLICIT_POLICY X509_PATH_REVOCATION_FOLLOWS",
+            "X509_PATH_", omit=("X509_PATH_BASELINE_REQUIREMENTS",))
     compare(crypto.ApduFormat, "ApduFormat", "APDU_SHORT", "APDU_")
     compare(crypto.ApduKind, "ApduKind", "APDU_STANDARD", "APDU_")
     compare(crypto.ApduStatusClass, "ApduStatusClass", "APDU_SW_SUCCESS", "APDU_SW_")

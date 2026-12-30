@@ -22,15 +22,44 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
     nuint NameAttributes = 128, nuint PolicyNodes = 256, nuint PolicyEdges = 512,
     nuint PolicyExpected = 512, nuint PolicyMappings = 128, nuint Policies = 128, nuint Path = 16);
 
+/// <summary>Requirements a certificate path must meet, beyond the default checks. Exceptions that
+/// relax a check are <see cref="PathExceptions"/>.</summary>
+[Flags]
+public enum PathFlags : uint
+{
+    /// <summary>The default checks.</summary>
+    None = 0,
+    /// <summary>Require an acceptable certificate policy on the path (RFC 5280 section 6.1.1 (g)).</summary>
+    RequireExplicitPolicy = HostConstants.X509PathRequireExplicitPolicy,
+    /// <summary>Refuse policy mapping (RFC 5280 section 6.1.1 (e)).</summary>
+    InhibitMapping = HostConstants.X509PathInhibitMapping,
+    /// <summary>Ignore anyPolicy (RFC 5280 section 6.1.1 (f)).</summary>
+    InhibitAnyPolicy = HostConstants.X509PathInhibitAnyPolicy,
+    /// <summary>Require keyUsage in the target.</summary>
+    RequireKeyUsage = HostConstants.X509PathRequireKeyUsage,
+    /// <summary>Require extendedKeyUsage in the target.</summary>
+    RequireExtendedKeyUsage = HostConstants.X509PathRequireExtendedKeyUsage,
+    /// <summary>Require the named purpose when extendedKeyUsage is present.</summary>
+    InhibitAnyPurpose = HostConstants.X509PathInhibitAnyPurpose,
+    /// <summary>Apply the purpose to the target alone.</summary>
+    PurposeTargetOnly = HostConstants.X509PathPurposeTargetOnly,
+    /// <summary>Apply the SCP11 off-card entity rules.</summary>
+    Scp11Oce = HostConstants.X509PathScp11Oce,
+    /// <summary>Apply the SCP11 security domain rules.</summary>
+    Scp11Sd = HostConstants.X509PathScp11Sd,
+    /// <summary>The caller checks revocation of the same path next and rejects every result but
+    /// good.</summary>
+    RevocationFollows = HostConstants.X509PathRevocationFollows
+}
+
 /// <summary>Require the given usage and purpose. Zero skew means exact validation time.</summary>
 /// <param name="At">Whole-second instant at which to evaluate validity.</param>
 /// <param name="Limits">Bounds on input, decoded values, nesting and parser work.</param>
 /// <param name="Purpose">Required extended key usage OID contents.</param>
 /// <param name="KeyUsage">Required key usage flags.</param>
-/// <param name="Flags">TC_X509_PATH_* bits. Add
-/// <see cref="HostConstants.X509PathRevocationFollows"/> only when revocation of the same path
-/// is checked next and every result but good rejects it. It accepts a critical
-/// cRLDistributionPoints extension.</param>
+/// <param name="Flags">Requirements on this path. Add <see cref="PathFlags.RevocationFollows"/>
+/// only when revocation of the same path is checked next and every result but good rejects it. It
+/// accepts a critical cRLDistributionPoints extension.</param>
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
 /// <param name="Exceptions">Certificate checks this path may skip.</param>
@@ -43,7 +72,7 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// reserved addresses, revocation and host name matching are not covered.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
-    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
+    PathFlags Flags = PathFlags.None, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
     PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null,
     bool BaselineRequirements = false);
 
@@ -216,7 +245,7 @@ public sealed unsafe class PathWorkspace : IDisposable
                 trust.SetMaxDepth(policy.MaxDepth);
                 Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                     new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
-                    policy.Flags | (policy.BaselineRequirements
+                    (uint)policy.Flags | (policy.BaselineRequirements
                         ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
                     policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
                     (nuint)row.Length, results, (nuint)accepted.Length));

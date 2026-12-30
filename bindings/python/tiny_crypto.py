@@ -2581,6 +2581,47 @@ class PathExceptions(IntFlag):
         return super()._missing_(value)
 
 
+class PathFlags(IntFlag):
+    """Requirements a certificate path must meet, beyond the default checks.
+
+    Combine with |. Exceptions that relax a check are PathExceptions.
+    """
+
+    NONE = 0
+    REQUIRE_EXPLICIT_POLICY = _Host.X509_PATH_REQUIRE_EXPLICIT_POLICY
+    """Require an acceptable certificate policy on the path (RFC 5280 section 6.1.1 (g))."""
+    INHIBIT_MAPPING = _Host.X509_PATH_INHIBIT_MAPPING
+    """Refuse policy mapping (RFC 5280 section 6.1.1 (e))."""
+    INHIBIT_ANY_POLICY = _Host.X509_PATH_INHIBIT_ANY_POLICY
+    """Ignore anyPolicy (RFC 5280 section 6.1.1 (f))."""
+    REQUIRE_KEY_USAGE = _Host.X509_PATH_REQUIRE_KEY_USAGE
+    """Require keyUsage in the target."""
+    REQUIRE_EXTENDED_KEY_USAGE = _Host.X509_PATH_REQUIRE_EXTENDED_KEY_USAGE
+    """Require extendedKeyUsage in the target."""
+    INHIBIT_ANY_PURPOSE = _Host.X509_PATH_INHIBIT_ANY_PURPOSE
+    """Require the named purpose when extendedKeyUsage is present."""
+    PURPOSE_TARGET_ONLY = _Host.X509_PATH_PURPOSE_TARGET_ONLY
+    """Apply the purpose to the target alone."""
+    SCP11_OCE = _Host.X509_PATH_SCP11_OCE
+    """Apply the SCP11 off-card entity rules."""
+    SCP11_SD = _Host.X509_PATH_SCP11_SD
+    """Apply the SCP11 security domain rules."""
+    REVOCATION_FOLLOWS = _Host.X509_PATH_REVOCATION_FOLLOWS
+    """The caller checks revocation of the same path next and rejects every result but good."""
+
+
+_POLICY_FLAGS = (PathFlags.REQUIRE_EXPLICIT_POLICY | PathFlags.INHIBIT_MAPPING
+                 | PathFlags.INHIBIT_ANY_POLICY)
+
+
+def _flags(value, allowed=~0):
+    if not isinstance(value, PathFlags):
+        raise TypeError("expected PathFlags")
+    if int(value) & ~allowed:
+        raise ValueError("unsupported path flags")
+    return int(value)
+
+
 def _max_depth(value):
     """Check an optional depth limit and return it."""
     return None if value is None else _unsigned(value, ffi.c_size_t(-1).value)
@@ -2682,9 +2723,21 @@ class Trust(TrustRecords):
     operation raises ValueError for it, and a build without the profile raises
     NotImplementedError. A trust store keeps records only, so set this like
     exceptions."""
+    policy_flags: PathFlags = PathFlags.NONE
+    """REQUIRE_EXPLICIT_POLICY, INHIBIT_MAPPING and INHIBIT_ANY_POLICY for the
+    target path. Set REQUIRE_EXPLICIT_POLICY to make initial_policies binding on
+    every chain. Path build and check take PathPolicy.flags. A trust store keeps
+    records only, so set this like exceptions."""
+    anchor_lists: bool = False
+    """Read each anchor as a DER TrustAnchorList (RFC 5914), keeping its name,
+    path length, policy, name and usage controls. OCSP verification rejects it.
+    A trust store keeps records only, so set this like exceptions."""
 
     def __post_init__(self):
         super().__post_init__()
+        _flags(self.policy_flags, int(_POLICY_FLAGS))
+        if not isinstance(self.anchor_lists, bool):
+            raise TypeError("expected bool anchor_lists")
         policies = _validation_inputs(self.initial_policies, VALIDATION_MAX_PARTS)
         for policy in policies:
             _bytes(policy)
@@ -2707,7 +2760,9 @@ class Trust(TrustRecords):
          records.hour, records.minute, records.second) = fields
         records.revocation, records.compatibility = revocation, compatibility
         records.path_flags = (_path_exceptions(self.exceptions)
-                              | _baseline_flag(self.baseline_requirements))
+                              | _baseline_flag(self.baseline_requirements)
+                              | _flags(self.policy_flags, int(_POLICY_FLAGS))
+                              | (_Host.TRUST_ANCHOR_LISTS if self.anchor_lists else 0))
         if self.max_depth is not None:
             records.max_depth, records.has_max_depth = _max_depth(self.max_depth), 1
         policies = _validation_spans(self.initial_policies)
@@ -2763,10 +2818,10 @@ class PathPolicy:
     purpose: bytes = b""
     """Required extended key usage OID contents, excluding tag and length."""
     key_usage: int = 0
-    flags: int = 0
-    """TC_X509_PATH_* bits from Native. Add Host.X509_PATH_REVOCATION_FOLLOWS only
-    when check_path_revocation then checks the same path and every result but
-    GOOD rejects it. It accepts a critical cRLDistributionPoints extension."""
+    flags: PathFlags = PathFlags.NONE
+    """Add REVOCATION_FOLLOWS only when check_path_revocation then checks the same
+    path and every result but GOOD rejects it. It accepts a critical
+    cRLDistributionPoints extension."""
     skew_seconds: int = 0
     """Allowed clock difference in seconds. Zero uses the exact time."""
     initial_policies: Sequence[bytes] = ()
@@ -2785,6 +2840,7 @@ class PathPolicy:
 
     def __post_init__(self):
         _max_depth(self.max_depth)
+        _flags(self.flags)
 
 
 class PathReport(NamedTuple):
@@ -2804,7 +2860,7 @@ def _baseline_flag(selected):
 
 
 def _path_flags(policy):
-    return _unsigned(policy.flags, 0xffffffff) | _baseline_flag(policy.baseline_requirements)
+    return _flags(policy.flags) | _baseline_flag(policy.baseline_requirements)
 
 
 class OcspStatus(IntEnum):
@@ -2965,7 +3021,7 @@ class PathWorkspace:
     def _check(self, build, target, records, spki, policy):
         if not isinstance(policy, PathPolicy):
             raise TypeError("expected PathPolicy")
-        trust = replace(records, exceptions=policy.exceptions,
+        trust = replace(records, exceptions=policy.exceptions, policy_flags=PathFlags.NONE,
                         max_depth=policy.max_depth)._native(
             policy.at, Revocation.REQUIRED, policy.purpose, policy.key_usage,
             ValidationCompatibility.STRICT)

@@ -4185,7 +4185,9 @@ def check_civ_initial_policies(crypto):
 
 def check_validation(crypto, full):
     from datetime import datetime, timezone
+    from dataclasses import replace
     from tiny_crypto import CardProfile, CardKey, Revocation, Trust, ValidationError
+    from tiny_crypto import ParseLimits, PathFlags, PathPolicy
     from tiny_crypto import ValidationCompatibility as Compat
 
     pkits = CLIENTS.parent / "vectors/x509/nist/pkits"
@@ -4240,6 +4242,14 @@ def check_validation(crypto, full):
     expect("trusted root", report.anchor_index, 0)
     expect("explicit CRL order", verify(good, trust, at, compatibility=Compat.CRL_THIS_UPDATE).anchor_index, 0)
     expect("revocation coverage", report.revocation_checked, True)
+    # The initial policy set binds a chain once an explicit policy is required.
+    other_policy = replace(trust, initial_policies=(bytes.fromhex("2a0304"),))
+    expect("advisory initial policy", verify(good, other_policy, at).anchor_index, 0)
+    strict = replace(other_policy, policy_flags=PathFlags.REQUIRE_EXPLICIT_POLICY)
+    rejects(ValidationError, lambda: verify(good, strict, at))
+    rejects(ValueError, lambda: replace(trust, policy_flags=PathFlags.SCP11_OCE))
+    rejects(TypeError, lambda: replace(trust, policy_flags=1))
+    rejects(TypeError, lambda: PathPolicy(at, ParseLimits(4096, 4096, 256, 24, 100000), flags=64))
     bare = Trust((root,), (issuer, root))
     partial = verify(good, bare, at, revocation=Revocation.WHEN_AVAILABLE)
     expect("missing evidence", partial.revocation_checked, False)

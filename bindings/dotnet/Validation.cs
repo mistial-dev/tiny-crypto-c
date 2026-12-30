@@ -138,6 +138,28 @@ public sealed record ValidationTrust
     /// <exception cref="ArgumentException">Thrown by every other validation operation.</exception>
     public bool BaselineRequirements { get; init; }
 
+    private const PathFlags PolicyControls =
+        PathFlags.RequireExplicitPolicy | PathFlags.InhibitMapping | PathFlags.InhibitAnyPolicy;
+
+    private readonly PathFlags policyFlags;
+
+    /// <summary>RequireExplicitPolicy, InhibitMapping and InhibitAnyPolicy for the target path. Set
+    /// RequireExplicitPolicy to make <see cref="InitialPolicies"/> binding on every chain. Path build
+    /// and check take <see cref="PathPolicy.Flags"/>. A trust store keeps records only, so set this
+    /// like <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value holds another flag.</exception>
+    public PathFlags PolicyFlags
+    {
+        get => policyFlags;
+        init => policyFlags = (value & ~PolicyControls) == 0 ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), "Only policy flags apply to trust.");
+    }
+
+    /// <summary>Read each anchor as a DER TrustAnchorList (RFC 5914), keeping its name, path length,
+    /// policy, name and usage controls. OCSP verification rejects it. A trust store keeps records
+    /// only, so set this like <see cref="Exceptions"/>.</summary>
+    public bool AnchorLists { get; init; }
+
     /// <summary>Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
     /// contents without tag and length. The list is copied. Keep the underlying bytes unchanged.
     /// Empty selects the default, which is anyPolicy except for CIV content signers: they and their
@@ -759,7 +781,9 @@ public static unsafe partial class Validation
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
                 Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
                     | (trust.BaselineRequirements
-                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0)
+                    | (uint)trust.PolicyFlags
+                    | (trust.AnchorLists ? (uint)HostConstants.TrustAnchorLists : 0),
                 InitialPolicies = initial, InitialPolicyCount = (nuint)trust.InitialPolicies.Length
             };
             sources.SetMaxDepth(trust.MaxDepth);
