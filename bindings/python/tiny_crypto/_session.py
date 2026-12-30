@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from functools import wraps
 import inspect
-from os import fspath
+from os import PathLike, fspath
 from threading import RLock
-from typing import Union, get_args
+from typing import TypeVar, Callable, NoReturn, SupportsIndex, Union, get_args
 
 
 ABI_VERSION = 4
@@ -68,6 +68,14 @@ def _unsigned(value, maximum):
     return value
 
 
+_Self = TypeVar("_Self")
+_Handle = TypeVar("_Handle", bound="_NativeSession")
+StrPath = Union[str, "PathLike[str]"]
+"""A filesystem path to the trusted library."""
+EntropySource = Callable[[int], bytes]
+"""Return exactly the requested number of fresh random bytes."""
+
+
 class TinyCryptoError(Exception):
     """Base of the exceptions this library defines.
 
@@ -119,7 +127,7 @@ def _strict_enums(cls):
 
 
 # Statuses that report a caller mistake, with the standard type that describes it.
-_STANDARD_ERRORS = {Status.ARGUMENT: ValueError, Status.UNSUPPORTED: NotImplementedError,
+_STANDARD_ERRORS: "dict[int, type[Exception]]" = {Status.ARGUMENT: ValueError, Status.UNSUPPORTED: NotImplementedError,
                     Status.LIMIT: OverflowError}
 _VARIANTS = {}
 
@@ -133,7 +141,7 @@ class _StatusError(TinyCryptoError, RuntimeError):
 
     _label = "native"
 
-    def __new__(cls, operation, status):
+    def __new__(cls, operation: str, status: int) -> "_StatusError":
         standard = _STANDARD_ERRORS.get(status)
         if standard is not None and not issubclass(cls, standard):
             key = cls, standard
@@ -142,7 +150,7 @@ class _StatusError(TinyCryptoError, RuntimeError):
             cls = _VARIANTS[key]
         return RuntimeError.__new__(cls, operation, status)
 
-    def __init__(self, operation, status):
+    def __init__(self, operation: str, status: int) -> None:
         self.operation = operation
         self.status = status
         RuntimeError.__init__(self, f"{self._label} {operation} failed with ABI status {status}")
@@ -195,7 +203,7 @@ class Command:
     data: _BytesLike = field(default=b"", repr=False)
     """Command payload, excluding Lc and Le. repr omits it because it can hold a PIN or a key."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for byte in (self.cla, self.instruction, self.p1, self.p2):
             _unsigned(byte, 255)
         _input(self.data)
@@ -387,7 +395,7 @@ class _CallbackStreamGuard:
         # separately rejects reentry from a callback on the owning thread.
         self._lock = RLock()
 
-    def __enter__(self):
+    def __enter__(self) -> "_CallbackStreamGuard":
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("stream is busy on another thread")
         return self
@@ -418,7 +426,7 @@ class _NativeSession:
         self._keepalive = ()
         self._storage, self._workspace = _aligned_workspace(size, alignment)
 
-    def __reduce_ex__(self, protocol):
+    def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
         raise TypeError("native workspaces cannot be copied or serialized")
 
     def _require_available(self):
@@ -443,12 +451,12 @@ class _NativeSession:
             if allow_invalid:
                 return True
 
-    def __enter__(self):
+    def __enter__(self: _Handle) -> _Handle:
         with self._lock:
             self._require_available()
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, *_: object) -> None:
         self.close()
 
     def _release(self):
@@ -457,7 +465,7 @@ class _NativeSession:
         self._storage = None
         self._keepalive = ()
 
-    def close(self):
+    def close(self) -> None:
         """Clear the native workspace and release the session.
 
         A with block calls close() on exit, including on exceptions. Repeated
@@ -472,7 +480,7 @@ class _NativeSession:
             finally:
                 self._release()
 
-    def __del__(self):
+    def __del__(self) -> None:
         try:
             self.close()
         except Exception:
@@ -482,7 +490,9 @@ class _NativeSession:
 class _SecureSession(_NativeSession):
     """Shared SCP command and response operations."""
 
-    def abort(self):
+    _protocol: str
+
+    def abort(self) -> None:
         """Clear keys and mark the session unusable."""
         self._call("session_abort")
 
@@ -514,7 +524,7 @@ class _SecureSession(_NativeSession):
                 return Command(cla.value, command.instruction, command.p1, command.p2,
                                _output_bytes(output, written.value))
 
-    def protect_command(self, command):
+    def protect_command(self, command: Command) -> Command:
         """Return a protected Command and enter the pending-response state.
 
         Serialize the result once. If delivery becomes uncertain, abort the
@@ -524,7 +534,7 @@ class _SecureSession(_NativeSession):
             raise ValueError(f"{self._protocol} command data exceeds a short APDU")
         return self._command("command_protect", command)
 
-    def unprotect_command(self, command):
+    def unprotect_command(self, command: Command) -> Command:
         """Return the decoded Command for dispatch after checking its protection.
 
         Pass the received header and data together. The data must fit a short APDU.
@@ -543,7 +553,7 @@ class _SecureSession(_NativeSession):
                            ffi.byref(written))
                 return _output_bytes(output, written.value)
 
-    def protect_response(self, status_word, data):
+    def protect_response(self, status_word: int, data: bytes) -> bytes:
         """Return protected response bytes for the current command.
 
         Pass the integer status word separately. Append SW1 and SW2 to the returned
@@ -551,7 +561,7 @@ class _SecureSession(_NativeSession):
         """
         return self._response("response_protect", status_word, data)
 
-    def unprotect_response(self, status_word, data):
+    def unprotect_response(self, status_word: int, data: bytes) -> bytes:
         """Check the response to the pending host command and return the clear bytes.
 
         Split SW1 and SW2 from the received data and pass them as one status_word.

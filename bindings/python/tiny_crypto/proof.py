@@ -10,7 +10,7 @@ from enum import IntEnum
 from typing import Any, NamedTuple, Optional
 
 from tiny_crypto_constants import Native as _Native
-from ._session import _CallbackGuard, _Span, _strict_enums
+from ._session import _CallbackGuard, _Span, _strict_enums, EntropySource
 from ._core import (
     Digest, ParseLimits, _CryptoBase, _check_encoding, _entropy_source, _parse_limits, _uint32,
     _utc_fields,
@@ -83,7 +83,7 @@ class _PivProofMixin:
     _call: Callable[..., Any]
 
     def prove_key(self, certificate: bytes, policy: PivKeyPolicy, key: PivProofKey,
-                  limits: ParseLimits, *, entropy=os.urandom) -> bool:
+                  limits: ParseLimits, *, entropy: EntropySource = os.urandom) -> bool:
         """Verify a fresh signature with the validated certificate for the selected key."""
         if not isinstance(policy, PivKeyPolicy) or not isinstance(key, PivProofKey):
             raise TypeError("expected PivKeyPolicy and PivProofKey")
@@ -95,7 +95,7 @@ class _PivProofMixin:
 
     def prove_nexgen_key(self, certificate: bytes, route: NexgenProofRoute,
                          algorithm: NexgenProofAlgorithm, limits: ParseLimits, *,
-                         entropy=os.urandom) -> bool:
+                         entropy: EntropySource = os.urandom) -> bool:
         """Verify NEXGEN card authentication. The alternate route requires validated TWIC identity."""
         if not isinstance(route, NexgenProofRoute) or not isinstance(algorithm, NexgenProofAlgorithm):
             raise TypeError("expected NexgenProofRoute and NexgenProofAlgorithm")

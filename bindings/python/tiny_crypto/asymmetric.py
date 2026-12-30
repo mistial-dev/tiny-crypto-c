@@ -8,12 +8,12 @@ from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Optional
+from typing import Optional, Any
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import (
     Status, _BytesLike, _CallbackGuard, _NativeSession, _Span, _Workspace, _aligned_workspace,
-    _buffer_view, _input, _strict_enums, _temporary_output, _unsigned,
+    _buffer_view, _input, _strict_enums, _temporary_output, _unsigned, EntropySource,
 )
 from ._core import (
     Curve, Digest, WorkBudget, _CryptoBase, _check, _check_encoding, _destination, _digest_id,
@@ -51,7 +51,7 @@ class Drbg(_NativeSession):
     _protocol = "DRBG"
     _clear_operation = "drbg_clear"
 
-    def __init__(self, crypto, source, *config):
+    def __init__(self, crypto: "_CryptoBase", source: EntropySource, *config: Any) -> None:
         if not callable(source):
             raise TypeError("expected an entropy source")
         size = crypto._ops["drbg_size"]()
@@ -153,7 +153,7 @@ class RsaKeyGeneration(_NativeSession):
     _clear_operation = "rsa_keygen_clear"
     _callback_stream = True
 
-    def __init__(self, crypto, bits: int, candidates: int, requests: int):
+    def __init__(self, crypto: "_CryptoBase", bits: int, candidates: int, requests: int) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace an RSA generation job")
         bits = _uint32(bits)
@@ -178,7 +178,7 @@ class RsaKeyGeneration(_NativeSession):
         """Bytes step_into() needs for all five components."""
         return 3 * self._width + 3
 
-    def step(self, work: WorkBudget, *, entropy=os.urandom) -> Optional[tuple[bytes, ...]]:
+    def step(self, work: WorkBudget, *, entropy: EntropySource = os.urandom) -> Optional[tuple[bytes, ...]]:
         """Return n,e,d,p,q on completion or None when another step is needed."""
         with _temporary_output(self.output_size) as output:
             parts = self._step(work, entropy, output)
@@ -186,7 +186,7 @@ class RsaKeyGeneration(_NativeSession):
                 ffi.string_at(ffi.addressof(output) + start, end - start) for start, end in parts)
 
     def step_into(self, work: WorkBudget, output: bytearray, *,
-                  entropy=os.urandom) -> Optional[tuple[memoryview, ...]]:
+                  entropy: EntropySource = os.urandom) -> Optional[tuple[memoryview, ...]]:
         """Like step(), writing the components into output_size bytes of a caller buffer.
 
         The views of n,e,d,p,q borrow output. Wipe it after use. It is unchanged
@@ -228,7 +228,7 @@ class PreparedRsaPublicKey(_NativeSession):
     _protocol = "prepared RSA public key"
     _clear_operation = "rsa_prepared_clear"
 
-    def __init__(self, crypto, modulus: _BytesLike, exponent: _BytesLike):
+    def __init__(self, crypto: "_CryptoBase", modulus: _BytesLike, exponent: _BytesLike) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace a prepared RSA key")
         n, e = _Span.consume(modulus), _Span.consume(exponent)
@@ -284,7 +284,7 @@ class KeyChallenge(_NativeSession):
     _protocol = "key challenge"
     _callback_stream = True
 
-    def __init__(self, crypto, spki, scheme, digest, work, mgf_hash, salt_length, entropy):
+    def __init__(self, crypto: "_CryptoBase", spki: bytes, scheme: ChallengeScheme, digest: Digest, work: WorkBudget, mgf_hash: Optional[Digest], salt_length: int, entropy: EntropySource) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace challenge storage")
         if not isinstance(scheme, ChallengeScheme) or not isinstance(work, WorkBudget):
@@ -349,14 +349,14 @@ class _AsymmetricMethods(_CryptoBase):
 
     def key_challenge(self, spki: bytes, scheme: ChallengeScheme, digest: Digest,
                       work: WorkBudget, *, mgf_hash: Optional[Digest] = None,
-                      salt_length: int = 0, entropy=os.urandom) -> KeyChallenge:
+                      salt_length: int = 0, entropy: EntropySource = os.urandom) -> KeyChallenge:
         """Generate a fresh proof challenge. Use a context manager to clear abandoned attempts."""
         return KeyChallenge(self, spki, scheme, digest, work, mgf_hash, salt_length, entropy)
 
     def drbg(self, mechanism: DrbgMechanism = DrbgMechanism.HMAC, *, digest: Optional[Digest] = None,
              aes_key_bytes: Optional[int] = None, derivation_function: Optional[bool] = None,
              prediction_resistance: bool = False, entropy_bytes: int = 0, reseed_interval: int = 0,
-             nonce: bytes = b"", personalization: bytes = b"", entropy=os.urandom) -> Drbg:
+             nonce: bytes = b"", personalization: bytes = b"", entropy: EntropySource = os.urandom) -> Drbg:
         """Create a deterministic random bit generator seeded from the OS by default.
 
         HASH and HMAC default to SHA-256. CTR defaults to a 32-byte AES key with
@@ -414,7 +414,7 @@ class _AsymmetricMethods(_CryptoBase):
         _check(status, operation)
 
     def ec_generate_key_pair_into(self, curve: Curve, private: bytearray, public: bytearray, *,
-                                  work: WorkBudget, attempts: int = 64, entropy=os.urandom):
+                                  work: WorkBudget, attempts: int = 64, entropy: EntropySource = os.urandom) -> None:
         """Write a big-endian private scalar and an uncompressed SEC 1 point.
 
         Use separate bytearrays for private and public. For an enabled curve,
@@ -454,7 +454,7 @@ class _AsymmetricMethods(_CryptoBase):
 
     def sign_ecdsa_random(self, curve: Curve, private: _BytesLike, public: _BytesLike,
                           digest: _BytesLike, *, work: WorkBudget, attempts: int = 64,
-                          entropy=os.urandom) -> bytes:
+                          entropy: EntropySource = os.urandom) -> bytes:
         """Sign with a fresh nonce. The entropy source must supply fresh cryptographic bytes."""
         if not callable(entropy):
             raise TypeError("expected a callable entropy source")
@@ -590,7 +590,7 @@ class _AsymmetricMethods(_CryptoBase):
         return cost.value
 
     def rsa_execute(self, options: RsaOptions, key: Sequence[bytes], data: bytes,
-                    work: WorkBudget, *, entropy=os.urandom) -> bytes:
+                    work: WorkBudget, *, entropy: EntropySource = os.urandom) -> bytes:
         """Run the selected RSA operation against a shared work allowance.
 
         Pass unsigned big-endian components in n, e order for public operations.
@@ -604,7 +604,7 @@ class _AsymmetricMethods(_CryptoBase):
         return self._rsa_execute(options, key, data, work, entropy, None)
 
     def rsa_execute_into(self, options: RsaOptions, key: Sequence[_BytesLike], data: _BytesLike,
-                         work: WorkBudget, output: bytearray, *, entropy=os.urandom) -> int:
+                         work: WorkBudget, output: bytearray, *, entropy: EntropySource = os.urandom) -> int:
         """Like rsa_execute(), writing the result into output and returning its length.
 
         Size output for the modulus, or three half-width values for DERIVE_CRT.

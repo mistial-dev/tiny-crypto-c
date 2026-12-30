@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from enum import IntEnum, IntFlag
 from itertools import islice
-from typing import NamedTuple, Optional, Union
+from typing import NamedTuple, Optional, Union, Any
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import _strict_enums, Status, _NativeSession, _Span, _Workspace, _aligned_workspace, _unsigned
@@ -143,7 +143,7 @@ class PreparedCrl(_NativeSession):
     _callback_stream = True
     _protocol = "CRL preparation"
 
-    def __init__(self, crypto, targets, limits, encoded=None, read_at=None, length=0):
+    def __init__(self, crypto: "_CryptoBase", targets: Any, limits: CrlScanLimits, encoded: Optional[bytes] = None, read_at: Optional[Callable[..., Any]] = None, length: int = 0) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace CRL storage")
         if not isinstance(limits, CrlScanLimits):

@@ -8,10 +8,11 @@ from dataclasses import replace
 from datetime import datetime
 from enum import IntEnum
 from threading import Lock
-from typing import NamedTuple, Optional, Union
+from typing import NamedTuple, Optional, Union, NoReturn, SupportsIndex
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import (
+    _Self,
     Status, _CardCertificateRequest, _CmsRequest, _Span, _ValidationReport, _Workspace,
     _aligned_workspace, _buffer_view, _output_bytes, _strict_enums, _temporary_output, _unsigned,
 )
@@ -79,7 +80,7 @@ class VerifiedOcsp(NamedTuple):
 class PathWorkspace:
     """Reuse scratch across independent path checks. Results own their policy OIDs."""
 
-    def __init__(self, crypto, capacity=PathCapacity()):
+    def __init__(self, crypto: "_CryptoBase", capacity: PathCapacity = PathCapacity()) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace path storage")
         if not isinstance(capacity, PathCapacity):
@@ -105,21 +106,21 @@ class PathWorkspace:
             ffi.memset(self._storage, 0, ffi.sizeof(self._storage))
             self._closed = True
 
-    def __enter__(self):
+    def __enter__(self: _Self) -> _Self:
         return self
 
-    def __exit__(self, *unused):
+    def __exit__(self, *unused: object) -> None:
         self.close()
 
     def _require_open(self):
         if self._closed:
             raise RuntimeError("path workspace is closed")
 
-    def __reduce_ex__(self, protocol):
+    def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
         raise TypeError("native workspaces cannot be copied or serialized")
 
     @property
-    def size(self):
+    def size(self) -> int:
         """Allocated native scratch bytes."""
         return self._workspace.capacity
 

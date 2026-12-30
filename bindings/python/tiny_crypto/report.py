@@ -12,8 +12,8 @@ from typing import Any, TYPE_CHECKING, NamedTuple, Optional
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import (
-    Status, _CallbackGuard, _Span, _Trust, _Workspace, _aligned_workspace,
-    _buffer_view, _output_bytes, _strict_enums, _temporary_output, _unsigned,
+    Status, _CallbackGuard, _Span, _Trust, _Workspace, _aligned_workspace, _buffer_view, _output_bytes,
+    _strict_enums, _temporary_output, _unsigned, EntropySource,
 )
 from ._abi import _CVC_LAYOUT
 from ._core import (
@@ -187,7 +187,7 @@ class _PivInventoryMixin:
         self, keys: PivProofKeys, policy: PivKeyPolicy, required: Sequence[PivRequirementCheck],
         trust: Trust, *, piv_legacy: bool = False, pool_bytes: int = _Native.PIV_INVENTORY_POOL_BYTES,
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
-        proof_work: int = 0xffffffff, entropy=os.urandom,
+        proof_work: int = 0xffffffff, entropy: EntropySource = os.urandom,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
         evidence: Optional[PivCardEvidence] = None,

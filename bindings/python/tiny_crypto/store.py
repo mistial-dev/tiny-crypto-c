@@ -6,10 +6,10 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from threading import Lock
-from typing import Optional, Union
+from typing import Optional, Union, Any
 
 from tiny_crypto_constants import Host as _Host
-from ._session import _strict_enums, Status, _Span, _Trust, _aligned_workspace, _unsigned
+from ._session import _strict_enums, _Self, Status, _Span, _Trust, _aligned_workspace, _unsigned
 from ._core import (
     ParseLimits, StaleRevisionError, _CryptoBase, _StoreBound, _check, _check_encoding, _parse_limits,
 )
@@ -20,9 +20,9 @@ from .x509 import X509TrustAnchor
 class PreparedTrust(_StoreBound):
     """A single update. Leaving the prepare block discards unpublished records."""
 
-    def __init__(self, store):
+    def __init__(self, store: Any) -> None:
         self._store = store
-        self._slot = None
+        self._slot: Optional[ffi.c_size_t] = None
 
     def publish(self, expected_revision: int) -> None:
         """Publish at revision zero initially. A stale revision leaves the update pending."""
@@ -40,12 +40,12 @@ class PreparedTrust(_StoreBound):
 class TrustReader(_StoreBound):
     """One pinned publication. Access the records inside the acquire block."""
 
-    def __init__(self, store):
+    def __init__(self, store: Any) -> None:
         self._store = store
         self._revision = ffi.c_size_t()
         self._records = _Trust()
-        self._owned = None
-        self._trust = None
+        self._owned: Optional[TrustRecords] = None
+        self._trust: Optional[Trust] = None
 
     @property
     def revision(self) -> int:
@@ -85,7 +85,7 @@ class TrustReader(_StoreBound):
 class X509Store(_StoreBound):
     """Thread-safe, bounded publications. Only the application can authorize trust changes."""
 
-    def __init__(self, crypto, slots: int, bytes_per_slot: int):
+    def __init__(self, crypto: "_StoreMethods", slots: int, bytes_per_slot: int) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace storage used by trust readers")
         size = crypto.x509_store_size(slots, bytes_per_slot)
@@ -108,10 +108,10 @@ class X509Store(_StoreBound):
             ffi.memset(self._storage, 0, ffi.sizeof(self._storage))
             self._closed = True
 
-    def __enter__(self):
+    def __enter__(self: _Self) -> _Self:
         return self
 
-    def __exit__(self, *unused):
+    def __exit__(self, *unused: object) -> None:
         self.close()
 
     def _store_call(self, name, *args):
@@ -158,7 +158,7 @@ class X509Store(_StoreBound):
             yield reader
         finally:
             with self._lock:
-                reader._records = None
+                reader._records = None  # type: ignore[assignment]
                 reader._owned = None
                 reader._trust = None
                 _check(self._store_call("release", slot), "trust release")

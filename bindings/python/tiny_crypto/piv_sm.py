@@ -9,8 +9,8 @@ from typing import Any, NamedTuple
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import (
-    Status, TinyCryptoError, _CallbackGuard, _NativeSession, _Span, _Workspace,
-    _output_bytes, _strict_enums, _temporary_output, _unsigned,
+    Status, TinyCryptoError, _CallbackGuard, _NativeSession, _Span, _Workspace, _output_bytes,
+    _strict_enums, _temporary_output, _unsigned, EntropySource,
 )
 from ._core import ParseLimits, _CryptoBase, _check, _entropy_source, _native_error, _parse_limits
 from .piv import PivObjectProfile, PivPinPolicy, PivPinPreference
@@ -67,7 +67,7 @@ class _PivSecureMixin:
     _guard: _CallbackGuard
     _call: Callable[..., Any]
 
-    def sm_key_request(self, suite: PivSmSuite, host_id: bytes, *, entropy=os.urandom) -> PivSmPeer:
+    def sm_key_request(self, suite: PivSmSuite, host_id: bytes, *, entropy: EntropySource = os.urandom) -> PivSmPeer:
         """Send the host point. The link retains the response for authentication."""
         if not isinstance(suite, PivSmSuite) or not callable(entropy):
             raise TypeError("expected a PivSmSuite and a callable entropy source")
@@ -134,7 +134,7 @@ class PivSmSession(_NativeSession):
     _protocol = "PIV secure messaging"
     _clear_operation = "piv_sm_clear"
 
-    def __init__(self, crypto):
+    def __init__(self, crypto: "_CryptoBase") -> None:
         size = crypto._ops["piv_sm_workspace_size"]()
         alignment = crypto._ops["piv_sm_workspace_alignment"]()
         if not size or not alignment:
@@ -163,7 +163,7 @@ class PivSmSession(_NativeSession):
         """Wipe keys and return to IDLE, retaining storage for a new exchange."""
         self._call("piv_sm_clear")
 
-    def begin(self, suite: PivSmSuite, host_id: bytes, *, entropy=os.urandom) -> bytes:
+    def begin(self, suite: PivSmSuite, host_id: bytes, *, entropy: EntropySource = os.urandom) -> bytes:
         """Generate a fresh ephemeral public point for this eight-byte host ID."""
         if not isinstance(suite, PivSmSuite) or not callable(entropy):
             raise TypeError("expected a PivSmSuite and a callable entropy source")

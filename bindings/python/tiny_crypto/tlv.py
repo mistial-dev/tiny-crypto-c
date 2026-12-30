@@ -169,7 +169,7 @@ class TlvStream(_NativeSession):
     _callback_stream = True
     _protocol = "TLV"
 
-    def __init__(self, crypto, profile, limits):
+    def __init__(self, crypto: "_CryptoBase", profile: TlvProfile, limits: ParseLimits) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace TLV stream storage")
         bounds = _tlv_bounds(profile, limits)

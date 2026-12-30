@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared error mapping, work budgets, parser limits and workspaces."""
+from collections.abc import Callable
 import ctypes as ffi
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from enum import IntEnum
 from itertools import islice
 from threading import Lock, get_ident
-from typing import NamedTuple
+from typing import NamedTuple, Any, NoReturn, SupportsIndex
 
 from tiny_crypto_constants import Host as _Host
 from ._session import (
@@ -73,7 +74,7 @@ class Curve(IntEnum):
 
 
 class _WorkCounter:
-    def __init__(self, remaining: int, counter):
+    def __init__(self, remaining: int, counter: Callable[[int], Any]) -> None:
         self._counter = counter(_unsigned(remaining, counter(-1).value))
         self._guard = Lock()
         self._owner = None
@@ -317,7 +318,7 @@ class StaleRevisionError(TinyCryptoError, RuntimeError):
 
 
 class _StoreBound:
-    def __reduce_ex__(self, protocol):
+    def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
         raise TypeError("native store handles cannot be copied or serialized")
 
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The Crypto entry point to the installed library."""
 
-from ._session import _bind_library
+from ._session import _bind_library, StrPath
 from ._abi import _SIGNATURES
 from .apdu import _ApduMethods
 from .asymmetric import _AsymmetricMethods
@@ -45,7 +45,7 @@ class Crypto(_ApduMethods, _AsymmetricMethods, _CiphersMethods, _CmsMethods, _Cv
     Closing a native workspace leaves Python-owned copies of keys intact.
     """
 
-    def __init__(self, path):
+    def __init__(self, path: StrPath) -> None:
         bind = _bind_library(path)
         self._ops = {name: bind(name, result, *args)
                      for name, (result, args) in _SIGNATURES.items()}

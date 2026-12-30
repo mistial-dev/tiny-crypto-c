@@ -8,14 +8,14 @@ already maintain their own counters and chaining values, derive_keys()
 provides individual cryptogram, MAC and encryption operations.
 """
 
+from typing import Any
 import ctypes as ffi
 from dataclasses import dataclass, field
 
 from ._session import (
-    _strict_enums,
-    Command, Proof, Status, _NativeSession, _StatusError, _SecureSession, _temporary_output, _output_bytes,
-    _Span, _Workspace, _bind_library, _buffer_view, _input, _check_layouts,
-    _messaging_operations, _unsigned,
+    _strict_enums, Command, Proof, Status, _NativeSession, _StatusError, _SecureSession,
+    _temporary_output, _output_bytes, _Span, _Workspace, _bind_library, _buffer_view, _input,
+    _check_layouts, _messaging_operations, _unsigned, StrPath,
 )
 
 __all__ = [
@@ -45,7 +45,7 @@ class Configuration:
     mac: bytes = field(repr=False)
     """Static MAC key. Match the width of the encryption key."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _unsigned(self.implementation, 255)
         if _input(self.encryption)[1] != _input(self.mac)[1]:
             raise ValueError("SCP03 keys must have matching widths")
@@ -88,7 +88,7 @@ def _key_signatures():
 class Scp03:
     """Load one installed host library for use by SCP03 sessions."""
 
-    def __init__(self, library_path):
+    def __init__(self, library_path: StrPath) -> None:
         bind = _bind_library(library_path)
         size, pointer = ffi.c_size_t, ffi.c_void_p
         status, byte, short = ffi.c_int32, ffi.c_uint8, ffi.c_uint16
@@ -134,7 +134,7 @@ class Scp03:
                 raise Scp03Error("derive_card_challenge", status)
             return bytes(output)
 
-    def derive_keys(self, configuration, host_challenge: bytes, card_challenge: bytes):
+    def derive_keys(self, configuration: "Configuration", host_challenge: bytes, card_challenge: bytes) -> "SessionKeys":
         """Return SessionKeys for one host and card challenge pair.
 
         This lower-level interface leaves command counters and MAC chaining
@@ -155,7 +155,7 @@ class Scp03:
             raise ValueError("SCP03 challenges must have matching widths of 8 or 16 bytes")
         return native, challenges
 
-    def begin_host(self, configuration, host_challenge, card_challenge, card_cryptogram):
+    def begin_host(self, configuration: "Configuration", host_challenge: bytes, card_challenge: bytes, card_cryptogram: bytes) -> "Session":
         """Verify the card cryptogram from INITIALIZE UPDATE and return a Session.
 
         Take both challenges and the cryptogram from the same exchange. A failed
@@ -166,7 +166,7 @@ class Scp03:
         peer = _Span.consume(card_cryptogram)
         return Session(self, "host_begin", native, challenges, ffi.byref(peer))
 
-    def begin_card(self, configuration, host_challenge, card_challenge):
+    def begin_card(self, configuration: "Configuration", host_challenge: bytes, card_challenge: bytes) -> "tuple[Session, bytes]":
         """Return (session, cryptogram) for INITIALIZE UPDATE.
 
         Include the cryptogram in the response. Pass the following command to
@@ -177,7 +177,7 @@ class Scp03:
         written = ffi.c_size_t()
         session = Session(self, "card_begin", configuration, challenges,
                           ffi.byref(_buffer_view(output)), ffi.byref(written))
-        return session, bytes(output[:written.value])
+        return session, output.raw[:written.value]
 
 
 @_strict_enums
@@ -188,7 +188,7 @@ class SessionKeys(_NativeSession):
     _error = Scp03Error
     _clear_operation = "keys_clear"
 
-    def __init__(self, library, config, challenges):
+    def __init__(self, library: "Scp03", config: Any, challenges: "_Challenges") -> None:
         size = library._operations["keys_size"]()
         if not size:
             raise Scp03Error("keys_size", Status.UNSUPPORTED)
@@ -262,7 +262,7 @@ class Session(_SecureSession):
     _protocol = "SCP03"
     _error = Scp03Error
 
-    def __init__(self, library, operation, configuration, challenges, *args):
+    def __init__(self, library: "Scp03", operation: str, configuration: Any, challenges: Any, *args: Any) -> None:
         self._challenge_length = challenges.host.length
         self._open(library, configuration.static_encryption.length)
         try:
@@ -271,7 +271,7 @@ class Session(_SecureSession):
             self.close()
             raise
 
-    def external_authenticate(self, cla, security_level):
+    def external_authenticate(self, cla: int, security_level: int) -> Command:
         """Return the host's EXTERNAL AUTHENTICATE Command for the requested security level.
 
         Send the command once and finish the host handshake with the response
@@ -282,22 +282,22 @@ class Session(_SecureSession):
         written = ffi.c_size_t()
         self._call("external_command", cla, security_level, ffi.byref(_buffer_view(output)),
                    ffi.byref(written))
-        return Command(cla, 0x82, security_level, 0, bytes(output[:written.value]))
+        return Command(cla, 0x82, security_level, 0, output.raw[:written.value])
 
-    def accept_external_authentication(self, command):
+    def accept_external_authentication(self, command: Command) -> None:
         """Verify EXTERNAL AUTHENTICATE and activate the card session."""
         self._call("external_accept", command.cla, command.instruction, command.p1, command.p2,
                    command.data, len(command.data))
 
-    def finish_external_authentication(self, status_word):
+    def finish_external_authentication(self, status_word: int) -> None:
         """Activate the host session after the card's empty response."""
         self._call("external_finish", _unsigned(status_word, 65535))
 
 
-    def begin_rmac(self, response_security):
+    def begin_rmac(self, response_security: int) -> None:
         """Enable local response MAC (0x10) or response encryption and MAC (0x30)."""
         self._call("begin_rmac", _unsigned(response_security, 255))
 
-    def end_rmac(self):
+    def end_rmac(self) -> None:
         """Restore the response security from EXTERNAL AUTHENTICATE."""
         self._call("end_rmac")

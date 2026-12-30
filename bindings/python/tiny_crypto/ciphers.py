@@ -115,8 +115,8 @@ class GcmSealer(_Cipher):
     _protocol = "AES-GCM"
     _final_operation = "gcm_finish"
 
-    def __init__(self, crypto, key: bytes, nonce: bytes, *, tag_length: int = 16,
-                 short_tag: bool = False):
+    def __init__(self, crypto: "_CiphersMethods", key: bytes, nonce: bytes, *, tag_length: int = 16,
+                 short_tag: bool = False) -> None:
         _tag_length(tag_length, short_tag, 16)
         secret = _Span.consume(key)
         if secret.length not in _AES_KEY_LENGTHS:
@@ -157,8 +157,8 @@ class GcmSealer(_Cipher):
 class StreamCipher(_Cipher):
     """Use one unique nonce per key and message. This stream provides no authentication."""
 
-    def __init__(self, crypto, algorithm: StreamCipherAlgorithm, key: bytes, nonce: bytes,
-                 counter: int):
+    def __init__(self, crypto: "_CiphersMethods", algorithm: StreamCipherAlgorithm, key: bytes, nonce: bytes,
+                 counter: int) -> None:
         size = crypto.stream_cipher_workspace_size(algorithm)
         self._begin(crypto, algorithm.name, size, "stream_cipher_init", algorithm,
                     _Span.consume(key), _Span.consume(nonce), _unsigned(counter, (1 << 64) - 1))
@@ -182,8 +182,8 @@ class StreamCipher(_Cipher):
 class Cipher(_Cipher):
     """One cipher mode and direction. These operations provide no authentication."""
 
-    def __init__(self, crypto, mode: CipherMode, direction: CipherDirection, key: bytes, *,
-                 iv: Optional[bytes] = None):
+    def __init__(self, crypto: "_CiphersMethods", mode: CipherMode, direction: CipherDirection, key: bytes, *,
+                 iv: Optional[bytes] = None) -> None:
         key, length = _input(key)
         size = crypto.cipher_workspace_size(mode, direction, length)
         if not size and mode.name.startswith("AES_") and length not in _AES_KEY_LENGTHS:

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import IntEnum, IntFlag
 from itertools import islice
-from typing import NamedTuple, Optional, Union
+from typing import NamedTuple, Optional, Union, Any
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import _strict_enums, Status, _Span, _buffer_view, _output_bytes, _temporary_output, _unsigned
@@ -269,7 +269,7 @@ class PivCatalog(Sequence[PivObjectInfo]):
     application: PivApplication
     profile: CardProfile
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not isinstance(self.application, PivApplication) or not isinstance(self.profile, CardProfile):
             raise TypeError("expected PivApplication and CardProfile")
 
@@ -287,7 +287,7 @@ class PivCatalog(Sequence[PivObjectInfo]):
         return PivObjectInfo(bytes(row[1:1 + row[0]]), PivObjectKind(row[4]), PivAccess(row[5]),
                              PivAccess(row[6]), PivRequirement(row[7]), row[8] or None, *row[9:])
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: Any) -> Any:
         if isinstance(index, slice):
             return tuple(self[i] for i in range(*index.indices(len(self))))
         position = operator.index(index)

@@ -73,7 +73,7 @@ class ApduChannel(_NativeSession):
     _clear_operation = "apdu_channel_clear"
     _callback_stream = True
 
-    def __init__(self, crypto, exchanges, format, max_data, response_bytes):
+    def __init__(self, crypto: "_CryptoBase", exchanges: int, format: ApduFormat, max_data: int, response_bytes: int) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace APDU storage")
         if type(format) is not ApduFormat:

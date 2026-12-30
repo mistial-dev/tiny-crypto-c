@@ -6,14 +6,14 @@ For explicit initiation, use the challenges from one INITIALIZE UPDATE
 exchange. Implicit SCP02 initiation uses the sequence counter and application
 AID. Keep each Host or Card in a with block and close it on transport failure.
 """
+from typing import Any
 import ctypes as ffi
 from dataclasses import dataclass, field
 from enum import IntEnum
 
 from ._session import (
-    _strict_enums,
-    Command, Proof, _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view, _input,
-    _check_layouts, _output_bytes, _temporary_output, _unsigned,
+    _strict_enums, Command, Proof, _NativeSession, _StatusError, _Span, _Workspace, _bind_library,
+    _buffer_view, _input, _check_layouts, _output_bytes, _temporary_output, _unsigned, StrPath,
 )
 
 __all__ = [
@@ -49,7 +49,7 @@ class Configuration:
     data_encryption: bytes = field(default=b"", repr=False)
     """Static SCP02 data encryption key. Leave empty for SCP01."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not isinstance(self.protocol, Protocol):
             raise TypeError("expected a Protocol")
         _unsigned(self.implementation, 255)
@@ -66,7 +66,7 @@ class Challenges:
     sequence_counter: bytes = b""
     """SCP02 sequence counter from the same exchange as the card challenge."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for value in (self.host, self.card, self.sequence_counter):
             _input(value)
 
@@ -158,7 +158,7 @@ _SIGNATURES = _signatures()
 class ScpTdea:
     """Load a trusted ABI 4 library for SCP01 and SCP02 exchanges."""
 
-    def __init__(self, path):
+    def __init__(self, path: StrPath) -> None:
         bind = _bind_library(path)
         _check_layouts(bind, [(9, _Configuration), (10, _Challenges), (11, _Command)])
         self._operations = {
@@ -186,14 +186,14 @@ class ScpTdea:
             return scratch._fixed("derive_card_challenge", 6, _Span.consume(command_mac_key),
                                   _Span.consume(application_aid))
 
-    def derive_keys(self, configuration: Configuration, challenges: Challenges):
+    def derive_keys(self, configuration: Configuration, challenges: Challenges) -> "SessionKeys":
         """Return SessionKeys for the given implementation and challenge pair.
 
         Use a with block to wipe the derived keys when the proof checks finish.
         """
         return SessionKeys(self, configuration, challenges)
 
-    def begin_host(self, configuration: Configuration, challenges: Challenges, card_cryptogram: bytes):
+    def begin_host(self, configuration: Configuration, challenges: Challenges, card_cryptogram: bytes) -> "Host":
         """Check the INITIALIZE UPDATE cryptogram and return a Host.
 
         Use the card's reported implementation option and the challenges from
@@ -202,7 +202,7 @@ class ScpTdea:
         """
         return Host(self, configuration, _explicit(challenges), _Span.consume(card_cryptogram))
 
-    def begin_card(self, configuration: Configuration, challenges: Challenges):
+    def begin_card(self, configuration: Configuration, challenges: Challenges) -> "tuple[Card, bytes]":
         """Return (card, cryptogram) for an explicit INITIALIZE UPDATE exchange.
 
         Send the eight-byte cryptogram and verify the next command with
@@ -216,12 +216,12 @@ class ScpTdea:
             raise
 
     def begin_implicit_host(self, configuration: Configuration, sequence_counter: bytes,
-                            application_aid: bytes):
+                            application_aid: bytes) -> "Host":
         """Return a Host for implicit SCP02 initiation with the counter and application AID."""
         return Host(self, configuration, _implicit(configuration, sequence_counter, application_aid), None)
 
     def begin_implicit_card(self, configuration: Configuration, sequence_counter: bytes,
-                            application_aid: bytes):
+                            application_aid: bytes) -> "Card":
         """Return a Card for implicit SCP02 initiation with the counter and application AID."""
         return Card(self, configuration, _implicit(configuration, sequence_counter, application_aid))
 
@@ -245,7 +245,7 @@ class _Storage(_NativeSession):
     _protocol = "SCP01/SCP02"
     _error = ScpTdeaError
 
-    def __init__(self, library, protocol):
+    def __init__(self, library: "ScpTdea", protocol: "Protocol") -> None:
         self._open(library, protocol)
 
     def _fixed(self, operation, size, *args):
@@ -264,7 +264,7 @@ def _configuration(configuration, role):
 class SessionKeys(_Storage):
     """Standalone session keys for explicit authentication proofs."""
 
-    def __init__(self, library, configuration, challenges):
+    def __init__(self, library: "ScpTdea", configuration: "Configuration", challenges: "Challenges") -> None:
         if not isinstance(configuration, Configuration):
             raise TypeError("expected a Configuration")
         super().__init__(library, configuration.protocol)
@@ -289,11 +289,13 @@ class SessionKeys(_Storage):
 
 
 class _Session(_Storage):
-    def abort(self):
+    _role: int
+
+    def abort(self) -> None:
         """Wipe session keys and reject further messages."""
         self._call("session_abort")
 
-    def __init__(self, library, configuration, challenges, peer=None):
+    def __init__(self, library: "ScpTdea", configuration: "Configuration", challenges: Any, peer: Any = None) -> None:
         if not isinstance(configuration, Configuration):
             raise TypeError("expected a Configuration")
         native = _configuration(configuration, self._role)
@@ -318,7 +320,7 @@ class _Session(_Storage):
             self._call(operation, *args, _buffer_view(output), ffi.byref(written))
             return _output_bytes(output, written.value)
 
-    def begin_rmac(self, command: Command):
+    def begin_rmac(self, command: Command) -> None:
         """Apply the unprotected SCP02 BEGIN R-MAC command once it has completed with 9000.
 
         Its response carries no R-MAC, so response protection starts with the next command.
@@ -337,7 +339,7 @@ class Host(_Session):
         return self._command("host_external_command", 16, _unsigned(cla, 255),
                              _unsigned(security_level, 255))
 
-    def finish_external_authentication(self, status_word: int):
+    def finish_external_authentication(self, status_word: int) -> None:
         """Process the card's EXTERNAL AUTHENTICATE status word."""
         self._call("host_external_finish", _unsigned(status_word, 65535))
 
@@ -349,7 +351,7 @@ class Host(_Session):
         """
         return self._protect("command_protect", 260, ffi.byref(_Command.borrow(command)))
 
-    def unprotect_response(self, command: Command, response: bytes):
+    def unprotect_response(self, command: Command, response: bytes) -> "tuple[bytes, int]":
         """Return (data, status_word) after verifying the complete SCP02 response.
 
         Supply the corresponding command and the received response including SW1
@@ -362,7 +364,7 @@ class Host(_Session):
                        _buffer_view(output), ffi.byref(written), ffi.byref(status))
             return _output_bytes(output, written.value), status.value
 
-    def finish_rmac(self, command: Command, status_word: int, received_mac: bytes):
+    def finish_rmac(self, command: Command, status_word: int, received_mac: bytes) -> None:
         """Verify the SCP02 END R-MAC response before ending protection."""
         self._call("host_end_rmac", ffi.byref(_Command.borrow(command)),
                    _unsigned(status_word, 65535), _Span.consume(received_mac))
@@ -374,7 +376,7 @@ class Card(_Session):
 
     _role = 2
 
-    def accept_external_authentication(self, command: Command):
+    def accept_external_authentication(self, command: Command) -> None:
         """Verify the explicit EXTERNAL AUTHENTICATE command."""
         self._call("card_external_accept", ffi.byref(_Command.borrow(command)))
 

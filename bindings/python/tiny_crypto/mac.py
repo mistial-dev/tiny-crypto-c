@@ -83,7 +83,7 @@ class MacStream(_DigestStream):
 
     _protocol = "MAC"
 
-    def __init__(self, crypto, algorithm: Mac, key: bytes):
+    def __init__(self, crypto: "_MacMethods", algorithm: Mac, key: bytes) -> None:
         self._digest_size = crypto.mac_stream_size(algorithm)
         self._begin(crypto, algorithm.name, crypto.mac_stream_workspace_size(algorithm),
                     "mac_stream_init", algorithm, *_input(key))
@@ -110,7 +110,7 @@ class Iso9797Stream(_DigestStream):
     _protocol = "ISO 9797"
     _digest_size = 8
 
-    def __init__(self, crypto, algorithm: Iso9797Algorithm, padding: Iso9797Padding, key: bytes):
+    def __init__(self, crypto: "_MacMethods", algorithm: Iso9797Algorithm, padding: Iso9797Padding, key: bytes) -> None:
         selection = _iso9797_selection(algorithm, padding)
         self._begin(crypto, f"iso9797_{algorithm.name}", crypto.iso9797_workspace_size(),
                     "iso9797_init", *selection, *_input(key))
@@ -122,7 +122,7 @@ class Kmac256Stream(_Stream):
     _protocol = "KMAC256"
     _final_operation = "kmac256_final"
 
-    def __init__(self, crypto, key: bytes, *, custom: bytes = b""):
+    def __init__(self, crypto: "_MacMethods", key: bytes, *, custom: bytes = b"") -> None:
         self._begin(crypto, "kmac256", crypto.kmac256_workspace_size(),
                     "kmac256_init", *_input(key), *_input(custom))
 

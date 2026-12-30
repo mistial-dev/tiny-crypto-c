@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Card communication over a transmit callback."""
+from collections.abc import Callable
 import ctypes as ffi
 import sys
 from typing import NamedTuple, Optional
@@ -74,8 +75,8 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
     _clear_operation = "piv_link_clear"
     _callback_stream = True
 
-    def __init__(self, crypto, transmit, exchanges, format, contactless, plain_cla,
-                 command_max, response_max, ne):
+    def __init__(self, crypto: "_CryptoBase", transmit: Callable[[bytes, int], bytes], exchanges: int, format: ApduFormat, contactless: bool, plain_cla: bool,
+                 command_max: int, response_max: int, ne: int) -> None:
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace a PIV link")
         if not callable(transmit) or not isinstance(format, ApduFormat):
@@ -85,7 +86,7 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         size = crypto._ops["piv_link_size"]()
         if not size:
             raise NotImplementedError("PIV links unavailable")
-        self._crypto = crypto
+        self._crypto = crypto  # type: ignore[assignment]
         self._allocate(crypto._ops, size, crypto._ops["piv_link_alignment"]())
 
         @_PivTransmit
@@ -169,7 +170,7 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
 class _PivLinkMethods(_CryptoBase):
     """Crypto methods for card communication over a transmit callback."""
 
-    def piv_link(self, transmit, *, exchanges: int, format: ApduFormat = ApduFormat.SHORT,
+    def piv_link(self, transmit: Callable[[bytes, int], bytes], *, exchanges: int, format: ApduFormat = ApduFormat.SHORT,
                  contactless: bool = False, plain_cla: bool = False, command_max: int = 0,
                  response_max: int = 0, ne: int = 0) -> PivLink:
         """Open a card link over a synchronous transmit(command, capacity) callback.

@@ -6,8 +6,10 @@ Use Scp11 to parse the peer's advertised capabilities. Validate the peer
 identity and public key under the intended trust policy before using them
 for key agreement. Keep the exact command data until receipt verification.
 """
-
 from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, Optional
 
 import ctypes as ffi
 from dataclasses import dataclass
@@ -17,10 +19,9 @@ from ._core import Curve as _Curve, Digest, WorkBudget, _borrowed_fields
 from tiny_crypto_constants import Host, Native
 
 from ._session import (
-    _strict_enums,
-    Status,
-    Command, _SecureSession, _StatusError, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
-    _bytes, _check_layouts, _messaging_operations, _unsigned,
+    _strict_enums, Status, Command, _SecureSession, _StatusError, _Span, _Workspace,
+    _aligned_workspace, _bind_library, _buffer_view, _bytes, _check_layouts, _messaging_operations,
+    _unsigned, StrPath,
 )
 
 __all__ = [
@@ -152,7 +153,7 @@ class Parameters:
     """Binary HostID included in the authentication command when supplied."""
     ca_klcc_id: bytes = b""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         object.__setattr__(self, "variant", Variant(self.variant))
         _unsigned(self.key_version, 127)
         _unsigned(self.key_usage, 255)
@@ -216,7 +217,7 @@ _TRANSCRIPT_SIGNATURES = {
 class Authorizations:
     """BF20 template checks. Authenticate the certificate before applying its rules."""
 
-    def __init__(self, library, value: bytes):
+    def __init__(self, library: "Scp11", value: bytes) -> None:
         self._library = library
         row = (ffi.c_size_t * 4)()
         _check("parse BF20", library._transcript["authorizations_parse"](
@@ -290,7 +291,7 @@ class GpCertificate:
     signed_data: memoryview
     """Exact certificate body covered by the issuer signature."""
 
-    def verify_signature(self, curve: Curve, digest: Digest, issuer: bytes, work: WorkBudget):
+    def verify_signature(self, curve: Curve, digest: Digest, issuer: bytes, work: WorkBudget) -> None:
         """Check the signature with an independently trusted issuer point."""
         args = (_Span.borrow(self.encoded), Curve(curve), Digest(digest), _Span.consume(issuer))
         if not isinstance(work, WorkBudget):
@@ -339,7 +340,7 @@ class CertificateStore:
 class Transcript:
     """Stateless operations on the exact command body and key version from P1."""
 
-    def __init__(self, library, curve, key_version, command):
+    def __init__(self, library: "Scp11", curve: Curve, key_version: int, command: bytes) -> None:
         self._library = library
         self._curve = Curve(curve)
         self._key_version = _unsigned(key_version, 127)
@@ -348,7 +349,7 @@ class Transcript:
     def _inputs(self):
         return self._curve, self._key_version, _Span.borrow(self._command)
 
-    def messaging(self, role: Role, material: bytearray, receipt: bytes, *, mode=8, authorize=None):
+    def messaging(self, role: Role, material: bytearray, receipt: bytes, *, mode: int = 8, authorize: Optional[Callable[..., object]] = None) -> "Session":
         """Return a Session from confirmed keys and a verified receipt.
 
         Use this only after authenticating the transcript. Close the session or
@@ -368,7 +369,7 @@ class Transcript:
             session.close()
             raise
 
-    def shared_info(self, *, sin_or_group=b"", sdin=b"") -> bytes:
+    def shared_info(self, *, sin_or_group: bytes = b"", sdin: bytes = b"") -> bytes:
         """Encode the KDF identifiers selected by the command's HostID and variant."""
         args = (*self._inputs(), _Span.consume(sin_or_group), _Span.consume(sdin))
         written = ffi.c_size_t()
@@ -438,7 +439,7 @@ class _CardRequest(ffi.Structure):
 class Scp11:
     """Load one installed host library for SCP11 authentication and messaging."""
 
-    def __init__(self, library_path):
+    def __init__(self, library_path: StrPath) -> None:
         bind = _bind_library(library_path)
         size, identifier, status = ffi.c_size_t, ffi.c_uint32, ffi.c_int32
         workspace, count = ffi.POINTER(_Workspace), ffi.POINTER(size)
@@ -515,11 +516,11 @@ class Scp11:
         """Decode BF20 contents, excluding the outer tag and length."""
         return Authorizations(self, value)
 
-    def transcript(self, curve, key_version, command: bytes) -> Transcript:
+    def transcript(self, curve: Curve, key_version: int, command: bytes) -> Transcript:
         """Retain the exact sent command. The native operation parses it on use."""
         return Transcript(self, curve, key_version, command)
 
-    def encode_response(self, curve, sd_public: bytes, receipt: bytes) -> bytes:
+    def encode_response(self, curve: Curve, sd_public: bytes, receipt: bytes) -> bytes:
         """Encode response data without the APDU status word."""
         curve = Curve(curve)
         size = self._transcript["auth_response_size"](curve)
@@ -532,7 +533,7 @@ class Scp11:
             ffi.byref(written)))
         return output.raw[:written.value]
 
-    def parse_response(self, curve, response: bytes) -> AuthenticationResponse:
+    def parse_response(self, curve: Curve, response: bytes) -> AuthenticationResponse:
         """Borrow unverified fields from a complete response body without status bytes."""
         start, length, receipt = (ffi.c_size_t() for _ in range(3))
         _check("auth_response_parse", self._transcript["auth_response_parse"](
@@ -542,7 +543,7 @@ class Scp11:
         return AuthenticationResponse(wire[start.value:start.value + length.value],
                                       wire[receipt.value:])
 
-    def x963_sha256_into(self, shared_secret: bytes, shared_info: bytes, output: bytearray):
+    def x963_sha256_into(self, shared_secret: bytes, shared_info: bytes, output: bytearray) -> None:
         """Fill caller-owned key material. Clear the destination after use."""
         if type(output) is not bytearray:
             raise TypeError("expected a bytearray destination")
@@ -551,8 +552,8 @@ class Scp11:
             _Span.consume(shared_secret), _Span.consume(shared_info), _buffer_view(destination)))
 
     def derive_keys_into(self, curve: Curve, variant: Variant, role: Role, shared_info: bytes,
-                         output: bytearray, work: WorkBudget, *, static_private=b"",
-                         ephemeral_private=b"", peer_static=b"", peer_ephemeral=b""):
+                         output: bytearray, work: WorkBudget, *, static_private: bytes = b"",
+                         ephemeral_private: bytes = b"", peer_static: bytes = b"", peer_ephemeral: bytes = b"") -> None:
         """Write five equal-width AES keys into the caller's bytearray.
 
         The order is receipt, ENC, MAC, RMAC and DEK. Match the private keys and
@@ -586,7 +587,7 @@ class Scp11:
         scratch = ffi.create_string_buffer(scratch_bytes)
         return owner, ec, scratch
 
-    def prepare_host(self, curve, parameters, ephemeral_point):
+    def prepare_host(self, curve: Curve, parameters: "Parameters", ephemeral_point: bytes) -> "HostHandshake":
         """Return a HostHandshake for the supplied ephemeral public point.
 
         Transmit its command_data unchanged. Retain the matching ephemeral private
@@ -608,11 +609,11 @@ class Scp11:
         )
         if status:
             raise Scp11Error("auth_command", status)
-        return HostHandshake(self, curve, parameters, bytes(output[:written.value]))
+        return HostHandshake(self, curve, parameters, output.raw[:written.value])
 
-    def card_reply(self, curve, key_version, command_data, *, trusted_host, static_private,
-                   ephemeral_private, public_point, authorize=None, mode=8,
-                   sin_or_group=b"", sdin=b"", work_units=0xffffffff):
+    def card_reply(self, curve: Curve, key_version: int, command_data: bytes, *, trusted_host: Any, static_private: bytes,
+                   ephemeral_private: bytes, public_point: bytes, authorize: Optional[Callable[..., object]] = None, mode: int = 8,
+                   sin_or_group: bytes = b"", sdin: bytes = b"", work_units: int = 0xffffffff) -> Any:
         """Return a provisional session and its reply body to send with status 9000.
 
         Supply the authorized host point for SCP11a/c and empty bytes for SCP11b.
@@ -647,25 +648,25 @@ class Scp11:
         except BaseException:
             session.close()
             raise
-        return session, bytes(output[:written.value])
+        return session, output.raw[:written.value]
 
 
 class HostHandshake:
     """One prepared SCP11 command. Confirm it once after the card responds."""
 
-    def __init__(self, library, curve, parameters, command):
+    def __init__(self, library: "Scp11", curve: Curve, parameters: "Parameters", command: bytes) -> None:
         self._library, self._curve, self._parameters = library, curve, parameters
         self._command = command
         self._used = False
         self._lock = Lock()
 
     @property
-    def command_data(self):
+    def command_data(self) -> bytes:
         """Return the exact command data bytes to transmit. Keep the response status separate."""
         return self._command
 
-    def confirm(self, response, status_word, *, trusted_card, static_private, ephemeral_private,
-                mode=8, sin_or_group=b"", sdin=b"", work_units=0xffffffff):
+    def confirm(self, response: bytes, status_word: int, *, trusted_card: Any, static_private: bytes, ephemeral_private: bytes,
+                mode: int = 8, sin_or_group: bytes = b"", sdin: bytes = b"", work_units: int = 0xffffffff) -> "Session":
         """Verify the card receipt and return an open Session.
 
         Supply the response data and integer status word separately. trusted_card
@@ -708,7 +709,7 @@ class Session(_SecureSession):
     _protocol = "SCP11"
     _error = Scp11Error
 
-    def __init__(self, library, key_length):
+    def __init__(self, library: "Scp11", key_length: int) -> None:
         self._open(library, key_length)
 
     def _policy(self, authorize):

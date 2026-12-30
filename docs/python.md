@@ -7,6 +7,8 @@
 Tiny-Crypto-Python lets Python 3.9+ scripts verify signatures, hash files and
 exchange smart card commands using the Tiny-Crypto family's native library.
 Install the `tiny-crypto-python` distribution and import `tiny_crypto`.
+The package ships type annotations, so type checkers cover calls through `Crypto`
+and the protocol modules such as `tiny_crypto.scp11`.
 
 [Tiny-Crypto family](https://tiny-crypto.mistial.dev/#choose-a-language) ·
 [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/) ·

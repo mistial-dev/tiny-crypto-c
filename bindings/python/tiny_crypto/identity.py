@@ -55,7 +55,7 @@ class Fascn(NamedTuple):
     organization: int
     association: int
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "Fascn(...)"
 
 

@@ -48,7 +48,7 @@ class Hash(_DigestStream):
     _protocol = _prefix = "hash"
     _final_operation = "hash_final"
 
-    def __init__(self, crypto, algorithm: Digest):
+    def __init__(self, crypto: "_HashingMethods", algorithm: Digest) -> None:
         self._digest_size = crypto.hash_size(algorithm)
         self._begin(crypto, algorithm.name, crypto.hash_workspace_size(algorithm),
                     "hash_init", algorithm)
@@ -57,7 +57,7 @@ class Hash(_DigestStream):
 class Blake2Hash(Hash):
     """A consuming BLAKE2 stream. The digest length is part of the computation."""
 
-    def __init__(self, crypto, algorithm: Blake2Algorithm, digest_size: int, key: bytes):
+    def __init__(self, crypto: "_HashingMethods", algorithm: Blake2Algorithm, digest_size: int, key: bytes) -> None:
         size = crypto.blake2_workspace_size(algorithm)
         maximum = 64 if algorithm is Blake2Algorithm.BLAKE2B else 32
         data, length = _input(key)

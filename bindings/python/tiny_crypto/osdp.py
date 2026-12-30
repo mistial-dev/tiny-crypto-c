@@ -6,14 +6,14 @@ Create Osdp with the path to a trusted ABI 4 library. The application
 constructs frame headers, checks transport framing and exchanges messages.
 Use a separate controller or peripheral context for each connection.
 """
+from typing import Any
 import ctypes as ffi
 from contextlib import contextmanager
 from enum import IntEnum
 
 from ._session import (
-    _strict_enums,
-    _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view,
-    _output_bytes, _temporary_output, _unsigned,
+    _strict_enums, _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view,
+    _output_bytes, _temporary_output, _unsigned, StrPath,
 )
 
 __all__ = [
@@ -64,7 +64,7 @@ _SIGNATURES = {
 class Osdp:
     """Load one trusted ABI 4 library. The application owns framing and transport."""
 
-    def __init__(self, path):
+    def __init__(self, path: StrPath) -> None:
         bind = _bind_library(path)
         self._operations = {name: bind(f"osdp_sc_{name}", result, *args)
                             for name, (result, args) in _SIGNATURES.items()}
@@ -81,7 +81,7 @@ class Osdp:
             raise OsdpError("ciphertext_size", status)
         return result.value
 
-    def start_controller(self, source: KeySource, key: bytes, controller_random: bytes):
+    def start_controller(self, source: KeySource, key: bytes, controller_random: bytes) -> "Controller":
         """Return a Controller using a fresh eight-byte controller_random.
 
         Send that same value to the peripheral. Call verify_peripheral() on its
@@ -90,7 +90,7 @@ class Osdp:
         return Controller(self, source, key, controller_random)
 
     def start_peripheral(self, source: KeySource, key: bytes, controller_random: bytes,
-                         peripheral_random: bytes):
+                         peripheral_random: bytes) -> "Peripheral":
         """Return a Peripheral using the received challenge and a fresh eight-byte nonce.
 
         Send peripheral_random and the new session's proof to the controller.
@@ -128,7 +128,7 @@ class _Channel(_NativeSession):
         self._call("uses_installation_key", ffi.byref(active))
         return bool(active.value)
 
-    def seal(self, prefix: bytes, plaintext: bytes):
+    def seal(self, prefix: bytes, plaintext: bytes) -> "tuple[bytes, bytes]":
         """Return (ciphertext, tag) as bytes, with a detached four-byte tag.
 
         Construct the authenticated prefix with the padded length from
@@ -157,7 +157,7 @@ class _Channel(_NativeSession):
 class Controller(_Channel):
     """Controller session. Use a with block to wipe the storage on exit."""
 
-    def __init__(self, library, source, key, controller_random):
+    def __init__(self, library: "Osdp", source: Any, key: bytes, controller_random: bytes) -> None:
         with self._start(library, source, key, controller_random) as args:
             self._call("acu_start", *args)
 
@@ -165,7 +165,7 @@ class Controller(_Channel):
         """Verify the peripheral and return the controller proof."""
         return self._proof("acu_verify", _Span.consume(peripheral_random), _Span.consume(proof))
 
-    def complete(self, initial_rmac: bytes):
+    def complete(self, initial_rmac: bytes) -> None:
         """Verify the initial response MAC before sending commands."""
         self._call("acu_complete", _Span.consume(initial_rmac))
 
@@ -173,7 +173,7 @@ class Controller(_Channel):
 class Peripheral(_Channel):
     """Peripheral session. Send proof to the controller before calling complete."""
 
-    def __init__(self, library, source, key, controller_random, peripheral_random):
+    def __init__(self, library: "Osdp", source: Any, key: bytes, controller_random: bytes, peripheral_random: bytes) -> None:
         with self._start(library, source, key, controller_random) as args:
             self.proof = self._proof("pd_start", *args, _Span.consume(peripheral_random))
 

@@ -202,7 +202,7 @@ class TrustRecords:
     crls: Sequence[bytes] = ()
     """DER revocation lists to check against the selected issuers."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name, limit in (("anchors", VALIDATION_MAX_ANCHORS),
                             ("candidates", VALIDATION_MAX_CANDIDATES),
                             ("crls", VALIDATION_MAX_CRLS)):
@@ -265,7 +265,7 @@ class Trust(TrustRecords):
     path length, policy, name and usage controls. OCSP verification rejects it.
     A trust store keeps records only, so set this like exceptions."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         super().__post_init__()
         _flags(self.policy_flags, int(_POLICY_FLAGS))
         if not isinstance(self.anchor_lists, bool):
@@ -370,7 +370,7 @@ class PathPolicy:
     exceptions leaves these rules in force. Public suffixes, internal names,
     reserved addresses, revocation and host name matching are not covered."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _max_depth(self.max_depth)
         _flags(self.flags)
 

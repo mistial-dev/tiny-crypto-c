@@ -26,3 +26,6 @@ py-modules = [
     "tiny_crypto_scp11",
     "tiny_crypto_scp_tdea",
 ]
+
+[tool.setuptools.package-data]
+tiny_crypto = ["py.typed"]

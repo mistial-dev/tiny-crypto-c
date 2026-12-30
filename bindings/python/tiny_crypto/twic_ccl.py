@@ -3,7 +3,7 @@
 """TWIC cancelled card lists."""
 import ctypes as ffi
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Callable
 from contextlib import contextmanager
 from datetime import date
 from typing import Any, NamedTuple, Optional
@@ -79,7 +79,7 @@ class TwicCclStream(_CclWorkspace):
 
     _callback_stream = True
 
-    def __init__(self, crypto, max_bytes, max_records, visit):
+    def __init__(self, crypto: "_CryptoBase", max_bytes: int, max_records: int, visit: Callable[..., object]) -> None:
         if not callable(visit):
             raise TypeError("expected a record visitor")
         self._create(crypto, crypto._ops["twic_ccl_stream_size"](),
@@ -105,7 +105,7 @@ class TwicCclStream(_CclWorkspace):
 class TwicCclIndex(_CclWorkspace):
     """An owned, sorted set of 25-byte keys. Duplicate entries are permitted."""
 
-    def __init__(self, crypto, count, max_records, *, image=None, source=None):
+    def __init__(self, crypto: "_CryptoBase", count: int, max_records: int, *, image: Optional[bytes] = None, source: Any = None) -> None:
         count, limit = _ccl_size(count), _ccl_size(max_records)
         if count > limit:
             raise OverflowError("CCL exceeds max_records")
@@ -144,7 +144,7 @@ class _CclLease(_StoreBound):
     _published: ffi.c_uint64
     _received: ffi.c_uint64
 
-    def __init__(self, *args):
+    def __init__(self, *args: Any) -> None:
         raise TypeError("obtain CCL handles through store.prepare() or store.acquire()")
 
 
@@ -201,7 +201,7 @@ class TwicCclReader(_CclLease):
 class TwicCclStore(_CclWorkspace):
     """Bounded publication storage. Serialize transitions while allowing overlapping readers."""
 
-    def __init__(self, crypto, slots, records_per_slot):
+    def __init__(self, crypto: "_CryptoBase", slots: int, records_per_slot: int) -> None:
         slots, capacity = _ccl_size(slots), _ccl_size(records_per_slot)
         self._create(crypto, crypto._ops["twic_ccl_store_size"](slots, capacity),
                      crypto._ops["twic_ccl_store_alignment"]())
@@ -272,7 +272,7 @@ class _TwicCclMethods(_CryptoBase):
             _check_encoding(status, "CCL record")
             return TwicCclRecord._decode(bytes(out))
 
-    def twic_ccl_stream(self, max_bytes: int, max_records: int, visit) -> TwicCclStream:
+    def twic_ccl_stream(self, max_bytes: int, max_records: int, visit: Callable[..., object]) -> TwicCclStream:
         """Import bounded chunks. The visitor receives one TwicCclRecord per complete row."""
         return TwicCclStream(self, max_bytes, max_records, visit)
 
@@ -281,7 +281,7 @@ class _TwicCclMethods(_CryptoBase):
         length = bytes.__len__(_bytes(image))
         return TwicCclIndex(self, length // _Native.TWIC_CCL_FASCN_BYTES, max_records, image=image)
 
-    def twic_ccl_index_from_source(self, count: int, max_records: int, source) -> TwicCclIndex:
+    def twic_ccl_index_from_source(self, count: int, max_records: int, source: Any) -> TwicCclIndex:
         """Read each key once from source(position), starting at zero."""
         return TwicCclIndex(self, count, max_records, source=source)
 
