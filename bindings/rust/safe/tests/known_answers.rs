@@ -1759,23 +1759,42 @@ macro_rules! ccm_vector {
                 let mut payload = ciphertext;
                 let valid_tag = Tag::from_bytes(&tag).unwrap();
                 let length = TagLength::try_from(tag.len()).unwrap();
-                key.open_in_place(nonce, &aad, &mut payload, &valid_tag, length)
-                    .unwrap();
+                // SP 800-38C tags below TC_MIN_TAG_LEN open only through the
+                // short-tag methods, and longer tags only through the others.
+                let open_in_place = |payload: &mut [u8], received, short| {
+                    if short {
+                        key.open_short_tag_in_place(nonce, &aad, payload, received, length)
+                    } else {
+                        key.open_in_place(nonce, &aad, payload, received, length)
+                    }
+                };
+                let open_into = |output: &mut [u8], received, short| {
+                    if short {
+                        key.open_short_tag_into(nonce, &aad, &ciphertext, output, received, length)
+                    } else {
+                        key.open_into(nonce, &aad, &ciphertext, output, received, length)
+                    }
+                };
+                let short = length.is_short();
+                assert_eq!(short, tag.len() < 8);
+                assert_eq!(
+                    open_in_place(&mut payload, &valid_tag, !short),
+                    Err(Error::Argument)
+                );
+                assert_eq!(payload, ciphertext);
+                open_in_place(&mut payload, &valid_tag, short).unwrap();
                 assert_eq!(payload, plain);
 
-                let mut short = [0xa5; 16];
-                assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut short, &valid_tag, length),
-                    Err(Error::Limit)
-                );
-                assert_eq!(short, [0xa5; 16]);
+                let mut small = [0xa5; 16];
+                assert_eq!(open_into(&mut small, &valid_tag, short), Err(Error::Limit));
+                assert_eq!(small, [0xa5; 16]);
 
                 let mut altered = tag;
                 altered[0] ^= 1;
                 let bad_tag = Tag::from_bytes(&altered).unwrap();
                 let mut oversized = [0xa5; 18];
                 assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut oversized, &bad_tag, length),
+                    open_into(&mut oversized, &bad_tag, short),
                     Err(Error::Invalid)
                 );
                 assert_eq!(oversized[..17], [0; 17]);
