@@ -12,6 +12,11 @@
    TC_X509_NATIVE_SELECTED(MESSAGE))
 #if HOST_LINK_AUTHENTICATE
 #include "signature_internal.h"
+
+/* The retained answer holds these fields after the two four-byte TLV headers
+ * and before SW1 SW2, so the peer capacity checked on entry holds the copy. */
+typedef char peer_copy_fits
+    [TC_PIV_SM_KEY_RESPONSE_BYTES <= TC_FFI_PIV_PEER_BYTES + 8 + TC_APDU_STATUS_BYTES ? 1 : -1];
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint32_t suite,
@@ -42,10 +47,6 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint3
   if (result != TC_PIV_OK)
     return ffi_random_status(&source, ffi_result(result));
   const size_t prefix = 1 + response->nonce.length + response->cryptogram.length;
-  if (prefix + response->certificate.length > peer.capacity) {
-    TC_PIV_link_unsecure(link);
-    return TC_FFI_LIMIT;
-  }
   uint8_t* bytes = peer.data;
   bytes[0] = response->card_control;
   memcpy(bytes + 1, response->nonce.data, response->nonce.length);

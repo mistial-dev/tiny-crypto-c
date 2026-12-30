@@ -3216,7 +3216,7 @@ enum {
  * copy of the peer response. Output is CB_ICC || nonce (16 or 24 bytes) ||
  * cryptogram (16 bytes) || complete CVC. Authenticate before trusting any
  * field. Supply a previously validated DER content-signing certificate. */
-enum { TC_FFI_PIV_PEER_BYTES = 316, TC_FFI_PIV_POLICY_BYTES = 14 };
+enum { TC_FFI_PIV_PEER_BYTES = 317, TC_FFI_PIV_POLICY_BYTES = 14 };
 /** Start key establishment with fresh entropy. Authenticate the returned peer data before
  * using it. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job,
