@@ -9,6 +9,7 @@
 #include "internal.h"
 #include "piv_link_internal.h"
 #include "piv_sm_apdu_internal.h"
+#include "iso9797_internal.h"
 #include "tlv_internal.h"
 
 enum {
@@ -84,7 +85,8 @@ static TC_status command_protect(TC_PIV_link* link, const TC_APDU_command* comma
                                  const command_layout* layout)
 {
   uint8_t* field = link->sm_scratch;
-  uint8_t header[BLOCK] = {SM_CLA, command->ins, command->p1, command->p2, 0x80};
+  uint8_t header[BLOCK] = {SM_CLA, command->ins, command->p1, command->p2};
+  tc_internal_iso9797_pad80_write(header + 4, sizeof header - 4);
   if (layout->ciphertext_length) {
     uint8_t* end = tc_tlv_header_write(field, &cryptogram_tag, 1, layout->ciphertext_length + 1);
     *end = PADDING_INDICATOR;
