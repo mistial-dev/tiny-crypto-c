@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "credential_validate.h"
+#include "twic_ccl_check.h"
 #include <string.h>
 
 ExampleTWICResult example_twic_cancellation_check(const TC_TWIC_CCL_snapshot* ccl,
@@ -11,10 +12,9 @@ ExampleTWICResult example_twic_cancellation_check(const TC_TWIC_CCL_snapshot* cc
     return EXAMPLE_TWIC_UNAVAILABLE;
   if (!freshness || !fascn.data || fascn.length != TC_TWIC_CCL_FASCN_BYTES)
     return EXAMPLE_TWIC_ERROR;
-  TC_TWIC_CCL_result status = TC_TWIC_CCL_check_freshness(&ccl->metadata, freshness);
   int listed = 0;
-  if (status == TC_TWIC_CCL_OK)
-    status = TC_TWIC_CCL_snapshot_contains(ccl, fascn, max_reads, &listed);
+  const TC_TWIC_CCL_result status =
+      example_twic_ccl_lookup(ccl, freshness, fascn, max_reads, &listed);
   switch (status) {
   case TC_TWIC_CCL_OK:
     return listed ? EXAMPLE_TWIC_CANCELLED : EXAMPLE_TWIC_AUTHENTICATED;

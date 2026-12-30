@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "credential_workflow.h"
+#include "twic_ccl_check.h"
 #include <string.h>
 
 enum { EXAMPLE_PRINTED_CONTAINER = 0x3001 };
@@ -126,14 +127,9 @@ static int evidence_available(const ExampleCredentialValidationRequest* request,
 static ExampleCredentialVerdict
 cancellation_check(const ExampleCredentialValidationRequest* request, TC_bytes fascn)
 {
-  TC_TWIC_CCL_result status =
-      TC_TWIC_CCL_check_freshness(&request->ccl->metadata, &request->freshness);
-  if (status == TC_TWIC_CCL_STALE)
-    return EXAMPLE_CREDENTIAL_STALE;
-  if (status != TC_TWIC_CCL_OK)
-    return EXAMPLE_CREDENTIAL_ERROR;
-  int listed;
-  status = TC_TWIC_CCL_snapshot_contains(request->ccl, fascn, request->ccl_reads, &listed);
+  int listed = 0;
+  const TC_TWIC_CCL_result status = example_twic_ccl_lookup(request->ccl, &request->freshness,
+                                                            fascn, request->ccl_reads, &listed);
   if (status == TC_TWIC_CCL_STALE)
     return EXAMPLE_CREDENTIAL_STALE;
   if (status == TC_TWIC_CCL_UNAVAILABLE)
