@@ -1394,7 +1394,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_x509_name_no_twic tiny-crypto-c-test-x509-no-twic tests/x509/name.c)
   # A NEXGEN proof without RSA challenges has the smallest request buffer, which
   # still holds the random seed. The build checks the size assertion.
-  tc_add_test_library(tiny-crypto-c-test-nexgen-ecdsa-only src/piv_key_proof.c src/key_challenge.c)
+  tc_add_test_library(tiny-crypto-c-test-nexgen-ecdsa-only src/piv_key_proof.c src/twic_key_policy.c
+    src/key_challenge.c)
   target_compile_definitions(tiny-crypto-c-test-nexgen-ecdsa-only PUBLIC
     TC_ENABLE_APDU=1 TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1 TC_ENABLE_PIV_COMMAND=1
     TC_ENABLE_KEY_CHALLENGE=1 TC_KEY_CHALLENGE_ENABLE_RSA_V15=0 TC_KEY_CHALLENGE_ENABLE_RSA_PSS=0

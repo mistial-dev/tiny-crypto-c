@@ -55,8 +55,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
   const int reader_policy = tc_twic_card_profile(session.profile) || request->twic_reader_policy;
   TC_PIV_oid_profile oids = session.oids;
 #if TC_ENABLE_TWIC
-  if (request->twic_reader_policy)
-    oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
+  oids = tc_twic_reader_oids(request->twic_reader_policy, oids);
 #endif
 
   /* The storage plan borrows the input list only during binding. */

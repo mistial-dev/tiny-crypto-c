@@ -6,6 +6,7 @@
 #include <tiny_crypto/credential.h>
 
 #if TC_ENABLE_CREDENTIAL
+#include "twic_profile_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
 #include "credential_session_internal.h"
@@ -107,8 +108,7 @@ int tc_credential_session_chuid(tc_credential_session* session, const TC_PIV_CHU
       (chuid->twic_reader_policy && profile != TC_PIV_CARD))
     return 0;
 #if TC_ENABLE_TWIC
-  if (chuid->twic_reader_policy)
-    session->oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
+  session->oids = tc_twic_reader_oids(chuid->twic_reader_policy, session->oids);
 #else
   (void)session;
 #endif

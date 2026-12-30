@@ -30,6 +30,7 @@
 #include "piv_cvc_signer_internal.h"
 #include "piv_identifiers_internal.h"
 #include "credential_text_internal.h"
+#include "piv_certificate_identity_internal.h"
 #include "twic_profile_internal.h"
 
 /* What one pass over the signer's extensions looks for and found. */
@@ -265,16 +266,10 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
 static int credential_profile(TC_PIV_card_profile profile, int twic, TC_bytes purpose,
                               TC_PIV_oid_profile* oids)
 {
-  if (profile == TC_PIV_CARD)
-    *oids = TC_PIV_OIDS_ONLY;
-  else if (profile == TC_PIVI_CARD)
-    *oids = TC_PIV_OIDS_PIVI;
-  else if (profile == TC_CIV_CARD)
-    *oids = TC_PIV_OIDS_CIV;
-  else if (twic && tc_twic_profile_value(profile))
-    *oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
-  else
+  if (profile != TC_PIV_CARD && profile != TC_PIVI_CARD && profile != TC_CIV_CARD &&
+      !(twic && tc_twic_profile_value(profile)))
     return 0;
+  *oids = tc_piv_certificate_oid_profile(profile);
   return !purpose.length || tc_piv_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
 }
 

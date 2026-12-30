@@ -14,11 +14,7 @@
 
 int tc_piv_digest_allowed(TC_PIV_card_profile profile, TC_hash_algorithm hash)
 {
-  /* TWIC Part 2 v11 sections 3.3.4 and 4.3. */
-  if (!tc_twic_card_profile(profile))
-    return 1;
-  return hash == TC_HASH_SHA256 || (profile == TC_TWIC_LEGACY_CARD && hash == TC_HASH_SHA1) ||
-         (profile == TC_TWIC_NEXGEN_CARD && hash == TC_HASH_SHA384);
+  return !tc_twic_card_profile(profile) || tc_twic_digest_allowed(profile, hash);
 }
 
 #if TC_ENABLE_TWIC

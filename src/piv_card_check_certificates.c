@@ -16,6 +16,7 @@
 #include "twic_card_check_internal.h"
 #endif
 #include "piv_certificate_identity_internal.h"
+#include "twic_profile_internal.h"
 #include "validation_internal.h"
 #include <string.h>
 
@@ -34,12 +35,7 @@ enum {
   (TC_PIV_NEEDS_TWIC_IDENTIFIERS && (TC_ENABLE_TWIC || TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION))
 static int twic_certificate_profile(TC_PIV_card_profile profile)
 {
-#if CARD_TWIC_RULES
-  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
-#else
-  (void)profile;
-  return 0;
-#endif
+  return CARD_TWIC_RULES && tc_twic_profile_value(profile);
 }
 
 static const uint8_t san_oid[] = {0x55, 0x1d, 17};

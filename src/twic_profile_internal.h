@@ -19,6 +19,24 @@ static inline int tc_twic_card_profile(TC_PIV_card_profile profile)
   return TC_ENABLE_TWIC && tc_twic_profile_value(profile);
 }
 
+/* The digests TWIC signed objects of a TWIC profile may use (TWIC Part 2 v11
+ * sections 3.3.4 and 4.3). */
+static inline int tc_twic_digest_allowed(TC_PIV_card_profile profile, TC_hash_algorithm hash)
+{
+  return hash == TC_HASH_SHA256 || (profile == TC_TWIC_LEGACY_CARD && hash == TC_HASH_SHA1) ||
+         (profile == TC_TWIC_NEXGEN_CARD && hash == TC_HASH_SHA384);
+}
+
+#if TC_ENABLE_TWIC
+/* The OIDs a PIV card result accepts: the TWIC aliases under the TWIC reader
+ * policy (TWIC Part 2 v5 section 6), else oids. */
+static inline TC_PIV_oid_profile tc_twic_reader_oids(int twic_reader_policy,
+                                                     TC_PIV_oid_profile oids)
+{
+  return twic_reader_policy ? TC_PIV_OIDS_TWIC_COMPATIBLE : oids;
+}
+#endif
+
 /* The standalone signer routes that accept TWIC profiles. The composed
  * validators accept them only with TC_ENABLE_TWIC. CVC signer authentication
  * takes them under TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION, and CHUID

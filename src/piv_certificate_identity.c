@@ -8,22 +8,7 @@
 #include "pki_extensions_internal.h"
 #include "pki_internal.h"
 #include "pki_storage_internal.h"
-
-TC_PIV_oid_profile tc_piv_certificate_oid_profile(TC_PIV_card_profile profile)
-{
-  switch (profile) {
-  case TC_PIV_CARD:
-    return TC_PIV_OIDS_ONLY;
-  case TC_PIVI_CARD:
-    return TC_PIV_OIDS_PIVI;
-  case TC_CIV_CARD:
-    return TC_PIV_OIDS_CIV;
-  case TC_TWIC_LEGACY_CARD:
-  case TC_TWIC_NEXGEN_CARD:
-    return TC_PIV_OIDS_TWIC_COMPATIBLE;
-  }
-  return TC_PIV_OIDS_ONLY;
-}
+#include "twic_profile_internal.h"
 
 TC_TLV_result tc_piv_certificate_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                                  tc_piv_certificate_extensions* out)
@@ -92,7 +77,7 @@ TC_TLV_result tc_piv_certificate_identifiers_read(TC_bytes san, TC_PIV_card_prof
                                                   TC_PIV_card_identifiers* out)
 {
 #if TC_PIV_NEEDS_TWIC_IDENTIFIERS
-  if (twic_reader || profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD) {
+  if (twic_reader || tc_twic_profile_value(profile)) {
     if (authentication)
       return TC_TWIC_authentication_identifiers_read(san, card_guid, limits, frames, work, out);
     return TC_TWIC_card_identifiers_read(san, profile, limits, frames, work, out);

@@ -27,5 +27,20 @@ TC_TLV_result tc_piv_certificate_identifiers_read(TC_bytes san, TC_PIV_card_prof
                                                   TC_TLV_frames frames, size_t* work,
                                                   TC_PIV_card_identifiers* out);
 
-TC_PIV_oid_profile tc_piv_certificate_oid_profile(TC_PIV_card_profile profile);
+/* The OID profile of a card profile. */
+static inline TC_PIV_oid_profile tc_piv_certificate_oid_profile(TC_PIV_card_profile profile)
+{
+  switch (profile) {
+  case TC_PIV_CARD:
+    return TC_PIV_OIDS_ONLY;
+  case TC_PIVI_CARD:
+    return TC_PIV_OIDS_PIVI;
+  case TC_CIV_CARD:
+    return TC_PIV_OIDS_CIV;
+  case TC_TWIC_LEGACY_CARD:
+  case TC_TWIC_NEXGEN_CARD:
+    return TC_PIV_OIDS_TWIC_COMPATIBLE;
+  }
+  return TC_PIV_OIDS_ONLY;
+}
 #endif
