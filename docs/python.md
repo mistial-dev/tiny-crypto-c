@@ -52,7 +52,7 @@ library = {
     "win32": "bin/tiny-crypto-c-ffi.dll",
 }[sys.platform]
 
-key = bytes.fromhex(
+public_key = bytes.fromhex(
     "04"
     "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6"
     "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
@@ -64,7 +64,7 @@ signature = bytes.fromhex(
 try:
     crypto = Crypto(str(prefix / library))
     digest = crypto.digest(Digest.SHA256, b"sample")
-    if not crypto.verify_ecdsa(Curve.P256, key, digest, signature):
+    if not crypto.verify_ecdsa(Curve.P256, public_key, digest, signature):
         sys.exit("Invalid signature or key")
 except (OSError, RuntimeError) as error:
     sys.exit(str(error))
