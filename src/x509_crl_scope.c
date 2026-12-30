@@ -348,6 +348,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   /* A covering CRL that no result can ignore: authenticated and conflicting or
    * unsupported, or with a CRL profile error. */
   TC_TLV_result blocked = TC_TLV_OK;
+  /* The part of blocked that authenticated CRLs caused. */
+  TC_TLV_result authenticated = TC_TLV_OK;
   int contributed = 0;
   processing.evidence = &pending;
   processing.query = &current_query;
@@ -398,6 +400,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
       }
       searched |= reasons;
       if (all_scopes) {
+        if (found.group.result != TC_TLV_OK)
+          crl_scope_block(&authenticated, found.group.result);
         result = crl_scope_add_group(&found.group, &pending, &blocked);
         if (result != TC_TLV_OK)
           return result;
@@ -408,6 +412,9 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
         return result;
     }
   }
+  if (processing.authenticated_block)
+    *processing.authenticated_block =
+        status == TC_X509_REVOCATION_REVOKED ? TC_TLV_OK : authenticated;
   if (status != TC_X509_REVOCATION_REVOKED && blocked != TC_TLV_OK)
     return blocked;
   if (status == TC_X509_REVOCATION_UNDETERMINED && failure != TC_TLV_END)

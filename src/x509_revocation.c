@@ -284,6 +284,10 @@ typedef struct {
   TC_X509_crl_evidence pending;
   TC_X509_search_report scratch;
   int source_failed;
+  /* The target of the current resolution, and the status with which
+   * authenticated CRLs block a good result for it. */
+  TC_bytes target;
+  TC_TLV_result blocked;
 } x509_crl_prepared;
 
 /* Validate the resolution and preflight its storage once. target is the
@@ -331,6 +335,8 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
   prepared->path = path;
   prepared->pending = (TC_X509_crl_evidence){0};
   prepared->source_failed = 0;
+  prepared->target = (TC_bytes){NULL, 0};
+  prepared->blocked = TC_TLV_OK;
   const tc_x509_crl_scope_processing processing = {resolution->index,
                                                    0,
                                                    resolution->delta_policy,
@@ -343,7 +349,8 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
                                                    NULL,
                                                    NULL,
                                                    workspace->scopes,
-                                                   workspace->signer_cache};
+                                                   workspace->signer_cache,
+                                                   NULL};
   result = tc_x509_crl_scope_prepare(resolution->candidates, &processing, &trust, NULL, &extra,
                                      path, &prepared->scratch, prepared->writes);
   if (result != TC_TLV_OK)
@@ -438,6 +445,7 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   const tc_x509_crl_query query = {&certificate, &fallback, 0};
   node->dependencies->evaluating = index;
   prepared->pending = (TC_X509_crl_evidence){0};
+  TC_TLV_result blocked = TC_TLV_OK;
   const tc_x509_crl_scope_processing processing = {resolution->index,
                                                    0,
                                                    resolution->delta_policy,
@@ -450,7 +458,8 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
                                                    NULL,
                                                    NULL,
                                                    workspace->scopes,
-                                                   workspace->signer_cache};
+                                                   workspace->signer_cache,
+                                                   &blocked};
   result = tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
                                  &(tc_x509_crl_trust){resolution->source, resolution->anchor_index,
                                                       resolution->options, workspace->tree,
@@ -459,6 +468,8 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
                                  &(tc_x509_crl_scope_selection){NULL, 1, 1}, prepared->writes,
                                  &prepared->source_failed, &prepared->scratch);
   *stop = prepared->source_failed;
+  if (tc_pki_equal(certificate.encoded, prepared->target))
+    prepared->blocked = blocked;
   if (result == TC_TLV_OK)
     *evidence = prepared->pending;
   if (result == TC_TLV_END && !*stop)
@@ -485,6 +496,8 @@ static TC_TLV_result x509_crl_resolve_target(x509_crl_prepared* prepared, TC_byt
   const tc_x509_crl_path_check check = {&dependencies, tc_x509_crl_dependencies_check};
   x509_crl_node_context node = {prepared, &dependencies, &check};
   prepared->source_failed = 0;
+  prepared->target = target;
+  prepared->blocked = TC_TLV_OK;
   return tc_x509_crl_resolve_dependencies(target, &dependencies, x509_crl_node_evaluate, &node,
                                           path, out);
 }
@@ -697,6 +710,10 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
         return result;
       if (result == TC_TLV_OK && crl.revocation.found)
         *evidence = crl;
+      else if (path->prepared->blocked != TC_TLV_OK)
+        /* An authenticated CRL lists the member, conflicts or cannot be
+         * ranked, so GOOD cannot stand. */
+        return path->prepared->blocked;
       else {
         /* Only the evidence used for this decision contributes coverage gaps. */
         if (uncovered_used)

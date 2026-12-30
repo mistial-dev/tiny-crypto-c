@@ -1455,6 +1455,7 @@ TC_TEST(scope_arguments)
                                                NULL,
                                                NULL,
                                                NULL,
+                                               NULL,
                                                NULL};
     TC_TLV_result expected = TC_TLV_ARGUMENT;
     switch (scenario) {
@@ -1808,6 +1809,7 @@ TC_TEST(scope_operation)
                                                      &state,
                                                      1,
                                                      &evidence,
+                                                     NULL,
                                                      NULL,
                                                      NULL,
                                                      NULL,

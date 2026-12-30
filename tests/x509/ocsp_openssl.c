@@ -1114,11 +1114,19 @@ TC_TEST(unsuccessful)
 }
 
 /* CRL contents for check_path. */
-enum { NO_CRL, EMPTY_CRL, CRL_REVOKES_TARGET, CRL_REVOKES_DELEGATE };
+enum {
+  NO_CRL,
+  EMPTY_CRL,
+  CRL_REVOKES_TARGET,
+  CRL_REVOKES_DELEGATE,
+  /* Lists the target and has no cRLNumber. */
+  CRL_UNNUMBERED_REVOKES_TARGET
+};
 
 /* A complete CRL for the CA name, with an optional user-certificate scope.
- * A zero serial leaves the CRL empty. */
-static TC_bytes crl_der(EVP_PKEY* key, long serial, int user_only, uint8_t out[OCSP_FILE_CAPACITY])
+ * A zero serial leaves the CRL empty. numbered adds cRLNumber. */
+static TC_bytes crl_der(EVP_PKEY* key, long serial, int user_only, int numbered,
+                        uint8_t out[OCSP_FILE_CAPACITY])
 {
   X509_CRL* crl = X509_CRL_new();
   munit_assert_not_null(crl);
@@ -1139,11 +1147,13 @@ static TC_bytes crl_der(EVP_PKEY* key, long serial, int user_only, uint8_t out[O
     munit_assert_int(X509_REVOKED_set_revocationDate(entry, last), ==, 1);
     munit_assert_int(X509_CRL_add0_revoked(crl, entry), ==, 1);
   }
-  ASN1_INTEGER* number = ASN1_INTEGER_new();
-  munit_assert_not_null(number);
-  munit_assert_int(ASN1_INTEGER_set(number, 1), ==, 1);
-  munit_assert_int(X509_CRL_add1_ext_i2d(crl, NID_crl_number, number, 0, 0), ==, 1);
-  ASN1_INTEGER_free(number);
+  if (numbered) {
+    ASN1_INTEGER* number = ASN1_INTEGER_new();
+    munit_assert_not_null(number);
+    munit_assert_int(ASN1_INTEGER_set(number, 1), ==, 1);
+    munit_assert_int(X509_CRL_add1_ext_i2d(crl, NID_crl_number, number, 0, 0), ==, 1);
+    ASN1_INTEGER_free(number);
+  }
   ASN1_TIME_free(last);
   ASN1_TIME_free(next);
   munit_assert_int(X509_CRL_sort(crl), ==, 1);
@@ -1175,10 +1185,11 @@ static TC_X509_revocation_options revocation_inputs(TC_bytes anchor, const TC_by
                                                     const TC_bytes* responses,
                                                     size_t response_count)
 {
-  const long serial = crl == CRL_REVOKES_TARGET     ? TARGET_SERIAL
-                      : crl == CRL_REVOKES_DELEGATE ? DELEGATE_SERIAL
-                                                    : 0;
-  const TC_bytes crls[] = {crl != NO_CRL ? crl_der(pki.ca_key, serial, 0, crl_bytes)
+  const int unnumbered = crl == CRL_UNNUMBERED_REVOKES_TARGET;
+  const long serial = crl == CRL_REVOKES_TARGET || unnumbered ? TARGET_SERIAL
+                      : crl == CRL_REVOKES_DELEGATE           ? DELEGATE_SERIAL
+                                                              : 0;
+  const TC_bytes crls[] = {crl != NO_CRL ? crl_der(pki.ca_key, serial, 0, !unnumbered, crl_bytes)
                                          : (TC_bytes){NULL, 0}};
   ocsp_revocation_init(&revocation, &fixture, anchor, candidates, candidate_count, crls,
                        crl != NO_CRL, pki.at);
@@ -1278,6 +1289,9 @@ TC_TEST(path_fallback)
   /* A revoking CRL overrides an accepted GOOD response. */
   munit_assert_int(check_path(good, CRL_REVOKES_TARGET, NULL, &result), ==, TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  /* An unranked CRL blocks GOOD with and without OCSP. */
+  munit_assert_int(check_path(good, CRL_UNNUMBERED_REVOKES_TARGET, NULL, &result), ==,
+                   TC_TLV_UNSUPPORTED);
 
   /* An unauthorized responder falls back to the CRL, which decides. */
   certificate_spec unauthorized = delegate_spec();
@@ -1507,7 +1521,7 @@ TC_TEST(path_unknown)
     X509* signer = issue(&signer_fields);
     const TC_bytes candidates[] = {pki.ca_bytes, certificate_der(signer, signer_der)};
     /* The user-only scope leaves the signer itself uncovered. */
-    const TC_bytes crls[] = {crl_der(pki.other_key, 0, 1, signed_crl)};
+    const TC_bytes crls[] = {crl_der(pki.other_key, 0, 1, 1, signed_crl)};
     for (int answered = 0; answered <= 1; ++answered) {
       const TC_bytes none = {NULL, 0};
       spec = response_by(pki.ca, pki.ca_key);
@@ -1540,7 +1554,7 @@ TC_TEST(path_coverage)
                                           .key_usage = "critical,cRLSign"};
   X509* signer = issue(&signer_fields);
   const TC_bytes candidates[] = {certificate_der(signer, delegate_bytes)};
-  TC_bytes crl = crl_der(pki.other_key, 0, 1, crl_bytes);
+  TC_bytes crl = crl_der(pki.other_key, 0, 1, 1, crl_bytes);
   ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 1, &crl, 1, pki.at);
 
   TC_X509_revocation_options options = ocsp_revocation_options(&revocation, pki.at, NULL, 0);
@@ -1568,7 +1582,7 @@ TC_TEST(path_coverage)
   X509_free(delegate);
 
   /* An authenticated CRL revocation still takes precedence over OCSP GOOD. */
-  crl = crl_der(pki.other_key, TARGET_SERIAL, 1, crl_bytes);
+  crl = crl_der(pki.other_key, TARGET_SERIAL, 1, 1, crl_bytes);
   ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 1, &crl, 1, pki.at);
   options = ocsp_revocation_options(&revocation, pki.at, &good, 1);
   munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_REVOKED);

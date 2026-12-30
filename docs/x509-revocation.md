@@ -78,12 +78,18 @@ a search capacity below the member's index plus one returns `TC_TLV_LIMIT`.
 | OCSP outcome for a member                              | Effect                                                          |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
 | Accepted REVOKED                                       | The member is revoked.                                          |
-| Accepted GOOD                                          | CRLs are still consulted, and a CRL listing the member wins.    |
+| Accepted GOOD                                          | CRLs are still consulted and can override GOOD, as below.       |
 | GOOD from a delegate without `id-pkix-ocsp-nocheck`    | Accepted only when the CRL index proves the delegate unrevoked. |
 | REVOKED from a delegate without nocheck                | Accepted unless the CRL index shows the delegate revoked.       |
 | Accepted UNKNOWN                                       | A CRL covering the member decides. Without one it is UNKNOWN.   |
 | Missing, malformed, unauthorized, stale or unavailable | Falls back to CRLs.                                             |
 | Delegate without nocheck and without CRL proof         | Falls back to CRLs.                                             |
+
+An accepted GOOD response gives way to the CRLs in two cases. A CRL revocation is reported as
+revoked. An authenticated CRL in scope that keeps CRLs alone from a good result returns that CRL
+status, `TC_TLV_INVALID` or `TC_TLV_UNSUPPORTED`. Examples are conflicting CRLs from one key, a CRL
+without cRLNumber under `TC_X509_CRL_ORDER_NUMBER` and a listing whose signer lacks its own status.
+CRLs that fail authentication or carry a CRL profile error leave the GOOD response in place.
 
 The nocheck rule follows RFC 6960 section 4.2.2.2.1, and a checked delegate takes one dependency
 node. Exhausted limits and argument errors stop the call. Responses must stay unchanged during the

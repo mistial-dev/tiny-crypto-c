@@ -132,6 +132,10 @@ typedef struct {
   tc_x509_crl_proposal* unresolved;
   const TC_X509_revocation_scope* scopes;
   tc_x509_crl_signer_cache* signer_cache;
+  /* When set, a grouped search receives the status with which authenticated
+   * CRLs in scope block a good result, or TC_TLV_OK. CRLs with a profile
+   * error and candidates that failed authentication are excluded. */
+  TC_TLV_result* authenticated_block;
 } tc_x509_crl_scope_processing;
 
 /* Validate scope inputs before describing or using writable storage. */
