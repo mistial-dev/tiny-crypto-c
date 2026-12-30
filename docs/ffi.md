@@ -1290,7 +1290,7 @@ identifier with `TC_FFI_cms_digest_algorithms_check`. A successful lookup
 identifies the algorithm. The hashing step checks build availability.
 
 `TC_FFI_cms_signed_attributes_read` takes the complete signedAttrs field and
-24 `size_t` entries. Select encoding, recognized identifiers and handling of
+`TC_FFI_CMS_ATTRIBUTE_ENTRIES` (30) `size_t` entries. Select encoding, recognized identifiers and handling of
 other attributes independently. Start with DER. Select `BER_DEFINITE_ORDER`
 only for a caller-approved profile that preserves unsorted members. For
 signature verification use the returned SET tag followed by the original

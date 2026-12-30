@@ -255,16 +255,15 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_check_freshness(uint64_t publishe
                                                                uint64_t max_age,
                                                                uint64_t minimum_publication);
 
-/** PBKDF2-HMAC (RFC 8018 section 5.2). Digest size in bytes, zero when
- * unavailable. Password and salt are borrowed binary strings, possibly
- * empty. Each digest block takes iterations HMAC calls. Supply a positive
- * count and a disjoint output of 1 to UINT32_MAX digest blocks, including
- * a possible partial final block. TC_FFI_LIMIT means the total exceeds
- * max_hmac_calls. Argument and limit errors leave output unchanged.
- * A hash failure wipes the output. */
+/** PBKDF2-HMAC (RFC 8018 section 5.2) digest size in bytes, zero when
+ * unavailable. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_pbkdf2_size(uint32_t algorithm);
-/** Derive length bytes from the password and salt. max_hmac_calls bounds total work across
- * all output blocks. */
+/** Derive length bytes from the password and salt, which are borrowed binary
+ * strings, possibly empty. Each digest block takes iterations HMAC calls.
+ * Supply a positive count and a disjoint output of 1 to UINT32_MAX digest
+ * blocks, including a possible partial final block. TC_FFI_LIMIT means the
+ * total exceeds max_hmac_calls. Argument and limit errors leave output
+ * unchanged. A hash failure wipes the output. */
 TC_FFI_API int32_t TC_FFI_CALL
 TC_FFI_pbkdf2_derive_bounded(uint32_t algorithm, const uint8_t* password, size_t password_length,
                              const uint8_t* salt, size_t salt_length, uint32_t iterations,
@@ -497,7 +496,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(
  * offset/length pairs for content type OID contents, message digest value,
  * original signature input after the tag, S/MIME capabilities, signer Name,
  * FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
- * SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
+ * SigningCertificateV2 and CMSAlgorithmProtection, TC_FFI_CMS_ATTRIBUTE_ENTRIES
+ * (30) entries in all. A smaller capacity returns LIMIT. SIZE_MAX marks
  * an absent field. The signature covers the returned tag and suffix in order.
  * Signing time is a signer assertion. Keep the original input stable. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes encoded,
@@ -506,6 +506,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes en
                                                                  TC_FFI_limits limits, size_t* work,
                                                                  size_t* layout, size_t capacity);
 
+/** Size of the TC_FFI_piv_cms_read layout. */
+enum { TC_FFI_PIV_CMS_ENTRIES = 71 };
 /** Read a single-signer PIV CMS object. kind is TC_PIV_CMS_kind, profile
  * selects DER or BER and attribute options follow cms_signed_attributes_read.
  * Supply both FASC-N and GUID for an identifier comparison or leave both
@@ -513,9 +515,6 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes en
  * layouts, then the certificate offset/length and match (SIZE_MAX if omitted).
  * Attribute offsets refer to the SignerInfo signedAttrs field. All other
  * offsets refer to encoded. Verify signature and trust separately. */
-enum { TC_FFI_PIV_CMS_ENTRIES = 71 };
-/** Decode the signed object's fields under the selected profile and OID policy. Verify the
- * signature separately. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cms_read(TC_FFI_bytes encoded, uint32_t kind,
                                                    uint32_t profile, uint32_t encoding,
                                                    uint32_t oids, uint32_t other,
@@ -741,19 +740,22 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_update(const TC_FFI_worksp
 /** End input and check the final record before accepting the list. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_finish(const TC_FFI_workspace* workspace);
 
-/** Both constructors own a copy of sorted 25-byte keys in the workspace.
- * Construct in fresh zeroed storage. On failure clear before reuse.
- * Source reads run only during prepare. Return SOURCE_ERROR on failure.
- * Check count against max_records before allocating index_size(count). */
+/** Workspace bytes for an index of count records, zero when count is zero or
+ * unsupported. Check count against max_records before allocating. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_index_size(size_t count);
 /** Align the start of TWIC CCL index storage to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_index_alignment(void);
-/** Open an in-memory cancellation index and bound the record count. Keep the backing image
- * stable during lookup. */
+/** Build an index from image, a sequence of sorted 25-byte FASC-N keys, and
+ * bound the record count. The keys are copied into the workspace, so image can
+ * be released after the call. Use fresh zeroed storage and clear it after a
+ * failure. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_from_memory(const TC_FFI_workspace* workspace,
                                                                  TC_FFI_bytes image,
                                                                  size_t max_records);
-/** Prepare a bounded lookup over count records supplied by the source callback. */
+/** Build an index of count sorted 25-byte FASC-N keys read from source. The
+ * keys are copied into the workspace and source runs only during this call. A
+ * source failure returns SOURCE_ERROR. Use fresh zeroed storage and clear it
+ * after a failure. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_prepare(const TC_FFI_workspace* workspace,
                                                              size_t count, size_t max_records,
                                                              TC_FFI_twic_ccl_source source,
@@ -823,56 +825,68 @@ enum {
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_command_size(uint8_t cla, TC_FFI_bytes data, uint32_t ne,
                                                         uint32_t format, uint32_t kind,
                                                         size_t* size);
-/** Encode the command header, data and expected response length using the requested APDU
- * format. */
+/** Encode one command APDU into output and store its length in written. format
+ * takes TC_FFI_APDU_SHORT or TC_FFI_APDU_EXTENDED and kind takes
+ * TC_FFI_APDU_STANDARD or TC_FFI_APDU_PROPRIETARY. A short output returns
+ * LIMIT. Only OK writes written. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_command_encode(uint8_t cla, uint8_t ins, uint8_t p1,
                                                           uint8_t p2, TC_FFI_bytes data,
                                                           uint32_t ne, uint32_t format,
                                                           uint32_t kind, TC_FFI_workspace output,
                                                           size_t* written);
-/** On success, the response data precedes the final two status bytes. */
+/** Split a response APDU. On OK sw holds SW1 SW2 and the response data is the
+ * first encoded.length - 2 bytes. A response shorter than two bytes returns
+ * INVALID. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_response_read(TC_FFI_bytes encoded, uint16_t* sw);
-/** Classify a two-byte response status word independently of transport success. */
+/** Classify sw as a TC_FFI_APDU_SW_* value (ISO/IEC 7816-4 section 5.6). */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_status_classify(uint16_t sw, uint32_t* status_class);
 
 /** A channel owns its command, scratch and response bytes in a stable, exclusive
  * workspace. Allocate once for max_data command bytes and response_bytes
  * including SW1 SW2. A zero alignment indicates a disabled channel. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_apdu_channel_alignment(void);
-/** Return bytes needed for channel state and command and response storage at the requested
- * bounds. */
+/** Workspace bytes for a channel of the given TC_FFI_APDU_SHORT or
+ * TC_FFI_APDU_EXTENDED format, largest command data max_data and largest
+ * response response_bytes. Zero means an unsupported selection. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_apdu_channel_size(uint32_t format, size_t max_data,
                                                        size_t response_bytes);
-/** Initialize a channel with a finite exchange budget and maximum command and response sizes. */
+/** Start a channel with at most exchanges command-response pairs over its
+ * lifetime. The sizes match TC_FFI_apdu_channel_size. A workspace smaller than
+ * that returns LIMIT. Keep the inputs and outputs of every channel call
+ * disjoint from the workspace. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_init(const TC_FFI_workspace* channel,
                                                         uint32_t format, size_t exchanges,
                                                         size_t max_data, size_t response_bytes);
-/** Tighten card limits between exchanges. Zero retains the current limit.
- * plain_cla selects GET RESPONSE with the logical channel bits alone. */
+/** Tighten the card limits of an idle channel. max_command and max_response
+ * are whole APDU sizes and zero keeps the current limit. plain_cla 1 sends GET
+ * RESPONSE with the interindustry class of channel zero. STATE means an
+ * exchange is pending. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_restrict(const TC_FFI_workspace* channel,
                                                             size_t max_command, size_t max_response,
                                                             uint32_t plain_cla);
-/** Read the remaining exchange budget without consuming a transmission. */
+/** Report the remaining exchange budget. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_exchanges_left(const TC_FFI_workspace* channel,
                                                                   size_t* left);
-/** Send frame and supply the complete answer (including SW1 SW2) to resume.
- * A zero offered capacity marks completion: frame holds the combined payload
- * and sw is the final status. Each frame borrows the channel until its next
- * mutation. All inputs and outputs must be disjoint from the workspace. */
+/** Start an exchange. The command data is copied. On OK frame names the bytes
+ * to transmit and offered the largest answer to receive. Both refer to the
+ * channel until the next call. kind PROPRIETARY sends exactly one APDU. STATE
+ * means an exchange is pending and LIMIT that data exceeds max_data or the
+ * budget is spent. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_exchange_begin(const TC_FFI_workspace* channel,
                                                           uint8_t cla, uint8_t ins, uint8_t p1,
                                                           uint8_t p2, TC_FFI_bytes data,
                                                           uint32_t ne, uint32_t kind,
                                                           TC_FFI_bytes* frame, size_t* offered);
-/** Supply the reply to the previous frame. Check the result before sending another frame or
- * consuming sw. */
+/** Supply the card's answer. While chaining, OK publishes the next frame with
+ * a nonzero offered. On completion offered is zero, frame names the response
+ * data inside the channel and sw the status word. STATE means no exchange is
+ * pending. A failure ends the exchange. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_exchange_resume(const TC_FFI_workspace* channel,
                                                            TC_FFI_bytes answer, TC_FFI_bytes* frame,
                                                            size_t* offered, uint16_t* sw);
-/** Abort stops a pending channel after uncertain delivery. Clear wipes the
- * complete workspace and ends its lifetime. */
+/** Abandon a pending exchange after a transport failure and stop the channel. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_exchange_abort(const TC_FFI_workspace* channel);
-/** Clear the APDU channel state before releasing or reusing its storage. */
+/** Wipe the channel before releasing or reusing its storage. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_clear(const TC_FFI_workspace* channel);
 
 enum {
@@ -1588,7 +1602,18 @@ typedef int32_t(TC_FFI_CALL* TC_FFI_piv_transmit)(void* context, const uint8_t* 
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_link_size(void);
 /** Align the start of PIV link storage to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_link_alignment(void);
-/** Bind the transmit callback to a PIV link. Keep its context alive for all exchanges. */
+/** Bind the transmit callback to a PIV link. Keep its context alive until
+ * clear.
+ * format        TC_FFI_APDU_SHORT or TC_FFI_APDU_EXTENDED.
+ * contactless   1 for the contactless interface, 0 for contact.
+ * plain_cla     1 sends GET RESPONSE with the plain class byte.
+ * exchanges     command-response budget for the link lifetime, at least 1.
+ * command_max,  0, or the card's largest command and response APDU sizes
+ * response_max  (ISO/IEC 7816-4 section 12.8.1).
+ * ne            Ne of data-returning commands. 0 selects 256.
+ * ARGUMENT reports an unknown value or an ne outside the format, and LIMIT a
+ * workspace smaller than TC_FFI_piv_link_size(). No application is selected
+ * until TC_FFI_piv_select succeeds. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_init(const TC_FFI_workspace* job,
                                                     TC_FFI_piv_transmit transmit, void* context,
                                                     uint32_t format, uint32_t contactless,
@@ -1601,8 +1626,11 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_clear(const TC_FFI_workspace* job
  * verified, suite, last status word. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_info(const TC_FFI_workspace* job, size_t* row,
                                                     size_t count);
-/** SELECT uses the same row as piv_application_read. GET DATA returns
- * the complete encoded object's byte count. */
+/** SELECT the PIV or TWIC application, a TC_PIV_application_id value.
+ * compatible 1 also accepts a TWIC subversion. row receives the
+ * TC_FFI_PIV_APPLICATION_ENTRIES of piv_application_read, with offsets into
+ * response. CARD_STATUS reports a refusal by the card, whose status word is the
+ * last value of TC_FFI_piv_link_info. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_select(const TC_FFI_workspace* job, uint32_t application,
                                                  uint32_t compatible, TC_FFI_workspace response,
                                                  size_t* row, size_t count);
@@ -1611,8 +1639,10 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_select(const TC_FFI_workspace* job, ui
  * with and without secure messaging. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_get_data(const TC_FFI_workspace* job, TC_FFI_bytes tag,
                                                    TC_FFI_workspace response, size_t* written);
-/** Query with submit=0 and an empty PIN. Return verified, submitted, retries
- * known, retries. The caller supplies the retry floor for a single submission. */
+/** Query (submit 0, empty pin, zero minimum_retries) or verify (submit 1) the
+ * key reference. minimum_retries is the retry count below which the PIN is
+ * withheld with REFUSED. row receives verified, submitted, retries known and
+ * retries. CARD_STATUS reports a card refusal. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_reference(const TC_FFI_workspace* job, uint32_t reference,
                                                     uint32_t submit, TC_FFI_bytes pin,
                                                     uint32_t minimum_retries, size_t* row,
@@ -2943,46 +2973,51 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_osdp_sc_session_alignment(void);
 /** Compute the output size for a plaintext length in bytes, including required padding. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_ciphertext_size(size_t plaintext, size_t* ciphertext);
 
-/** All writable spans must be disjoint from each other and the inputs.
- * Clear before releasing storage. Handshake random inputs contain eight
- * bytes. Proof and RMAC outputs hold 16 bytes. Seal authenticates the
- * supplied prefix and detached ciphertext and writes four tag bytes.
- * Open authenticates before publishing plaintext. Its output must have
- * capacity for the ciphertext including padding. */
+/** Wipe the session. Clear it before releasing the storage. Every OSDP call
+ * takes a workspace of exactly the queried size and alignment, and returns
+ * ARGUMENT for another one. Writable spans are disjoint from each other and
+ * the inputs. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_clear(const TC_FFI_workspace* workspace);
-/** Read active to distinguish an installation-key exchange from an individually keyed
- * session. */
+/** active receives 1 when the established session uses SCBK-D, else 0. */
 TC_FFI_API int32_t TC_FFI_CALL
 TC_FFI_osdp_sc_uses_installation_key(const TC_FFI_workspace* workspace, uint8_t* active);
-/** Initialize the control unit side using the selected key source and controller challenge. */
+/** Start an ACU session. source takes TC_FFI_OSDP_SC_*. INSTALLATION takes an
+ * empty scbk and PROVISIONED a 16-byte key. acu_random is 8 fresh bytes. STATE
+ * means the session is in use. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_start(const TC_FFI_workspace* workspace,
                                                         uint32_t source, TC_FFI_bytes scbk,
                                                         TC_FFI_bytes acu_random);
-/** Begin the peripheral exchange and write the peripheral proof over both challenges. */
+/** Start a PD session from the 8-byte ACU challenge and 8 fresh PD bytes.
+ * pd_proof receives 16 bytes. Key selection follows acu_start. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_pd_start(const TC_FFI_workspace* workspace,
                                                        uint32_t source, TC_FFI_bytes scbk,
                                                        TC_FFI_bytes acu_random,
                                                        TC_FFI_bytes pd_random,
                                                        TC_FFI_workspace pd_proof);
-/** Check the peripheral proof before returning the control unit proof. */
+/** Verify the 16-byte PD proof with the 8-byte PD random and write the 16-byte
+ * ACU proof. AUTH clears the session. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_verify(const TC_FFI_workspace* workspace,
                                                          TC_FFI_bytes pd_random,
                                                          TC_FFI_bytes pd_proof,
                                                          TC_FFI_workspace acu_proof);
-/** Verify the control unit proof and supply the initial response MAC. */
+/** Verify the 16-byte ACU proof and write the 16-byte initial R-MAC. AUTH
+ * clears the session. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_pd_complete(const TC_FFI_workspace* workspace,
                                                           TC_FFI_bytes acu_proof,
                                                           TC_FFI_workspace initial_rmac);
-/** Complete control unit setup using the initial response MAC from the peripheral. */
+/** Verify the PD's 16-byte initial R-MAC. AUTH clears the session. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_acu_complete(const TC_FFI_workspace* workspace,
                                                            TC_FFI_bytes initial_rmac);
-/** Encrypt the message data and authenticate it together with the unencrypted prefix. */
+/** Authenticate prefix and ciphertext of the next outgoing message.
+ * ciphertext holds TC_FFI_osdp_sc_ciphertext_size bytes and tag at least 4.
+ * LIMIT reports a short output and STATE a call out of turn. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_seal(const TC_FFI_workspace* workspace,
                                                    TC_FFI_bytes prefix, TC_FFI_bytes plaintext,
                                                    TC_FFI_workspace ciphertext,
                                                    TC_FFI_workspace tag);
-/** Authenticate the prefix and encrypted data before using the recovered plaintext. Read
- * written on success. */
+/** Verify the 4-byte tag of the next incoming message, then decrypt. plaintext
+ * holds at least ciphertext.length bytes and written receives the unpadded
+ * length. AUTH clears the session. STATE reports a call out of turn. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_osdp_sc_open(const TC_FFI_workspace* workspace,
                                                    TC_FFI_bytes prefix, TC_FFI_bytes ciphertext,
                                                    TC_FFI_bytes tag, TC_FFI_workspace plaintext,
