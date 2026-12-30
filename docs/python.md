@@ -17,13 +17,13 @@ Install the `tiny-crypto-python` distribution and import `tiny_crypto`.
 
 Activate a virtual environment and run these commands from the repository root.
 Choose a C toolchain that targets the same architecture as your Python interpreter.
-This build enables SHA-256 and P-256 verification.
+This build enables SHA-256 and P-256 verification, signing and key generation.
 
 ```sh
 cmake -S . -B build-ffi-python -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
   -DTINY_CRYPTO_ENABLE_SHA256=ON -DTINY_CRYPTO_ENABLE_EC=ON \
-  -DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF -DCMAKE_INSTALL_LIBDIR=lib
+  -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DCMAKE_INSTALL_LIBDIR=lib
 cmake --build build-ffi-python --config Release
 cmake --install build-ffi-python --config Release --prefix build-ffi-python/install
 python -m pip install ./bindings/python
@@ -157,7 +157,8 @@ RFC 9881. `X509PublicKey.type` reports `Native.KEY_ML_DSA_44`, `_65` or `_87`.
 
 Use a separate writable buffer for each key. A P-256 scalar occupies 32
 bytes. The public point contains a one-byte prefix and two 32-byte coordinates.
-This example uses one work budget for both operations.
+This example uses one work budget for both operations. It needs
+`TINY_CRYPTO_EC_ENABLE_KEYGEN=ON`, as set in [Install](#install).
 
 ```python
 from hashlib import sha256

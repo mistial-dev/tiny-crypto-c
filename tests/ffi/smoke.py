@@ -2412,6 +2412,45 @@ def check_piv_sm(crypto, enabled):
         rejects(RuntimeError, sm.clear)
 
 
+def check_python_guide(library):
+    """Run every Python block of the guide in order, in one namespace."""
+    import contextlib
+    import inspect
+    import io
+
+    from tiny_crypto import Aead, Crypto, Trust
+
+    guide = CLIENTS.parents[1] / "docs" / "python.md"
+    text = guide.read_text(encoding="utf-8")
+    crypto = Crypto(library)
+    names = {"__file__": str(guide), "__name__": "guide", "crypto": crypto, "Aead": Aead,
+             "trust": Trust(anchors=[bytes.fromhex("3000")]), "key": bytes(16),
+             "header": b"header", "plaintext": b"message"}
+    arguments = {"crypto": crypto, "path": str(guide), "key": bytes(32), "label": b"guide"}
+    blocks = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
+    scripts = re.findall(r"<<'PY'\n(.*?)^PY$", text, re.M | re.S)
+    if not blocks or not scripts:
+        raise AssertionError("the Python guide lost its examples")
+    with contextlib.redirect_stdout(io.StringIO()):
+        for block in blocks:
+            # The first example locates its own build. Use the library under test.
+            block = block.replace("str(prefix / library)", repr(library))
+            before = set(names)
+            exec(compile(block, str(guide), "exec"), names)
+            for name in sorted(set(names) - before):
+                function = names[name]
+                if inspect.isfunction(function) and function.__module__ == "guide":
+                    parameters = inspect.signature(function).parameters
+                    function(*(arguments[parameter] for parameter in parameters))
+        saved = sys.argv
+        try:
+            for script in scripts:
+                sys.argv = ["-", library]
+                exec(compile(script, str(guide), "exec"), {"__name__": "guide"})
+        finally:
+            sys.argv = saved
+
+
 def check_callback_errors(crypto):
     """An exception raised in any callback reaches the caller unchanged."""
     from tiny_crypto import ApduFormat, PivApplication, TlvProfile, ParseLimits
@@ -6384,6 +6423,7 @@ def main():
             check_message_signatures(Crypto(path))
             check_buffer_inputs(Crypto(path))
             check_callback_errors(Crypto(path))
+            check_python_guide(str(path))
         check_scp11_python(path, enabled)
     if args.python_only:
         print(f"Python passed the {args.mode} installed ABI smoke test")
