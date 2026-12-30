@@ -170,7 +170,8 @@ extensions. Validation then requires:
 
 - a validity period that covers `at`, widened by `clock_skew_seconds`
 - a critical `basicConstraints` with `cA` TRUE when the certificate is version 3
-- `keyCertSign` when `keyUsage` is present, checked when the record is built
+- `keyCertSign` when `keyUsage` is present, checked when the record is built and again in the
+  anchor's extension lists, so a hand-filled record follows the same rule
 
 RFC 5280 section 4.2.1.9 requires that extension in version 3 CA certificates. Section 6.1.1(d)
 uses only an anchor's name and key, and section 6.2 lets an application add conditions such as

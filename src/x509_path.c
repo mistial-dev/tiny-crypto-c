@@ -638,8 +638,16 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
       return result;
     if (!applied)
       return TC_TLV_UNSUPPORTED;
-    if (id == TC_PKI_EXT_KEY_USAGE)
+    if (id == TC_PKI_EXT_KEY_USAGE) {
+      /* RFC 5280 section 4.2.1.3, as the anchor record builder requires. */
+      uint16_t usage;
+      result = tc_x509_key_usage_read(extension.value, limits, &usage);
+      if (result != TC_TLV_OK)
+        return result;
+      if (!(usage & TC_KEY_USAGE_CERT_SIGN))
+        return TC_TLV_INVALID;
       ca->key_usage = 1;
+    }
     if (id == TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER)
       ca->subject_key = 1;
     if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {

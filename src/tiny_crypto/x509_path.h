@@ -419,7 +419,8 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
  * anchor, an anchor certificate outside its validity period at options.at, and
  * a version 3 anchor certificate without a critical basicConstraints that sets
  * cA. TC_X509_PATH_ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR and
- * ALLOW_PROFILE_VIOLATIONS relax those checks. certificatePolicies, policyConstraints, inhibitAnyPolicy and
+ * ALLOW_PROFILE_VIOLATIONS relax those checks. INVALID also for a keyUsage
+ * without keyCertSign in either anchor extension list. certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in anchor->extensions are ignored (RFC 5914 section 2.6).
  * UNSUPPORTED for an unimplemented critical anchor extension, a missing
  * normalized path control, or a normalized path length above an unreplaced
