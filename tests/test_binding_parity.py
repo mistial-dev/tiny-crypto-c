@@ -72,7 +72,7 @@ def python_imports():
     # Only constructor-time ABI version and layout probes run here.
     with patch.object(sys, "path", [str(BINDINGS / "python"), *sys.path]):
         from tiny_crypto import Crypto
-        from _tiny_crypto_session import ABI_VERSION
+        from tiny_crypto._session import ABI_VERSION
         from tiny_crypto_osdp import Osdp
         from tiny_crypto_scp_tdea import ScpTdea
         from tiny_crypto_scp03 import Scp03
@@ -127,7 +127,7 @@ def python_type(native):
         return ctypes.POINTER(python_type(native[:-2].removeprefix("const ")))
     if native.startswith("TC_FFI_"):
         module = re.match(r"TC_FFI_(scp(?:03|11|_tdea))_", native)
-        owner = "tiny_crypto_" + module[1] if module else "_tiny_crypto_session"
+        owner = "tiny_crypto." + (module[1] if module else "_session")
         name = "Span" if native == "TC_FFI_bytes" else struct_name(native)
         return getattr(sys.modules[owner], "_" + name)
     return {"int32_t": ctypes.c_int32, "uint8_t": ctypes.c_uint8, "uint16_t": ctypes.c_uint16,

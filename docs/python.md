@@ -398,7 +398,7 @@ With `Iso9797Padding.NONE`, an empty or incomplete final block raises
 
 ## SCP01 and SCP02
 
-Use `tiny_crypto_scp_tdea` for existing cards that require TDEA. Select the
+Use `tiny_crypto.scp_tdea` for existing cards that require TDEA. Select the
 [implementation option](scp.md) and provisioned keys for the security domain.
 This local SCP02 example uses the [full host build](ffi.md#net) and ephemeral
 test keys. Both sessions close on exit, including after a native failure.
@@ -409,7 +409,7 @@ The command uses the Linux library name. On macOS use the `.dylib` suffix, and o
 PYTHONPATH=bindings/python python3 - "$PWD/build-ffi-full/install/lib/libtiny-crypto-c-ffi.so" <<'PY'
 import secrets
 import sys
-from tiny_crypto_scp_tdea import Challenges, Command, Configuration, Protocol, ScpTdea
+from tiny_crypto.scp_tdea import Challenges, Command, Configuration, Protocol, ScpTdea
 
 keys = [secrets.token_bytes(16) for _ in range(3)]
 config = Configuration(Protocol.SCP02, 0x35, *keys)
@@ -448,7 +448,7 @@ immutable Python input and result bytes, including the static keys.
 
 ## SCP03
 
-Import `Scp03` and `Configuration` from `tiny_crypto_scp03`. Load the native
+Import `Scp03` and `Configuration` from `tiny_crypto.scp03`. Load the native
 library with `Scp03` and create a `Configuration` with the implementation option
 and provisioned keys. On the card, `begin_card` takes the configuration
 and challenges and returns the session and cryptogram. On the host,
@@ -477,7 +477,7 @@ command and its response. Start with one after EXTERNAL AUTHENTICATE.
 
 ## SCP11
 
-Load the native library with `tiny_crypto_scp11.Scp11`. On the host,
+Load the native library with `tiny_crypto.scp11.Scp11`. On the host,
 call `prepare_host`, send its `command_data`, and pass the response body
 and status to `confirm` with the authorized card key.
 On the card, `card_reply` returns the reply body and
@@ -529,7 +529,7 @@ supplies its device key and handles [framing and transport](osdp-sc.md).
 PYTHONPATH=bindings/python python3 - "$PWD/build-ffi-full/install/lib/libtiny-crypto-c-ffi.so" <<'PY'
 import secrets
 import sys
-from tiny_crypto_osdp import KeySource, Osdp
+from tiny_crypto.osdp import KeySource, Osdp
 
 key = secrets.token_bytes(16)
 a, b = secrets.token_bytes(8), secrets.token_bytes(8)

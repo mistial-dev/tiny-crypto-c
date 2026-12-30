@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Compare host selectors by member name, including implicit C# increments."""
 from enum import IntEnum, IntFlag
+import importlib
+import pkgutil
 import re
+from types import SimpleNamespace
 
 from bindings.generate_rust_ffi import enum_items, enum_members
 from null_guard import generate
@@ -54,14 +57,19 @@ def path_exception_enum():
 
 
 def check_values(test, bindings):
-    import _tiny_crypto_session as session
-    import tiny_crypto as crypto
-    import tiny_crypto_osdp as osdp
-    import tiny_crypto_scp11 as scp11
-    import tiny_crypto_scp_tdea as tdea
+    import tiny_crypto
+    from tiny_crypto import _session as session
+    from tiny_crypto import osdp, scp03, scp11, scp_tdea as tdea
+
+    protocols = (osdp, scp03, scp11, tdea, session)
+    core = [importlib.import_module("tiny_crypto." + info.name)
+            for info in pkgutil.iter_modules(tiny_crypto.__path__)]
+    core = [module for module in core if module not in protocols]
+    # One view of the names the core modules define, private selectors included.
+    crypto = SimpleNamespace(**{name: value for module in core for name, value in vars(module).items()})
 
     managed = dotnet_enums("\n".join(p.read_text() for p in (bindings / "dotnet").glob("*.cs")))
-    selectors = {cls for module in (crypto, osdp, scp11, tdea, session) for cls in vars(module).values()
+    selectors = {cls for module in (*core, *protocols) for cls in vars(module).values()
                  if isinstance(cls, type) and issubclass(cls, (IntEnum, IntFlag)) and cls.__module__ == module.__name__}
     ast = generate.translation_unit("clang", "#include <tiny_crypto/ffi.h>\n"
                                     "enum { TC_FFI_EXPECTED_ABI = TC_FFI_ABI_VERSION };\n")

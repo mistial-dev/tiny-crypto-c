@@ -260,7 +260,7 @@ class PackageTests(unittest.TestCase):
             with self.subTest(guide=pattern):
                 self.assertEqual(set(re.findall(pattern, guide)), {abi})
         clients = {
-            "bindings/python/_tiny_crypto_session.py": r"^ABI_VERSION = ([0-9]+)$",
+            "bindings/python/tiny_crypto/_session.py": r"^ABI_VERSION = ([0-9]+)$",
             "bindings/dotnet/SecureChannel.cs": r"\bconst uint AbiVersion = ([0-9]+);",
             "bindings/rust/ffi.rs": r"^pub const TC_FFI_ABI_VERSION: u32 = ([0-9]+);",
         }

@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bindings" / "python"))
 
-from _tiny_crypto_session import (
+from tiny_crypto._session import (
     ABI_VERSION, _Span as ByteSpan, _Workspace as Workspace, _Limits, _Trust,
     _ValidationReport, _CardCertificateRequest, _CmsRequest, _Entropy,
 )
@@ -730,7 +730,7 @@ def check_scp03_storage(library, enabled):
 
 
 def check_python_buffers():
-    from _tiny_crypto_session import Command, _SecureSession
+    from tiny_crypto._session import Command, _SecureSession
     from tiny_crypto_scp03 import Scp03Error
 
     from threading import RLock
@@ -4562,7 +4562,8 @@ def check_eac_cvc(crypto, full):
     rejects(TypeError, crypto.eac_cvc_public_key, key, None)
     rejects(TypeError, crypto.eac_cvc_extensions, memoryview(bytearray(extensions)), limits)
     if not full:
-        from tiny_crypto import Status, _Span
+        from tiny_crypto import Status
+        from tiny_crypto._session import _Span
         rejects(NotImplementedError, crypto.eac_cvc, encoded, limits)
         rejects(NotImplementedError, crypto.eac_cvc_public_key, key, limits)
         rejects(NotImplementedError, crypto.eac_cvc_extensions, extensions, limits)
@@ -6028,7 +6029,7 @@ def check_streaming(library, enabled):
 
 def check_ec_point_storage(library):
     from tiny_crypto import Curve, EcPointOperation
-    from _tiny_crypto_session import _aligned_workspace
+    from tiny_crypto._session import _aligned_workspace
 
     curve = Curve.BRAINPOOL_P256
     operation = EcPointOperation.MULTIPLY

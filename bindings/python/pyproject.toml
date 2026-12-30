@@ -18,9 +18,8 @@ Documentation = "https://tiny-crypto.mistial.dev/python/"
 Repository = "https://github.com/mistial-dev/tiny-crypto-c"
 
 [tool.setuptools]
+packages = ["tiny_crypto"]
 py-modules = [
-    "_tiny_crypto_session",
-    "tiny_crypto",
     "tiny_crypto_constants",
     "tiny_crypto_osdp",
     "tiny_crypto_scp03",

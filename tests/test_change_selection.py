@@ -64,7 +64,7 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(matrix.configured(build, ["-DMISSING=ON"]))
 
     def test_abi_only(self):
-        for path in ("tests/ffi/smoke.py", "bindings/python/tiny_crypto.py",
+        for path in ("tests/ffi/smoke.py", "bindings/python/tiny_crypto/crypto.py",
                      "bindings/dotnet/Mac.cs", "bindings/rust/ffi.rs", "bindings/rust/twic_ccl.rs"):
             with self.subTest(path=path):
                 self.assertEqual(self.commands(path), [

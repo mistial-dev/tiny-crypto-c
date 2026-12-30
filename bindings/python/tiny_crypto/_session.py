@@ -236,7 +236,7 @@ class _Entropy(ffi.Structure):
 
 
 class _CmsRequest(ffi.Structure):
-    _fields_ = [("expected_type", _Span), ("signer", _Span),
+    _fields_ = [("expected_type", _Span), ("signer", _Span),  # type: ignore[assignment]
                 ("detached", ffi.POINTER(_Span)), ("detached_count", ffi.c_size_t),
                 ("signer_index", ffi.c_size_t)] + [
         (name, ffi.c_uint32) for name in
@@ -245,7 +245,7 @@ class _CmsRequest(ffi.Structure):
 
 
 class _Trust(ffi.Structure):
-    _fields_ = [("anchors", ffi.POINTER(_Span)), ("anchor_count", ffi.c_size_t),
+    _fields_ = [("anchors", ffi.POINTER(_Span)), ("anchor_count", ffi.c_size_t),  # type: ignore[assignment]
                 ("candidates", ffi.POINTER(_Span)), ("candidate_count", ffi.c_size_t),
                 ("crls", ffi.POINTER(_Span)), ("crl_count", ffi.c_size_t),
                 ("purpose", _Span)] + [
