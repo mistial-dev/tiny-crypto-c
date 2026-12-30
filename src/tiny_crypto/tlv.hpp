@@ -113,6 +113,9 @@ public:
   {
     return init(TC_bytes{input, Size}, profile, limits);
   }
+  /** A temporary array would expire while the reader still borrows it. */
+  template <size_t Size>
+  TC_TLV_result init(const uint8_t (&&)[Size], TC_TLV_profile, const TC_TLV_limits&) = delete;
   /** Read a definite constructed template from the parent's input. Padding
    * and truncation inside the template return TC_TLV_INVALID. parent may be
    * this reader. A failure leaves this reader unusable. */
