@@ -48,7 +48,7 @@ const ONE_ATTEMPT: NonZeroUsize = NonZeroUsize::MIN;
 fn exercise<const N: usize>(
     expected: &[u8],
     workspace_words: usize,
-    required: u32,
+    required: usize,
     mut sign: impl FnMut(
         &mut [u8; N],
         &mut [WorkspaceWord],

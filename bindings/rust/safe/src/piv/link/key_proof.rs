@@ -16,7 +16,7 @@ use crate::{
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
-pub use crate::execution::WorkBudget;
+pub use crate::WorkBudget;
 
 #[cfg(tc_twic_nexgen_key_proof)]
 mod nexgen;
@@ -264,7 +264,7 @@ impl<T: Transport> Link<'_, T> {
         let call = sys::tc_piv_key_proof_call {
             provider: &provider,
             workspace: workspace.0.as_mut_ptr(),
-            work: &mut work.0,
+            work: &mut *work.steps(),
         };
         let mut wire = MaybeUninit::uninit();
         let wire = wire.as_mut_ptr();

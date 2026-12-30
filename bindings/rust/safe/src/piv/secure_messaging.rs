@@ -235,13 +235,14 @@ impl<'s> Handshake<'s> {
         peer: PeerResponse<'_>,
         auth: ResponseAuthentication<'_>,
         workspace: &mut Workspace,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
         mut verify: impl FnMut(
             &SignedMessage<'_>,
             &PublicKey<'_>,
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<Session<'s>, Error> {
+        let work = &mut work.remaining;
         let signer = auth.signer.native();
         let limits = auth.limits.into();
         let signatures = signed_der_provider(&mut verify);

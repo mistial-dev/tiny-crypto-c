@@ -85,7 +85,7 @@ impl KeyAgreement<'_> {
                 &request,
                 &mut keys.native(),
                 workspace.ec.native_ptr(),
-                &mut workspace.budget.0,
+                &mut *workspace.budget.steps(),
                 buffer(workspace.scratch),
             )
         })?;

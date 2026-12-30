@@ -25,7 +25,7 @@ fn icao_mapped_generator_and_point_contracts() {
     let mut workspace = KeyWorkspace::new();
     let mul = curve::work_units(Operation::PointMultiply).unwrap();
     let add = curve::work_units(Operation::PointAdd).unwrap();
-    let mut budget = WorkBudget::new(3 * mul + 2 * add);
+    let mut budget = WorkBudget::new((3 * mul + 2 * add) as usize);
     let public = curve::point_multiply(&scalar, &base, &mut workspace, &mut budget).unwrap();
     assert_eq!(public.as_bytes(), &fixture("terminal_public"));
     let mut two = [0; curve::COORDINATE_BYTES];

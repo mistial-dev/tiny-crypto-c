@@ -220,7 +220,7 @@ pub fn decode<'input, 'output>(
             profile,
             max_encoded_bytes.get(),
             workspace.native(),
-            work.remaining_mut(),
+            &mut work.remaining,
             buffer(output),
             raw.as_mut_ptr(),
         )

@@ -756,7 +756,7 @@ mod c509_brainpool_p512 {
             (shake, Ok(())),
             (hex(SHA512), Err(tiny_crypto_rust::Error::Invalid)),
         ] {
-            let mut budget = WorkBudget::new(units);
+            let mut budget = WorkBudget::new(units as usize);
             assert_eq!(
                 curve::verify_prehashed(&public, &digest, &signature, &mut workspace, &mut budget),
                 expected

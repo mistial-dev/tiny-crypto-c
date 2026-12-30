@@ -147,7 +147,7 @@ fn replay(row: &Value, validation: &mut validation::Workspace<'_>, discovery_abs
     };
     let mut records = [RecordSlot::new()];
     let mut index = Index::new(&mut records);
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     index.push_der(crl, LIMITS, &mut parser, &mut work).unwrap();
     let path = PathOptions::new(instant("20200501000000"), LIMITS, 8, 131072, 400_000_000);
     let trust = validation::Context::new(

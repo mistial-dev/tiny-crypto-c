@@ -194,11 +194,11 @@ macro_rules! inspection {
             #[cfg(tc_capability = $validate)]
             pub fn validation_work(
                 attempts_per_factor: core::num::NonZeroUsize,
-            ) -> Result<u32, crate::Error> {
+            ) -> Result<usize, crate::Error> {
                 let units =
                     // SAFETY: The module supplies its configured modulus size and a nonzero attempt count.
                     unsafe { sys::TC_RSA_validation_work($bits, attempts_per_factor.get()) };
-                (units != 0).then_some(units).ok_or(crate::Error::Limit)
+                (units != 0).then_some(units as usize).ok_or(crate::Error::Limit)
             }
 
             /// Check the private key equations, factor bounds, and primality under the
@@ -236,8 +236,8 @@ macro_rules! inspection {
 
             /// Work units for checking CRT values.
             #[cfg(tc_capability = $check_crt)]
-            pub const fn validate_crt_work() -> u32 {
-                sys::$check_work as u32
+            pub const fn validate_crt_work() -> usize {
+                sys::$check_work as usize
             }
 
             /// Check the CRT values against an already validated private key.
@@ -254,15 +254,15 @@ macro_rules! inspection {
                         &self.native(),
                         &values.native(),
                         &super::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
 
             /// Work units for deriving CRT values.
             #[cfg(tc_capability = $derive)]
-            pub const fn derive_crt_work() -> u32 {
-                sys::$derive_work as u32
+            pub const fn derive_crt_work() -> usize {
+                sys::$derive_work as usize
             }
 
             /// Derive the CRT values from an already validated private key.
@@ -280,7 +280,7 @@ macro_rules! inspection {
                         &self.native(),
                         &output.native(),
                         &super::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }

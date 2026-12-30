@@ -41,37 +41,7 @@ use tiny_crypto_c_sys as sys;
 pub use crate::byte_part::BytePart as MessagePart;
 
 /// Work available to the X.509 signature operation and its verifier.
-pub struct SignatureBudget {
-    pub(crate) remaining: usize,
-}
-
-crate::opaque_debug!([] SignatureBudget, SignatureBudget);
-
-impl SignatureBudget {
-    /// Limit the total work available for signature processing.
-    pub const fn new(units: usize) -> Self {
-        Self { remaining: units }
-    }
-
-    /// Work units left after the operation.
-    pub const fn remaining(&self) -> usize {
-        self.remaining
-    }
-
-    /// Charge verifier work. Exhaustion clears the remaining budget.
-    pub fn charge(&mut self, units: usize) -> Result<(), Error> {
-        match self.remaining.checked_sub(units) {
-            Some(remaining) => {
-                self.remaining = remaining;
-                Ok(())
-            }
-            None => {
-                self.remaining = 0;
-                Err(Error::Limit)
-            }
-        }
-    }
-}
+pub use crate::WorkBudget as SignatureBudget;
 
 #[cfg(any(
     tc_capability = "x509-signature-certificate",

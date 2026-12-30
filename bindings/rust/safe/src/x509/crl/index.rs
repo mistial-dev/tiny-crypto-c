@@ -90,7 +90,7 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
     ///     {
     ///         let der = [0u8; 8];
     ///         let mut scratch = CertificateWorkspace::<8, 8>::new();
-    ///         index.push_der(&der, limits, &mut scratch, &mut 4096).unwrap();
+    ///         index.push_der(&der, limits, &mut scratch, &mut tiny_crypto_rust::WorkBudget::new(4096)).unwrap();
     ///     }
     ///     assert!(index.get(0).unwrap().encoded().is_some());
     /// }
@@ -100,8 +100,9 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         encoded: &'evidence [u8],
         limits: Limits,
         workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<(), Error> {
+        let work = &mut work.remaining;
         let slot = self.records.get_mut(self.len).ok_or(Error::Limit)?;
         let mut native = MaybeUninit::uninit();
         // SAFETY: C writes only this unoccupied slot and borrows encoded for its fields.

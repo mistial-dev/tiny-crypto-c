@@ -74,8 +74,9 @@ impl<'input> ChuidCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, CHUID_KIND, policy, limits, frames, work)?.chuid()
     }
 
@@ -135,8 +136,9 @@ impl<'input> BiometricCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, signature.native(), policy, limits, frames, work)?.biometric()
     }
 
@@ -219,8 +221,9 @@ impl<'input> SecurityCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, SECURITY_KIND, policy, limits, frames, work)?.security()
     }
 
@@ -264,8 +267,9 @@ impl<'input> ChuidEnvelope<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         // SAFETY: The typed workspace exclusively borrows its initialized capacity.
         unsafe {
             Self::read_with_frames(
@@ -369,8 +373,9 @@ impl<'input> SecurityEnvelope<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         // SAFETY: The decoder borrows the caller's exclusive frame storage.
         unsafe { Self::read_with_frames(encoded, encoding, policy, limits, &frames.native(), work) }
     }

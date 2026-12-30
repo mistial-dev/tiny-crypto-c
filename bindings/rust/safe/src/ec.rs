@@ -6,10 +6,10 @@ use crate::Error;
 
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 use crate::execution::with_entropy;
-#[cfg(tc_ec_enabled)]
-pub use crate::execution::WorkBudget;
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 pub use crate::execution::{Entropy, EntropyError};
+#[cfg(tc_ec_enabled)]
+pub use crate::WorkBudget;
 use core::mem::{size_of, MaybeUninit};
 use tiny_crypto_c_sys as sys;
 
@@ -253,7 +253,7 @@ macro_rules! deterministic_signing {
                     span(digest),
                     buffer(&mut signature),
                     workspace.0.as_mut_ptr(),
-                    &mut budget.0,
+                    &mut *budget.steps(),
                 )
             })?;
             Ok(signature)
@@ -312,7 +312,7 @@ macro_rules! curve {
             /// Return the work-budget cost for an operation on this curve.
             ///
             /// Returns `None` when the linked build does not support the operation.
-            pub fn work_units(operation: Operation) -> Option<u32> {
+            pub fn work_units(operation: Operation) -> Option<usize> {
                 let operation = match operation {
                     Operation::DerivePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_PUBLIC_KEY,
                     Operation::ValidatePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_VALIDATE,
@@ -326,7 +326,7 @@ macro_rules! curve {
                 };
                 // SAFETY: Both enumerators come from the linked native headers.
                 let units = unsafe { sys::TC_EC_operation_work(CURVE, operation) };
-                (units != 0).then_some(units)
+                (units != 0).then_some(units as usize)
             }
 
             #[cfg(tc_capability = $public)]
@@ -346,7 +346,7 @@ macro_rules! curve {
                         span(key.as_bytes()),
                         buffer(&mut point),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })?;
                 PublicKey::from_sec1(point)
@@ -365,7 +365,7 @@ macro_rules! curve {
                         CURVE,
                         span(key.as_sec1()),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })
             }
@@ -384,7 +384,7 @@ macro_rules! curve {
                 status(unsafe {
                     sys::TC_EC_point_add(
                         CURVE, span(left), span(right), buffer(&mut sum.0),
-                        workspace.0.as_mut_ptr(), &mut budget.0,
+                        workspace.0.as_mut_ptr(), &mut *budget.steps(),
                     )
                 })?;
                 Ok(sum)
@@ -404,7 +404,7 @@ macro_rules! curve {
                 status(unsafe {
                     sys::TC_EC_point_multiply(
                         CURVE, span(scalar.as_bytes()), span(base), buffer(&mut product.0),
-                        workspace.0.as_mut_ptr(), &mut budget.0,
+                        workspace.0.as_mut_ptr(), &mut *budget.steps(),
                     )
                 })?;
                 Ok(product)
@@ -429,7 +429,7 @@ macro_rules! curve {
                         span(peer.as_sec1()),
                         buffer(&mut secret.0),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })?;
                 Ok(secret)
@@ -454,7 +454,7 @@ macro_rules! curve {
                         span(digest),
                         span(signature),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })
             }

@@ -178,7 +178,7 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
                 random,
                 Some(cancelled::<F>),
                 (&mut cancel as *mut F).cast(),
-                &mut budget.0,
+                &mut *budget.steps(),
             )
         });
         match result {

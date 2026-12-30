@@ -385,7 +385,12 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
     let mut slots = [RecordSlot::new()];
     let mut index = Index::new(&mut slots);
     index
-        .push_der(&crl, LIMITS, &mut parser, &mut { WORK })
+        .push_der(
+            &crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK),
+        )
         .unwrap();
     let at = UtcTime::new(2026, 9, 29, 18, 0, 0).unwrap();
     let trust = TrustPolicy {
@@ -1130,12 +1135,22 @@ mod protected {
         let mut rsa_slots = [RecordSlot::new()];
         let mut rsa_index = Index::new(&mut rsa_slots);
         rsa_index
-            .push_der(&rsa_crl, LIMITS, &mut parser, &mut { WORK })
+            .push_der(
+                &rsa_crl,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
+            )
             .unwrap();
         let mut sm_slots = [RecordSlot::new()];
         let mut sm_index = Index::new(&mut sm_slots);
         sm_index
-            .push_der(&sm_crl, LIMITS, &mut parser, &mut { WORK })
+            .push_der(
+                &sm_crl,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
+            )
             .unwrap();
         let at = UtcTime::new(2026, 9, 29, 18, 0, 0).unwrap();
         let policy = TrustPolicy {

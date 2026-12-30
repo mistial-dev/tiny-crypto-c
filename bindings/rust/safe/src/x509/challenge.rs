@@ -11,7 +11,7 @@ use crate::{execution::with_random, span, status, DigestAlgorithm, Entropy, Erro
 use core::{mem::MaybeUninit, slice};
 use tiny_crypto_c_sys as sys;
 
-pub use crate::execution::WorkBudget;
+pub use crate::WorkBudget;
 
 /// Storage for one active challenge. It can be reused after verification or cancellation.
 pub struct Workspace(MaybeUninit<sys::TC_key_challenge_workspace>);
@@ -93,7 +93,7 @@ impl Workspace {
                 },
                 random,
                 self.0.as_mut_ptr(),
-                &mut work.0,
+                &mut *work.steps(),
                 output.as_mut_ptr(),
             )
         })?;
@@ -212,7 +212,7 @@ impl Pending<'_, '_> {
                 span(signature),
                 &provider,
                 self.workspace.0.as_mut_ptr(),
-                &mut work.0,
+                &mut *work.steps(),
             )
         })
     }

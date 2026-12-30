@@ -162,7 +162,8 @@ fn certificate_name_constraints_check_subject_and_limits() {
     let mut matched = [0; 4];
     let mut names = NameWorkspace::new(&mut left, &mut right, &mut matched).unwrap();
     let mut frames = Frames::<12>::new();
-    let mut check = |permitted, excluded, mut work| {
+    let mut check = |permitted, excluded, units| {
+        let mut work = tiny_crypto_rust::WorkBudget::new(units);
         check_certificate_names(
             &cert,
             ConstraintLists {
@@ -228,7 +229,7 @@ fn certificate_name_constraints_reach_dns_subject_alternative_names() {
                 limits,
                 &mut frames,
                 &mut names,
-                &mut 100_000,
+                &mut tiny_crypto_rust::WorkBudget::new(100_000),
             ),
             Ok(tiny_crypto_rust::Verdict::from_bool(expected))
         );

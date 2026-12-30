@@ -147,25 +147,33 @@ fn content_uses_only_the_selected_signer_digests() {
     };
     for &(selected, hash, algorithm, expected_digest) in cases {
         let mut output = [0xa5; 65];
-        let mut digest = |input: &[u8], output: &mut [u8], budget: &mut usize| {
-            tiny_crypto_rust::cms::content_digest(
-                input,
-                hash,
-                LIMITS,
-                workspace.frames,
-                budget,
-                output,
-            )
-            .map(|bytes| assert_eq!(bytes, expected_digest))
-        };
+        let mut digest =
+            |input: &[u8], output: &mut [u8], budget: &mut tiny_crypto_rust::WorkBudget| {
+                tiny_crypto_rust::cms::content_digest(
+                    input,
+                    hash,
+                    LIMITS,
+                    workspace.frames,
+                    budget,
+                    output,
+                )
+                .map(|bytes| assert_eq!(bytes, expected_digest))
+            };
         let input = b"\x04\x03abc";
-        let mut work = 4096;
+        let mut work = tiny_crypto_rust::WorkBudget::new(4096);
         if selected {
             assert_eq!(
                 digest(input, &mut output[..expected_digest.len() - 1], &mut work),
                 Err(Error::Limit)
             );
-            assert_eq!(digest(input, &mut output, &mut 0), Err(Error::Limit));
+            assert_eq!(
+                digest(
+                    input,
+                    &mut output,
+                    &mut tiny_crypto_rust::WorkBudget::new(0)
+                ),
+                Err(Error::Limit)
+            );
             assert_eq!(
                 digest(b"\x05\x00", &mut output, &mut work),
                 Err(Error::Invalid)
@@ -265,7 +273,7 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
     .unwrap();
     let security = SecurityObject::read(&security, ContainerEncoding::Container).unwrap();
     let mut frames = Frames::<24>::new();
-    let mut parse_work = 100_000;
+    let mut parse_work = tiny_crypto_rust::WorkBudget::new(100_000);
     let detached = read_signed_data_ber(chuid.cms, LIMITS, &mut frames, &mut parse_work).unwrap();
     let attached =
         read_signed_data_ber(security.cms, LIMITS, &mut frames, &mut parse_work).unwrap();

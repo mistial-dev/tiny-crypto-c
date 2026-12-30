@@ -256,7 +256,7 @@ impl<'a> Chain<'a> {
             curve,
             limits,
             points,
-            &mut budget.remaining,
+            budget,
             verify,
         )
     }
@@ -271,13 +271,14 @@ impl<'a> Chain<'a> {
         curve: VerificationCurve,
         limits: Limits,
         points: &mut KeyWorkspace,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
         mut verify: impl FnMut(
             &SignedMessage<'_>,
             &PublicKey<'_>,
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<VerifiedCard<'a>, Error> {
+        let work = &mut work.remaining;
         let signer = signer.native();
         let request = sys::TC_PIV_CVC_chain_request {
             card: span(self.card),

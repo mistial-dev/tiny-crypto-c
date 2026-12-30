@@ -68,8 +68,9 @@ pub fn equal(
     right: &[u8],
     limits: Limits,
     workspace: &mut NameWorkspace<'_>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<crate::Verdict, Error> {
+    let work = &mut work.remaining;
     let mut matched = 0;
     // SAFETY: Both names stay readable while the workspace and comparison flag are exclusive.
     status(unsafe {
@@ -94,8 +95,9 @@ pub fn within(
     subtree: &[u8],
     limits: Limits,
     workspace: &mut NameWorkspace<'_>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<crate::Verdict, Error> {
+    let work = &mut work.remaining;
     let mut matched = 0;
     // SAFETY: The name and subtree remain borrowed separately from comparison scratch.
     status(unsafe {
@@ -140,8 +142,9 @@ pub fn general_within(
     subtree: SubtreeValue<'_>,
     limits: Limits,
     workspace: Option<&mut NameWorkspace<'_>>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<crate::Verdict, Error> {
+    let work = &mut work.remaining;
     let workspace = workspace.map(NameWorkspace::native);
     let name = general_value(name);
     let subtree = sys::TC_X509_general_subtree {
@@ -203,8 +206,9 @@ pub fn check_constraints<const N: usize>(
     limits: Limits,
     frames: &mut Frames<N>,
     workspace: Option<&mut NameWorkspace<'_>>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<crate::Verdict, Error> {
+    let work = &mut work.remaining;
     check_with_scratch(
         constraints,
         frames,
@@ -237,8 +241,9 @@ pub fn check_certificate_names<const N: usize>(
     limits: Limits,
     frames: &mut Frames<N>,
     workspace: &mut NameWorkspace<'_>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<crate::Verdict, Error> {
+    let work = &mut work.remaining;
     check_with_scratch(
         constraints,
         frames,

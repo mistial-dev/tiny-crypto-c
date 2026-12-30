@@ -195,7 +195,7 @@ fn check_path(row: &Value, validation: &mut PathWorkspace<'_>) {
     let Some(rev) = rev else { return };
     let mut slots = [const { RecordSlot::new() }; 16];
     let mut index = Index::new(&mut slots);
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let loaded = crls
         .iter()
         .try_for_each(|der| index.push_der(der, LIMITS, &mut parser, &mut work));
@@ -275,7 +275,7 @@ fn directory_string_comparisons() {
             Some(Value::Null) => Err(Error::Invalid),
             _ => panic!("missing or invalid name verdict: {row}"),
         };
-        let mut work = WORK;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
         let result = equal(
             &bytes(&row[0]),
             &bytes(&row[1]),

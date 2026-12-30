@@ -158,7 +158,7 @@ fn sign_with_native_key(
 macro_rules! pss_operation {
     (encode, $width:ident, $module:ident, $bytes:ident, $words:ident) => {
         /// Work for encoding a digest with a salt of `salt_bytes` bytes.
-        pub fn encode_work(salt_bytes: usize) -> Result<u32, Error> {
+        pub fn encode_work(salt_bytes: usize) -> Result<usize, Error> {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
@@ -167,7 +167,7 @@ macro_rules! pss_operation {
                 sys::TC_RSA_encode_pss_work(&Self::options(salt_bytes), sys::$width as usize)
             } {
                 0 => Err(Error::Limit),
-                work => Ok(work),
+                work => Ok(work as usize),
             }
         }
 
@@ -185,7 +185,7 @@ macro_rules! pss_operation {
                     span(digest),
                     span(salt),
                     crate::buffer(output),
-                    &mut work.0,
+                    &mut *work.steps(),
                 )
             })
         }
@@ -200,7 +200,7 @@ macro_rules! pss_operation {
         pub fn verify_work(
             key: &super::$module::PublicKey<'_>,
             salt_bytes: usize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
@@ -208,7 +208,7 @@ macro_rules! pss_operation {
             match unsafe { sys::TC_RSA_verify_pss_work(&key.native(), &Self::options(salt_bytes)) }
             {
                 0 => Err(Error::Limit),
-                work => Ok(work),
+                work => Ok(work as usize),
             }
         }
 
@@ -229,7 +229,7 @@ macro_rules! pss_operation {
                     span(digest),
                     span(signature),
                     &workspace(scratch),
-                    &mut work.0,
+                    &mut *work.steps(),
                 )
             })
         }
@@ -244,7 +244,7 @@ macro_rules! pss_operation {
         pub fn verify_prepared_work(
             key: &super::$module::PreparedPublicKey<'_>,
             salt_bytes: usize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             if salt_bytes > Self::MAX_SALT_BYTES {
                 return Err(Error::Invalid);
             }
@@ -253,7 +253,7 @@ macro_rules! pss_operation {
                 sys::TC_RSA_verify_pss_prepared_work(key.native(), &Self::options(salt_bytes))
             } {
                 0 => Err(Error::Limit),
-                work => Ok(work),
+                work => Ok(work as usize),
             }
         }
 
@@ -274,7 +274,7 @@ macro_rules! pss_operation {
                     span(digest),
                     span(signature),
                     &workspace(scratch),
-                    &mut work.0,
+                    &mut *work.steps(),
                 )
             })
         }
@@ -285,7 +285,7 @@ macro_rules! pss_operation {
             key: &super::$module::PrivateKeyComponents<'_>,
             salt_bytes: usize,
             attempts: NonZeroUsize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             Self::private_signing_work(&key.native(), salt_bytes, attempts)
         }
 
@@ -316,7 +316,7 @@ macro_rules! pss_operation {
             crt: super::CrtValues<'_>,
             salt_bytes: usize,
             attempts: NonZeroUsize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             key.with_crt(crt, |key| {
                 Self::private_signing_work(key, salt_bytes, attempts)
             })
@@ -373,7 +373,7 @@ macro_rules! pss_profiles {
                         key: &sys::TC_RSA_private_key,
                         salt_bytes: usize,
                         attempts: NonZeroUsize,
-                    ) -> Result<u32, Error> {
+                    ) -> Result<usize, Error> {
                         if salt_bytes > Self::MAX_SALT_BYTES {
                             return Err(Error::Invalid);
                         }
@@ -382,7 +382,7 @@ macro_rules! pss_profiles {
                             sys::TC_RSA_sign_pss_work(key, &Self::options(salt_bytes), attempts.get())
                         } {
                             0 => Err(Error::Limit),
-                            work => Ok(work),
+                            work => Ok(work as usize),
                         }
                     }
                 )?

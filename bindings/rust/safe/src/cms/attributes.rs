@@ -55,8 +55,9 @@ impl SignedAttributes<'_> {
         expected_type_oid: &[u8],
         algorithm: crate::DigestAlgorithm,
         digest: &[u8],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<bool, Error> {
+        let work = &mut work.remaining;
         // Only these two spans participate. All other fields are nullable
         // spans or integer fields that admit an empty zero value.
         let attributes = sys::TC_CMS_signed_attributes {
@@ -96,8 +97,9 @@ pub fn read_signed_attributes<'input, const DEPTH: usize>(
     policy: AttributePolicy,
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedAttributes<'input>, Error> {
+    let work = &mut work.remaining;
     let mut output = MaybeUninit::uninit();
     // SAFETY: Scratch and output are exclusive, and input stays borrowed through conversion.
     status(unsafe {

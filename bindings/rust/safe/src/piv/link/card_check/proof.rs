@@ -104,7 +104,7 @@ impl<'a, 'link, T: Transport> Checked<'a, 'link, T> {
                     self.link.workspace.0.as_mut_ptr(),
                     &request,
                     scratch,
-                    &mut work.0,
+                    &mut *work.steps(),
                     self.raw,
                 )
             }

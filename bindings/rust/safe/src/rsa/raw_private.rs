@@ -45,7 +45,7 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
     }
 
     /// Work units covering all permitted blinding attempts.
-    pub fn raw_work(&self, attempts: NonZeroUsize) -> Result<u32, Error> {
+    pub fn raw_work(&self, attempts: NonZeroUsize) -> Result<usize, Error> {
         let key = sys::TC_RSA_private_key {
             public_key: self.native(),
             d: span(self.private_exponent),
@@ -55,7 +55,7 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
         };
         // SAFETY: The key fields stay live for this work query with a nonzero attempt count.
         let units = unsafe { sys::TC_RSA_private_work(&key, attempts.get()) };
-        (units != 0).then_some(units).ok_or(Error::Limit)
+        (units != 0).then_some(units as usize).ok_or(Error::Limit)
     }
 
     /// Apply the private exponent to one modulus-width big-endian integer.

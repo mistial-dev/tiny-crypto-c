@@ -143,7 +143,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
     };
     let mut slots = [RecordSlot::new(), RecordSlot::new()];
     let mut crls = Index::new(&mut slots);
-    let mut parse_work = MAX_WORK;
+    let mut parse_work = tiny_crypto_rust::WorkBudget::new(MAX_WORK);
     for crl in [&root_crl, &issuer_crl] {
         crls.push_der(crl, LIMITS, &mut parser, &mut parse_work)
             .unwrap();

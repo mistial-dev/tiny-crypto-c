@@ -71,7 +71,7 @@ impl Inventory<'_> {
     ///     let mut scratch = CrlTargetWorkspace::<16, 32>::new();
     ///     let mut slots = [const { CrlTargetSlot::new() }; 8];
     ///     let mut der = [0; 4096];
-    ///     let targets = card.crl_targets(limits, &mut scratch, &mut der, &mut slots, &mut 65536).unwrap();
+    ///     let targets = card.crl_targets(limits, &mut scratch, &mut der, &mut slots, &mut tiny_crypto_rust::WorkBudget::new(65536)).unwrap();
     ///     der[0] = 1;
     ///     let _ = targets[0].serial();
     /// }
@@ -82,8 +82,9 @@ impl Inventory<'_> {
         scratch: &mut CrlTargetWorkspace<DEPTH, OIDS>,
         certificates: &'a mut [u8],
         slots: &'a mut [CrlTargetSlot],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<&'a [CrlTarget<'a>], Error> {
+        let work = &mut work.remaining;
         // SAFETY: All fields are integer arrays, lengths or raw pointers. Rebind the
         // descriptors after every move. The reader retains no scratch pointers.
         let native = unsafe { scratch.native.assume_init_mut() };

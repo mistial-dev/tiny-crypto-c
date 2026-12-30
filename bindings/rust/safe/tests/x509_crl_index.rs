@@ -22,7 +22,7 @@ fn der_index_borrows_input_and_bounds_each_insertion() {
     let mut index = Index::new(&mut slots);
     assert!(index.is_empty());
     let mut workspace = CertificateWorkspace::<16, 1>::new();
-    let mut work = 60_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(60_000);
 
     index
         .push_der(&supported, LIMITS, &mut workspace, &mut work)
@@ -40,7 +40,12 @@ fn der_index_borrows_input_and_bounds_each_insertion() {
     assert_eq!(record.extension_policy(), Ok(()));
 
     assert_eq!(
-        index.push_der(&unusable, LIMITS, &mut workspace, &mut 0),
+        index.push_der(
+            &unusable,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(0)
+        ),
         Err(Error::Limit)
     );
     assert_eq!(
@@ -67,7 +72,7 @@ fn der_index_borrows_input_and_bounds_each_insertion() {
         index.get(1).unwrap().extension_policy(),
         Err(Error::Unsupported)
     );
-    let remaining = work;
+    let remaining = work.clone();
     assert_eq!(
         index.push_der(&supported, LIMITS, &mut workspace, &mut work),
         Err(Error::Limit)
@@ -112,14 +117,19 @@ fn mixed_index_retains_prepared_evidence_without_reparsing() {
             parsing: &mut workspace,
             names: NameWorkspace::new(&mut [0; 32], &mut [0; 32], &mut [0; 8]).unwrap(),
         },
-        &mut 60_000,
+        &mut tiny_crypto_rust::WorkBudget::new(60_000),
     )
     .unwrap();
 
     let mut slots = [RecordSlot::new(), RecordSlot::new()];
     let mut index = Index::new(&mut slots);
     index
-        .push_der(&der, LIMITS, &mut workspace, &mut 60_000)
+        .push_der(
+            &der,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(60_000),
+        )
         .unwrap();
     index.push_prepared(&prepared).unwrap();
     assert_eq!(index.get(0).unwrap().prepared_digest(), Ok(None));

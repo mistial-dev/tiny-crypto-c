@@ -98,8 +98,9 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
     limits: Limits,
     frames: &mut Frames<DEPTH>,
     oids: &mut OidWorkspace<OIDS>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<CrlExtensions<'der>, Error> {
+    let work = &mut work.remaining;
     let workspace = sys::TC_X509_workspace {
         frames: frames.native(),
         extension_oids: oids.slots.as_mut_ptr().cast(),

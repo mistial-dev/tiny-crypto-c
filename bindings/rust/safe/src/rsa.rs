@@ -215,7 +215,6 @@ mod public_key;
 #[cfg(tc_rsa_raw_private)]
 mod raw_private;
 
-pub use crate::execution::WorkBudget;
 #[cfg(any(
     tc_rsa_keygen,
     tc_rsa_raw_private,
@@ -226,6 +225,7 @@ pub use crate::execution::WorkBudget;
     tc_rsa_decrypt_oaep
 ))]
 pub use crate::execution::{Entropy, EntropyError};
+pub use crate::WorkBudget;
 #[cfg(tc_rsa_keygen)]
 pub use keygen::{GenerationLimits, Generator, KeyParts, Progress};
 
@@ -293,7 +293,7 @@ macro_rules! raw_public {
             }
 
             /// Work units charged by one raw public operation.
-            pub fn raw_work(&self) -> u32 {
+            pub fn raw_work(&self) -> usize {
                 self.public_work()
             }
 
@@ -314,7 +314,7 @@ macro_rules! raw_public {
                         crate::span(representative),
                         crate::buffer(output),
                         &workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -341,9 +341,9 @@ macro_rules! pkcs1v15_digest {
 
             /// Work units for encoding one representative.
             #[cfg(tc_capability = $encode)]
-            pub fn encode_work() -> u32 {
+            pub fn encode_work() -> usize {
                 // SAFETY: The module pairs its digest options with the configured modulus width.
-                unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) }
+                unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) as usize }
             }
 
             /// Encode a precomputed digest into a modulus-width representative.
@@ -359,7 +359,7 @@ macro_rules! pkcs1v15_digest {
                         &Self::options(),
                         crate::span(digest),
                         crate::buffer(output),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -372,9 +372,9 @@ macro_rules! pkcs1v15_digest {
 
             /// Work budget for verification using an unprepared key.
             #[cfg(tc_capability = $verify)]
-            pub fn verify_work(key: &super::PublicKey<'_>) -> u32 {
+            pub fn verify_work(key: &super::PublicKey<'_>) -> usize {
                 // SAFETY: The temporary key descriptor borrows live public components during sizing.
-                unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) }
+                unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) as usize }
             }
 
             /// Verify a signature over a precomputed digest.
@@ -394,16 +394,16 @@ macro_rules! pkcs1v15_digest {
                         crate::span(digest),
                         crate::span(signature),
                         &crate::rsa::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
 
             /// Work budget for verification using a prepared key.
             #[cfg(tc_capability = $prepared)]
-            pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> u32 {
+            pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> usize {
                 // SAFETY: The prepared key keeps its cache live throughout the work query.
-                unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) }
+                unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) as usize }
             }
 
             /// Verify a signature over a precomputed digest using the cached public key.
@@ -423,7 +423,7 @@ macro_rules! pkcs1v15_digest {
                         crate::span(digest),
                         crate::span(signature),
                         &crate::rsa::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -439,7 +439,7 @@ macro_rules! pkcs1v15_digest {
             pub fn signing_work(
                 key: &super::PrivateKeyComponents<'_>,
                 attempts: core::num::NonZeroUsize,
-            ) -> Result<u32, Error> {
+            ) -> Result<usize, Error> {
                 crate::rsa::signing::v15_work(&key.native(), &Self::options(), attempts)
             }
 
@@ -462,7 +462,7 @@ macro_rules! pkcs1v15_digest {
                 key: &super::PrivateKeyComponents<'_>,
                 crt: crate::rsa::CrtValues<'_>,
                 attempts: core::num::NonZeroUsize,
-            ) -> Result<u32, Error> {
+            ) -> Result<usize, Error> {
                 key.with_crt(crt, |key| crate::rsa::signing::v15_work(key, &Self::options(), attempts))
             }
 
@@ -561,9 +561,9 @@ macro_rules! modulus {
 
             #[cfg(tc_capability = $keygen)]
             /// Return the minimum work grant needed to make progress on a generation step.
-            pub fn minimum_step_work() -> u32 {
+            pub fn minimum_step_work() -> usize {
                 // SAFETY: The width is the one selected by this module.
-                unsafe { sys::TC_RSA_keygen_step_work($bits) }
+                unsafe { sys::TC_RSA_keygen_step_work($bits) as usize }
             }
 
             #[cfg(tc_capability = $keygen)]

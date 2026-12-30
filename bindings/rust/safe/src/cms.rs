@@ -76,8 +76,9 @@ impl SignedData<'_> {
         algorithm: AlgorithmIdentifier<'_>,
         limits: Limits,
         frames: &mut Frames<DEPTH>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<crate::DigestAlgorithm, Error> {
+        let work = &mut work.remaining;
         // The check reads only the encoded SET. Other fields are nullable
         // spans and integers, for which all-zero is a valid empty value.
         let data = sys::TC_CMS_signed_data {
@@ -115,9 +116,10 @@ pub fn content_digest<'out, const DEPTH: usize>(
     algorithm: crate::DigestAlgorithm,
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
     output: &'out mut [u8],
 ) -> Result<&'out [u8], Error> {
+    let work = &mut work.remaining;
     // SAFETY: The digest destination has exclusive capacity separate from content.
     status(unsafe {
         sys::TC_CMS_content_digest(
@@ -142,7 +144,7 @@ pub fn content_digest<'out, const DEPTH: usize>(
 /// use tiny_crypto_rust::{cms::read_signed_data_der, tlv::{Frames, Limits}};
 /// let limits = Limits { max_input: 1024, max_value: 1024, max_elements: 100, max_depth: 12 };
 /// let mut frames = Frames::<12>::new();
-/// let mut work = 4096;
+/// let mut work = tiny_crypto_rust::WorkBudget::new(4096);
 /// let signed = {
 ///     let encoded = [0_u8; 16];
 ///     read_signed_data_der(&encoded, limits, &mut frames, &mut work)
@@ -154,8 +156,9 @@ pub fn read_signed_data_der<'a, const N: usize>(
     encoded: &'a [u8],
     limits: Limits,
     frames: &mut Frames<N>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedData<'a>, Error> {
+    let work = &mut work.remaining;
     read_signed_data(
         encoded,
         limits,
@@ -174,8 +177,9 @@ pub fn read_signed_data_ber<'a, const N: usize>(
     encoded: &'a [u8],
     limits: Limits,
     frames: &mut Frames<N>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedData<'a>, Error> {
+    let work = &mut work.remaining;
     read_signed_data(
         encoded,
         limits,

@@ -49,7 +49,7 @@ fn checks_required_attributes_and_resource_limits() {
     let policy = AttributePolicy::new(ENCODING);
     let encoded = wrap(0xa0, &[DIGEST, CONTENT_TYPE]);
     let mut frames = Frames::<12>::new();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let attributes =
         read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut work).unwrap();
     assert_eq!(attributes.content_type_oid, DATA_OID);
@@ -64,12 +64,12 @@ fn checks_required_attributes_and_resource_limits() {
         encoded[1..].as_ptr()
     );
 
-    let mut too_little = WORK - work - 1;
+    let mut too_little = tiny_crypto_rust::WorkBudget::new(WORK - work.remaining() - 1);
     assert_eq!(
         read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut too_little),
         Err(Error::Limit)
     );
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     assert_eq!(
         read_signed_attributes(&encoded, policy, LIMITS, &mut Frames::<1>::new(), &mut work),
         Err(Error::Limit)
@@ -78,14 +78,14 @@ fn checks_required_attributes_and_resource_limits() {
         wrap(0xa0, &[CONTENT_TYPE]),
         wrap(0xa0, &[DIGEST, DIGEST, CONTENT_TYPE]),
     ] {
-        let mut work = WORK;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
         assert_eq!(
             read_signed_attributes(&malformed, policy, LIMITS, &mut frames, &mut work),
             Err(Error::Invalid)
         );
     }
     let indefinite = [&b"\xa0\x80"[..], DIGEST, CONTENT_TYPE, &[0, 0]].concat();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     #[cfg(tc_capability = "cms-attributes-der")]
     let expected = Error::Invalid;
     #[cfg(not(tc_capability = "cms-attributes-der"))]
@@ -106,7 +106,13 @@ fn compatibility_preserves_original_length_and_order() {
         let reversed = wrap(0xa0, &[CONTENT_TYPE, DIGEST]);
         for input in [&encoded, &reversed] {
             assert_eq!(
-                read_signed_attributes(input, policy, LIMITS, &mut frames, &mut { WORK }),
+                read_signed_attributes(
+                    input,
+                    policy,
+                    LIMITS,
+                    &mut frames,
+                    &mut tiny_crypto_rust::WorkBudget::new(WORK)
+                ),
                 Err(Error::Invalid)
             );
         }
@@ -114,8 +120,14 @@ fn compatibility_preserves_original_length_and_order() {
     #[cfg(tc_capability = "cms-attributes-ber-definite")]
     {
         let policy = AttributePolicy::new(AttributeEncoding::BerDefiniteOrder);
-        let attributes =
-            read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }).unwrap();
+        let attributes = read_signed_attributes(
+            &encoded,
+            policy,
+            LIMITS,
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK),
+        )
+        .unwrap();
         assert_eq!(
             attributes.signature_input,
             [b"\x31".as_slice(), &encoded[1..]]
@@ -131,12 +143,24 @@ fn card_oid_policy_preserves_the_matched_alias() {
         let encoded = wrap(0xa0, &[DIGEST, CONTENT_TYPE, &attribute(oid, &octets)]);
         let mut policy = AttributePolicy::new(ENCODING);
         assert_eq!(
-            read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }),
+            read_signed_attributes(
+                &encoded,
+                policy,
+                LIMITS,
+                &mut frames,
+                &mut tiny_crypto_rust::WorkBudget::new(WORK)
+            ),
             Err(Error::Unsupported)
         );
         policy.oids = AttributeOids::PivTwic;
-        let result =
-            read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }).unwrap();
+        let result = read_signed_attributes(
+            &encoded,
+            policy,
+            LIMITS,
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK),
+        )
+        .unwrap();
         let fascn = result.fascn.unwrap();
         assert_eq!(fascn.oid, oid);
         assert_eq!(fascn.octets, octets);
@@ -145,7 +169,13 @@ fn card_oid_policy_preserves_the_matched_alias() {
             policy.oids = AttributeOids::Piv;
             policy.other_attributes = OtherAttributes::SkipAll;
             assert_eq!(
-                read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }),
+                read_signed_attributes(
+                    &encoded,
+                    policy,
+                    LIMITS,
+                    &mut frames,
+                    &mut tiny_crypto_rust::WorkBudget::new(WORK)
+                ),
                 Err(Error::Unsupported)
             );
         }
@@ -159,16 +189,34 @@ fn unknown_attribute_policy_rejects_or_skips_without_changing_signed_input() {
     let encoded = wrap(0xa0, &[&unknown, DIGEST, CONTENT_TYPE]);
     let mut frames = Frames::<12>::new();
     assert_eq!(
-        read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }),
+        read_signed_attributes(
+            &encoded,
+            policy,
+            LIMITS,
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK)
+        ),
         Err(Error::Unsupported)
     );
     policy.other_attributes = OtherAttributes::SkipAll;
-    let result =
-        read_signed_attributes(&encoded, policy, LIMITS, &mut frames, &mut { WORK }).unwrap();
+    let result = read_signed_attributes(
+        &encoded,
+        policy,
+        LIMITS,
+        &mut frames,
+        &mut tiny_crypto_rust::WorkBudget::new(WORK),
+    )
+    .unwrap();
     assert_eq!(result.signature_input[1], &encoded[1..]);
     let duplicate = wrap(0xa0, &[&unknown, &unknown, DIGEST, CONTENT_TYPE]);
     assert_eq!(
-        read_signed_attributes(&duplicate, policy, LIMITS, &mut frames, &mut { WORK }),
+        read_signed_attributes(
+            &duplicate,
+            policy,
+            LIMITS,
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK)
+        ),
         Err(Error::Invalid)
     );
 }
@@ -204,7 +252,7 @@ fn reads_the_signing_time_and_digest_from_a_piv_chuid_capture() {
         max_depth: 24,
     };
     let mut frames = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let envelope = read_signed_data_ber(cms, limits, &mut frames, &mut work).unwrap();
     let mut signers = Signers::new(
         envelope.signers,
@@ -244,7 +292,7 @@ fn external_digest_binds_content_type_and_message() {
     let digest = attribute(&DIGEST[4..13], &wrap(4, &[&expected]));
     let encoded = wrap(0xa0, &[CONTENT_TYPE, &digest]);
     let mut frames = Frames::<12>::new();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let attrs = read_signed_attributes(
         &encoded,
         AttributePolicy::new(ENCODING),
@@ -253,14 +301,19 @@ fn external_digest_binds_content_type_and_message() {
         &mut work,
     )
     .unwrap();
-    let before = work;
+    let before = work.clone();
     assert_eq!(
         attrs.check_content_digest(DATA_OID, Sha256, &expected[..31], &mut work),
         Err(Error::Argument)
     );
     assert_eq!(work, before);
     assert_eq!(
-        attrs.check_content_digest(DATA_OID, Sha256, &expected, &mut 0),
+        attrs.check_content_digest(
+            DATA_OID,
+            Sha256,
+            &expected,
+            &mut tiny_crypto_rust::WorkBudget::new(0)
+        ),
         Err(Error::Limit)
     );
     assert_eq!(

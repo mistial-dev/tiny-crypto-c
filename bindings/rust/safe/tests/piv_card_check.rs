@@ -102,7 +102,7 @@ fn missing_card_objects_never_satisfy_a_requirement() {
     link.select_piv(&mut [0; 256]).unwrap();
     let mut slots = [const { Slot::new() }; 36];
     let mut pool = [0; 512];
-    let mut work = 5000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(5000);
     let inventory = link
         .read_inventory(Options::default(), &mut slots, &mut pool, &mut work)
         .unwrap();

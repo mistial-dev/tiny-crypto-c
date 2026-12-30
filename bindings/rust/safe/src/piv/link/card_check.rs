@@ -253,7 +253,7 @@ pub struct Read<'a> {
     /// Shared byte storage for captured objects.
     pub pool: &'a mut [u8],
     /// Budget available for reads and inventory processing.
-    pub work: &'a mut usize,
+    pub work: &'a mut crate::WorkBudget,
 }
 
 crate::opaque_debug!(['a] Read<'a>, Read);

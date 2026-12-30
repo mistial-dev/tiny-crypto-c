@@ -23,7 +23,7 @@ fn links_chuid_reader_without_a_signature_or_hash_engine() {
         VerificationPolicy::default(),
         LIMITS,
         &mut Frames::<24>::new(),
-        &mut 100_000
+        &mut tiny_crypto_rust::WorkBudget::new(100_000)
     )
     .is_err());
 }
@@ -38,7 +38,7 @@ fn links_security_reader_without_a_signature_or_hash_engine() {
         VerificationPolicy::default(),
         LIMITS,
         &mut Frames::<24>::new(),
-        &mut 100_000
+        &mut tiny_crypto_rust::WorkBudget::new(100_000)
     )
     .is_err());
 }
@@ -54,7 +54,7 @@ fn links_biometric_reader_without_a_signature_or_hash_engine() {
         VerificationPolicy::default(),
         LIMITS,
         &mut Frames::<24>::new(),
-        &mut 100_000,
+        &mut tiny_crypto_rust::WorkBudget::new(100_000),
     )
     .is_err());
 }
@@ -91,7 +91,7 @@ fn checks_signed_chuid_and_attached_security_profiles() {
     let mut policy = VerificationPolicy::default();
     policy.attributes.oids = AttributeOids::PivTwic;
     let mut frames = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let chuid = ChuidEnvelope::read(
         &signed,
         ContainerEncoding::Container,
@@ -162,7 +162,7 @@ fn checks_signed_chuid_and_attached_security_profiles() {
             policy,
             LIMITS,
             &mut frames,
-            &mut 0
+            &mut tiny_crypto_rust::WorkBudget::new(0)
         ),
         Err(Error::Limit)
     );

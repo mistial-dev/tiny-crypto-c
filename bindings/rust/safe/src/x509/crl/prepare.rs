@@ -380,8 +380,9 @@ pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
     limits: PrepareLimits,
     storage: Storage<'a>,
     scratch: &mut Scratch<'_, DEPTH, OIDS>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<PreparedCrl<'a>, Error> {
+    let work = &mut work.remaining;
     let storage = storage.into_lease();
     let workspace = storage.workspace(scratch);
     let mut record = MaybeUninit::uninit();

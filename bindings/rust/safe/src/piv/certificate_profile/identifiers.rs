@@ -52,8 +52,9 @@ impl<'a> SubjectAltName<'a> {
         rules: IdentifierRules<'_>,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         let names = span(encoded);
         let limits = &limits.into();
         let frames = frames.native();
@@ -134,8 +135,9 @@ impl<'a> SubjectAltName<'a> {
         &self,
         fascn: &[u8; 25],
         guid: &[u8; 16],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<bool, Error> {
+        let work = &mut work.remaining;
         let compare = sys::TC_PIV_card_identifiers_match;
         #[cfg(tc_capability = "twic-certificate-profile")]
         let compare = if self.twic_reader {

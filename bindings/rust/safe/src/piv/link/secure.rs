@@ -203,7 +203,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         options: super::inventory::Options,
         slots: &'read mut [super::inventory::Slot],
         pool: &'read mut [u8],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<super::inventory::Inventory<'read>, CardError> {
         self.require_ready()?;
         self.link.read_inventory(options, slots, pool, work)

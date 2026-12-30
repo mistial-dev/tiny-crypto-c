@@ -287,7 +287,12 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
     let mut index = Index::new(&mut records);
     for crl in [&root_crl, &issuer_crl] {
         index
-            .push_der(crl, LIMITS, &mut parser, &mut { WORK })
+            .push_der(
+                crl,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
+            )
             .unwrap();
     }
     let at = date();

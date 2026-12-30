@@ -22,7 +22,7 @@ fn unpack<'out>(
 "#
 )]
 
-pub use crate::work_budget::WorkBudget;
+pub use crate::WorkBudget;
 #[cfg(tc_capability = "gzip-decode")]
 use crate::{buffer, span, status, Error};
 use core::mem::MaybeUninit;
@@ -65,7 +65,7 @@ impl Workspace {
             sys::TC_GZIP_decode(
                 span(input),
                 self.native.as_mut_ptr(),
-                &mut work.0,
+                &mut work.remaining,
                 buffer(output),
                 &mut written,
             )

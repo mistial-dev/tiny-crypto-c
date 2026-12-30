@@ -61,7 +61,7 @@ pub fn check_nexgen(
         link.select_twic(TwicCompatibility::Strict, &mut [0; 256])
             .unwrap();
         let mut verifier = NativeVerifier::default();
-        let mut read_work = MAX_WORK;
+        let mut read_work = tiny_crypto_rust::WorkBudget::new(MAX_WORK);
         let mut slots = [const { Slot::new() }; 12];
         let mut pool = vec![0; 64 * 1024];
         let mut budget = SignatureBudget::new(MAX_WORK);

@@ -57,7 +57,7 @@ fn reads_signer_identifier_and_borrows_attributes() {
     let signature = [4, 1, 0xbb];
     let encoded = key_identifier_signer(KEY_ID, &signature);
     let mut frames = Frames::<12>::new();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let signer = read_signer_info(&encoded, PROFILE, LIMITS, &mut frames, &mut work).unwrap();
     assert_eq!(
         signer.identifier,
@@ -80,7 +80,7 @@ fn reads_signer_identifier_and_borrows_attributes() {
         0x30,
         &[&[2, 1, 1], &identifier, ALGORITHM, ALGORITHM, &signature],
     );
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let signer = read_signer_info(&encoded, PROFILE, LIMITS, &mut frames, &mut work).unwrap();
     assert_eq!(
         signer.identifier,
@@ -98,7 +98,7 @@ fn enumerates_the_signer_from_the_native_signed_data_fixture() {
     let encoded = c_byte_fixture::read_bytes("cms/signed_data_issuer.inc").unwrap();
     let set = &encoded[48..];
     let mut frames = Frames::<12>::new();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let mut signers = Signers::new(set, PROFILE, LIMITS, &mut frames, &mut work).unwrap();
     let signer = signers.next(&mut frames, &mut work).unwrap().unwrap();
     assert_eq!(signer.encoded, &set[2..]);
@@ -120,25 +120,34 @@ fn collection_borrows_stable_records_and_retries_after_work_limit() {
     let b = key_identifier_signer(KEY_ID, &[4, 1, 0xcc]);
     let encoded = wrap(0x31, &[&a, &b]);
     let mut frames = Frames::<12>::new();
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let mut signers = Signers::new(&encoded, PROFILE, LIMITS, &mut frames, &mut work).unwrap();
-    assert_eq!(signers.next(&mut frames, &mut 0), Err(Error::Limit));
+    assert_eq!(
+        signers.next(&mut frames, &mut tiny_crypto_rust::WorkBudget::new(0)),
+        Err(Error::Limit)
+    );
     let first = signers.next(&mut frames, &mut work).unwrap().unwrap();
     let second = signers.next(&mut frames, &mut work).unwrap().unwrap();
-    assert_eq!(signers.next(&mut frames, &mut 0), Ok(None));
+    assert_eq!(
+        signers.next(&mut frames, &mut tiny_crypto_rust::WorkBudget::new(0)),
+        Ok(None)
+    );
     assert_eq!(first.encoded, a);
     assert_eq!(first.encoded.as_ptr(), encoded[2..].as_ptr());
     assert_eq!(second.encoded, b);
     assert_eq!(first.signed_attributes, second.signed_attributes);
 
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let mut empty = Signers::new(&[0x31, 0], PROFILE, LIMITS, &mut frames, &mut work).unwrap();
-    assert_eq!(empty.next(&mut frames, &mut 0), Ok(None));
+    assert_eq!(
+        empty.next(&mut frames, &mut tiny_crypto_rust::WorkBudget::new(0)),
+        Ok(None)
+    );
 
     let mut invalid = a;
     invalid[4] = 1;
     let malformed = wrap(0x31, &[&invalid]);
-    let mut work = WORK;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
     let mut cursor = Signers::new(&malformed, PROFILE, LIMITS, &mut frames, &mut work).unwrap();
     for _ in 0..2 {
         assert_eq!(cursor.next(&mut frames, &mut work), Err(Error::Invalid));
@@ -153,7 +162,7 @@ fn constructed_octets_and_indefinite_collection_follow_the_profile() {
     let mut frames = Frames::<12>::new();
     #[cfg(tc_capability = "cms-signers-der")]
     {
-        let mut work = WORK;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
         assert!(read_signer_info(
             &encoded,
             EnvelopeEncoding::Der,
@@ -166,7 +175,7 @@ fn constructed_octets_and_indefinite_collection_follow_the_profile() {
     #[cfg(tc_capability = "cms-signers-ber")]
     {
         let set = [&[0x31, 0x80][..], encoded.as_slice(), &[0, 0]].concat();
-        let mut work = WORK;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
         let mut signers =
             Signers::new(&set, EnvelopeEncoding::Ber, LIMITS, &mut frames, &mut work).unwrap();
         let signer = signers.next(&mut frames, &mut work).unwrap().unwrap();
@@ -176,6 +185,9 @@ fn constructed_octets_and_indefinite_collection_follow_the_profile() {
         );
         assert_eq!(signer.signature, signature);
         assert_eq!(signer.signed_attributes, Some(SIGNED_ATTRIBUTES));
-        assert_eq!(signers.next(&mut frames, &mut 0), Ok(None));
+        assert_eq!(
+            signers.next(&mut frames, &mut tiny_crypto_rust::WorkBudget::new(0)),
+            Ok(None)
+        );
     }
 }

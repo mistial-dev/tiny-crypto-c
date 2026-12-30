@@ -67,7 +67,7 @@ fn nist_cavp_rsa_signature_verification() {
                     let signature = signature.as_slice().try_into().map_err(|_| Error::Invalid);
                     let key_and_signature = PublicKey::from_components(modulus, &exponent)
                         .and_then(|key| signature.map(|signature| (key, signature)));
-                    let mut budget = rsa::WorkBudget::new(u32::MAX);
+                    let mut budget = rsa::WorkBudget::new(usize::MAX);
                     macro_rules! with_hash {
                         ($hash:ident) => {{
                             let digest = hash::$hash::digest(&message).unwrap();
@@ -208,7 +208,7 @@ fn nist_cavp_rsa_signature_generation() {
                     )
                     .unwrap();
                     let mut encoded = [0; $bytes];
-                    let mut work = rsa::WorkBudget::new(u32::MAX);
+                    let mut work = rsa::WorkBudget::new(usize::MAX);
                     macro_rules! with_hash {
                         ($hash:ident) => {{
                             let digest = hash::$hash::digest(&message).unwrap();

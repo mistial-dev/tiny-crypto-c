@@ -98,7 +98,7 @@ fn retained_evidence_outlives_input_and_scratch() {
     let mut metadata = [0; 256];
     let mut matches = [MatchSlot::new(), MatchSlot::new()];
     for &(enabled, hash, algorithm, digest_size) in CASES {
-        let mut work = 60_000;
+        let mut work = tiny_crypto_rust::WorkBudget::new(60_000);
         let result = {
             let mut input = crl(hash, false);
             let result = prepare(
@@ -139,7 +139,7 @@ fn retained_evidence_outlives_input_and_scratch() {
         assert_eq!(revoked.invalidity_date, None);
         assert_eq!(result.match_target(1), Ok(None));
         assert_eq!(result.match_target(2), Err(Error::Unsupported));
-        assert!(work < 60_000);
+        assert!(work.remaining() < 60_000);
     }
 }
 
@@ -150,7 +150,7 @@ fn limits_and_unusable_extension_policy_are_distinct() {
     let mut state: Vec<_> = (0..State::units()).map(|_| State::new()).collect();
     let mut metadata = [0; 256];
     let mut matches = [MatchSlot::new()];
-    let mut work = 1;
+    let mut work = tiny_crypto_rust::WorkBudget::new(1);
     let data = crl(11, false);
     assert!(matches!(
         prepare(
@@ -167,8 +167,8 @@ fn limits_and_unusable_extension_policy_are_distinct() {
         ),
         Err(Error::Limit)
     ));
-    assert_eq!(work, 1);
-    work = 60_000;
+    assert_eq!(work.remaining(), 1);
+    work = tiny_crypto_rust::WorkBudget::new(60_000);
     assert!(matches!(
         prepare(
             &data,
@@ -184,7 +184,7 @@ fn limits_and_unusable_extension_policy_are_distinct() {
         ),
         Err(Error::Limit)
     ));
-    assert_eq!(work, 60_000);
+    assert_eq!(work.remaining(), 60_000);
     if let Some(&(_, hash, _, _)) = CASES.iter().find(|case| case.0) {
         let result = prepare(
             &crl(hash, true),
@@ -243,7 +243,7 @@ fn signature_callback_uses_retained_evidence_without_applying_policy() {
             matches: &mut matches,
         },
         &mut scratch!(),
-        &mut 60_000,
+        &mut tiny_crypto_rust::WorkBudget::new(60_000),
     )
     .unwrap();
 
@@ -345,7 +345,7 @@ mod source {
             };
             let (mut left, mut right, mut attrs) = ([0; 32], [0; 32], [0; 8]);
             let mut scratch = scratch!(&mut left, &mut right, &mut attrs);
-            let mut work = 60_000;
+            let mut work = tiny_crypto_rust::WorkBudget::new(60_000);
             let begun = Preparation::begin(
                 &mut file,
                 &targets,
@@ -363,9 +363,9 @@ mod source {
                 continue;
             }
             let mut job = begun.unwrap();
-            let mut tiny = 1;
+            let mut tiny = tiny_crypto_rust::WorkBudget::new(1);
             assert_eq!(job.step(1, 4, &mut tiny), Ok(Progress::NeedsWork));
-            assert_eq!(tiny, 1);
+            assert_eq!(tiny.remaining(), 1);
             assert_eq!(job.step(0, 4, &mut work), Err(Error::Argument));
             let mut steps = 0;
             loop {
@@ -432,7 +432,7 @@ mod source {
         };
         let (mut left, mut right, mut attrs) = ([0; 32], [0; 32], [0; 8]);
         let mut scratch = scratch!(&mut left, &mut right, &mut attrs);
-        let mut work = 60_000;
+        let mut work = tiny_crypto_rust::WorkBudget::new(60_000);
         assert!(matches!(
             Preparation::begin(
                 &mut file,

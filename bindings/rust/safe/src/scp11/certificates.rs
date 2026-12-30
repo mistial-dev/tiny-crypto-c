@@ -103,7 +103,7 @@ impl<'a> GpCertificate<'a> {
                 digest.native(),
                 span(issuer_public),
                 workspace.native_ptr(),
-                &mut budget.0,
+                &mut *budget.steps(),
             )
         })
     }
@@ -291,7 +291,7 @@ impl<'a> CertificateStore<'a> {
                 span(expected_subject),
                 today,
                 workspace.native_ptr(),
-                &mut budget.0,
+                &mut *budget.steps(),
                 leaf.as_mut_ptr(),
             ))?;
             leaf.assume_init()

@@ -696,7 +696,7 @@ impl<T: Transport> Link<'_, T> {
             Usage::CardAuthentication,
             options.parsing,
             scratch.certificate,
-            &mut execution.signature_work.remaining,
+            execution.signature_work,
         )
         .map_err(certificate_error)?;
         let card = accepted(
@@ -919,7 +919,7 @@ impl<T: Transport> Link<'_, T> {
                 },
                 parsing,
                 scratch.certificate,
-                &mut execution.signature_work.remaining,
+                execution.signature_work,
             )
             .map_err(failed)?;
             check_binding(&identity, chuid.chuid(), at, execution.signature_work)

@@ -190,7 +190,7 @@ impl<T: Transport> Link<'_, T> {
     /// fn overwrite<T: Transport>(link: &mut Link<'_, T>) {
     ///     let mut slots = [const { Slot::new() }; 36];
     ///     let mut pool = [0; 512];
-    ///     let inventory = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut 200).unwrap();
+    ///     let inventory = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut tiny_crypto_rust::WorkBudget::new(200)).unwrap();
     ///     pool[0] = 1;
     ///     let _ = inventory.get(0);
     /// }
@@ -200,8 +200,9 @@ impl<T: Transport> Link<'_, T> {
         options: Options,
         slots: &'a mut [Slot],
         pool: &'a mut [u8],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Inventory<'a>, CardError> {
+        let work = &mut work.remaining;
         let plan = sys::TC_PIV_inventory_plan {
             flags: if options.include_pairing_code {
                 sys::TC_PIV_INVENTORY_PAIRING_CODE

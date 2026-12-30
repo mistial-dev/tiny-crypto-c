@@ -156,7 +156,7 @@ impl Key {
                 )
                 .unwrap();
                 let mut encoded = [0; $bytes];
-                let mut work = rsa::WorkBudget::new(u32::MAX);
+                let mut work = rsa::WorkBudget::new(usize::MAX);
                 macro_rules! encode {
                     ($sha:ident) => {{
                         let digest = hash::$sha::digest(message).unwrap();

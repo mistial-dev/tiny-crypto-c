@@ -28,7 +28,7 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(tc_lds_hash_check)]
 pub use crate::byte_part::BytePart as DataPart;
 pub use crate::tlv::{Frames, Limits};
-pub use crate::work_budget::WorkBudget;
+pub use crate::WorkBudget;
 use crate::{borrowed_span, read_status, span, DigestAlgorithm, Error};
 
 /// A data-group number from 1 through 16.
@@ -107,7 +107,7 @@ impl<'input> SecurityObject<'input> {
                 span(octets),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 crate::buffer(buffer),
                 raw.as_mut_ptr(),
             ))?;
@@ -167,7 +167,7 @@ impl<'input> SecurityObject<'input> {
                 group.0.into(),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 digest.as_mut_ptr(),
             )
         };
@@ -200,7 +200,7 @@ impl<'input> SecurityObject<'input> {
                 parts.len(),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 &mut matched,
             )
         };
@@ -236,7 +236,7 @@ impl<'input> SecurityObject<'input> {
                 span(input),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 output.as_mut_ptr(),
             ))?;
             output.assume_init()

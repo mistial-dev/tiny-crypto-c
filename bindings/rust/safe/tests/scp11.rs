@@ -98,7 +98,7 @@ fn verify_host_receipt_and_clear_keys() {
         let mut keys = [0xa5; 80];
         let mut scratch = [0x5a; 67];
         let mut workspace = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let handshake = {
             let host_id = [];
             let mut parameters = Parameters::new(
@@ -253,7 +253,7 @@ fn standalone_agreement_matches_all_five_scp11a_keys_and_wipes_storage() {
     ));
     assert_eq!(workspace.scratch, [0; 64]);
     assert_eq!(keys[..80], [0; 80]);
-    *workspace.budget = WorkBudget::new(u32::MAX);
+    *workspace.budget = WorkBudget::new(usize::MAX);
     let derived = agreement.derive(width, &mut keys, &mut workspace).unwrap();
     assert_eq!(derived.receipt_key(), &expected[..16]);
     assert_eq!(derived.encryption_key(), &expected[16..32]);

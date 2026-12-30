@@ -132,7 +132,7 @@ fn verify_case<const P: usize, const S: usize>(
         digest,
         &signature,
         workspace,
-        &mut ec::WorkBudget::new(u32::MAX),
+        &mut ec::WorkBudget::new(usize::MAX),
     )
 }
 

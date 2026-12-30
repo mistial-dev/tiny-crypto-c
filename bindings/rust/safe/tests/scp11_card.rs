@@ -52,7 +52,7 @@ fn derive_scp11b_card_keys_with_only_the_host_ephemeral_point() {
     let mut storage = [0xa5; 80];
     let mut workspace = HandshakeWorkspace {
         ec: &mut KeyWorkspace::new(),
-        budget: &mut WorkBudget::new(u32::MAX),
+        budget: &mut WorkBudget::new(usize::MAX),
         scratch: &mut [0; 63],
     };
     assert!(matches!(
@@ -85,7 +85,7 @@ fn card_generates_reply_and_clears_provisional_session() {
     let mut keys = [0xa5; 80];
     let mut scratch = [0x5a; 67];
     let mut workspace = KeyWorkspace::new();
-    let mut budget = WorkBudget::new(u32::MAX);
+    let mut budget = WorkBudget::new(usize::MAX);
     let mut output = [0u8; 86];
     let card = CardHandshake::parse(Curve::P256, 0x11, &command).unwrap();
     assert_eq!(card.scratch_bytes(Identifiers::default()), Ok(67));
@@ -164,7 +164,7 @@ fn bound_identifiers_size_the_handshake_scratch() {
         let mut keys = [0; 80];
         let mut scratch = [0; 92];
         let mut ec = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let mut output = [0; 86];
         let card = CardHandshake::parse(Curve::P256, 0x11, host.command_data()).unwrap();
         assert_eq!(card.scratch_bytes(identifiers), Ok(92));
@@ -195,7 +195,7 @@ fn bound_identifiers_size_the_handshake_scratch() {
                 ),
                 Err(Error::Limit)
             ));
-            assert_eq!(budget.remaining(), u32::MAX);
+            assert_eq!(budget.remaining(), usize::MAX);
             CardHandshake::parse(Curve::P256, 0x11, host.command_data()).unwrap()
         };
 
@@ -279,7 +279,7 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
         let mut card_keys = [0; 80];
         let mut scratch = [0; 83];
         let mut workspace = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let mut parameters = Parameters::new(Variant::C, KeyWidth::Aes128, usage, 0x11);
         parameters.host_id = Some(b"host01");
         let identifiers = Identifiers::CardGroup(b"group001");

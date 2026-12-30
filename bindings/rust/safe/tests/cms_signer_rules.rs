@@ -51,7 +51,7 @@ fn validate(file: &str, verification: VerificationPolicy) -> Result<(), Error> {
     let message = vector(file);
     let anchors_der = vector("anchors.der");
     let mut parse = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let envelope = read_signed_data_der(&message, LIMITS, &mut parse, &mut work)?;
     let mut signers = Signers::new(
         envelope.signers,

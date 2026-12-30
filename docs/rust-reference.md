@@ -405,6 +405,26 @@ clear their native state on drop.
 
 ## Keys and signatures
 
+### Work budgets
+
+Bounded operations take `&mut WorkBudget`: parsers, name comparison, CRL and
+OCSP processing, card and link workflows, elliptic curves, RSA, signature
+verification, LDS and gzip. Create one with `WorkBudget::new(units)`, pass it to
+successive operations and read `remaining()`. A failed operation keeps the
+charges for the work it performed, and exhaustion returns `Error::Limit`.
+Work queries such as `verify_work` return `usize` units. `SignatureBudget` is
+another name for the same type. Public-key operations need a target with a
+`usize` of at least 32 bits.
+
+```rust
+use tiny_crypto_rust::WorkBudget;
+
+let mut budget = WorkBudget::new(4096);
+budget.charge(96)?; // work done by the caller, such as a verifier callback
+assert_eq!(budget.remaining(), 4000);
+# Ok::<(), tiny_crypto_rust::Error>(())
+```
+
 ### Key derivation
 
 Select a PBKDF2 digest with `pbkdf2-sha1`, `pbkdf2-sha224`, `pbkdf2-sha256`,

@@ -26,7 +26,7 @@ fn public_components<const N: usize>() -> ([u8; N], Vec<u8>) {
 fn exercise<const N: usize, const H: usize>(
     signature: &[u8; N],
     words: usize,
-    required: u32,
+    required: usize,
     mut verify: impl FnMut(
         &[u8; H],
         &[u8; N],
@@ -64,7 +64,7 @@ fn exercise<const N: usize, const H: usize>(
     assert_eq!(budget.remaining(), 0);
     assert!(scratch.iter().all(|&word| word == 0));
 
-    let mut budget = WorkBudget::new(u32::MAX);
+    let mut budget = WorkBudget::new(usize::MAX);
     assert_eq!(
         verify(&digest, signature, 31, &mut scratch, &mut budget),
         Err(Error::Invalid)
@@ -116,7 +116,7 @@ macro_rules! verification_case {
             let prepared =
                 PreparedPublicKey::prepare(&key, &mut cache, &mut scratch, &mut work).unwrap();
             assert_eq!(work.remaining(), 0);
-            assert_eq!(prepared.public_work(), 16 * e.len() as u32 + 4);
+            assert_eq!(prepared.public_work(), 16 * e.len() + 4);
             let signature = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise::<WIDTH, { sys::$bytes as usize }>(
                 &signature,

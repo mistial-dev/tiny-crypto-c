@@ -11,8 +11,7 @@ use crate::{
     apdu::{command_from_scp, scp_command_parts, Command},
     buffer,
     ec::KeyWorkspace,
-    execution::WorkBudget,
-    span, status, Error,
+    span, status, Error, WorkBudget,
 };
 use core::mem::size_of_val;
 #[cfg(tc_capability = "scp11-host-core")]
@@ -353,7 +352,7 @@ impl<'a> HostHandshake<'a> {
                 &request,
                 &mut keys.native(),
                 workspace.ec.native_ptr(),
-                &mut workspace.budget.0,
+                &mut *workspace.budget.steps(),
                 buffer(workspace.scratch),
                 receipt.as_mut_ptr(),
             )

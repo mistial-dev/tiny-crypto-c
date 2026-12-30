@@ -417,7 +417,7 @@ pub(super) fn validate_retained<
         Usage::CardAuthentication,
         card_options.parsing,
         scratch.certificate,
-        &mut budget.remaining,
+        budget,
     )
     .map_err(AuthenticationError::Certificate)?;
     let card = accepted(

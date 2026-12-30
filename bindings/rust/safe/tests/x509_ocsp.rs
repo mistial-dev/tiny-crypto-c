@@ -66,7 +66,7 @@ fn inside(input: &[u8], field: &[u8]) -> bool {
 fn response_borrows_signed_fields_and_bounds_resources() {
     let encoded = response(&[&single(1, &[0x80, 0]), &single(2, &[0x82, 0])]);
     let mut frames = Frames::<32>::new();
-    let mut work = 4096;
+    let mut work = tiny_crypto_rust::WorkBudget::new(4096);
     let parsed = read_response(&encoded, limits(&encoded), &mut frames, 2, &mut work).unwrap();
     let Response::Basic(basic) = parsed else {
         panic!("expected signed response")
@@ -82,24 +82,30 @@ fn response_borrows_signed_fields_and_bounds_resources() {
     assert_eq!(basic.certificates, None);
     assert_eq!(basic.extensions, None);
 
-    let mut exact = 4096 - work;
+    let mut exact = tiny_crypto_rust::WorkBudget::new(4096 - work.remaining());
     assert_eq!(
         read_response(&encoded, limits(&encoded), &mut frames, 2, &mut exact),
         Ok(parsed)
     );
-    assert_eq!(exact, 0);
+    assert_eq!(exact.remaining(), 0);
     assert_eq!(
         read_response(
             &encoded,
             limits(&encoded),
             &mut frames,
             2,
-            &mut (4095 - work)
+            &mut tiny_crypto_rust::WorkBudget::new(4095 - work.remaining())
         ),
         Err(Error::Limit)
     );
     assert_eq!(
-        read_response(&encoded, limits(&encoded), &mut frames, 1, &mut 4096),
+        read_response(
+            &encoded,
+            limits(&encoded),
+            &mut frames,
+            1,
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
+        ),
         Err(Error::Limit)
     );
     assert_eq!(
@@ -108,12 +114,18 @@ fn response_borrows_signed_fields_and_bounds_resources() {
             limits(&encoded),
             &mut Frames::<1>::new(),
             2,
-            &mut 4096
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
         ),
         Err(Error::Limit)
     );
     assert_eq!(
-        read_response(&encoded, limits(&encoded), &mut frames, 0, &mut 4096),
+        read_response(
+            &encoded,
+            limits(&encoded),
+            &mut frames,
+            0,
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
+        ),
         Err(Error::Argument)
     );
 }
@@ -130,7 +142,13 @@ fn response_checks_record_syntax_and_outer_status() {
     ] {
         let der = [0x30, 3, 0x0a, 1, code];
         assert_eq!(
-            read_response(&der, limits(&der), &mut frames, 1, &mut 64),
+            read_response(
+                &der,
+                limits(&der),
+                &mut frames,
+                1,
+                &mut tiny_crypto_rust::WorkBudget::new(64)
+            ),
             Ok(Response::Unsuccessful(expected))
         );
     }
@@ -141,12 +159,19 @@ fn response_checks_record_syntax_and_outer_status() {
             limits(&good),
             &mut frames,
             1,
-            &mut 4096
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
         ),
         Err(Error::Truncated)
     );
     for length in 0..good.len() - 1 {
-        assert!(read_response(&good[..length], limits(&good), &mut frames, 1, &mut 4096).is_err());
+        assert!(read_response(
+            &good[..length],
+            limits(&good),
+            &mut frames,
+            1,
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
+        )
+        .is_err());
     }
     for malformed in [
         response(&[]),
@@ -154,7 +179,13 @@ fn response_checks_record_syntax_and_outer_status() {
         [good, vec![0]].concat(),
     ] {
         assert_eq!(
-            read_response(&malformed, limits(&malformed), &mut frames, 1, &mut 4096),
+            read_response(
+                &malformed,
+                limits(&malformed),
+                &mut frames,
+                1,
+                &mut tiny_crypto_rust::WorkBudget::new(4096)
+            ),
             Err(Error::Invalid)
         );
     }
@@ -182,8 +213,14 @@ fn ocsp_native_der_corpora() {
         ("local/revoked_key_compromise.der", 1),
     ] {
         let bytes = fs::read(root.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let parsed = read_response(&bytes, limits(&bytes), &mut frames, 16, &mut 100_000)
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let parsed = read_response(
+            &bytes,
+            limits(&bytes),
+            &mut frames,
+            16,
+            &mut tiny_crypto_rust::WorkBudget::new(100_000),
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
         let Response::Basic(basic) = parsed else {
             panic!("{name}: expected signed response")
         };

@@ -97,8 +97,9 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
     encoding: EnvelopeEncoding,
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignerInfo<'input>, Error> {
+    let work = &mut work.remaining;
     let mut output = MaybeUninit::uninit();
     // SAFETY: Output and scratch are exclusive, and input stays borrowed for the call.
     status(unsafe {
@@ -129,7 +130,7 @@ pub fn read_signer_info<'input, const DEPTH: usize>(
 /// fn count_signers(set: &[u8], encoding: EnvelopeEncoding) -> Result<usize, Error> {
 ///     let limits = Limits { max_input: 4096, max_value: 4096, max_elements: 128, max_depth: 12 };
 ///     let mut frames = Frames::<12>::new();
-///     let mut work = 32_768;
+///     let mut work = tiny_crypto_rust::WorkBudget::new(32_768);
 ///     let mut signers = Signers::new(set, encoding, limits, &mut frames, &mut work)?;
 ///     let mut count = 0;
 ///     while signers.next(&mut frames, &mut work)?.is_some() {
@@ -162,8 +163,9 @@ impl<'input> Signers<'input> {
         encoding: EnvelopeEncoding,
         limits: Limits,
         frames: &mut Frames<DEPTH>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         let mut reader = MaybeUninit::uninit();
         // SAFETY: The cursor borrows the encoded SET; native copies the parsing limits.
         status(unsafe {
@@ -190,8 +192,9 @@ impl<'input> Signers<'input> {
     pub fn next<const DEPTH: usize>(
         &mut self,
         frames: &mut Frames<DEPTH>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Option<SignerInfo<'input>>, Error> {
+        let work = &mut work.remaining;
         let mut output = MaybeUninit::uninit();
         // SAFETY: The cursor keeps its borrowed input alive; scratch and output are exclusive.
         let result = unsafe {

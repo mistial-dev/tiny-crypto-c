@@ -228,10 +228,20 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     let mut bad_slots = [RecordSlot::new(), RecordSlot::new()];
     let mut bad_index = Index::new(&mut bad_slots);
     bad_index
-        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     bad_index
-        .push_der(&bad_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &bad_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
 
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
@@ -330,10 +340,20 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     assert!(matches!(limited, Err(Error::Limit)));
 
     index
-        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     index
-        .push_der(&issuer_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &issuer_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     #[cfg(tc_capability = "cms-validation")]
     {

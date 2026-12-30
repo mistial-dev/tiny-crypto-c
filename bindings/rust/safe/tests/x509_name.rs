@@ -127,11 +127,23 @@ fn name_comparison_applies_the_rfc4518_space_and_repertoire_rules() {
     let mut rdn = [0; 1];
     let mut workspace = x509_name::NameWorkspace::new(&mut lhs, &mut rhs, &mut rdn).unwrap();
     assert_eq!(
-        compare(spaced, meteg, LIMITS, &mut workspace, &mut 1000),
+        compare(
+            spaced,
+            meteg,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(1000)
+        ),
         Ok(tiny_crypto_rust::Verdict::Pass)
     );
     assert_eq!(
-        compare(rupee, rupee, LIMITS, &mut workspace, &mut 1000),
+        compare(
+            rupee,
+            rupee,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(1000)
+        ),
         Err(Error::Invalid)
     );
 }
@@ -154,24 +166,42 @@ fn name_comparison_folds_case_with_the_native_workspace_and_budget() {
     let mut rhs = [0; 4];
     let mut rdn = [0; 2];
     let mut workspace = x509_name::NameWorkspace::new(&mut lhs, &mut rhs, &mut rdn).unwrap();
-    let mut work = 1000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(1000);
     assert_eq!(
         compare(&input, &alternate, LIMITS, &mut workspace, &mut work),
         Ok(tiny_crypto_rust::Verdict::Pass)
     );
-    assert!(work < 1000);
+    assert!(work.remaining() < 1000);
     assert_eq!(
-        compare(&input, &alternate, LIMITS, &mut workspace, &mut 0),
+        compare(
+            &input,
+            &alternate,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(0)
+        ),
         Err(Error::Limit)
     );
     alternate[23] = b'x';
     assert_eq!(
-        compare(&input, &alternate, LIMITS, &mut workspace, &mut 1000),
+        compare(
+            &input,
+            &alternate,
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(1000)
+        ),
         Ok(tiny_crypto_rust::Verdict::Fail)
     );
     #[cfg(tc_capability = "x509-name-within")]
     assert_eq!(
-        x509_name::within(&input, b"\x30\x00", LIMITS, &mut workspace, &mut 1000),
+        x509_name::within(
+            &input,
+            b"\x30\x00",
+            LIMITS,
+            &mut workspace,
+            &mut tiny_crypto_rust::WorkBudget::new(1000)
+        ),
         Ok(tiny_crypto_rust::Verdict::Pass)
     );
 }
@@ -220,14 +250,15 @@ fn dns_subtrees_match_the_native_vectors_and_bound_work() {
             "TC_TLV_UNSUPPORTED" => Err(Error::Unsupported),
             unknown => panic!("unknown result {unknown}"),
         };
-        let mut work = 10000;
+        let mut work = tiny_crypto_rust::WorkBudget::new(10000);
         assert_eq!(
             general_within(name, subtree, LIMITS, None, &mut work),
             expected,
             "{case}"
         );
         if expected.is_ok() {
-            for mut budget in 0..10000 - work {
+            for units in 0..10000 - work.remaining() {
+                let mut budget = tiny_crypto_rust::WorkBudget::new(units);
                 assert_eq!(
                     general_within(name, subtree, LIMITS, None, &mut budget),
                     Err(Error::Limit)
@@ -255,7 +286,13 @@ fn srv_name_subtrees_follow_rfc_4985() {
         maximum: None,
     };
     assert_eq!(
-        general_within(name, subtree, LIMITS, None, &mut 10000),
+        general_within(
+            name,
+            subtree,
+            LIMITS,
+            None,
+            &mut tiny_crypto_rust::WorkBudget::new(10000)
+        ),
         Ok(tiny_crypto_rust::Verdict::Pass)
     );
 }
@@ -283,12 +320,12 @@ fn permitted_and_excluded_lists_fail_closed() {
         ("*.example.com", false),
         ("*.other.com", true),
     ] {
-        let mut work = 10000;
+        let mut work = tiny_crypto_rust::WorkBudget::new(10000);
         assert_eq!(
             check_constraints(dns(name), constraints, LIMITS, &mut frames, None, &mut work),
             Ok(tiny_crypto_rust::Verdict::from_bool(expected))
         );
-        assert!(work < 10000);
+        assert!(work.remaining() < 10000);
     }
     let small = Limits {
         max_elements: 5,
@@ -301,7 +338,7 @@ fn permitted_and_excluded_lists_fail_closed() {
             small,
             &mut frames,
             None,
-            &mut 10000
+            &mut tiny_crypto_rust::WorkBudget::new(10000)
         ),
         Err(Error::Limit)
     );
@@ -327,7 +364,7 @@ fn extension_constraints_feed_the_matcher() {
             LIMITS,
             &mut frames,
             None,
-            &mut 10000
+            &mut tiny_crypto_rust::WorkBudget::new(10000)
         ),
         Ok(tiny_crypto_rust::Verdict::Pass)
     );
@@ -338,7 +375,7 @@ fn extension_constraints_feed_the_matcher() {
             LIMITS,
             &mut frames,
             None,
-            &mut 10000
+            &mut tiny_crypto_rust::WorkBudget::new(10000)
         ),
         Ok(tiny_crypto_rust::Verdict::Fail)
     );

@@ -257,8 +257,9 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
     usage: Usage<'_>,
     limits: Limits,
     workspace: &mut CertificateWorkspace<DEPTH, OIDS>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<Identity<'der>, Error> {
+    let work = &mut work.remaining;
     let (key_reference, card_guid) = usage.native();
     let request = sys::TC_PIV_certificate_identity_request {
         certificate: span(certificate),

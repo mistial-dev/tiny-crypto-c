@@ -34,11 +34,11 @@ pub(super) fn v15_work(
     key: &sys::TC_RSA_private_key,
     options: &sys::TC_RSA_v15_options,
     attempts: NonZeroUsize,
-) -> Result<u32, Error> {
+) -> Result<usize, Error> {
     // SAFETY: The query reads its key and padding options synchronously.
     match unsafe { sys::TC_RSA_sign_v15_work(key, options, attempts.get()) } {
         0 => Err(Error::Limit),
-        units => Ok(units),
+        units => Ok(units as usize),
     }
 }
 

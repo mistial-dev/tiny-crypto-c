@@ -79,10 +79,10 @@ pub struct Oaep<const N: usize, H, M>(PhantomData<(H, M)>);
 
 crate::opaque_debug!([const N: usize, H, M] Oaep<N, H, M>, Oaep);
 
-fn checked_work(cost: u32) -> Result<u32, Error> {
+fn checked_work(cost: u32) -> Result<usize, Error> {
     match cost {
         0 => Err(Error::Limit),
-        cost => Ok(cost),
+        cost => Ok(cost as usize),
     }
 }
 
@@ -141,7 +141,7 @@ macro_rules! oaep_operation {
         pub fn encrypt_work(
             key: &super::$module::PublicKey<'_>,
             label: &[u8],
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             // SAFETY: The public key and label spans stay borrowed during this sizing query.
             checked_work(unsafe {
                 sys::TC_RSA_encrypt_oaep_work(&key.native(), &Self::options(label))
@@ -178,7 +178,7 @@ macro_rules! oaep_operation {
             key: &super::$module::PrivateKeyComponents<'_>,
             label: &[u8],
             attempts: NonZeroUsize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             Self::private_work(&key.native(), label, attempts)
         }
 
@@ -211,7 +211,7 @@ macro_rules! oaep_operation {
             crt: super::CrtValues<'_>,
             label: &[u8],
             attempts: NonZeroUsize,
-        ) -> Result<u32, Error> {
+        ) -> Result<usize, Error> {
             key.with_crt(crt, |key| Self::private_work(key, label, attempts))
         }
 
@@ -253,7 +253,7 @@ macro_rules! oaep_profiles {
                 /// Work for OAEP encoding or decoding, including both masks and the label.
                 /// The encryption and decryption budgets already include this cost.
                 /// Returns `Error::Limit` if the cost exceeds the work counter.
-                pub fn padding_work(label: &[u8]) -> Result<u32, Error> {
+                pub fn padding_work(label: &[u8]) -> Result<usize, Error> {
                     // SAFETY: The label remains readable and the width is the selected modulus size.
                     checked_work(unsafe {
                         sys::TC_RSA_oaep_work(&Self::options(label), sys::$width as usize)
@@ -278,7 +278,7 @@ macro_rules! oaep_profiles {
                         key: &sys::TC_RSA_private_key,
                         label: &[u8],
                         attempts: NonZeroUsize,
-                    ) -> Result<u32, Error> {
+                    ) -> Result<usize, Error> {
                         // SAFETY: The key and label descriptors are borrowed only while computing work.
                         checked_work(unsafe {
                             sys::TC_RSA_decrypt_oaep_work(key, &Self::options(label), attempts.get())

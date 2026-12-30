@@ -35,15 +35,15 @@ mod enabled {
             scalar[COORDINATE_BYTES - 1] = 1;
             let private = ec::$module::PrivateKey::from_bytes(&scalar);
             let mut key_workspace = ec::KeyWorkspace::new();
-            let mut budget = WorkBudget::new(u32::MAX);
+            let mut budget = WorkBudget::new(usize::MAX);
             let public =
                 ec::$module::derive_public_key(&private, &mut key_workspace, &mut budget).unwrap();
             let generator: [u8; PUBLIC_KEY_BYTES] = hex($generator).try_into().unwrap();
             assert_eq!(public.as_sec1(), &generator);
 
-            let mut budget = WorkBudget::new(u32::MAX);
+            let mut budget = WorkBudget::new(usize::MAX);
             ec::$module::validate_public_key(&public, &mut key_workspace, &mut budget).unwrap();
-            let mut budget = WorkBudget::new(u32::MAX);
+            let mut budget = WorkBudget::new(usize::MAX);
             let shared =
                 ec::$module::agree(&private, &public, &mut key_workspace, &mut budget).unwrap();
             assert_eq!(
@@ -76,7 +76,7 @@ mod enabled {
                 hex(vector["sig"].as_str().unwrap()).try_into().unwrap();
             let digest = hex($digest);
             let mut verify_workspace = ec::VerificationWorkspace::new();
-            let mut budget = WorkBudget::new(u32::MAX);
+            let mut budget = WorkBudget::new(usize::MAX);
             ec::$module::verify_prehashed(
                 &key,
                 &digest,
@@ -91,7 +91,7 @@ mod enabled {
                     &digest,
                     &[0; SIGNATURE_BYTES],
                     &mut verify_workspace,
-                    &mut WorkBudget::new(u32::MAX),
+                    &mut WorkBudget::new(usize::MAX),
                 ),
                 Err(tiny_crypto_rust::Error::Invalid)
             );
