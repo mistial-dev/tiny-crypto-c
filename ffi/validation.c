@@ -741,17 +741,17 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_certificate_validate(
 
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_report_internal.h"
-int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
-                               const TC_FFI_workspace* validation,
-                               TC_bytes writes[FFI_VALIDATION_WRITES],
-                               const TC_FFI_workspace* const others[2],
-                               uint32_t signing_certificate, size_t* work,
-                               const TC_validation_context** context)
+int32_t ffi_piv_report_inputs(TC_FFI_bytes input, const TC_FFI_trust* trust,
+                              const TC_FFI_workspace* validation,
+                              const TC_bytes writes[FFI_VALIDATION_WRITES],
+                              const TC_FFI_workspace* const others[2])
 {
 #if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
+  TC_bytes separate[FFI_VALIDATION_WRITES];
+  memcpy(separate, writes, sizeof separate);
   size_t size;
   const int32_t status =
-      validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, writes, &size);
+      validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, separate, &size);
   if (status != TC_FFI_OK)
     return status;
   if (trust->purpose.length || trust->key_usage)
@@ -764,12 +764,29 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
                                                     {0},
                                                     writes[FFI_WRITE_WORK],
                                                     writes[FFI_WRITE_PROOF_WORK]};
-    const int32_t separate =
+    const int32_t other =
         validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, other_writes, &size);
-    if (separate != TC_FFI_OK)
-      return separate;
+    if (other != TC_FFI_OK)
+      return other;
   }
+  return TC_FFI_OK;
+#else
+  (void)input;
+  (void)trust;
+  (void)validation;
+  (void)writes;
+  (void)others;
+  return TC_FFI_UNSUPPORTED;
+#endif
+}
+
+int32_t ffi_piv_report_context(const TC_FFI_trust* trust, const TC_FFI_workspace* validation,
+                               uint32_t signing_certificate, size_t* work,
+                               const TC_validation_context** context)
+{
+#if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
   validation_state* state = validation->data;
+  const size_t size = TC_FFI_validation_size();
   TC_CMS_verification_policy policy = {0};
   policy.signing_certificate = ffi_signing_certificate(signing_certificate);
   const TC_result result = prepare(state, size, trust, policy, work);
@@ -779,11 +796,8 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
     TC_secure_zero(state, size);
   return ffi_result(result);
 #else
-  (void)input;
   (void)trust;
   (void)validation;
-  (void)writes;
-  (void)others;
   (void)signing_certificate;
   (void)work;
   (void)context;

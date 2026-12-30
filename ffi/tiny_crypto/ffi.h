@@ -1781,7 +1781,9 @@ enum {
  * content_trust, content_validation: trust for the CHUID, Security Object,
  *   biometric and secure messaging signers, with a second validation workspace.
  *   Supply both or neither. Without them the card trust serves both. Both
- *   trusts use one evaluation time.
+ *   trusts use one evaluation time. content_validation holds at least
+ *   TC_FFI_validation_size() bytes. Both trusts and workspaces are checked
+ *   before either workspace is written or *work is charged.
  * plain_responses, plain_data, plain_count: objects read before secure
  *   messaging, in the layout of responses and data, for COPY_MATCH.
  * ocsp_responses: NULL, or TC_FFI_PIV_CARD_SLOTS DER OCSPResponse spans with
