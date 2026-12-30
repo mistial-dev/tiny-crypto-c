@@ -20,6 +20,7 @@
 #include "pki_extensions_internal.h"
 #include "pki_names_internal.h"
 #include "pki_status_internal.h"
+#include "pki_storage_internal.h"
 #include "pki_budget_internal.h"
 #include "unicode_internal.h"
 #include "string_internal.h"
@@ -804,56 +805,28 @@ static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_cou
                                         const TC_X509_constraint_workspace* workspace, size_t* work,
                                         int* permitted)
 {
-  TC_bytes reads[3], writes[6];
-  size_t i, j, count = 3;
-  if (!limits || !workspace || !work || !permitted ||
-      workspace->frames.capacity > SIZE_MAX / sizeof(TC_TLV_frame) ||
-      (!workspace->frames.data && workspace->frames.capacity))
+  TC_bytes writes[6];
+  tc_pki_storage_plan plan;
+  if (!limits || !workspace || !work || !permitted)
     return TC_TLV_ARGUMENT;
-  reads[0].data = (const uint8_t*)limits;
-  reads[0].length = sizeof(*limits);
-  reads[1].data = (const uint8_t*)workspace;
-  reads[1].length = sizeof(*workspace);
-  reads[2].data = (const uint8_t*)workspace->names;
-  reads[2].length = workspace->names ? sizeof(*workspace->names) : 0;
-  writes[0].data = (const uint8_t*)workspace->frames.data;
-  writes[0].length = workspace->frames.capacity * sizeof(TC_TLV_frame);
-  writes[1].data = (const uint8_t*)work;
-  writes[1].length = sizeof(*work);
-  writes[2].data = (const uint8_t*)permitted;
-  writes[2].length = sizeof(*permitted);
+  tc_pki_storage_plan_begin(&plan, writes, 6, SIZE_MAX);
+  tc_pki_storage_plan_write(&plan, workspace->frames.data, workspace->frames.capacity,
+                            sizeof(TC_TLV_frame));
+  TC_PKI_PLAN_WRITE(&plan, work, 1);
+  TC_PKI_PLAN_WRITE(&plan, permitted, 1);
   if (workspace->names) {
     const TC_X509_name_workspace* names = workspace->names;
-    if (names->scalar_capacity > SIZE_MAX / sizeof(uint32_t))
-      return TC_TLV_ARGUMENT;
-    writes[3].data = (const uint8_t*)names->left;
-    writes[3].length = names->scalar_capacity * sizeof(uint32_t);
-    writes[4].data = (const uint8_t*)names->right;
-    writes[4].length = writes[3].length;
-    writes[5].data = names->matched;
-    writes[5].length = names->attribute_capacity;
-    count = 6;
+    tc_pki_storage_plan_write(&plan, names->left, names->scalar_capacity, sizeof(uint32_t));
+    tc_pki_storage_plan_write(&plan, names->right, names->scalar_capacity, sizeof(uint32_t));
+    tc_pki_storage_plan_write(&plan, names->matched, names->attribute_capacity, 1);
   }
-  for (i = 0; i < input_count; ++i)
-    if (!inputs[i].data && inputs[i].length)
-      return TC_TLV_ARGUMENT;
-  for (i = 0; i < count; ++i) {
-    if (!writes[i].data && writes[i].length)
-      return TC_TLV_ARGUMENT;
-    for (j = 0; j < 3; ++j)
-      if (!tc_internal_ranges_disjoint(writes[i].data, writes[i].length, reads[j].data,
-                                       reads[j].length))
-        return TC_TLV_ARGUMENT;
-    for (j = 0; j < input_count; ++j)
-      if (!tc_internal_ranges_disjoint(writes[i].data, writes[i].length, inputs[j].data,
-                                       inputs[j].length))
-        return TC_TLV_ARGUMENT;
-    for (j = 0; j < i; ++j)
-      if (!tc_internal_ranges_disjoint(writes[i].data, writes[i].length, writes[j].data,
-                                       writes[j].length))
-        return TC_TLV_ARGUMENT;
-  }
-  return TC_TLV_OK;
+  tc_pki_storage_plan_seal(&plan);
+  TC_PKI_PLAN_INPUT(&plan, limits, 1);
+  TC_PKI_PLAN_INPUT(&plan, workspace, 1);
+  if (workspace->names)
+    TC_PKI_PLAN_INPUT(&plan, workspace->names, 1);
+  tc_pki_storage_plan_input_spans(&plan, inputs, input_count);
+  return tc_pki_storage_plan_finish(&plan, NULL);
 }
 #endif
 
