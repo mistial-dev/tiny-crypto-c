@@ -1742,6 +1742,8 @@ class Host:
     """Byte length of the CIV content-signing policy OID contents."""
     PIV_CMS_ENTRIES = 71
     """Number of output entries in the PIV CMS layout."""
+    PIV_CVC_LAYOUT_ENTRIES = 22
+    """Number of output entries in the PIV CVC layout."""
     PIV_DISCOVERY_ENTRIES = 5
     """Number of output entries in the PIV discovery layout."""
     PIV_FACE_ENTRIES = 1
@@ -1924,6 +1926,8 @@ class Host:
     """Maximum number of CRLs in a validation request."""
     VALIDATION_MAX_PARTS = 128
     """Maximum number of parts in a validation request."""
+    VALIDATION_WORK_DEFAULT = 200000000
+    """Default work allowance of a validation, card check or inventory call."""
     X509_AKI_ENTRIES = 8
     """Number of output entries in the X.509 AKI layout."""
     X509_BASIC_ENTRIES = 3

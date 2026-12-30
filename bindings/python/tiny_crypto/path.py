@@ -17,7 +17,7 @@ from ._session import (
     _aligned_workspace, _buffer_view, _output_bytes, _strict_enums, _temporary_output, _unsigned,
 )
 from ._core import (
-    Digest, ParseLimits, VALIDATION_MAX_CANDIDATES, VALIDATION_MAX_PARTS, _CryptoBase,
+    _VALIDATION_WORK, Digest, ParseLimits, VALIDATION_MAX_CANDIDATES, VALIDATION_MAX_PARTS, _CryptoBase,
     _borrowed_fields, _check_encoding, _digest_id, _native_error, _parse_limits, _validation_inputs,
     _validation_spans, _verified, _utc,
 )
@@ -303,7 +303,7 @@ class _PathMethods(_CryptoBase):
         responses: Sequence[bytes] = (), max_responses: int = 0, max_certificates: int = 0,
         delta: DeltaPolicy = DeltaPolicy.COMPLETE_ONLY, skew_seconds: int = 0,
         max_age_seconds: int = 0, signer_purpose: bytes = b"", signer_key_usage: int = 0,
-        work: int = 200_000_000,
+        work: int = _VALIDATION_WORK,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         require_no_rev_avail_evidence: bool = False,
     ) -> RevocationReport:
@@ -351,7 +351,7 @@ class _PathMethods(_CryptoBase):
                              revocation: Revocation = Revocation.REQUIRED,
                              purpose: bytes = b"", key_usage: int = 0,
                              compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
-                             work: int = 200_000_000) -> CertificateReport:
+                             work: int = _VALIDATION_WORK) -> CertificateReport:
         """Validate the target DER certificate against trust at an explicit time.
 
         Pass a timezone-aware datetime with whole-second precision. Supply purpose
@@ -375,7 +375,7 @@ class _PathMethods(_CryptoBase):
                                   revocation: Revocation = Revocation.REQUIRED,
                                   purpose: bytes = b"", key_usage: int = 0,
                                   compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
-                                  work: int = 200_000_000) -> CardCertificateReport:
+                                  work: int = _VALIDATION_WORK) -> CardCertificateReport:
         """Validate a 9E or 9A certificate and its card identifiers.
 
         For 9A, pass the GUID from the authenticated CHUID as card_guid.
@@ -444,7 +444,7 @@ class _PathMethods(_CryptoBase):
     def build_cms_path(self, encoded: bytes, expected_type: bytes, trust: Trust, at: datetime, *,
                        signer: bytes = b"", signer_index: int = 0, detached: Sequence[bytes] = (),
                        digest: bytes = b"", certificates: bytes = b"", purpose: bytes = b"",
-                       key_usage: int = 0, work: int = 200_000_000,
+                       key_usage: int = 0, work: int = _VALIDATION_WORK,
                        compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                        attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
                        other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
@@ -478,7 +478,7 @@ class _PathMethods(_CryptoBase):
     def validate_cms(self, encoded: bytes, expected_type: bytes, trust: Trust, at: datetime, *,
                      signer: bytes = b"", signer_index: int = 0, detached: Sequence[bytes] = (),
                      revocation: Revocation = Revocation.REQUIRED,
-                     purpose: bytes = b"", key_usage: int = 0, work: int = 200_000_000,
+                     purpose: bytes = b"", key_usage: int = 0, work: int = _VALIDATION_WORK,
                      compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                      attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
                      other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,

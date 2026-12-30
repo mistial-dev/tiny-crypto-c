@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum HkdfOperation : uint
 {
     /// <summary>Extract a pseudorandom key.</summary>
-    Extract = 1,
+    Extract = HostConstants.HkdfExtract,
     /// <summary>Expand a pseudorandom key.</summary>
-    Expand = 2,
+    Expand = HostConstants.HkdfExpand,
     /// <summary>Extract and expand in one call.</summary>
-    Derive = 3,
+    Derive = HostConstants.HkdfDerive,
 }
 
 /// <summary>RFC 5869 HKDF. Keep each output span separate from every input.</summary>

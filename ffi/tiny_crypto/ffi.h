@@ -934,6 +934,10 @@ enum {
   TC_FFI_VALIDATION_MAX_PARTS = 128
 };
 
+/** Work allowance that the client packages give a validation, card check or
+ * inventory call when the caller names none. */
+enum { TC_FFI_VALIDATION_WORK_DEFAULT = 200000000 };
+
 /** Explicit certificate trust for one validation call. Each array holds
  * complete DER values and stays stable through the call. List CRL issuers
  * among the candidates even when they are anchors. The UTC time has whole
@@ -1839,8 +1843,12 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_content_signer_validate(
     TC_FFI_bytes signer, uint32_t profile, const TC_FFI_trust* trust, size_t work,
     const TC_FFI_workspace* workspace, TC_FFI_validation_report* report);
 
+/** size_t entries written by the PIV CVC read, chain and validation calls. */
+enum { TC_FFI_PIV_CVC_LAYOUT_ENTRIES = 22 };
+
 /** Read a complete PIV card verifiable certificate (7F21). All three CVC
- * calls take capacity in size_t entries. Only OK writes the 22 entries.
+ * calls take capacity in size_t entries. Only OK writes the
+ * TC_FFI_PIV_CVC_LAYOUT_ENTRIES entries.
  * Ten offset/length pairs address the original card bytes: signed data,
  * issuer, subject, curve OID, public key, signature algorithm OID, encoded
  * parameters, signature, ECDSA r and s. Absence is SIZE_MAX/0. Key bits

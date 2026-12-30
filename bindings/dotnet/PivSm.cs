@@ -12,22 +12,22 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum PivSmSuite : uint
 {
     /// <summary>Suite 2 uses P-256 and AES-128.</summary>
-    Cs2 = 0x27,
+    Cs2 = HostConstants.PivSmCs2,
     /// <summary>Suite 7 uses P-384 and AES-256.</summary>
-    Cs7 = 0x2e
+    Cs7 = HostConstants.PivSmCs7,
 }
 
 /// <summary>Current phase of a PIV secure messaging exchange.</summary>
 public enum PivSmState : uint
 {
     /// <summary>No active session.</summary>
-    Idle = 0,
+    Idle = HostConstants.PivSmIdle,
     /// <summary>Awaiting confirmation from the card.</summary>
-    Establishing = 1,
+    Establishing = HostConstants.PivSmEstablishing,
     /// <summary>Ready to protect one command.</summary>
-    Ready = 2,
+    Ready = HostConstants.PivSmReady,
     /// <summary>Awaiting the authenticated response to that command.</summary>
-    Pending = 3
+    Pending = HostConstants.PivSmPending,
 }
 
 /// <summary>Client-side PIV secure messaging for one card. The caller owns transport and APDU framing.</summary>
@@ -109,7 +109,7 @@ public sealed unsafe class PivSmSession : IDisposable
             fixed (byte* host = hostId)
             fixed (byte* output = publicKey)
                 Check(NativeCrypto.TC_FFI_piv_sm_begin(&session, suite, new(host, hostId.Length),
-                    &descriptor, new() { Data = output, Capacity = (nuint)publicKey.Length }));
+                    &descriptor, new(output, publicKey.Length)));
             return suite == PivSmSuite.Cs2 ? 65 : 97;
         }
     }
@@ -184,8 +184,8 @@ public sealed unsafe class PivSmSession : IDisposable
             fixed (byte* output = ciphertext, mac = tag)
                 Check(NativeCrypto.TC_FFI_piv_sm_protect(&session, new(input, plaintext.Length),
                     new(before, prefix.Length), new(after, suffix.Length),
-                    new() { Data = output, Capacity = (nuint)ciphertext.Length },
-                    new() { Data = mac, Capacity = (nuint)tag.Length }));
+                    new(output, ciphertext.Length),
+                    new(mac, tag.Length)));
             return length;
         }
     }
@@ -211,7 +211,7 @@ public sealed unsafe class PivSmSession : IDisposable
             fixed (byte* output = plaintext)
                 Check(NativeCrypto.TC_FFI_piv_sm_unprotect(&session, new(input, ciphertext.Length),
                     new(before, prefix.Length), new(after, suffix.Length), new(mac, tag.Length),
-                    new() { Data = output, Capacity = (nuint)plaintext.Length }, &written));
+                    new(output, plaintext.Length), &written));
             return checked((int)written);
         }
     }

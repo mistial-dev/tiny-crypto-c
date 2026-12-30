@@ -10,39 +10,39 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum ApduFormat : uint
 {
     /// <summary>Up to 255 data bytes and 256 response bytes.</summary>
-    Short = 0,
+    Short = HostConstants.ApduShort,
     /// <summary>Allow extended lengths when the command needs them.</summary>
-    Extended = 1
+    Extended = HostConstants.ApduExtended,
 }
 
 /// <summary>How to interpret the class byte.</summary>
 public enum ApduKind : uint
 {
     /// <summary>Interindustry command with chaining controlled by the channel.</summary>
-    Standard = 0,
+    Standard = HostConstants.ApduStandard,
     /// <summary>Preserve a proprietary class byte with the high bit set.</summary>
-    Proprietary = 1
+    Proprietary = HostConstants.ApduProprietary,
 }
 
 /// <summary>ISO/IEC 7816-4 response status classes.</summary>
 public enum ApduStatusClass : uint
 {
     /// <summary>Normal completion, 9000.</summary>
-    Success = 0,
+    Success = HostConstants.ApduSwSuccess,
     /// <summary>More response bytes available, 61xx.</summary>
-    MoreData,
+    MoreData = HostConstants.ApduSwMoreData,
     /// <summary>Warning, 62xx or 63xx.</summary>
-    Warning,
+    Warning = HostConstants.ApduSwWarning,
     /// <summary>Execution error, 64xx through 66xx.</summary>
-    Execution,
+    Execution = HostConstants.ApduSwExecution,
     /// <summary>Corrected response length, 6Cxx.</summary>
-    WrongLe,
+    WrongLe = HostConstants.ApduSwWrongLe,
     /// <summary>Other checking error, 67xx through 6Fxx.</summary>
-    Checking,
+    Checking = HostConstants.ApduSwChecking,
     /// <summary>Other 9xxx status.</summary>
-    Proprietary,
+    Proprietary = HostConstants.ApduSwProprietary,
     /// <summary>Outside the permitted status ranges.</summary>
-    Invalid
+    Invalid = HostConstants.ApduSwInvalid,
 }
 
 /// <summary>Frame a single APDU without performing transport or retries.</summary>
@@ -85,7 +85,7 @@ public static unsafe class Apdu
         fixed (byte* dest = output)
         {
             nuint written;
-            NativeWorkspace buffer = new() { Data = dest, Capacity = (nuint)output.Length };
+            NativeWorkspace buffer = new(dest, output.Length);
             FfiStatus.Check(NativeCrypto.TC_FFI_apdu_command_encode(header.Cla, header.Ins,
                 header.P1, header.P2, new NativeBytes(input, data.Length), ne, format, kind,
                 buffer, &written), "APDU command", outputLimit: true);

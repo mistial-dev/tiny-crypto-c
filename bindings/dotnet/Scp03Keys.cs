@@ -83,9 +83,6 @@ public sealed unsafe class Scp03Keys : IDisposable
             static (operation, status, _) => Scp03Exception.From(operation, status));
     }
 
-    private static NativeWorkspace Buffer(byte* data, int length) =>
-        new() { Data = data, Capacity = (nuint)length };
-
     /// <summary>Derives the keys and retains the challenges for proof checks. Dispose after use.</summary>
     /// <param name="options">SCP03 configuration and static keys for this exchange.</param>
     /// <param name="hostChallenge">Host challenge sent for this exchange.</param>
@@ -144,7 +141,7 @@ public sealed unsafe class Scp03Keys : IDisposable
         {
             int status = Scp03Native.TC_FFI_scp03_derive_card_challenge(
                 new(key, encryption.Length), new(sequence, counter.Length), new(application, aid.Length),
-                Buffer(output, length));
+                new NativeWorkspace(output, length));
             if (status != FfiStatus.Ok)
                 throw Scp03Exception.From("Derive SCP03 card challenge", status);
         }
@@ -161,7 +158,7 @@ public sealed unsafe class Scp03Keys : IDisposable
             var storage = state.GetWorkspace();
             byte[] result = new byte[width];
             fixed (byte* output = result)
-                state.Check(Scp03Native.TC_FFI_scp03_cryptogram(&storage, sender, Buffer(output, width)),
+                state.Check(Scp03Native.TC_FFI_scp03_cryptogram(&storage, sender, new NativeWorkspace(output, width)),
                     "Generate SCP03 cryptogram");
             return result;
         }
@@ -199,8 +196,8 @@ public sealed unsafe class Scp03Keys : IDisposable
             byte[] next = new byte[NativeConstants.Scp03BlockBytes];
             fixed (byte* previous = chain, command = fields, body = data, output = tag, following = next)
                 state.Check(Scp03Native.TC_FFI_scp03_command_mac(&storage, new(previous, chain.Length),
-                    new(command, fields.Length), new(body, data.Length), Buffer(output, width),
-                    Buffer(following, next.Length)), "Compute SCP03 command MAC");
+                    new(command, fields.Length), new(body, data.Length), new NativeWorkspace(output, width),
+                    new NativeWorkspace(following, next.Length)), "Compute SCP03 command MAC");
             return (tag, next);
         }
     }
@@ -219,7 +216,7 @@ public sealed unsafe class Scp03Keys : IDisposable
             byte[] tag = new byte[width];
             fixed (byte* previous = chain, body = data, output = tag)
                 state.Check(Scp03Native.TC_FFI_scp03_response_mac(&storage, new(previous, chain.Length),
-                    new(body, data.Length), statusWord, Buffer(output, width)), "Compute SCP03 response MAC");
+                    new(body, data.Length), statusWord, new NativeWorkspace(output, width)), "Compute SCP03 response MAC");
             return tag;
         }
     }
@@ -240,7 +237,7 @@ public sealed unsafe class Scp03Keys : IDisposable
             nuint written;
             fixed (byte* input = plaintext, output = result)
                 state.Check(Scp03Native.TC_FFI_scp03_encrypt(&storage, sender, counter,
-                    new(input, plaintext.Length), Buffer(output, result.Length), &written), "Encrypt SCP03 body");
+                    new(input, plaintext.Length), new NativeWorkspace(output, result.Length), &written), "Encrypt SCP03 body");
             return written == (nuint)result.Length ? result : result[..checked((int)written)];
         }
     }
@@ -261,7 +258,7 @@ public sealed unsafe class Scp03Keys : IDisposable
             nuint written;
             fixed (byte* data = ciphertext)
                 state.Check(Scp03Native.TC_FFI_scp03_decrypt(&storage, sender, counter,
-                    Buffer(data, ciphertext.Length), &written), "Decrypt SCP03 body");
+                    new NativeWorkspace(data, ciphertext.Length), &written), "Decrypt SCP03 body");
             return checked((int)written);
         }
     }

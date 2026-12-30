@@ -295,7 +295,7 @@ public sealed unsafe class PathWorkspace : IDisposable
             fixed (byte* dest = result)
                 FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_x509_ocsp_request_encode(&job, hash,
                     target, root, challenge, limits.Native, limits.Work,
-                    new NativeWorkspace { Data = dest, Capacity = length }, &length), "OCSP request");
+                    new NativeWorkspace(dest, length), &length), "OCSP request");
             if (length != (nuint)result.Length)
                 throw new InvalidOperationException("OCSP request size changed.");
             return result;

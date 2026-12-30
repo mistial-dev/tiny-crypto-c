@@ -8,9 +8,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum OsdpKeySource : uint
 {
     /// <summary>Use the supplied 16-byte Secure Channel Base Key.</summary>
-    Provisioned = 1,
+    Provisioned = HostConstants.OsdpScProvisioned,
     /// <summary>Use the default installation key. Supply an empty key span.</summary>
-    Installation,
+    Installation = HostConstants.OsdpScInstallation,
 }
 
 /// <summary>Owns one OSDP cryptographic session for a controller or peripheral.</summary>

@@ -76,7 +76,7 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
             fixed (uint* budget = &work)
             {
                 int status = NativeCrypto.TC_FFI_rsa_keygen_step(&job, &descriptor,
-                    new NativeWorkspace { Data = dest, Capacity = (nuint)output.Length }, budget);
+                    new NativeWorkspace(dest, output.Length), budget);
                 if (status == FfiStatus.InProgress) return false;
                 FfiStatus.Check(status, "RSA generation");
                 return true;

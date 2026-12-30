@@ -12,11 +12,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum DrbgMechanism : uint
 {
     /// <summary>Hash_DRBG.</summary>
-    Hash = 1,
+    Hash = HostConstants.DrbgHash,
     /// <summary>HMAC_DRBG.</summary>
-    Hmac = 2,
+    Hmac = HostConstants.DrbgHmac,
     /// <summary>CTR_DRBG with AES.</summary>
-    Ctr = 3
+    Ctr = HostConstants.DrbgCtr,
 }
 
 /// <summary>Supply fresh entropy synchronously to the generator.</summary>
@@ -199,7 +199,7 @@ public sealed unsafe class Drbg : IDisposable
                 NativeWorkspace storage = state.View();
                 fixed (byte* data = output, input = additional)
                 {
-                    NativeWorkspace destination = new() { Data = data, Capacity = (nuint)output.Length };
+                    NativeWorkspace destination = new(data, output.Length);
                     NativeBytes extra = new(input, additional.Length);
                     Check(operation switch
                     {

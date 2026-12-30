@@ -271,6 +271,7 @@ VALIDATION_MAX_ANCHORS = _Host.VALIDATION_MAX_ANCHORS
 
 
 VALIDATION_MAX_CANDIDATES = _Host.VALIDATION_MAX_CANDIDATES
+_VALIDATION_WORK = _Host.VALIDATION_WORK_DEFAULT
 
 
 """Maximum number of candidate certificates supplied for path discovery."""

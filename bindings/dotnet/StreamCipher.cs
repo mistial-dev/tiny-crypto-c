@@ -10,9 +10,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum StreamCipherAlgorithm : uint
 {
     /// <summary>RFC 8439 with a 12-byte nonce and a 32-bit block counter.</summary>
-    ChaCha20 = 1,
+    ChaCha20 = HostConstants.Chacha20,
     /// <summary>Salsa20/20 with an 8-byte nonce and a 64-bit block counter.</summary>
-    Salsa20 = 2
+    Salsa20 = HostConstants.Salsa20,
 }
 
 /// <summary>Transform one ordered stream in place. Authenticate data separately.</summary>

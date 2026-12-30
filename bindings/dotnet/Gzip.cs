@@ -36,7 +36,7 @@ public static unsafe class Gzip
         fixed (nuint* work = &remaining)
         {
             nuint written;
-            NativeWorkspace destination = new() { Data = data, Capacity = (nuint)output.Length };
+            NativeWorkspace destination = new(data, output.Length);
             int status = NativeCrypto.TC_FFI_gzip_decode(new NativeBytes(source, encoded.Length),
                 work, destination, &written);
             if (status == FfiStatus.Unsupported)

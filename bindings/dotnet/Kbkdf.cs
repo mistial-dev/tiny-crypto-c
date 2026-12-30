@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum KbkdfMode : uint
 {
     /// <summary>Counter mode, section 4.1.</summary>
-    Counter = 1,
+    Counter = HostConstants.KbkdfCounter,
     /// <summary>Feedback mode, section 4.2.</summary>
-    Feedback = 2,
+    Feedback = HostConstants.KbkdfFeedback,
     /// <summary>Double-pipeline mode, section 4.3.</summary>
-    Pipeline = 3,
+    Pipeline = HostConstants.KbkdfPipeline,
 }
 
 /// <summary>Width of the big-endian iteration counter in bits.</summary>
@@ -36,13 +36,13 @@ public enum KbkdfCounterWidth : uint
 public enum KbkdfCounterLocation : uint
 {
     /// <summary>Omit the counter. Requires a width of None.</summary>
-    None = 0,
+    None = HostConstants.KbkdfNone,
     /// <summary>Before the iteration value.</summary>
-    BeforeIteration = 1,
+    BeforeIteration = HostConstants.KbkdfBeforeIter,
     /// <summary>Between the iteration value and the fixed input.</summary>
-    AfterIteration = 2,
+    AfterIteration = HostConstants.KbkdfAfterIter,
     /// <summary>After the fixed input.</summary>
-    AfterFixedInput = 3,
+    AfterFixedInput = HostConstants.KbkdfAfterFixed,
 }
 
 /// <summary>SP 800-108r1 key-based derivation with HMAC or CMAC.</summary>

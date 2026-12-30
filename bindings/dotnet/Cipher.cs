@@ -10,46 +10,46 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum BlockCipherMode : uint
 {
     /// <summary>One AES block using the build's fixed key width.</summary>
-    AesEcb = 1,
+    AesEcb = HostConstants.AesEcb,
     /// <summary>Unpadded AES-CBC using the build's fixed key width.</summary>
-    AesCbc,
+    AesCbc = HostConstants.AesCbc,
     /// <summary>AES counter mode.</summary>
-    AesCtr,
+    AesCtr = HostConstants.AesCtr,
     /// <summary>AES output feedback.</summary>
-    AesOfb,
+    AesOfb = HostConstants.AesOfb,
     /// <summary>One AES block with runtime key-width selection.</summary>
-    AesDynamicBlock,
+    AesDynamicBlock = HostConstants.AesDynamicBlock,
     /// <summary>Unpadded AES-CBC with runtime key-width selection.</summary>
-    AesDynamicCbc,
+    AesDynamicCbc = HostConstants.AesDynamicCbc,
     /// <summary>One DES or TDEA block.</summary>
-    DesEcb,
+    DesEcb = HostConstants.DesEcb,
     /// <summary>Unpadded DES or TDEA CBC.</summary>
-    DesCbc,
+    DesCbc = HostConstants.DesCbc,
     /// <summary>Unpadded CBC with the inverse block operation.</summary>
-    DesCbcInverse,
+    DesCbcInverse = HostConstants.DesCbcInverse,
     /// <summary>DES or TDEA counter mode.</summary>
-    DesCtr,
+    DesCtr = HostConstants.DesCtr,
     /// <summary>DES or TDEA output feedback.</summary>
-    DesOfb,
+    DesOfb = HostConstants.DesOfb,
     /// <summary>One-bit cipher feedback, most significant bit first.</summary>
-    DesCfb1,
+    DesCfb1 = HostConstants.DesCfb1,
     /// <summary>Eight-bit cipher feedback.</summary>
-    DesCfb8,
+    DesCfb8 = HostConstants.DesCfb8,
     /// <summary>64-bit cipher feedback. A partial final segment ends the message.</summary>
-    DesCfb64,
+    DesCfb64 = HostConstants.DesCfb64,
     /// <summary>One Blowfish block for legacy interoperability.</summary>
-    BlowfishEcb,
+    BlowfishEcb = HostConstants.BlowfishEcb,
     /// <summary>Unpadded Blowfish CBC decryption.</summary>
-    BlowfishCbc,
+    BlowfishCbc = HostConstants.BlowfishCbc,
 }
 
 /// <summary>Direction selected for the lifetime of a cipher.</summary>
 public enum CipherDirection : uint
 {
     /// <summary>Transform plaintext to ciphertext.</summary>
-    Encrypt = 1,
+    Encrypt = HostConstants.Encrypt,
     /// <summary>Transform ciphertext to plaintext.</summary>
-    Decrypt = 2,
+    Decrypt = HostConstants.Decrypt,
 }
 
 /// <summary>Transform caller-owned bytes in place with a private native key schedule.</summary>

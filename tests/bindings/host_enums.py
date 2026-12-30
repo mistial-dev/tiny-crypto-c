@@ -260,6 +260,10 @@ def check_values(test, bindings):
     test.assertEqual({key: getattr(crypto, key) for key in gzip}, gzip)
     test.assertEqual({normalized(key.removeprefix("GZIP_")): value for key, value in gzip.items()},
                      {normalized(key): value for key, value in managed_sizes("Gzip.cs").items()})
+    test.assertEqual(managed_sizes("PivCvc.cs")["LayoutEntries"],
+                     groups["PIV_CVC_LAYOUT_ENTRIES"]["PIV_CVC_LAYOUT_ENTRIES"])
+    test.assertEqual(managed_sizes("ParseLimits.cs")["Work"],
+                     groups["VALIDATION_WORK_DEFAULT"]["VALIDATION_WORK_DEFAULT"])
     bounds = groups["VALIDATION_MAX_ANCHORS"]
     validation = managed_sizes("Validation.cs")
     for field in ("Anchors", "Candidates", "Crls", "Parts"):

@@ -10,9 +10,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum Blake2Algorithm : uint
 {
     /// <summary>Accepts up to 64 key bytes and 1 to 64 digest bytes.</summary>
-    Blake2b = 7,
+    Blake2b = HostConstants.Blake2B,
     /// <summary>Accepts up to 32 key bytes and 1 to 32 digest bytes.</summary>
-    Blake2s = 8
+    Blake2s = HostConstants.Blake2S,
 }
 
 /// <summary>Hashes successive chunks of one message using an exclusively owned native workspace.</summary>

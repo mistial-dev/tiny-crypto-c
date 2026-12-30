@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum An10922Algorithm : uint
 {
     /// <summary>AES with a 16-byte key.</summary>
-    Aes128 = 1,
+    Aes128 = HostConstants.An10922Aes128,
     /// <summary>Two-key TDEA with a 16-byte key.</summary>
-    Tdea2Key = 2,
+    Tdea2Key = HostConstants.An10922Tdea2Key,
     /// <summary>Three-key TDEA with a 24-byte key.</summary>
-    Tdea3Key = 3,
+    Tdea3Key = HostConstants.An10922Tdea3Key,
 }
 
 /// <summary>NXP AN10922 symmetric key diversification.</summary>

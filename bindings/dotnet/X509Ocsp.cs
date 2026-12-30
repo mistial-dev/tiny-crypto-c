@@ -117,7 +117,7 @@ public static unsafe partial class X509
         fixed (byte* random = nonce)
         fixed (byte* output = destination)
         {
-            NativeWorkspace encoded = new() { Data = output, Capacity = (nuint)destination.Length };
+            NativeWorkspace encoded = new(output, destination.Length);
             nuint size;
             int status = NativeCrypto.TC_FFI_x509_ocsp_request_write(hash, new(name, issuerNameHash.Length),
                 new(key, issuerKeyHash.Length), new(number, serial.Length), new(random, nonce.Length), encoded, &size);

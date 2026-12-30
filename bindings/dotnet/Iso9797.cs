@@ -10,22 +10,22 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum Iso9797Algorithm : uint
 {
     /// <summary>Algorithm 1 with a 16- or 24-byte TDEA key bundle.</summary>
-    Algorithm1 = 1,
+    Algorithm1 = HostConstants.Iso9797Alg1,
     /// <summary>Algorithm 3, the retail MAC with a 16-byte key bundle.</summary>
-    Algorithm3 = 3,
+    Algorithm3 = HostConstants.Iso9797Alg3,
     /// <summary>Three-key extension of Algorithm 3 with a 24-byte key bundle.</summary>
-    Algorithm3ThreeKeyExtension = 0x103,
+    Algorithm3ThreeKeyExtension = HostConstants.Iso9797Alg33KeyExtension,
 }
 
 /// <summary>ISO 9797-1 padding for eight-byte blocks.</summary>
 public enum Iso9797Padding : uint
 {
     /// <summary>Require a nonempty message of complete blocks.</summary>
-    None = 0,
+    None = HostConstants.Iso9797PadNone,
     /// <summary>Pad a partial or empty block with zeros.</summary>
-    Method1 = 1,
+    Method1 = HostConstants.Iso9797Pad1,
     /// <summary>Append 0x80 and then zeros to a block boundary.</summary>
-    Method2 = 2,
+    Method2 = HostConstants.Iso9797Pad2,
 }
 
 /// <summary>One-shot ISO 9797-1 authentication for legacy protocols.</summary>

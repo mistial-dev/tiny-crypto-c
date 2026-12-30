@@ -12,11 +12,11 @@ public enum RevocationPolicy : uint
 {
     /// <summary>Require complete revocation evidence. A certificate with noRevAvail
     /// (RFC 9608) has none, so it passes with revocation unchecked.</summary>
-    Required = 0,
+    Required = HostConstants.RevocationRequired,
     /// <summary>Check available evidence and report incomplete coverage.</summary>
-    WhenAvailable = 1,
+    WhenAvailable = HostConstants.RevocationWhenAvailable,
     /// <summary>As Required, and a certificate with noRevAvail needs evidence too.</summary>
-    RequiredForAll = 2
+    RequiredForAll = HostConstants.RevocationRequiredForAll,
 }
 
 /// <summary>Exceptions for one validation call. Certificate and card validation accept
@@ -25,15 +25,15 @@ public enum RevocationPolicy : uint
 public enum ValidationCompatibility : uint
 {
     /// <summary>Require numbered CRLs, DER CMS framing and attributes, and NULL rsaEncryption parameters.</summary>
-    Strict = 0,
+    Strict = HostConstants.CompatStrict,
     /// <summary>Allow ordering unnumbered CRLs by thisUpdate.</summary>
-    CrlThisUpdate = 1,
+    CrlThisUpdate = HostConstants.CompatCrlThisUpdate,
     /// <summary>Allow BER framing of the CMS envelope.</summary>
-    CmsBerEnvelope = 2,
+    CmsBerEnvelope = HostConstants.CompatCmsBerEnvelope,
     /// <summary>Accept the received order of definite-length signed attributes.</summary>
-    CmsBerAttributes = 4,
+    CmsBerAttributes = HostConstants.CompatCmsBerAttributes,
     /// <summary>Allow omitted rsaEncryption parameters in CMS.</summary>
-    CmsAbsentRsaParameters = 8
+    CmsAbsentRsaParameters = HostConstants.CompatCmsAbsentRsaParameters,
 }
 
 /// <summary>Exceptions to the default certificate checks. Each one accepts paths that the defaults
@@ -223,24 +223,24 @@ public readonly record struct ValidationReport(nuint? AnchorIndex, bool Revocati
 public enum CardProfile : uint
 {
     /// <summary>Federal PIV.</summary>
-    Piv,
+    Piv = HostConstants.CardPiv,
     /// <summary>Legacy TWIC.</summary>
-    TwicLegacy,
+    TwicLegacy = HostConstants.CardTwicLegacy,
     /// <summary>NEXGEN TWIC.</summary>
-    TwicNexgen,
+    TwicNexgen = HostConstants.CardTwicNexgen,
     /// <summary>PIV-Interoperable.</summary>
-    PivI,
+    PivI = HostConstants.CardPivi,
     /// <summary>Commercial Identity Verification.</summary>
-    Civ
+    Civ = HostConstants.CardCiv,
 }
 
 /// <summary>Key reference of the certificate under validation.</summary>
 public enum CardKey : uint
 {
     /// <summary>Requires the CHUID GUID and an empty purpose.</summary>
-    PivAuthentication = 0x9a,
+    PivAuthentication = HostConstants.CardKeyPivAuthentication,
     /// <summary>Uses the selected profile's card authentication EKU rules.</summary>
-    CardAuthentication = 0x9e
+    CardAuthentication = HostConstants.CardKeyCardAuthentication,
 }
 
 /// <summary>Identifiers borrow the original DER certificate. Empty spans represent absent fields.</summary>

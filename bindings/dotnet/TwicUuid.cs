@@ -34,7 +34,7 @@ public static unsafe class TwicUuid
         NativeAbi.CheckAbi();
         fixed (byte* output = destination)
         {
-            NativeWorkspace buffer = new() { Data = output, Capacity = (nuint)destination.Length };
+            NativeWorkspace buffer = new(output, destination.Length);
             NativeCrypto.CheckIdentity(NativeCrypto.TC_FFI_twic_uuid_write(number, buffer));
         }
     }

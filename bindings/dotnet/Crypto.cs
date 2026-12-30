@@ -10,17 +10,17 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum DigestAlgorithm : uint
 {
     /// <summary>SHA-1, with a 20-byte digest. Use only when required for interoperability.</summary>
-    Sha1 = 1,
+    Sha1 = HostConstants.Sha1,
     /// <summary>SHA-224, with a 28-byte digest.</summary>
-    Sha224,
+    Sha224 = HostConstants.Sha224,
     /// <summary>SHA-256, with a 32-byte digest.</summary>
-    Sha256,
+    Sha256 = HostConstants.Sha256,
     /// <summary>SHA-384, with a 48-byte digest.</summary>
-    Sha384,
+    Sha384 = HostConstants.Sha384,
     /// <summary>SHA-512, with a 64-byte digest.</summary>
-    Sha512,
+    Sha512 = HostConstants.Sha512,
     /// <summary>MD5 for legacy checksums only.</summary>
-    Md5,
+    Md5 = HostConstants.Md5,
 }
 
 /// <summary>Computes one-shot digests using the full native profile.</summary>
@@ -65,19 +65,19 @@ public static unsafe class Digest
 public enum EcCurve : uint
 {
     /// <summary>NIST P-192. Use only when required for interoperability.</summary>
-    P192 = 192,
+    P192 = HostConstants.P192,
     /// <summary>NIST P-256.</summary>
-    P256 = 256,
+    P256 = HostConstants.P256,
     /// <summary>NIST P-384.</summary>
-    P384 = 384,
+    P384 = HostConstants.P384,
     /// <summary>NIST P-521.</summary>
-    P521 = 521,
+    P521 = HostConstants.P521,
     /// <summary>brainpoolP256r1.</summary>
-    BrainpoolP256 = 1256,
+    BrainpoolP256 = HostConstants.BrainpoolP256,
     /// <summary>brainpoolP384r1.</summary>
-    BrainpoolP384 = 1384,
+    BrainpoolP384 = HostConstants.BrainpoolP384,
     /// <summary>brainpoolP512r1.</summary>
-    BrainpoolP512 = 1512,
+    BrainpoolP512 = HostConstants.BrainpoolP512,
 }
 
 /// <summary>Signs and verifies precomputed digests using ECDSA.</summary>

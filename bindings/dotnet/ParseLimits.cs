@@ -40,5 +40,5 @@ internal static class ParsedFields
 internal static class ValidationDefaults
 {
     // Work allowance of the validation, card check and inventory calls when the caller gives none.
-    internal const int Work = 200_000_000;
+    internal const int Work = HostConstants.ValidationWorkDefault;
 }

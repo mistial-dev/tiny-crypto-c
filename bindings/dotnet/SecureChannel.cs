@@ -36,10 +36,13 @@ internal unsafe struct NativeBuffer(byte* data, int capacity)
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeWorkspace
+internal unsafe struct NativeWorkspace(void* data, int capacity)
 {
-    internal void* Data;
-    internal nuint Capacity;
+    internal void* Data = data;
+    internal nuint Capacity = (nuint)capacity;
+
+    internal NativeWorkspace(void* data, nuint capacity)
+        : this(data, 0) => Capacity = capacity;
 }
 
 internal static unsafe partial class NativeAbi
@@ -146,7 +149,7 @@ internal sealed unsafe class NativeWorkspaceStorage : SafeHandleZeroOrMinusOneIs
     }
 
     internal NativeWorkspace View() =>
-        new() { Data = (void*)DangerousGetHandle(), Capacity = capacity };
+        new((void*)DangerousGetHandle(), capacity);
 
     protected override bool ReleaseHandle()
     {
@@ -165,13 +168,13 @@ internal interface ISecureChannelPolicy : IDisposable
 public enum SecureMessageOperation : uint
 {
     /// <summary>Host protection of a clear command body.</summary>
-    ProtectCommand = 1,
+    ProtectCommand = HostConstants.ScpCommandProtect,
     /// <summary>Card authentication and decryption of a received command body.</summary>
-    UnprotectCommand,
+    UnprotectCommand = HostConstants.ScpCommandUnprotect,
     /// <summary>Card protection of a clear response body.</summary>
-    ProtectResponse,
+    ProtectResponse = HostConstants.ScpResponseProtect,
     /// <summary>Host authentication and decryption of a received response body.</summary>
-    UnprotectResponse,
+    UnprotectResponse = HostConstants.ScpResponseUnprotect,
 }
 
 internal sealed unsafe class SecureChannelSession(

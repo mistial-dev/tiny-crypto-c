@@ -10,13 +10,13 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum AeadMode : uint
 {
     /// <summary>Galois/Counter Mode.</summary>
-    Gcm = 1,
+    Gcm = HostConstants.AesGcm,
     /// <summary>Counter with CBC-MAC.</summary>
-    Ccm,
+    Ccm = HostConstants.AesCcm,
     /// <summary>EAX.</summary>
-    Eax,
+    Eax = HostConstants.AesEax,
     /// <summary>C12.22 header as nonce, empty AAD, four-byte tag and shortTag enabled.</summary>
-    EaxPrime,
+    EaxPrime = HostConstants.AesEaxPrime,
 }
 
 /// <summary>Use a unique nonce per key and a fixed protocol tag length.</summary>

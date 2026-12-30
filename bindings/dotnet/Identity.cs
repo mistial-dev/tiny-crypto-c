@@ -61,13 +61,13 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
 public enum ChuidProfile : uint
 {
     /// <summary>SP 800-73-5 PIV.</summary>
-    Piv = 0,
+    Piv = HostConstants.ChuidPiv,
     /// <summary>Signed TWIC.</summary>
-    TwicSigned = 1,
+    TwicSigned = HostConstants.ChuidTwicSigned,
     /// <summary>Unsigned TWIC.</summary>
-    TwicUnsigned = 2,
+    TwicUnsigned = HostConstants.ChuidTwicUnsigned,
     /// <summary>SP 800-73-4 with optional legacy fields.</summary>
-    PivSp800_73_4 = 3
+    PivSp800_73_4 = HostConstants.ChuidPivSp800734,
 }
 
 /// <summary>Unverified CHUID fields. Keep the input unchanged while using these spans.</summary>

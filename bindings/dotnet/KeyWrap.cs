@@ -10,9 +10,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum KeyWrapMode : uint
 {
     /// <summary>RFC 3394, at least two complete eight-byte blocks.</summary>
-    Kw = 1,
+    Kw = HostConstants.AesKw,
     /// <summary>RFC 5649, padded key wrapping.</summary>
-    Kwp = 2,
+    Kwp = HostConstants.AesKwp,
 }
 
 /// <summary>Wrap and authenticate key material. All sizes are in bytes.</summary>

@@ -12,28 +12,28 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum Scp11Curve : uint
 {
     /// <summary>NIST P-256.</summary>
-    P256 = 256,
+    P256 = HostConstants.P256,
     /// <summary>NIST P-384.</summary>
-    P384 = 384,
+    P384 = HostConstants.P384,
     /// <summary>NIST P-521.</summary>
-    P521 = 521,
+    P521 = HostConstants.P521,
     /// <summary>brainpoolP256r1.</summary>
-    BrainpoolP256 = 1256,
+    BrainpoolP256 = HostConstants.BrainpoolP256,
     /// <summary>brainpoolP384r1.</summary>
-    BrainpoolP384 = 1384,
+    BrainpoolP384 = HostConstants.BrainpoolP384,
     /// <summary>brainpoolP512r1.</summary>
-    BrainpoolP512 = 1512,
+    BrainpoolP512 = HostConstants.BrainpoolP512,
 }
 
 /// <summary>The SCP11 authentication variant.</summary>
 public enum Scp11Variant : uint
 {
     /// <summary>Mutual authentication with host and card static credentials.</summary>
-    A = 0x11,
+    A = HostConstants.Scp11A,
     /// <summary>Card authentication without a host static credential.</summary>
-    B = 0x12,
+    B = HostConstants.Scp11B,
     /// <summary>Mutual authentication using a static card key and card-side command authorization.</summary>
-    C = 0x13,
+    C = HostConstants.Scp11C,
 }
 
 /// <summary>The GlobalPlatform parameters written into an SCP11 authentication command.</summary>
@@ -343,7 +343,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
             int status = Scp11Native.TC_FFI_scp11_derive_keys((uint)curve, (uint)variant, (uint)role,
                 new(local, staticPrivate.Length), new(ephemeral, ephemeralPrivate.Length),
                 new(peer, peerStatic.Length), new(remote, peerEphemeral.Length),
-                new(info, sharedInfo.Length), new() { Data = target, Capacity = (nuint)output.Length }, budget);
+                new(info, sharedInfo.Length), new(target, output.Length), budget);
             if (status != FfiStatus.Ok)
                 throw Scp11Exception.From("Derive SCP11 keys", status);
         }
@@ -507,7 +507,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
             buffer = new byte[checked((int)written)];
             fixed (byte* output = buffer)
             {
-                NativeWorkspace prepared = new() { Data = output, Capacity = (nuint)buffer.Length };
+                NativeWorkspace prepared = new(output, buffer.Length);
                 status = Scp11Native.TC_FFI_scp11_auth_command(&request, &prepared, &written);
             }
             if (status != FfiStatus.Ok)
@@ -678,7 +678,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
                     CardPublic = new(point, publicPoint.Length),
                 };
                 NativeWorkspace workspace = scratch.View();
-                NativeWorkspace reply = new() { Data = output, Capacity = (nuint)response.Length };
+                NativeWorkspace reply = new(output, response.Length);
                 status = Scp11Native.TC_FFI_scp11_card_reply(
                     &active, &elliptic, &configuration, &request,
                     session.policy == null ? null : session.policy.Descriptor,

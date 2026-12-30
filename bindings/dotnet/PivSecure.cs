@@ -55,7 +55,7 @@ public sealed unsafe partial class PivLink
                 fixed (byte* host = hostId, data = peer)
                     FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_sm_key_request(&job, suite,
                         new(host, hostId.Length), &descriptor,
-                        new() { Data = data, Capacity = (nuint)peer.Length }, &written), "PIV key request"), "PIV key request");
+                        new(data, peer.Length), &written), "PIV key request"), "PIV key request");
                 int tag = suite == PivSmSuite.Cs2 ? 17 : 25;
                 return new(peer.AsMemory(tag + 16, checked((int)written) - tag - 16),
                     peer.AsMemory(1, tag - 1), peer.AsMemory(tag, 16), peer[0]);
@@ -141,7 +141,7 @@ public sealed unsafe partial class PivLink
             {
                 fixed (byte* data = row)
                     FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_discovery_get(&job, profile,
-                        new() { Data = data, Capacity = (nuint)row.Length }), "PIV discovery"), "PIV discovery");
+                        new(data, row.Length)), "PIV discovery"), "PIV discovery");
                 return new(row.AsMemory(0, 11), (PivPinPolicy)row[11], (PivPinPreference)row[12], row[13] != 0);
             }
             finally { Exit(); }

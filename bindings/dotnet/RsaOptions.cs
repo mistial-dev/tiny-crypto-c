@@ -124,7 +124,7 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
             Check(NativeCrypto.TC_FFI_rsa_execute(Operation, parts,
                 (nuint)key.Length, Hash, Mgf, SaltLength, new(label, Label.Length), Attempts,
                 AnyOdd ? 1u : 0u, new(data, input.Length),
-                new NativeWorkspace { Data = destination, Capacity = (nuint)output.Length },
+                new NativeWorkspace(destination, output.Length),
                 &written, &descriptor, budget));
         return checked((int)written);
     }

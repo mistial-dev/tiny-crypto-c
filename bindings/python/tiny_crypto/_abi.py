@@ -75,7 +75,7 @@ _PIV_CONTAINER = (_Span, ffi.c_uint32, *_PARSE_LAYOUT)
 _CVC_CHAIN = (_Span, _Span, _Span, _Span, ffi.c_uint32)
 
 
-_CVC_LAYOUT = ffi.c_size_t * 22
+_CVC_LAYOUT = ffi.c_size_t * _Host.PIV_CVC_LAYOUT_ENTRIES
 
 
 _DER_LAYOUT_ENTRIES = 17

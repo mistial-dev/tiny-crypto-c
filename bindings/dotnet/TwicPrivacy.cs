@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum TwicKeyEncoding : uint
 {
     /// <summary>Complete binary DFC101 container.</summary>
-    Card = 0,
+    Card = HostConstants.TwicTpkCard,
     /// <summary>Hexadecimal ZTA field from the decoded barcode.</summary>
-    BarcodeHex = 1,
+    BarcodeHex = HostConstants.TwicTpkBarcodeHex,
     /// <summary>Binary C0, C1 and C2 fields after removing the enclosing tag and length.</summary>
-    Contents = 2
+    Contents = HostConstants.TwicTpkContents,
 }
 
 /// <summary>Read a TWIC Privacy Key and transform a TWIC private object in place.</summary>
@@ -41,7 +41,7 @@ public static unsafe class TwicPrivacy
         fixed (byte* data = input)
         fixed (byte* output = key)
         {
-            NativeWorkspace destination = new() { Data = output, Capacity = (nuint)key.Length };
+            NativeWorkspace destination = new(output, key.Length);
             FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_twic_tpk_read(
                 new NativeBytes(data, input.Length), encoding, destination), "TWIC privacy key",
                 outputLimit: key.Length < KeySize);
@@ -68,7 +68,7 @@ public static unsafe class TwicPrivacy
         fixed (byte* data = buffer)
         {
             nuint written;
-            NativeWorkspace output = new() { Data = data, Capacity = (nuint)buffer.Length };
+            NativeWorkspace output = new(data, buffer.Length);
             FfiStatus.Check(NativeCrypto.TC_FFI_twic_object_encrypt(new NativeBytes(bytes, key.Length),
                 output, (nuint)plaintextLength, &written), "TWIC object encryption", outputLimit: true);
             return checked((int)written);
@@ -92,7 +92,7 @@ public static unsafe class TwicPrivacy
         fixed (byte* data = ciphertext)
         {
             nuint written;
-            NativeWorkspace output = new() { Data = data, Capacity = (nuint)ciphertext.Length };
+            NativeWorkspace output = new(data, ciphertext.Length);
             FfiStatus.Check(NativeCrypto.TC_FFI_twic_object_decrypt(new NativeBytes(bytes, key.Length),
                 output, &written), "TWIC object decryption");
             return checked((int)written);

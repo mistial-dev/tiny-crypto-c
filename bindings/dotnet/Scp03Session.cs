@@ -299,7 +299,7 @@ public sealed unsafe class Scp03Session : ScpAesSession
                     Host = new(host, hostChallenge.Length),
                     Card = new(card, cardChallenge.Length),
                 };
-                NativeWorkspace cryptogram = new() { Data = result, Capacity = (nuint)output.Length };
+                NativeWorkspace cryptogram = new(result, output.Length);
                 session.state.Check(Scp03Native.TC_FFI_scp03_card_begin(
                     &workspace, &configuration, &challenges, &cryptogram, &count), "SCP03 card begin");
             }
@@ -357,7 +357,7 @@ public sealed unsafe class Scp03Session : ScpAesSession
             nuint written;
             fixed (byte* result = output)
             {
-                NativeWorkspace body = new() { Data = result, Capacity = (nuint)output.Length };
+                NativeWorkspace body = new(result, output.Length);
                 state.Check(Scp03Native.TC_FFI_scp03_host_external_command(
                     &workspace, cla, checked((byte)securityLevel), &body, &written), "SCP03 EXTERNAL AUTHENTICATE command");
             }

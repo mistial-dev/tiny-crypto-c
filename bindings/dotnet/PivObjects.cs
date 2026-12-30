@@ -541,7 +541,7 @@ public readonly unsafe ref struct PivCertificate
         fixed (nuint* work = &remaining)
         fixed (nuint* fields = row)
         {
-            NativeWorkspace der = new() { Data = output, Capacity = (nuint)destination.Length };
+            NativeWorkspace der = new(output, destination.Length);
             FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_piv_certificate_decode(new(input, container.Length),
                 profile, maxCertificateBytes, work, der, fields, (nuint)row.Length), "PIV certificate");
         }

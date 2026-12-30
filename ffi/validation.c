@@ -1036,11 +1036,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_content_signer_validate(TC_FFI_bytes signer, uint
 }
 
 #if TC_ENABLE_PIV_CVC || HOST_CVC_CHAIN
-enum { CVC_ENTRIES = 22 };
 
 static TC_bytes cvc_output(size_t* layout)
 {
-  return (TC_bytes){(const uint8_t*)layout, CVC_ENTRIES * sizeof *layout};
+  return (TC_bytes){(const uint8_t*)layout, TC_FFI_PIV_CVC_LAYOUT_ENTRIES * sizeof *layout};
 }
 
 static void cvc_fields(TC_FFI_bytes card, const TC_PIV_CVC* view, size_t* layout)
@@ -1064,7 +1063,7 @@ static void cvc_fields(TC_FFI_bytes card, const TC_PIV_CVC* view, size_t* layout
 int32_t TC_FFI_CALL TC_FFI_piv_cvc_read(TC_FFI_bytes card, size_t* layout, size_t capacity)
 {
 #if TC_ENABLE_PIV_CVC
-  if (capacity < CVC_ENTRIES)
+  if (capacity < TC_FFI_PIV_CVC_LAYOUT_ENTRIES)
     return TC_FFI_LIMIT;
   const TC_bytes input = ffi_bytes(card);
   const TC_bytes output = cvc_output(layout);
@@ -1090,7 +1089,7 @@ static int32_t cvc_inputs(TC_FFI_bytes card, TC_FFI_bytes intermediate, TC_FFI_b
 {
   const TC_bytes inputs[] = {ffi_bytes(card), ffi_bytes(intermediate), ffi_bytes(expected_uuid),
                              ffi_bytes(signer)};
-  if (capacity < CVC_ENTRIES)
+  if (capacity < TC_FFI_PIV_CVC_LAYOUT_ENTRIES)
     return TC_FFI_LIMIT;
   if (!card.length || !signer.length || (expected_uuid.length && expected_uuid.length != 16) ||
       !tc_internal_writes_disjoint(writes, count, inputs, 4))

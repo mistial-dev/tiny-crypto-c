@@ -10,32 +10,32 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum MacOperation : uint
 {
     /// <summary>One-shot tag generation.</summary>
-    Generate = 1,
+    Generate = HostConstants.MacGenerate,
     /// <summary>One-shot tag verification.</summary>
-    Verify = 2,
+    Verify = HostConstants.MacVerify,
     /// <summary>Incremental tag generation.</summary>
-    Stream = 3,
+    Stream = HostConstants.MacStream,
 }
 
 /// <summary>Message authentication algorithms. Query each operation independently.</summary>
 public enum MacAlgorithm : uint
 {
     /// <summary>HMAC-SHA-1 for legacy protocols.</summary>
-    HmacSha1 = 1,
+    HmacSha1 = HostConstants.HmacSha1,
     /// <summary>HMAC-SHA-224.</summary>
-    HmacSha224,
+    HmacSha224 = HostConstants.HmacSha224,
     /// <summary>HMAC-SHA-256.</summary>
-    HmacSha256,
+    HmacSha256 = HostConstants.HmacSha256,
     /// <summary>HMAC-SHA-384.</summary>
-    HmacSha384,
+    HmacSha384 = HostConstants.HmacSha384,
     /// <summary>HMAC-SHA-512.</summary>
-    HmacSha512,
+    HmacSha512 = HostConstants.HmacSha512,
     /// <summary>AES-CMAC.</summary>
-    AesCmac,
+    AesCmac = HostConstants.AesCmac,
     /// <summary>DES or TDEA CMAC for legacy protocols.</summary>
-    DesCmac,
+    DesCmac = HostConstants.DesCmac,
     /// <summary>Dynamic AES-CMAC. Use IncrementalMac and Mac.Verify with full 16-byte tags.</summary>
-    AesDynamicCmac,
+    AesDynamicCmac = HostConstants.AesDynamicCmac,
 }
 
 /// <summary>Use the protocol's fixed tag length for generation and verification.</summary>

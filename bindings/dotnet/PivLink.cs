@@ -189,7 +189,7 @@ public sealed unsafe partial class PivLink : IDisposable
                 fixed (byte* data = response)
                 fixed (nuint* p = row)
                     FfiStatus.CheckEncoding(CardOutcome(&job, NativeCrypto.TC_FFI_piv_select(&job, application,
-                        allowTwicSubversion ? 1u : 0u, new() { Data = data, Capacity = (nuint)response.Length },
+                        allowTwicSubversion ? 1u : 0u, new(data, response.Length),
                         p, (nuint)row.Length), "PIV selection"), "PIV selection");
                 return new PivApplicationInfo(response, row);
             }
@@ -211,7 +211,7 @@ public sealed unsafe partial class PivLink : IDisposable
                 nuint length;
                 fixed (byte* id = tag, data = response)
                     FfiStatus.CheckEncoding(CardOutcome(&job, NativeCrypto.TC_FFI_piv_get_data(&job,
-                        new(id, tag.Length), new() { Data = data, Capacity = (nuint)response.Length },
+                        new(id, tag.Length), new(data, response.Length),
                         &length), "PIV object"), "PIV object");
                 return checked((int)length);
             }

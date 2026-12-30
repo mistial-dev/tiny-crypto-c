@@ -62,13 +62,13 @@ public enum ScpSecurityLevel : int
     /// <summary>No message protection.</summary>
     None = 0,
     /// <summary>Command MAC.</summary>
-    CommandMac = 0x01,
+    CommandMac = NativeConstants.ScpSecurityCMac,
     /// <summary>Command encryption.</summary>
-    CommandEncryption = 0x02,
+    CommandEncryption = NativeConstants.ScpSecurityCEncryption,
     /// <summary>Response MAC.</summary>
-    ResponseMac = 0x10,
+    ResponseMac = NativeConstants.ScpSecurityRMac,
     /// <summary>Response encryption.</summary>
-    ResponseEncryption = 0x20
+    ResponseEncryption = NativeConstants.ScpSecurityREncryption
 }
 
 /// <summary>Properties of a PIV catalog object.</summary>

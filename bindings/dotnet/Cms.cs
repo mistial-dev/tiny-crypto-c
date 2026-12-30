@@ -27,20 +27,20 @@ public sealed record CmsPath(byte[][] Certificates, nuint AnchorIndex, nuint Rem
 public enum CmsAttributeEncoding : uint
 {
     /// <summary>Require canonical DER lengths and SET OF order.</summary>
-    Der = 0,
+    Der = HostConstants.CmsAttributesDer,
     /// <summary>Accept definite BER lengths and preserve the recorded member order.</summary>
-    BerDefiniteOrder = 1
+    BerDefiniteOrder = HostConstants.CmsAttributesBerDefiniteOrder,
 }
 
 /// <summary>Attribute identifiers interpreted by the parser.</summary>
 public enum CmsAttributeOids : uint
 {
     /// <summary>Recognize content type, message digest, signing time, S/MIME capabilities and entryUUID.</summary>
-    Cms = 0,
+    Cms = HostConstants.CmsOidsCms,
     /// <summary>Include PIV signer name and FASC-N. Builds recognizing TWIC FASC-N reject it here.</summary>
-    Piv = 1,
+    Piv = HostConstants.CmsOidsPiv,
     /// <summary>Also recognize the TWIC FASC-N identifier.</summary>
-    PivTwic = 2
+    PivTwic = HostConstants.CmsOidsPivTwic,
 }
 
 /// <summary>Handling of attributes outside the selected identifiers.</summary>
@@ -48,11 +48,11 @@ public enum CmsOtherAttributes : uint
 {
     /// <summary>Accept cmsAlgorithmProtection, signingCertificate and signingCertificateV2.
     /// Signature verification compares them.</summary>
-    SkipListed = 0,
+    SkipListed = HostConstants.CmsOtherSkipListed,
     /// <summary>Reject every other attribute.</summary>
-    Reject = 1,
+    Reject = HostConstants.CmsOtherReject,
     /// <summary>Skip other well-formed attributes while preserving their signed encoding.</summary>
-    SkipAll = 2
+    SkipAll = HostConstants.CmsOtherSkipAll,
 }
 
 /// <summary>Borrowed CMS SignedData. Keep the input unchanged while using the views.</summary>

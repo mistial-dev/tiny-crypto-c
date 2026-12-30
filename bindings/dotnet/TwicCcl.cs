@@ -27,7 +27,7 @@ public static unsafe class TwicCcl
         fixed (byte* p = line)
         fixed (byte* output = bytes)
             Check(NativeCrypto.TC_FFI_twic_ccl_read(new(p, line.Length),
-                new() { Data = output, Capacity = (nuint)bytes.Length }));
+                new(output, bytes.Length)));
         return new TwicCclRecord(bytes);
     }
 

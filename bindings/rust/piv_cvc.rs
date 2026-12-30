@@ -14,7 +14,7 @@ use super::{
     validation::{CardProfile, Trust},
 };
 
-type Row = [usize; 22];
+type Row = [usize; ffi::TC_FFI_PIV_CVC_LAYOUT_ENTRIES as usize];
 
 /// Choose the curve negotiated for secure messaging.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

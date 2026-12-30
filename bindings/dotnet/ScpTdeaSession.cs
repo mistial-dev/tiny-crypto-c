@@ -8,9 +8,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum ScpTdeaProtocol : uint
 {
     /// <summary>Secure Channel Protocol 01.</summary>
-    Scp01 = 1,
+    Scp01 = HostConstants.Scp01,
     /// <summary>Secure Channel Protocol 02.</summary>
-    Scp02 = 2,
+    Scp02 = HostConstants.Scp02,
 }
 
 /// <summary>Static key material and the implementation option for a TDEA secure channel.</summary>
@@ -115,9 +115,9 @@ public sealed class ScpTdeaException : InvalidOperationException
 public enum ScpProof : uint
 {
     /// <summary>The host generated the proof.</summary>
-    Host = 1,
+    Host = HostConstants.ScpHost,
     /// <summary>The card generated the proof.</summary>
-    Card = 2,
+    Card = HostConstants.ScpCard,
 }
 
 /// <summary>Owns standalone SCP01 or SCP02 session keys. Dispose after checking the proofs.</summary>

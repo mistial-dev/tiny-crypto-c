@@ -31,6 +31,7 @@ RESULTS = {
 
 DETAILS = {
     "ABI_VERSION": "Expected host ABI major version. Check it before sharing records.",
+    "VALIDATION_WORK_DEFAULT": "Default work allowance of a validation, card check or inventory call.",
     "COMPAT_STRICT": "Use strict validation defaults for all compatibility options.",
     "COMPAT_CMS_BER_ATTRIBUTES": "Verify definite-length CMS signed attributes in their received order.",
     "COMPAT_CMS_BER_ENVELOPE": "Allow a BER CMS envelope independently of the signed attribute policy.",

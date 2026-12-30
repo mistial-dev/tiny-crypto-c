@@ -1765,6 +1765,9 @@ pub const TC_FFI_VALIDATION_MAX_CRLS: u32 = 128;
 /// Maximum number of parts in a validation request.
 pub const TC_FFI_VALIDATION_MAX_PARTS: u32 = 128;
 
+/// Default work allowance of a validation, card check or inventory call.
+pub const TC_FFI_VALIDATION_WORK_DEFAULT: u32 = 200000000;
+
 /// Trust inputs for one validation. Keep all DER arrays stable throughout the call.
 #[repr(C)]
 pub struct TC_FFI_trust {
@@ -2077,6 +2080,9 @@ pub struct TC_FFI_piv_card_evidence {
     /// Upper bound on the certificates read from an OCSP response.
     pub ocsp_max_certificates: usize,
 }
+
+/// Number of output entries in the PIV CVC layout.
+pub const TC_FFI_PIV_CVC_LAYOUT_ENTRIES: u32 = 22;
 
 /// Signer and content selection for CMS verification.
 #[repr(C)]
@@ -4981,7 +4987,8 @@ unsafe extern "C" {
         report: *mut TC_FFI_validation_report,
     ) -> i32;
     /// Read a complete PIV card verifiable certificate (7F21). All three CVC
-    /// calls take capacity in size_t entries. Only OK writes the 22 entries.
+    /// calls take capacity in size_t entries. Only OK writes the
+    /// TC_FFI_PIV_CVC_LAYOUT_ENTRIES entries.
     /// Ten offset/length pairs address the original card bytes: signed data,
     /// issuer, subject, curve OID, public key, signature algorithm OID, encoded
     /// parameters, signature, ECDSA r and s. Absence is SIZE_MAX/0. Key bits

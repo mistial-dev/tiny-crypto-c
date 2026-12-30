@@ -1742,6 +1742,8 @@ public static class HostConstants
     public const int PivCivPolicyBytes = 12;
     /// <summary>Number of output entries in the PIV CMS layout. See <c>TC_FFI_PIV_CMS_ENTRIES</c>.</summary>
     public const int PivCmsEntries = 71;
+    /// <summary>Number of output entries in the PIV CVC layout. See <c>TC_FFI_PIV_CVC_LAYOUT_ENTRIES</c>.</summary>
+    public const int PivCvcLayoutEntries = 22;
     /// <summary>Number of output entries in the PIV discovery layout. See <c>TC_FFI_PIV_DISCOVERY_ENTRIES</c>.</summary>
     public const int PivDiscoveryEntries = 5;
     /// <summary>Number of output entries in the PIV face layout. See <c>TC_FFI_PIV_FACE_ENTRIES</c>.</summary>
@@ -1924,6 +1926,8 @@ public static class HostConstants
     public const int ValidationMaxCrls = 128;
     /// <summary>Maximum number of parts in a validation request. See <c>TC_FFI_VALIDATION_MAX_PARTS</c>.</summary>
     public const int ValidationMaxParts = 128;
+    /// <summary>Default work allowance of a validation, card check or inventory call. See <c>TC_FFI_VALIDATION_WORK_DEFAULT</c>.</summary>
+    public const int ValidationWorkDefault = 200000000;
     /// <summary>Number of output entries in the X.509 AKI layout. See <c>TC_FFI_X509_AKI_ENTRIES</c>.</summary>
     public const int X509AkiEntries = 8;
     /// <summary>Number of output entries in the X.509 basic layout. See <c>TC_FFI_X509_BASIC_ENTRIES</c>.</summary>

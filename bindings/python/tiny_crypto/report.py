@@ -17,7 +17,7 @@ from ._session import (
 )
 from ._abi import _CVC_LAYOUT
 from ._core import (
-    Curve, ParseLimits, _borrowed_fields, _check, _entropy_source, _parse_limits,
+    _VALIDATION_WORK, Curve, ParseLimits, _borrowed_fields, _check, _entropy_source, _parse_limits,
     _validation_inputs, _validation_spans,
 )
 from .cms import PivCmsKind, _cms_signing_certificate_rule
@@ -163,7 +163,7 @@ class _PivInventoryMixin:
     @contextmanager
     def inventory(self, *, pool_bytes: int = _Native.PIV_INVENTORY_POOL_BYTES,
                   max_object_bytes: int = 0, include_pairing_code: bool = False,
-                  work: int = 200_000_000) -> Iterator[PivInventory]:
+                  work: int = _VALIDATION_WORK) -> Iterator[PivInventory]:
         """Read the selected application and wipe the pool when the context closes."""
         if type(include_pairing_code) is not bool:
             raise TypeError("expected a boolean pairing-code selection")
@@ -186,7 +186,7 @@ class _PivInventoryMixin:
     def prove_keys(
         self, keys: PivProofKeys, policy: PivKeyPolicy, required: Sequence[PivRequirementCheck],
         trust: Trust, *, piv_legacy: bool = False, pool_bytes: int = _Native.PIV_INVENTORY_POOL_BYTES,
-        revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
+        revocation: Revocation = Revocation.REQUIRED, work: int = _VALIDATION_WORK,
         proof_work: int = 0xffffffff, entropy: EntropySource = os.urandom,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
@@ -286,7 +286,7 @@ class _ReportMethods(_PathMethods):
         self, application: PivApplication, profile: CardProfile, responses: Sequence[PivResponse],
         required: Sequence[PivRequirementCheck], trust: Trust, at: datetime, *,
         contactless: bool = False, piv_legacy: bool = False,
-        revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
+        revocation: Revocation = Revocation.REQUIRED, work: int = _VALIDATION_WORK,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
         evidence: Optional[PivCardEvidence] = None,
@@ -338,7 +338,7 @@ class _ReportMethods(_PathMethods):
         signature_kind: PivCmsKind = PivCmsKind.BIOMETRIC, require_current: bool = True,
         security: Optional[bytes] = None, objects: Optional[Sequence[tuple[int, bytes]]] = None,
         single_digest: bool = False, unsigned_chuid: bool = False,
-        revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
+        revocation: Revocation = Revocation.REQUIRED, work: int = _VALIDATION_WORK,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
     ) -> CertificateReport:
@@ -378,7 +378,7 @@ class _ReportMethods(_PathMethods):
                                     profile: CardProfile, revocation: Revocation = Revocation.REQUIRED,
                                     purpose: bytes = b"", key_usage: int = 0,
                                     compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
-                                    work: int = 200_000_000) -> CertificateReport:
+                                    work: int = _VALIDATION_WORK) -> CertificateReport:
         """Check the content-signing certificate and its path for this card profile."""
         if not isinstance(profile, CardProfile):
             raise TypeError("expected a CardProfile")
@@ -391,7 +391,7 @@ class _ReportMethods(_PathMethods):
                          revocation: Revocation = Revocation.REQUIRED,
                          purpose: bytes = b"", key_usage: int = 0,
                          compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
-                         work: int = 200_000_000) -> PivCvcReport:
+                         work: int = _VALIDATION_WORK) -> PivCvcReport:
         """Validate the signer and card chain. Supply a 16-byte expected_uuid to bind the card."""
         if not isinstance(profile, CardProfile):
             raise TypeError("expected a CardProfile")

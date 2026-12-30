@@ -19,7 +19,7 @@ public enum PivCvcRole : byte
 /// Keep the encoded certificate unchanged while reading these fields.</summary>
 public readonly unsafe ref struct PivCvc
 {
-    internal const int LayoutEntries = 22;
+    internal const int LayoutEntries = HostConstants.PivCvcLayoutEntries;
 
     /// <summary>Original bytes covered by the signature.</summary>
     public ReadOnlySpan<byte> SignedData { get; }

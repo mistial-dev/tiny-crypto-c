@@ -257,7 +257,7 @@ public static unsafe partial class Validation
             fixed (nuint* layout = row)
                 FfiStatus.Check(NativeCrypto.TC_FFI_piv_card_crl_targets(
                     application, profile, includeRetired ? 1u : 0u, responses, data, count,
-                    limits.Native, limits.Work, scratch, new NativeWorkspace { Data = bytes, Capacity = (nuint)capacity },
+                    limits.Native, limits.Work, scratch, new NativeWorkspace(bytes, capacity),
                     layout, (nuint)row.Length), "PIV CRL targets");
             if (row[0] > HostConstants.PivTargetsMax)
                 throw new InvalidOperationException("Invalid target count.");
