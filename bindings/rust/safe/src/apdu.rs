@@ -95,6 +95,26 @@ impl<'a> Command<'a> {
         self
     }
 
+    /// The class byte, CLA.
+    pub const fn class(&self) -> u8 {
+        self.class
+    }
+
+    /// The instruction byte, INS.
+    pub const fn instruction(&self) -> u8 {
+        self.instruction
+    }
+
+    /// The parameter bytes P1 and P2.
+    pub const fn parameters(&self) -> [u8; 2] {
+        self.parameters
+    }
+
+    /// The requested response length, or `None` for a command without Le.
+    pub const fn expected(&self) -> Option<core::num::NonZeroU32> {
+        core::num::NonZeroU32::new(self.expected)
+    }
+
     /// Borrow the command data field.
     pub const fn data(&self) -> &'a [u8] {
         self.data

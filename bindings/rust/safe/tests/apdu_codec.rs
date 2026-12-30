@@ -101,3 +101,18 @@ fn classifies_interindustry_statuses() {
         assert_eq!(StatusWord::from_bytes(bytes).classify(), class);
     }
 }
+
+#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+#[test]
+fn command_fields_are_readable() {
+    use tiny_crypto_rust::apdu::Command;
+
+    let header = Command::new(0x84, 0xca, [0x9f, 0x7f]);
+    assert_eq!(
+        (header.class(), header.instruction(), header.parameters()),
+        (0x84, 0xca, [0x9f, 0x7f])
+    );
+    assert_eq!(header.expected(), None);
+    let expected = core::num::NonZeroU32::new(5).unwrap();
+    assert_eq!(header.expecting(expected).expected(), Some(expected));
+}
