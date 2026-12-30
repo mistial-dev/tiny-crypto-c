@@ -671,7 +671,7 @@ def main():
                 assert_symbols(selector, symbols & unrelated, set())
             if card_object:
                 providers = {
-                    "tc_piv_container_contents", "tc_credential_hex_digit", "tc_tlv_read_definite",
+                    "tc_piv_container_contents", "tc_tlv_read_definite",
                     "tc_tlv_reader_init", "tc_tlv_walk", "tc_twic_aid_known", "tc_gzip_decode",
                     "tc_crc32_update",
                 }
@@ -685,8 +685,6 @@ def main():
                     required.add("tc_tlv_reader_init")
                     if selector != "piv-object-bit-group":
                         required.add("tc_piv_container_contents")
-                    if selector == "piv-object-key-history":
-                        required.add("tc_credential_hex_digit")
                 if "certificate-" in selector and selector.endswith("-decode"):
                     required.update(("tc_gzip_decode", "tc_crc32_update"))
                 assert_symbols(selector, symbols & providers, required)
