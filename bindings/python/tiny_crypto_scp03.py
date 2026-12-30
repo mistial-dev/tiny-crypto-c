@@ -12,7 +12,7 @@ import ctypes as ffi
 from dataclasses import dataclass, field
 
 from _tiny_crypto_session import (
-    Command, Proof, Status, _NativeSession, _SecureSession, _temporary_output, _output_bytes,
+    Command, Proof, Status, _NativeSession, _StatusError, _SecureSession, _temporary_output, _output_bytes,
     _Span, _Workspace, _bind_library, _buffer_view, _input, _check_layouts,
     _messaging_operations, _unsigned,
 )
@@ -49,13 +49,10 @@ class _Challenges(ffi.Structure):
     _fields_ = [("host", _Span), ("card", _Span)]
 
 
-class Scp03Error(RuntimeError):
+class Scp03Error(_StatusError):
     """A status returned by the native SCP03 implementation."""
 
-    def __init__(self, operation, status):
-        self.operation = operation
-        self.status = status
-        super().__init__(f"SCP03 {operation} failed with ABI status {status}")
+    _label = "SCP03"
 
 
 def _key_signatures():

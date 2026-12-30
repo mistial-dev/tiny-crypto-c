@@ -72,15 +72,15 @@ public sealed unsafe class Scp03Keys : IDisposable
         this.width = width;
         var size = Scp03Native.TC_FFI_scp03_keys_size();
         if (size == 0)
-            throw new Scp03Exception("SCP03 keys", FfiStatus.Unsupported);
+            throw Scp03Exception.From("SCP03 keys", FfiStatus.Unsupported);
         var storage = NativeWorkspaceStorage.CreateSession(size, 1, Scp03Native.TC_FFI_scp03_keys_clear,
             static status =>
             {
                 if (status != FfiStatus.Ok)
-                    throw new Scp03Exception("Initialize SCP03 keys", status);
+                    throw Scp03Exception.From("Initialize SCP03 keys", status);
             });
         state = new(storage, typeof(Scp03Keys).FullName, "SCP03",
-            static (operation, status, _) => new Scp03Exception(operation, status));
+            static (operation, status, _) => Scp03Exception.From(operation, status));
     }
 
     private static NativeWorkspace Buffer(byte* data, int length) =>
@@ -146,7 +146,7 @@ public sealed unsafe class Scp03Keys : IDisposable
                 new(key, encryption.Length), new(sequence, counter.Length), new(application, aid.Length),
                 Buffer(output, length));
             if (status != FfiStatus.Ok)
-                throw new Scp03Exception("Derive SCP03 card challenge", status);
+                throw Scp03Exception.From("Derive SCP03 card challenge", status);
         }
         return result;
     }

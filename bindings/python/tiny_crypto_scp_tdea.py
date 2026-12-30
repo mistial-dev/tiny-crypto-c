@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 from _tiny_crypto_session import (
-    Command, Proof, _NativeSession, _Span, _Workspace, _bind_library, _buffer_view, _input,
+    Command, Proof, _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view, _input,
     _check_layouts, _output_bytes, _temporary_output, _unsigned,
 )
 
@@ -57,13 +57,10 @@ class Challenges:
             _input(value)
 
 
-class ScpTdeaError(RuntimeError):
+class ScpTdeaError(_StatusError):
     """A native failure with its operation name and host ABI status."""
 
-    def __init__(self, operation, status):
-        self.operation = operation
-        self.status = status
-        super().__init__(f"SCP TDEA {operation} failed with ABI status {status}")
+    _label = "SCP TDEA"
 
 
 class _Configuration(ffi.Structure):

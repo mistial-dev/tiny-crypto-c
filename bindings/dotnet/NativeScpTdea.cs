@@ -63,7 +63,7 @@ internal static unsafe partial class NativeScpTdea
             TC_FFI_scp_tdea_session_clear, static status =>
             {
                 if (status != FfiStatus.Ok)
-                    throw new ScpTdeaException("Clear TDEA session storage", status);
+                    throw ScpTdeaException.From("Clear TDEA session storage", status);
             });
     }
 
@@ -330,7 +330,7 @@ internal static unsafe partial class NativeScpTdea
     {
         GC.KeepAlive(storage);
         if (status != FfiStatus.Ok)
-            throw new ScpTdeaException(operation, status);
+            throw ScpTdeaException.From(operation, status);
     }
 
     [LibraryImport(NativeAbi.Library)]

@@ -2483,6 +2483,23 @@ def check_piv_pin_outcomes(crypto):
         rejects(PivRefusedError, verify, link)
 
 
+def check_channel_error_types():
+    """A caller mistake keeps the channel type and also raises the standard one."""
+    from tiny_crypto_scp03 import Scp03Error
+    from tiny_crypto_scp11 import Scp11Error
+    from tiny_crypto_scp_tdea import ScpTdeaError
+    from tiny_crypto_osdp import OsdpError
+
+    for error_type in (Scp03Error, Scp11Error, ScpTdeaError, OsdpError):
+        for status, standard in ((ARGUMENT, ValueError), (UNSUPPORTED, NotImplementedError),
+                                 (LIMIT, OverflowError)):
+            error = error_type("operation", status)
+            expect("channel error types",
+                   (isinstance(error, error_type), isinstance(error, standard), error.status),
+                   (True, True, status))
+        expect("protocol failure type", type(error_type("operation", INVALID)), error_type)
+
+
 def check_callback_errors(crypto):
     """An exception raised in any callback reaches the caller unchanged."""
     from tiny_crypto import ApduFormat, PivApplication, TlvProfile, ParseLimits
@@ -6450,6 +6467,7 @@ def main():
         check_scp03_python(path, enabled)
         check_python_buffers()
         check_secret_repr()
+        check_channel_error_types()
         if args.mode == "full":
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))

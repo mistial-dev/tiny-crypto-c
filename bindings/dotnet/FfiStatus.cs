@@ -47,6 +47,13 @@ internal static class FfiStatus
             throw new ArgumentException($"The destination needs {required} bytes.", parameter);
     }
 
+    // Secure channels raise the library's standard types for caller mistakes and limits, and their
+    // own type for protocol and card outcomes.
+    internal static Exception ChannelFailure(int status, string operation,
+        Func<string, int, Exception> protocolError) => status is Argument or Unsupported or Limit
+            ? Failure(status, operation)
+            : protocolError(operation, status);
+
     internal static void Check(int status, string operation, bool outputLimit = false)
     {
         if (status != Ok)

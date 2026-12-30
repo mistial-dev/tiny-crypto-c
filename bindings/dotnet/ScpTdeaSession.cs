@@ -104,8 +104,11 @@ public sealed class ScpTdeaException : InvalidOperationException
         Status = status;
     }
 
-    /// <summary>The native FFI result. A value of 2 indicates a length or capacity limit.</summary>
+    /// <summary>The native FFI result.</summary>
     public int Status { get; }
+
+    internal static Exception From(string operation, int status) => FfiStatus.ChannelFailure(status,
+        operation, static (operation, status) => new ScpTdeaException(operation, status));
 }
 
 /// <summary>Identifies the sender of a secure channel authentication proof.</summary>

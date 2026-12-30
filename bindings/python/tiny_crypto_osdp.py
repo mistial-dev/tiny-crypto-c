@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from enum import IntEnum
 
 from _tiny_crypto_session import (
-    _NativeSession, _Span, _Workspace, _bind_library, _buffer_view,
+    _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view,
     _output_bytes, _temporary_output, _unsigned,
 )
 
@@ -25,13 +25,10 @@ class KeySource(IntEnum):
     """Select the installation key explicitly and pass an empty key argument."""
 
 
-class OsdpError(RuntimeError):
+class OsdpError(_StatusError):
     """OSDP operation failure. Inspect operation and status for the native result."""
 
-    def __init__(self, operation, status):
-        self.operation = operation
-        self.status = status
-        super().__init__(f"OSDP {operation} failed with ABI status {status}")
+    _label = "OSDP"
 
 
 _Session = ffi.POINTER(_Workspace)

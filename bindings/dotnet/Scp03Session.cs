@@ -14,6 +14,9 @@ public sealed class Scp03Exception(string operation, int status)
 {
     /// <summary>The native FFI result code for the failed operation.</summary>
     public int Status { get; } = status;
+
+    internal static Exception From(string operation, int status) => FfiStatus.ChannelFailure(status,
+        operation, static (operation, status) => new Scp03Exception(operation, status));
 }
 
 /// <summary>Provisioned SCP03 settings for starting host or card sessions.</summary>
@@ -190,15 +193,15 @@ public sealed unsafe class Scp03Session : IDisposable
         nuint size = Scp03Native.TC_FFI_scp03_session_size(keyLength);
         nuint alignment = Scp03Native.TC_FFI_scp03_session_alignment(keyLength);
         if (size == 0 || alignment == 0)
-            throw new Scp03Exception("SCP03 session initialization", FfiStatus.Unsupported);
+            throw Scp03Exception.From("SCP03 session initialization", FfiStatus.Unsupported);
         var storage = NativeWorkspaceStorage.CreateSession(size, alignment,
             Scp03Native.TC_FFI_scp03_session_clear, static status =>
             {
                 if (status != FfiStatus.Ok)
-                    throw new Scp03Exception("SCP03 session initialization", status);
+                    throw Scp03Exception.From("SCP03 session initialization", status);
             });
         state = new(storage, typeof(Scp03Session).FullName, "SCP03",
-            static (operation, status, _) => new Scp03Exception(operation, status));
+            static (operation, status, _) => Scp03Exception.From(operation, status));
     }
 
     internal static void CheckInputs(ReadOnlySpan<byte> encryption, ReadOnlySpan<byte> mac,

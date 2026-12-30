@@ -42,7 +42,7 @@ public readonly unsafe ref struct Scp11Transcript
     internal static void Check(string operation, int status)
     {
         if (status != FfiStatus.Ok)
-            throw new Scp11Exception(operation, status);
+            throw Scp11Exception.From(operation, status);
     }
 
     private static NativeWorkspace Output(byte* data, int length) =>

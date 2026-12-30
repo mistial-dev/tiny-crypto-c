@@ -29,8 +29,6 @@ internal static unsafe partial class Native
 
 internal static unsafe partial class Program
 {
-    private const int Limit = 2;
-    private const int Unsupported = 3;
     private const int Invalid = 4;
 
     private static void Main(string[] args)
@@ -421,7 +419,7 @@ internal static unsafe partial class Program
                 Scp11Session.PrepareHost(Scp11Curve.P256, parameters, generator);
                 throw new InvalidOperationException("Disabled SCP11 prepared a command.");
             }
-            catch (Scp11Exception error) when (error.Status == Unsupported)
+            catch (NotSupportedException)
             {
                 return;
             }
@@ -523,7 +521,7 @@ internal static unsafe partial class Program
                     cardChallenge, new byte[8]);
                 throw new InvalidOperationException("Disabled SCP03 initialized.");
             }
-            catch (Scp03Exception error) when (error.Status == Unsupported)
+            catch (NotSupportedException)
             {
                 return;
             }
@@ -553,7 +551,7 @@ internal static unsafe partial class Program
             host.ProtectCommand(ref securedHeader, "command"u8, protectedData[..1]);
             throw new InvalidOperationException("SCP03 accepted a short output buffer.");
         }
-        catch (Scp03Exception error) when (error.Status == Limit)
+        catch (OverflowException)
         {
             Require(securedHeader == header, "Failed SCP03 protection changed the command header.");
         }

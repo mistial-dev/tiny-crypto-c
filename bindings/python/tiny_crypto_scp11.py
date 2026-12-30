@@ -18,7 +18,7 @@ from tiny_crypto_constants import Host, Native
 
 from _tiny_crypto_session import (
     Status,
-    Command, _SecureSession, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
+    Command, _SecureSession, _StatusError, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
     _bytes, _check_layouts, _messaging_operations, _unsigned,
 )
 
@@ -134,13 +134,10 @@ class Parameters:
         _bytes(self.ca_klcc_id)
 
 
-class Scp11Error(RuntimeError):
+class Scp11Error(_StatusError):
     """A status reported by the native SCP11 implementation."""
 
-    def __init__(self, operation, status):
-        self.operation = operation
-        self.status = status
-        super().__init__(f"SCP11 {operation} failed with ABI status {status}")
+    _label = "SCP11"
 
 
 def _check(operation, status):

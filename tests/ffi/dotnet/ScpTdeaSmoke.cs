@@ -46,7 +46,7 @@ internal static class ScpTdeaSmoke
             host.BuildExternalAuthenticate(0x84, 3, proof[..15]);
             throw new InvalidOperationException("SCP accepted a short authentication buffer.");
         }
-        catch (ScpTdeaException error) when (error.Status == 2)
+        catch (OverflowException)
         {
         }
         var external = host.BuildExternalAuthenticate(0x84, 3, proof);
@@ -94,7 +94,7 @@ internal static class ScpTdeaSmoke
             host.ProtectCommand(command, wire);
             throw new InvalidOperationException("SCP reused an aborted session.");
         }
-        catch (ScpTdeaException error) when (error.Status == 1)
+        catch (ArgumentException)
         {
             Require(wire.SequenceEqual(previous));
         }

@@ -67,6 +67,36 @@ def _unsigned(value, maximum):
     return value
 
 
+# Statuses that report a caller mistake, with the standard type that describes it.
+_STANDARD_ERRORS = {Status.ARGUMENT: ValueError, Status.UNSUPPORTED: NotImplementedError,
+                    Status.LIMIT: OverflowError}
+_VARIANTS = {}
+
+
+class _StatusError(RuntimeError):
+    """A native channel status with its operation name.
+
+    Invalid arguments also raise ValueError, unavailable operations
+    NotImplementedError and exhausted limits OverflowError.
+    """
+
+    _label = "native"
+
+    def __new__(cls, operation, status):
+        standard = _STANDARD_ERRORS.get(status)
+        if standard is not None and not issubclass(cls, standard):
+            key = cls, standard
+            if key not in _VARIANTS:
+                _VARIANTS[key] = type(cls.__name__, (cls, standard), {})
+            cls = _VARIANTS[key]
+        return RuntimeError.__new__(cls, operation, status)
+
+    def __init__(self, operation, status):
+        self.operation = operation
+        self.status = status
+        RuntimeError.__init__(self, f"{self._label} {operation} failed with ABI status {status}")
+
+
 _BytesLike = Union[bytes, bytearray, memoryview]
 
 

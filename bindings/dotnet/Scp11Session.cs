@@ -46,7 +46,7 @@ public readonly record struct Scp11Parameters(Scp11Variant Variant, byte KeyVers
 
 /// <summary>Decide whether an authenticated SCP11 command may proceed.</summary>
 /// <remarks>
-/// The card session retains the delegate until disposal. Do not call into the session from this delegate. A rejection or exception aborts the session. An exception becomes the inner exception of the corresponding <see cref="Scp11Exception"/>.
+/// The card session retains the delegate until disposal. Do not call into the session from this delegate. A rejection or exception aborts the session. An exception reaches the caller of the protected operation unchanged.
 /// </remarks>
 /// <param name="header">The authenticated command header.</param>
 /// <param name="authenticatedData">Authenticated clear command body, borrowed for the duration of the call.</param>
@@ -62,6 +62,10 @@ public sealed class Scp11Exception(string operation, int status, Exception cause
 {
     /// <summary>The native FFI result code for the failed operation.</summary>
     public int Status { get; } = status;
+
+    internal static Exception From(string operation, int status, Exception cause = null) =>
+        FfiStatus.ChannelFailure(status, operation,
+            (operation, status) => new Scp11Exception(operation, status, cause));
 }
 
 /// <summary>The local endpoint for key agreement and messaging.</summary>
@@ -341,7 +345,7 @@ public sealed unsafe class Scp11Session : IDisposable
                 new(peer, peerStatic.Length), new(remote, peerEphemeral.Length),
                 new(info, sharedInfo.Length), new() { Data = target, Capacity = (nuint)output.Length }, budget);
             if (status != FfiStatus.Ok)
-                throw new Scp11Exception("Derive SCP11 keys", status);
+                throw Scp11Exception.From("Derive SCP11 keys", status);
         }
     }
 
@@ -428,19 +432,19 @@ public sealed unsafe class Scp11Session : IDisposable
         nuint size = Scp11Native.TC_FFI_scp11_session_size(keyLength);
         nuint alignment = Scp11Native.TC_FFI_scp11_session_alignment(keyLength);
         if (size == 0 || alignment == 0)
-            throw new Scp11Exception("SCP11 session storage", FfiStatus.Unsupported);
+            throw Scp11Exception.From("SCP11 session storage", FfiStatus.Unsupported);
         var storage = NativeWorkspaceStorage.CreateSession(size, alignment,
             Scp11Native.TC_FFI_scp11_session_clear, static status =>
             {
                 if (status != FfiStatus.Ok)
-                    throw new Scp11Exception("SCP11 session initialization", status);
+                    throw Scp11Exception.From("SCP11 session initialization", status);
             });
         try
         {
             if (authorize != null)
                 policy = new PolicyStorage(authorize);
             state = new(storage, typeof(Scp11Session).FullName, "SCP11",
-                static (operation, status, cause) => new Scp11Exception(operation, status, cause),
+                static (operation, status, cause) => Scp11Exception.From(operation, status, cause),
                 policy);
         }
         catch
@@ -495,7 +499,7 @@ public sealed unsafe class Scp11Session : IDisposable
             };
             int status = Scp11Native.TC_FFI_scp11_auth_command(&request, null, &written);
             if (status != FfiStatus.Ok)
-                throw new Scp11Exception("SCP11 authentication command size", status);
+                throw Scp11Exception.From("SCP11 authentication command size", status);
             buffer = new byte[checked((int)written)];
             fixed (byte* output = buffer)
             {
@@ -503,7 +507,7 @@ public sealed unsafe class Scp11Session : IDisposable
                 status = Scp11Native.TC_FFI_scp11_auth_command(&request, &prepared, &written);
             }
             if (status != FfiStatus.Ok)
-                throw new Scp11Exception("SCP11 authentication command", status);
+                throw Scp11Exception.From("SCP11 authentication command", status);
         }
         return new Scp11HostHandshake(curve, parameters, buffer);
     }
@@ -513,7 +517,7 @@ public sealed unsafe class Scp11Session : IDisposable
         nuint size = Scp11Native.TC_FFI_scp11_ec_workspace_size((uint)curve);
         nuint alignment = Scp11Native.TC_FFI_scp11_ec_workspace_alignment((uint)curve);
         if (size == 0 || alignment == 0)
-            throw new Scp11Exception("SCP11 EC workspace", FfiStatus.Unsupported);
+            throw Scp11Exception.From("SCP11 EC workspace", FfiStatus.Unsupported);
         return new NativeWorkspaceStorage(size, alignment);
     }
 
@@ -536,7 +540,7 @@ public sealed unsafe class Scp11Session : IDisposable
             int status = Scp11Native.TC_FFI_scp11_handshake_requirements(
                 &configuration, &wire, &keyLength, &scratchBytes, &replyBytes);
             if (status != FfiStatus.Ok)
-                throw new Scp11Exception("SCP11 handshake requirements", status);
+                throw Scp11Exception.From("SCP11 handshake requirements", status);
             return (keyLength, scratchBytes, checked((int)replyBytes));
         }
     }
