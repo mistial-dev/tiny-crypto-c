@@ -3,7 +3,8 @@
  * nRF52840 CryptoCell adapter using the Nordic nrf_crypto SDK. */
 #include "cc310.h"
 #include <tiny_crypto/crypto_hal.h>
-#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK)
+#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK ||                     \
+                      TC_AES_HARDWARE_CBC_ENCRYPT || TC_AES_HARDWARE_CBC_MAC)
 #include <nrf_crypto_aes.h>
 #endif
 #if (TC_ENABLE_SHA256 && TC_SHA256_HARDWARE_DIGEST) || \
@@ -67,11 +68,9 @@ static const nrf_crypto_ecc_curve_info_t* cc310_curve(TC_EC_curve curve)
 {
   switch (curve) {
   case TC_EC_P192: return &g_nrf_crypto_ecc_secp192r1_curve_info;
-  case TC_EC_P224: return &g_nrf_crypto_ecc_secp224r1_curve_info;
   case TC_EC_P256: return &g_nrf_crypto_ecc_secp256r1_curve_info;
   case TC_EC_P384: return &g_nrf_crypto_ecc_secp384r1_curve_info;
   case TC_EC_P521: return &g_nrf_crypto_ecc_secp521r1_curve_info;
-  case TC_EC_SECP256K1: return &g_nrf_crypto_ecc_secp256k1_curve_info;
   default: return NULL;
   }
 }
@@ -146,7 +145,7 @@ TC_status TC_crypto_hal_ecdsa_verify(TC_EC_curve curve, TC_bytes public_key,
       public_key.data[0] != 4 ||
       signature.length != 2u * info->raw_private_key_size ||
       digest.length != info->raw_private_key_size ||
-      (digest.length != 28 && digest.length != 32 && digest.length != 48))
+      (digest.length != 32 && digest.length != 48))
     return TC_RESULT_UNSUPPORTED;
   if (!cc310_ec_claim())
     return TC_RESULT_UNSUPPORTED;

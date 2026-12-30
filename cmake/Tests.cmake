@@ -1057,6 +1057,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_EC=1 TC_EC_HARDWARE_ECDH=1 TC_EC_HARDWARE_ECDSA_VERIFY=1)
   target_include_directories(tiny-crypto-c-test-nrf52840-cc310 PRIVATE
     tests/nrf52840)
+  # Each AES hook compiles alone, so its includes and helpers cannot depend on
+  # another hook being selected.
+  foreach(hook BLOCK CBC_ENCRYPT CBC_MAC DECRYPT_BLOCK CCM)
+    string(TOLOWER ${hook} suffix)
+    tc_add_test_library(tiny-crypto-c-test-nrf52840-cc310-${suffix}
+      src/common.c ports/nrf52840/cc310.c)
+    target_compile_definitions(tiny-crypto-c-test-nrf52840-cc310-${suffix} PUBLIC
+      TC_ENABLE_AES=1 TC_AES_ENABLE_CCM=1 TC_AES_HARDWARE_${hook}=1)
+    target_include_directories(tiny-crypto-c-test-nrf52840-cc310-${suffix} PRIVATE
+      tests/nrf52840)
+  endforeach()
   tc_add_c_test(test_nrf52840_cc310_adapter tiny-crypto-c-test-nrf52840-cc310
     tests/nrf52840/cc310_adapter.c)
   target_include_directories(test_nrf52840_cc310_adapter PRIVATE
