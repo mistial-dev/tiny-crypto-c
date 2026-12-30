@@ -121,12 +121,16 @@ class ReplayChecks(unittest.TestCase):
         workflow = (PROJECT / ".github/workflows/ci.yml").read_text()
         manual = "github.event_name == 'workflow_dispatch' && inputs.pre_release"
         self.assertIn("TC_PRE_RELEASE: ${{ (" + manual + ") && 'true' || 'false' }}", workflow)
-        for name in ("full-native", "rust-archives"):
+        # A release tag also runs the archive checks, because the release gate
+        # requires them. Ordinary pushes and pull requests run neither suite.
+        release = "startsWith(github.ref, 'refs/tags/v') || (" + manual + ")"
+        for name, condition in (("full-native", manual), ("rust-archives", release)):
             job = workflow.split(f"\n  {name}:\n", 1)[1].split("\n\n", 1)[0]
-            self.assertIn("    if: " + manual + "\n", job)
+            self.assertIn("    if: " + condition + "\n", job)
         gate = workflow.split("\n  release-gate:\n", 1)[1].split("\n  full-gate:", 1)[0]
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", gate)
         self.assertIn('.value.result != "success"', gate)
+        self.assertIn("      - rust-archives\n", gate)
         self.assertIn("needs: [release-gate, full-native, rust-archives]", workflow)
 
     def test_memory_shards_include_every_test_without_guard_fixtures(self):
