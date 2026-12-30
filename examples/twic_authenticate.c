@@ -441,9 +441,14 @@ static int purpose_read(TC_bytes encoded, TC_PIV_oid expected, const TC_TLV_limi
     for (size_t i = 0; i < count; ++i) {
       if (TC_PIV_oid_identify(usages[i], TC_PIV_OIDS_TWIC_COMPATIBLE) != expected)
         continue;
-      if (found)
-        return 0;
-      *purpose = usages[i];
+      for (size_t j = 0; j < i; ++j)
+        if (usages[j].length == usages[i].length &&
+            !memcmp(usages[j].data, usages[i].data, usages[i].length))
+          return 0;
+      /* A TWIC card may assert the PIV and the TWIC purpose together (TWIC
+       * Part 2 v5 section 6). Keep the first and refuse a repeated identifier. */
+      if (!found)
+        *purpose = usages[i];
       found = 1;
     }
   }
