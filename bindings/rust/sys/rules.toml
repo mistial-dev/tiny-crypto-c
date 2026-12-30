@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Dependencies between selectors.
+#
+# A rule applies when every `when` term is present. Each entry of `requires`
+# is met by any one of its alternatives, and `a+b` needs both terms. A term is
+# a selector, a selector pattern with one `*`, or a native TC_ switch.
+
+[[rule]]
+when = ["piv-card-crl-targets"]
+requires = [
+    ["piv-inventory", "twic-inventory-legacy", "twic-inventory-nexgen"],
+]
+message = "piv-card-crl-targets requires a PIV or TWIC inventory selector"
+
+[[rule]]
+when = ["piv-card-check"]
+requires = [
+    ["piv-inventory", "twic-inventory-legacy", "twic-inventory-nexgen"],
+]
+message = "piv-card-check requires a PIV or TWIC inventory selector"
+
+[[rule]]
+when = ["x509-crl-verify-prepared"]
+requires = [
+    ["x509-crl-prepare-sha*", "x509-crl-prepare-source-*"],
+]
+message = "x509-crl-verify-prepared requires a memory or source CRL preparation hash selector"
+
+[[rule]]
+when = ["x509-crl-resolve"]
+requires = [
+    ["x509-crl-index"],
+    ["x509-path-discover", "x509-path-discover-source"],
+]
+message = "x509-crl-resolve requires x509-crl-index and either x509-path-discover or x509-path-discover-source"
+
+[[rule]]
+when = ["x509-revocation-ocsp"]
+requires = [
+    ["x509-crl-resolve"],
+    ["x509-ocsp-verify"],
+]
+message = "x509-revocation-ocsp requires x509-crl-resolve and x509-ocsp-verify"
+
+[[rule]]
+when = ["x509-trust-validate"]
+requires = [
+    ["x509-crl-resolve"],
+]
+message = "x509-trust-validate requires x509-crl-resolve"
+
+[[rule]]
+when = ["piv-sm-link"]
+requires = [
+    ["piv-sm-cs2", "piv-sm-cs7"],
+]
+message = "piv-sm-link requires piv-sm-cs2 or piv-sm-cs7"
+
+[[rule]]
+when = ["piv-vci"]
+requires = [
+    ["piv-sm-cs2", "piv-sm-cs7"],
+]
+message = "piv-vci requires piv-sm-cs2 or piv-sm-cs7"
+
+[[rule]]
+when = ["piv-cvc-verify-intermediate"]
+requires = [
+    ["piv-cvc-verify-p256", "piv-cvc-verify-p384"],
+]
+message = "piv-cvc-verify-intermediate requires a CVC verification curve"
+
+[[rule]]
+when = ["piv-cvc-signer-authenticate"]
+requires = [
+    ["x509-trust-validate"],
+    ["piv-cvc-verify-p256", "piv-cvc-verify-p384"],
+]
+message = "piv-cvc-signer-authenticate requires x509-trust-validate and a CVC verification curve"
+
+[[rule]]
+when = ["twic-cvc-signer-authenticate"]
+requires = [
+    ["piv-cvc-signer-authenticate"],
+]
+message = "twic-cvc-signer-authenticate requires piv-cvc-signer-authenticate"
+
+[[rule]]
+when = ["cms-*-shake256"]
+requires = [
+    ["ed448", "ml-dsa-*"],
+]
+message = "CMS SHAKE256 selections require ed448 or an ml-dsa parameter set"
+
+[[rule]]
+when = ["cms-validation"]
+requires = [
+    ["validation-workspace"],
+    ["x509-trust-validate"],
+    ["x509-certificate-read"],
+    ["cms-signed-data-path-sha1+cms-verify-digest-sha1", "cms-signed-data-path-sha224+cms-verify-digest-sha224", "cms-signed-data-path-sha256+cms-verify-digest-sha256", "cms-signed-data-path-sha384+cms-verify-digest-sha384", "cms-signed-data-path-sha512+cms-verify-digest-sha512", "cms-signed-data-path-shake256+cms-verify-digest-shake256"],
+]
+message = "cms-validation requires validation-workspace, x509-trust-validate, x509-certificate-read and matching CMS signed-data path and digest hashes"
+
+[[rule]]
+when = ["piv-chuid-authenticate"]
+requires = [
+    ["piv-cms-chuid"],
+    ["x509-trust-validate"],
+    ["cms-signed-data-path-*"],
+]
+message = "piv-chuid-authenticate requires piv-cms-chuid, x509-trust-validate and a CMS signed-data hash"
+
+[[rule]]
+when = ["piv-chuid-authenticate"]
+requires = [
+    ["piv-object-chuid+piv-certificate-profile", "piv-object-chuid+twic-certificate-profile", "piv-object-chuid-legacy+piv-certificate-profile", "piv-object-chuid-legacy+twic-certificate-profile", "twic-object-chuid-signed+twic-certificate-profile+piv-cms-twic-oids", "piv-object-chuid-legacy+twic-certificate-profile+piv-cms-twic-oids"],
+]
+message = "piv-chuid-authenticate requires a viable signed PIV or TWIC route"
+
+[[rule]]
+when = ["piv-card-check"]
+requires = [
+    ["piv-card-report"],
+    ["piv-card-certificate-validation"],
+    ["piv-credential-validation"],
+]
+message = "piv-card-check requires piv-card-report, piv-card-certificate-validation and piv-credential-validation"
+
+[[rule]]
+when = ["piv-card-check", "TC_ENABLE_PIV_CVC"]
+requires = [
+    ["TC_ENABLE_PIV_SM_APDU"],
+]
+message = "piv-card-check with piv-cvc-read requires piv-sm-link or piv-vci"
+
+[[rule]]
+when = ["piv-card-certificate-validation"]
+requires = [
+    ["cms-validation"],
+    ["piv-certificate-profile", "twic-certificate-profile"],
+]
+message = "piv-card-certificate-validation requires cms-validation and a PIV or TWIC certificate profile"
+
+[[rule]]
+when = ["piv-credential-validation"]
+requires = [
+    ["cms-validation"],
+    ["piv-security-authenticate"],
+]
+message = "piv-credential-validation requires cms-validation and piv-security-authenticate"
+
+[[rule]]
+when = ["piv-security-digest-*"]
+requires = [
+    ["piv-security-authenticate"],
+]
+message = "mapped Security Object digests require piv-security-authenticate"
+
+[[rule]]
+when = ["piv-security-authenticate"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["piv-object-security"],
+    ["piv-cms-security"],
+]
+message = "piv-security-authenticate requires piv-chuid-authenticate, piv-object-security, and piv-cms-security"
+
+[[rule]]
+when = ["piv-biometric-authenticate-fingerprint"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["piv-cms-biometric"],
+    ["piv-object-cbeff"],
+    ["piv-object-cbeff-metadata"],
+    ["piv-object-cbeff-format"],
+    ["piv-object-fingerprint"],
+]
+message = "piv-biometric-authenticate-fingerprint requires CHUID authentication, biometric CMS, CBEFF readers and piv-object-fingerprint"
+
+[[rule]]
+when = ["piv-biometric-authenticate-face-piv"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["piv-cms-biometric"],
+    ["piv-object-cbeff"],
+    ["piv-object-cbeff-metadata"],
+    ["piv-object-cbeff-format"],
+    ["piv-object-face"],
+]
+message = "piv-biometric-authenticate-face-piv requires CHUID authentication, biometric CMS, CBEFF readers and piv-object-face"
+
+[[rule]]
+when = ["piv-biometric-authenticate-face-twic"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["piv-cms-biometric"],
+    ["piv-object-cbeff"],
+    ["piv-object-cbeff-metadata"],
+    ["piv-object-cbeff-format"],
+    ["twic-object-face"],
+]
+message = "piv-biometric-authenticate-face-twic requires CHUID authentication, biometric CMS, CBEFF readers and twic-object-face"
+
+[[rule]]
+when = ["piv-biometric-embedded-signer"]
+requires = [
+    ["piv-biometric-authenticate-fingerprint", "piv-biometric-authenticate-face-piv", "piv-biometric-authenticate-face-twic"],
+]
+message = "piv-biometric-embedded-signer requires a biometric authentication operation"
+
+[[rule]]
+when = ["twic-legacy-authenticate-live"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["piv-security-authenticate"],
+    ["twic-certificate-profile"],
+    ["twic-object-chuid-signed"],
+    ["piv-object-chuid-legacy"],
+    ["piv-cms-twic-oids"],
+    ["piv-object-certificate-slot-read"],
+    ["piv-get-data"],
+    ["twic-get-data"],
+    ["twic-ccl-snapshot"],
+    ["twic-ccl-freshness"],
+    ["x509-time-unix"],
+    ["cms-signed-data-path-sha1", "cms-signed-data-path-sha256"],
+    ["piv-security-digest-sha1", "piv-security-digest-sha256"],
+    ["piv-key-proof-rsa2048-pkcs1v15"],
+]
+message = "twic-legacy-authenticate-live requires Legacy TWIC/PIV CHUID and 9E acquisition, signed Security Object digests, CRL/CCL trust, UTC conversion and an RSA-2048 PKCS #1 v1.5 PIV proof"
+
+[[rule]]
+when = ["piv-federal-authenticate-pin"]
+requires = [
+    ["piv-federal-authenticate"],
+    ["piv-pin-verify"],
+]
+message = "piv-federal-authenticate-pin requires piv-federal-authenticate and piv-pin-verify"
+
+[[rule]]
+when = ["piv-federal-authenticate"]
+requires = [
+    ["piv-catalog"],
+    ["piv-get-data"],
+    ["piv-certificate-profile"],
+    ["piv-object-certificate-slot-decode"],
+    ["piv-object-chuid"],
+    ["piv-chuid-authenticate"],
+    ["piv-security-authenticate"],
+    ["x509-time-unix"],
+    ["piv-security-digest-*"],
+    ["piv-key-proof-ecdsa-p256", "piv-key-proof-ecdsa-p384", "piv-key-proof-rsa2048-pkcs1v15", "piv-key-proof-rsa3072-pkcs1v15", "piv-key-proof-rsa2048-pss", "piv-key-proof-rsa3072-pss"],
+]
+message = "piv-federal-authenticate requires the PIV catalog, GET DATA, 9E decoding and proof, PIV CHUID, a Security Object digest, and UTC conversion"
+
+[[rule]]
+when = ["twic-nexgen-authenticate"]
+requires = [
+    ["piv-chuid-authenticate"],
+    ["cms-signed-data-path-sha256"],
+    ["twic-certificate-profile"],
+    ["twic-object-chuid-signed"],
+    ["piv-cms-twic-oids"],
+    ["twic-ccl-snapshot"],
+    ["twic-ccl-freshness"],
+    ["x509-time-unix"],
+    ["twic-nexgen-key-proof-*"],
+    ["twic-select", "twic-get-data"],
+]
+message = "twic-nexgen-authenticate requires TWIC CHUID trust, CCL snapshot and freshness, UTC conversion, a TWIC selection route and a NEXGEN proof algorithm"
+
+[[rule]]
+when = ["twic-nexgen-authenticate-live"]
+requires = [
+    ["twic-nexgen-authenticate"],
+    ["twic-get-data"],
+    ["twic-object-certificate-read"],
+    ["piv-security-authenticate"],
+    ["piv-security-digest-sha256"],
+]
+message = "twic-nexgen-authenticate-live requires NEXGEN authentication, TWIC GET DATA and certificate read, and SHA-256 Security Object digests"
+
+[[rule]]
+when = ["twic-nexgen-authenticate-live-gzip"]
+requires = [
+    ["twic-nexgen-authenticate-live"],
+    ["twic-object-certificate-decode"],
+]
+message = "twic-nexgen-authenticate-live-gzip requires live NEXGEN authentication and TWIC certificate decoding"
+
+[[rule]]
+when = ["twic-nexgen-authenticate-live-embedded-biometric-signer"]
+requires = [
+    ["twic-nexgen-authenticate-live"],
+    ["piv-biometric-embedded-signer"],
+    ["twic-object-decrypt"],
+    ["tlv-read-iso7816"],
+    ["piv-biometric-authenticate-fingerprint", "piv-biometric-authenticate-face-twic"],
+]
+message = "live embedded NEXGEN biometric signers require biometric trust, TWIC decryption, ISO 7816 read and a NEXGEN biometric operation"
