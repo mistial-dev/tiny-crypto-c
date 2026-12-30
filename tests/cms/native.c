@@ -1613,19 +1613,28 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             munit_assert_memory_equal(sizeof shared, &shared, saved_shared);
           }
           if (object_request.profile != TC_PIV_CARD) {
-            TC_validation_options alias_options = object_options;
-            alias_options.certificate.purpose =
+            /* A requested purpose is exact: the other content-signing OID
+             * passes only when the signer carries it too. An empty purpose
+             * takes the signer's own OID. */
+            const TC_bytes purposes[] = {
                 twic_purpose ? (TC_bytes){content_signing, sizeof content_signing}
-                             : (TC_bytes){twic_content_signing, sizeof twic_content_signing};
-            TC_validation_context alias_context;
-            munit_assert_int(TC_validation_context_init(&object_trust, &alias_options,
-                                                        &object_workspace, &alias_context),
-                             ==, TC_RESULT_OK);
-            TC_PIV_CHUID_report alias_result;
-            size_t alias_work = TRUST_WORK;
-            munit_assert_int(
-                TC_PIV_CHUID_validate(&object_request, &alias_context, &alias_work, &alias_result),
-                ==, TC_CREDENTIAL_VALID);
+                             : (TC_bytes){twic_content_signing, sizeof twic_content_signing},
+                {NULL, 0}};
+            const TC_credential_status expected[] = {
+                both_purposes ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_INVALID, TC_CREDENTIAL_VALID};
+            for (unsigned choice = 0; choice < 2; ++choice) {
+              TC_validation_options alias_options = object_options;
+              alias_options.certificate.purpose = purposes[choice];
+              TC_validation_context alias_context;
+              munit_assert_int(TC_validation_context_init(&object_trust, &alias_options,
+                                                          &object_workspace, &alias_context),
+                               ==, TC_RESULT_OK);
+              TC_PIV_CHUID_report alias_result;
+              size_t alias_work = TRUST_WORK;
+              munit_assert_int(TC_PIV_CHUID_validate(&object_request, &alias_context, &alias_work,
+                                                     &alias_result),
+                               ==, expected[choice]);
+            }
           }
           memset(&storage, 0, sizeof storage);
           munit_assert_memory_equal(accepted_chuid.signer.length, accepted_chuid.signer.data,
