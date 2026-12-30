@@ -7,6 +7,7 @@
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "mp_inverse_internal.h"
+#include "progmem_internal.h"
 #include "rsa_prime_internal.h"
 
 /* The derivation multiplies limbs by a 17-bit value, so the product needs a
@@ -38,7 +39,7 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
   static const struct {
     uint32_t inv;
     uint32_t max_q;
-  } tests[] = {
+  } tests[] TC_FLASH_STORAGE = {
       {UINT32_C(0xaaaaaaab), UINT32_C(0x55555555)}, /* 3 */
       {UINT32_C(0xcccccccd), UINT32_C(0x33333333)}, /* 5 */
       {UINT32_C(0xb6db6db7), UINT32_C(0x24924924)}, /* 7 */
@@ -97,7 +98,7 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
     uint32_t product;
     uint8_t start;
     uint8_t count;
-  } groups[] = {
+  } groups[] TC_FLASH_STORAGE = {
       {UINT32_C(111546435), 0, 8},   {UINT32_C(58642669), 8, 5},   {UINT32_C(600662303), 13, 5},
       {UINT32_C(33984931), 18, 4},   {UINT32_C(89809099), 22, 4},  {UINT32_C(167375713), 26, 4},
       {UINT32_C(371700317), 30, 4},  {UINT32_C(645328247), 34, 4}, {UINT32_C(1070560157), 38, 4},
@@ -105,21 +106,27 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
       {UINT32_C(251), 52, 1},
   };
   for (size_t g = 0; g < sizeof groups / sizeof *groups; ++g) {
-    const uint32_t rem = tc_mp_mod_u32_be(candidate, length, groups[g].product);
-    for (size_t i = groups[g].start; i < (size_t)groups[g].start + groups[g].count; ++i)
-      if ((uint32_t)(rem * tests[i].inv) <= tests[i].max_q)
+    const uint32_t group_product = TC_FLASH_DWORD(&groups[g].product);
+    const size_t start = TC_FLASH_BYTE(&groups[g].start);
+    const size_t count = TC_FLASH_BYTE(&groups[g].count);
+    const uint32_t rem = tc_mp_mod_u32_be(candidate, length, group_product);
+    for (size_t i = start; i < start + count; ++i) {
+      const uint32_t inv = TC_FLASH_DWORD(&tests[i].inv);
+      const uint32_t max_q = TC_FLASH_DWORD(&tests[i].max_q);
+      if ((uint32_t)(rem * inv) <= max_q)
         return 0;
+    }
   }
   /* FIPS 186-5 A.1.1 2(a): p - 1 is coprime to the prime e, so p mod e != 1. */
   return tc_mp_mod_u32_be(candidate, length, TC_RSA_KEYGEN_PUBLIC_EXPONENT) != 1;
 }
 
-/* value mod divisor for a public 1 < divisor < 2^31, in time independent of
- * value. */
+/* value mod divisor for 0 <= value < 2^33 and a public 1 < divisor < 2^31, in
+ * time independent of value. Callers pass products of two values < 65537. */
 static uint32_t tc_rsa_keygen_mod_u64(uint64_t value, uint32_t divisor)
 {
   uint32_t remainder = 0;
-  for (unsigned bit = 64; bit; --bit)
+  for (unsigned bit = 33; bit; --bit)
     /* Only the remainder is needed. The quotient bit is discarded. */
     (void)tc_mp_mod_u32_step(&remainder, (unsigned)(value >> (bit - 1)), divisor);
   return remainder;
