@@ -4,7 +4,7 @@
 
 import ctypes as ffi
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 from os import fspath
 from threading import RLock
@@ -85,8 +85,8 @@ class Command:
     """Instruction byte (INS), excluding the class and parameters."""
     p1: int
     p2: int
-    data: bytes = b""
-    """Command payload, excluding Lc and Le."""
+    data: bytes = field(default=b"", repr=False)
+    """Command payload, excluding Lc and Le. repr omits it because it can hold a PIN or a key."""
 
     def __post_init__(self):
         for byte in (self.cla, self.instruction, self.p1, self.p2):

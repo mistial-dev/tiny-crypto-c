@@ -796,6 +796,19 @@ def check_python_buffers():
         raise AssertionError("Boolean APDU header byte was accepted")
 
 
+def check_secret_repr():
+    """Tracebacks that show locals must leave command data and static keys out."""
+    from tiny_crypto import ApduCommand
+    from tiny_crypto_scp03 import Configuration
+
+    secret = b"\x5a\x17\x5a\x17\x5a\x17\x5a\x17" * 2
+    for value in (ApduCommand(0, 0x20, 0, 0x80, secret),
+                  Configuration(0x70, secret, secret)):
+        text = repr(value)
+        if repr(secret) in text or "\\x5a" in text:
+            raise RuntimeError(f"{type(value).__name__} repr exposes secret bytes")
+
+
 def check_scp03_python(path, enabled):
     from tiny_crypto_scp03 import Command, Configuration, Scp03, Scp03Error
 
@@ -2385,6 +2398,28 @@ def check_piv_sm(crypto, enabled):
         rejects(RuntimeError, sm.clear)
 
 
+def check_drbg_fork(crypto):
+    """A forked child must refuse the parent's generator state and may release it."""
+    if not hasattr(os, "fork"):
+        return
+    with crypto.drbg() as rng:
+        child = os.fork()
+        if not child:
+            refused = 0
+            out = bytearray(32)
+            for operation in (lambda: rng.fill(out), lambda: rng.generate_into(out), rng.reseed):
+                try:
+                    operation()
+                except RuntimeError:
+                    refused += 1
+            rng.close()
+            os._exit(0 if refused == 3 and out == bytes(32) else 1)
+        _, status = os.waitpid(child, 0)
+        if status:
+            raise AssertionError("a forked child used the parent's DRBG")
+        rng.fill(bytearray(32))
+
+
 def check_drbg(crypto, enabled):
     from tiny_crypto import DrbgMechanism, Status
 
@@ -2421,6 +2456,7 @@ def check_drbg(crypto, enabled):
         expect("failed reseed clears output", bytes(out), bytes(128))
         expect("entropy requests", requests, [32, 32, 32])
     rejects(RuntimeError, rng.fill, out)
+    check_drbg_fork(crypto)
     for mechanism in DrbgMechanism:
         with crypto.drbg(mechanism, reseed_interval=1) as rng:
             rng.fill(bytearray(65537))
@@ -6246,6 +6282,7 @@ def main():
         check_tdea_python(path, args.mode == "full")
         check_scp03_python(path, enabled)
         check_python_buffers()
+        check_secret_repr()
         if args.mode == "full":
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))

@@ -9,7 +9,7 @@ provides individual cryptogram, MAC and encryption operations.
 """
 
 import ctypes as ffi
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from _tiny_crypto_session import (
     Command, Proof, Status, _NativeSession, _SecureSession, _temporary_output, _output_bytes,
@@ -28,9 +28,9 @@ class Configuration:
 
     implementation: int
     """SCP03 implementation option selected for this exchange."""
-    encryption: bytes
+    encryption: bytes = field(repr=False)
     """Static AES key used for session encryption key derivation."""
-    mac: bytes
+    mac: bytes = field(repr=False)
     """Static MAC key. Match the width of the encryption key."""
 
     def __post_init__(self):

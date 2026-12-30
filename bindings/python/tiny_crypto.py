@@ -4422,7 +4422,12 @@ class PivSmSession(_NativeSession):
 
 
 class Drbg(_NativeSession):
-    """Create with Crypto.drbg(). Close the generator before releasing its entropy source."""
+    """Create with Crypto.drbg(). Close the generator before releasing its entropy source.
+
+    os.fork() copies the generator state into the child. reseed(), fill() and
+    generate_into() raise RuntimeError in any process other than the one that
+    created the generator. Create a new generator in the child.
+    """
 
     _protocol = "DRBG"
     _clear_operation = "drbg_clear"
@@ -4436,6 +4441,7 @@ class Drbg(_NativeSession):
             raise NotImplementedError("DRBG is unavailable in this build")
         self._allocate(crypto._ops, size, alignment)
 
+        self._process = os.getpid()
         self._entropy = _entropy_source(source)
         try:
             self._call("drbg_instantiate", ffi.byref(self._entropy), *config)
@@ -4448,13 +4454,20 @@ class Drbg(_NativeSession):
             return RuntimeError("DRBG entropy source failed")
         return _native_error(status, operation)
 
+    def _require_process(self):
+        # A fork duplicates the working state, and both copies would repeat output.
+        if os.getpid() != self._process:
+            raise RuntimeError("DRBG state was inherited through fork; create a new generator")
+
     def reseed(self, additional: bytes = b"") -> None:
         """Request fresh entropy and mix in optional additional input."""
+        self._require_process()
         self._call("drbg_reseed", ffi.byref(self._entropy), _Span.borrow(additional))
 
     def generate_into(self, output: bytearray, *, prediction_resistance: bool = False,
                       additional: bytes = b"") -> None:
         """Generate at most 65536 bytes, requesting fresh entropy only if enabled at creation."""
+        self._require_process()
         if type(prediction_resistance) is not bool:
             raise TypeError("expected a boolean prediction_resistance")
         buf = _destination(output, allow_empty=True)
@@ -4463,6 +4476,7 @@ class Drbg(_NativeSession):
 
     def fill(self, output: bytearray) -> None:
         """Fill a buffer in bounded requests without forcing a reseed or adding input."""
+        self._require_process()
         buf = _destination(output, allow_empty=True)
         self._call("drbg_random", ffi.byref(self._entropy), _Workspace(ffi.addressof(buf), len(buf)))
 
