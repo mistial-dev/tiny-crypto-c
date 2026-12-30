@@ -202,9 +202,9 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - A Rust manifest that selects an SCP03 or SCP11 role core, wire mode or AES width without the
   selectors it depends on fails with a message that names them.
 - AVR keeps the card catalogs, validation presets, CRC, DigestInfo, curve constant, OID and RSA
-  sieve tables in program memory, and assigns the EC curve records in code. The full atmega2560
-  library has 1,832 bytes of initialized data, down from 2,890. A build with SCP01 or SCP02 alone
-  compiles the shared session code into that protocol.
+  sieve tables in program memory, and assigns the EC curve records in code. This frees about 1 KB
+  of SRAM in a full atmega2560 build. A build with SCP01 or SCP02 alone compiles the shared session
+  code into that protocol.
 - Path, CRL, OCSP and CMS validation repeat less parsing, hashing and compatibility work, so they
   charge less of each budget. FAST AES uses wider rounds in larger profiles, and GCM processes
   separate buffers without a preliminary copy.
