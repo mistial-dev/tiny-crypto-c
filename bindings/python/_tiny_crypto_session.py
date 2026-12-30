@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from os import fspath
 from threading import RLock
+from typing import Union
 
 
 ABI_VERSION = 4
@@ -65,10 +66,34 @@ def _unsigned(value, maximum):
     return value
 
 
+_BytesLike = Union[bytes, bytearray, memoryview]
+
+
 def _bytes(value):
-    if not isinstance(value, bytes):
-        raise TypeError("expected bytes")
-    return value
+    """Return immutable input that a result may borrow."""
+    if isinstance(value, bytes):
+        return value
+    if (isinstance(value, memoryview) and isinstance(value.obj, bytes) and value.ndim == 1
+            and value.format == "B" and value.c_contiguous):
+        return value.tobytes()
+    raise TypeError("expected bytes or a byte view of immutable bytes")
+
+
+def _input(value):
+    """Return the ctypes argument and length of input that one call reads and releases.
+
+    Any contiguous byte buffer qualifies. A writable buffer is borrowed without a
+    copy, so the caller can wipe it afterwards.
+    """
+    if isinstance(value, bytes):
+        return value, bytes.__len__(value)
+    view = memoryview(value)
+    if view.ndim != 1 or view.itemsize != 1 or not view.c_contiguous:
+        raise TypeError("expected a contiguous byte buffer")
+    if view.readonly:
+        data = _bytes(view)
+        return data, len(data)
+    return (ffi.c_uint8 * view.nbytes).from_buffer(view), view.nbytes
 
 
 @dataclass(frozen=True)
@@ -85,13 +110,13 @@ class Command:
     """Instruction byte (INS), excluding the class and parameters."""
     p1: int
     p2: int
-    data: bytes = field(default=b"", repr=False)
+    data: _BytesLike = field(default=b"", repr=False)
     """Command payload, excluding Lc and Le. repr omits it because it can hold a PIN or a key."""
 
     def __post_init__(self):
         for byte in (self.cla, self.instruction, self.p1, self.p2):
             _unsigned(byte, 255)
-        _bytes(self.data)
+        _input(self.data)
 
 
 class _Limits(ffi.Structure):
@@ -109,9 +134,16 @@ class _Span(ffi.Structure):
 
     @classmethod
     def borrow(cls, data):
+        """Span over immutable input, for results that keep referring to it."""
         data = _bytes(data)
         pointer = ffi.cast(ffi.c_char_p(data), ffi.POINTER(ffi.c_uint8))
         return cls(pointer, bytes.__len__(data))
+
+    @classmethod
+    def consume(cls, value):
+        """Span over any byte buffer, for input that one call reads and releases."""
+        data, length = _input(value)
+        return cls.borrow(data) if isinstance(data, bytes) else cls(data, length)
 
 
 _EntropyFill = ffi.CFUNCTYPE(ffi.c_int32, ffi.c_void_p, ffi.POINTER(ffi.c_uint8), ffi.c_size_t)
@@ -363,7 +395,7 @@ class _SecureSession(_NativeSession):
             with _temporary_output(capacity) as output:
                 self._call(
                     operation, ffi.byref(cla), command.instruction, command.p1, command.p2,
-                    command.data, len(command.data), output, len(output), ffi.byref(written),
+                    *_input(command.data), output, len(output), ffi.byref(written),
                 )
                 return Command(cla.value, command.instruction, command.p1, command.p2,
                                _output_bytes(output, written.value))
@@ -388,12 +420,12 @@ class _SecureSession(_NativeSession):
         return self._command("command_unprotect", command)
 
     def _response(self, operation, status_word, data):
-        status_word, data = _unsigned(status_word, 65535), _bytes(data)
+        status_word, (data, length) = _unsigned(status_word, 65535), _input(data)
         written = ffi.c_size_t()
         with self._lock:
-            capacity = self._message_capacity(operation, status_word, len(data))
+            capacity = self._message_capacity(operation, status_word, length)
             with _temporary_output(capacity) as output:
-                self._call(operation, status_word, data, len(data), output, len(output),
+                self._call(operation, status_word, data, length, output, len(output),
                            ffi.byref(written))
                 return _output_bytes(output, written.value)
 

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from _tiny_crypto_session import (
     Command, Proof, Status, _NativeSession, _SecureSession, _temporary_output, _output_bytes,
-    _Span, _Workspace, _bind_library, _buffer_view, _bytes, _check_layouts,
+    _Span, _Workspace, _bind_library, _buffer_view, _input, _check_layouts,
     _messaging_operations, _unsigned,
 )
 
@@ -35,7 +35,7 @@ class Configuration:
 
     def __post_init__(self):
         _unsigned(self.implementation, 255)
-        if len(_bytes(self.encryption)) != len(_bytes(self.mac)):
+        if _input(self.encryption)[1] != _input(self.mac)[1]:
             raise ValueError("SCP03 keys must have matching widths")
 
 
@@ -119,7 +119,7 @@ class Scp03:
             raise ValueError("expected an 8- or 16-byte challenge")
         with _temporary_output(width) as output:
             status = self._operations["derive_card_challenge"](
-                _Span.borrow(encryption), _Span.borrow(counter), _Span.borrow(aid), _buffer_view(output))
+                _Span.consume(encryption), _Span.consume(counter), _Span.consume(aid), _buffer_view(output))
             if status:
                 raise Scp03Error("derive_card_challenge", status)
             return bytes(output)
@@ -138,9 +138,9 @@ class Scp03:
 
     @staticmethod
     def _inputs(configuration, host, card):
-        native = _Configuration(configuration.implementation, _Span.borrow(configuration.encryption),
-                                _Span.borrow(configuration.mac))
-        challenges = _Challenges(_Span.borrow(host), _Span.borrow(card))
+        native = _Configuration(configuration.implementation, _Span.consume(configuration.encryption),
+                                _Span.consume(configuration.mac))
+        challenges = _Challenges(_Span.consume(host), _Span.consume(card))
         if len(host) != len(card) or len(host) not in (8, 16):
             raise ValueError("SCP03 challenges must have matching widths of 8 or 16 bytes")
         return native, challenges
@@ -153,7 +153,7 @@ class Scp03:
         then pass the card's status to finish_external_authentication().
         """
         native, challenges = self._inputs(configuration, host_challenge, card_challenge)
-        peer = _Span.borrow(card_cryptogram)
+        peer = _Span.consume(card_cryptogram)
         return Session(self, "host_begin", native, challenges, ffi.byref(peer))
 
     def begin_card(self, configuration, host_challenge, card_challenge):
@@ -206,27 +206,27 @@ class SessionKeys(_NativeSession):
 
         Return False for a mismatch. A native operation error raises Scp03Error.
         """
-        return self._call("verify_cryptogram", self._sender(sender), _Span.borrow(proof),
+        return self._call("verify_cryptogram", self._sender(sender), _Span.consume(proof),
                           allow_invalid=True)
 
     def command_mac(self, chain: bytes, command: Command) -> tuple[bytes, bytes]:
         """Return the wire MAC and the full 16-byte chain for the next calculation."""
         header = bytes((command.cla, command.instruction, command.p1, command.p2))
         with _temporary_output(self._width) as mac, _temporary_output(16) as next_chain:
-            self._call("command_mac", _Span.borrow(chain), _Span.borrow(header),
-                       _Span.borrow(command.data), _buffer_view(mac), _buffer_view(next_chain))
+            self._call("command_mac", _Span.consume(chain), _Span.consume(header),
+                       _Span.consume(command.data), _buffer_view(mac), _buffer_view(next_chain))
             return bytes(mac), bytes(next_chain)
 
     def response_mac(self, chain: bytes, data: bytes, status_word: int) -> bytes:
         """Compute the response MAC including both status bytes."""
         with _temporary_output(self._width) as output:
-            self._call("response_mac", _Span.borrow(chain), _Span.borrow(data),
+            self._call("response_mac", _Span.consume(chain), _Span.consume(data),
                        _unsigned(status_word, 65535), _buffer_view(output))
             return bytes(output)
 
     def encrypt(self, sender: Proof, counter: int, data: bytes) -> bytes:
         """Encrypt one data field. Start the command counter at one."""
-        source = _Span.borrow(data)
+        source = _Span.consume(data)
         written = ffi.c_size_t()
         with _temporary_output((len(data) // 16 + 1) * 16) as output:
             self._call("encrypt", self._sender(sender), _unsigned(counter, 0xffffffff), source,
@@ -235,10 +235,10 @@ class SessionKeys(_NativeSession):
 
     def decrypt(self, sender: Proof, counter: int, data: bytes) -> bytes:
         """Decrypt a data field after verifying its MAC."""
-        _bytes(data)
+        data, length = _input(data)
         written = ffi.c_size_t()
-        with _temporary_output(len(data)) as output:
-            output[:] = data
+        with _temporary_output(length) as output:
+            ffi.memmove(output, data, length)
             self._call("decrypt", self._sender(sender), _unsigned(counter, 0xffffffff),
                        _buffer_view(output), ffi.byref(written))
             return _output_bytes(output, written.value)

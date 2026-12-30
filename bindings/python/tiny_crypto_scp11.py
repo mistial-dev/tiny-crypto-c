@@ -13,7 +13,7 @@ import ctypes as ffi
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 from threading import Lock
-from tiny_crypto import Digest, WorkBudget, _borrowed_fields, _field_span
+from tiny_crypto import Digest, WorkBudget, _borrowed_fields
 from tiny_crypto_constants import Host, Native
 
 from _tiny_crypto_session import (
@@ -200,8 +200,8 @@ class Authorizations:
 
     def _templates(self, value, row):
         registry, system = _borrowed_fields(value, row[:4])
-        self._registry = _field_span(registry or b"")
-        self._system = _field_span(system or b"")
+        self._registry = _Span.borrow(registry or b"")
+        self._system = _Span.borrow(system or b"")
 
     def check_aid(self, rule: AidRule, aid: bytes) -> None:
         """Require the selected prefix rule to cover the application identifier."""
@@ -267,7 +267,7 @@ class GpCertificate:
 
     def verify_signature(self, curve: Curve, digest: Digest, issuer: bytes, work: WorkBudget):
         """Check the signature with an independently trusted issuer point."""
-        args = (_field_span(self.encoded), Curve(curve), Digest(digest), _field_span(issuer))
+        args = (_Span.borrow(self.encoded), Curve(curve), Digest(digest), _Span.consume(issuer))
         if not isinstance(work, WorkBudget):
             raise TypeError("expected WorkBudget")
         with work._lock:
@@ -301,8 +301,8 @@ class CertificateStore:
                      expected_subject: bytes, today: int, work: WorkBudget) -> AuthorizedGpPeer:
         """Check the GP chain, provisioned anchor, expected subject and YYYYMMDD date."""
         row = (ffi.c_size_t * 8)()
-        args = (_Span.borrow(self.encoded), self.count, Curve(curve), _field_span(identifier),
-                _field_span(issuer), _field_span(expected_subject), _unsigned(today, 0xffffffff))
+        args = (_Span.borrow(self.encoded), self.count, Curve(curve), _Span.consume(identifier),
+                _Span.consume(issuer), _Span.consume(expected_subject), _unsigned(today, 0xffffffff))
         if not isinstance(work, WorkBudget):
             raise TypeError("expected WorkBudget")
         with work._lock:
@@ -337,7 +337,7 @@ class Transcript:
         session = Session(self._library, len(material) // 5)
         try:
             session._call("messaging_init", *self._inputs(), Role(role), _unsigned(mode, 16),
-                          _Span(keys, len(keys)), _field_span(receipt), session._policy(authorize))
+                          _Span(keys, len(keys)), _Span.consume(receipt), session._policy(authorize))
             return session
         except BaseException:
             session.close()
@@ -345,7 +345,7 @@ class Transcript:
 
     def shared_info(self, *, sin_or_group=b"", sdin=b"") -> bytes:
         """Encode the KDF identifiers selected by the command's HostID and variant."""
-        args = (*self._inputs(), _Span.borrow(sin_or_group), _Span.borrow(sdin))
+        args = (*self._inputs(), _Span.consume(sin_or_group), _Span.consume(sdin))
         written = ffi.c_size_t()
         encode = self._library._transcript["shared_info"]
         _check("shared_info", encode(*args, _Workspace(), ffi.byref(written)))
@@ -357,13 +357,13 @@ class Transcript:
         """Compute the complete 16-byte receipt for a card point."""
         output = ffi.create_string_buffer(16)
         _check("receipt", self._library._transcript["receipt"](
-            *self._inputs(), _Span.borrow(receipt_key), _Span.borrow(sd_public), _buffer_view(output)))
+            *self._inputs(), _Span.consume(receipt_key), _Span.consume(sd_public), _buffer_view(output)))
         return output.raw
 
     def verify_receipt(self, receipt_key: bytes, response: bytes) -> bool:
         """Return false for an invalid transcript or mismatched receipt."""
         status = self._library._transcript["receipt_verify"](
-            *self._inputs(), _Span.borrow(receipt_key), _Span.borrow(response))
+            *self._inputs(), _Span.consume(receipt_key), _Span.consume(response))
         if status == Status.INVALID:
             return False
         _check("receipt_verify", status)
@@ -466,7 +466,7 @@ class Scp11:
         """Read an unverified GP certificate and preserve its signed encoding."""
         row = (ffi.c_size_t * 21)()
         _check("GP certificate", self._transcript["gp_certificate_parse"](
-            _field_span(encoded), row, len(row)))
+            _Span.borrow(encoded), row, len(row)))
         return GpCertificate(self, encoded, GpUsage(row[20]), *_borrowed_fields(encoded, row))
 
     def parse_x509_extension(self, oid: bytes, critical: bool, value: bytes) -> Authorizations | memoryview:
@@ -475,7 +475,7 @@ class Scp11:
             raise TypeError("expected bool for critical")
         row = (ffi.c_size_t * 7)()
         _check("X.509 extension", self._transcript["x509_extension_parse"](
-            _field_span(oid), critical, _field_span(value), row, len(row)))
+            _Span.borrow(oid), critical, _Span.borrow(value), row, len(row)))
         if row[6] == Native.SCP11_X509_SUBJECT_ID:
             return next(_borrowed_fields(value, row, 4))
         if row[6] != Native.SCP11_X509_AUTHORIZATION:
@@ -502,7 +502,7 @@ class Scp11:
         output = ffi.create_string_buffer(size)
         written = ffi.c_size_t()
         _check("auth_response", self._transcript["auth_response"](
-            curve, _Span.borrow(sd_public), _Span.borrow(receipt), _buffer_view(output),
+            curve, _Span.consume(sd_public), _Span.consume(receipt), _buffer_view(output),
             ffi.byref(written)))
         return output[:written.value]
 
@@ -522,7 +522,7 @@ class Scp11:
             raise TypeError("expected a bytearray destination")
         destination = (ffi.c_uint8 * len(output)).from_buffer(output)
         _check("x963_sha256", self._transcript["x963_sha256"](
-            _Span.borrow(shared_secret), _Span.borrow(shared_info), _buffer_view(destination)))
+            _Span.consume(shared_secret), _Span.consume(shared_info), _buffer_view(destination)))
 
     def derive_keys_into(self, curve: Curve, variant: Variant, role: Role, shared_info: bytes,
                          output: bytearray, work: WorkBudget, *, static_private=b"",
@@ -536,9 +536,9 @@ class Scp11:
         if type(output) is not bytearray or not isinstance(work, WorkBudget):
             raise TypeError("expected a bytearray destination and WorkBudget")
         destination = (ffi.c_uint8 * len(output)).from_buffer(output)
-        args = (Curve(curve), Variant(variant), Role(role), _Span.borrow(static_private),
-                _Span.borrow(ephemeral_private), _Span.borrow(peer_static),
-                _Span.borrow(peer_ephemeral), _Span.borrow(shared_info), _buffer_view(destination))
+        args = (Curve(curve), Variant(variant), Role(role), _Span.consume(static_private),
+                _Span.consume(ephemeral_private), _Span.consume(peer_static),
+                _Span.consume(peer_ephemeral), _Span.consume(shared_info), _buffer_view(destination))
         with work._lock:
             _check("derive_keys", self._transcript["derive_keys"](*args, ffi.byref(work._counter)))
 
@@ -570,8 +570,8 @@ class Scp11:
         written = ffi.c_size_t()
         request = _AuthCommandRequest(
             curve, parameters.variant, parameters.key_version, parameters.key_usage,
-            parameters.key_length, _Span.borrow(parameters.host_id),
-            _Span.borrow(parameters.ca_klcc_id), _Span.borrow(ephemeral_point),
+            parameters.key_length, _Span.consume(parameters.host_id),
+            _Span.consume(parameters.ca_klcc_id), _Span.consume(ephemeral_point),
         )
         status = self._encode(ffi.byref(request), None, ffi.byref(written))
         if status:
@@ -596,10 +596,10 @@ class Scp11:
         curve = Curve(curve)
         configuration = _Configuration(
             curve, _unsigned(mode, 16), _unsigned(work_units, 0xffffffff),
-            _unsigned(key_version, 127), _Span.borrow(sin_or_group), _Span.borrow(sdin),
+            _unsigned(key_version, 127), _Span.consume(sin_or_group), _Span.consume(sdin),
         )
         request = _CardRequest(
-            *map(_Span.borrow, (command_data, trusted_host, static_private, ephemeral_private,
+            *map(_Span.consume, (command_data, trusted_host, static_private, ephemeral_private,
                                public_point)),
         )
         if authorize is not None and not callable(authorize):
@@ -652,11 +652,11 @@ class HostHandshake:
             self._used = True
         configuration = _Configuration(
             self._curve, _unsigned(mode, 16), _unsigned(work_units, 0xffffffff),
-            self._parameters.key_version, _Span.borrow(sin_or_group), _Span.borrow(sdin),
+            self._parameters.key_version, _Span.consume(sin_or_group), _Span.consume(sdin),
         )
         request = _HostRequest(
             _unsigned(status_word, 65535),
-            *map(_Span.borrow, (self._command, response, trusted_card, static_private,
+            *map(_Span.consume, (self._command, response, trusted_card, static_private,
                                ephemeral_private)),
         )
         width, scratch_bytes, _ = self._library._handshake_requirements(

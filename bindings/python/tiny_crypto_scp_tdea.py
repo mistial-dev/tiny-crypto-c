@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 from _tiny_crypto_session import (
-    Command, Proof, _NativeSession, _Span, _Workspace, _bind_library, _buffer_view, _bytes,
+    Command, Proof, _NativeSession, _Span, _Workspace, _bind_library, _buffer_view, _input,
     _check_layouts, _output_bytes, _temporary_output, _unsigned,
 )
 
@@ -40,7 +40,7 @@ class Configuration:
             raise TypeError("expected a Protocol")
         _unsigned(self.implementation, 255)
         for key in (self.encryption, self.mac, self.data_encryption):
-            _bytes(key)
+            _input(key)
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ class Challenges:
 
     def __post_init__(self):
         for value in (self.host, self.card, self.sequence_counter):
-            _bytes(value)
+            _input(value)
 
 
 class ScpTdeaError(RuntimeError):
@@ -87,7 +87,7 @@ class _Command(ffi.Structure):
         if not isinstance(command, Command):
             raise TypeError("expected a Command")
         return cls(command.cla, command.instruction, command.p1, command.p2,
-                   _Span.borrow(command.data))
+                   _Span.consume(command.data))
 
     def read(self, output):
         # The native command borrows the output until this method returns.
@@ -171,8 +171,8 @@ class ScpTdea:
     def derive_card_challenge(self, command_mac_key: bytes, application_aid: bytes) -> bytes:
         """Derive a six-byte SCP02 pseudorandom card challenge."""
         with _Storage(self, Protocol.SCP02) as scratch:
-            return scratch._fixed("derive_card_challenge", 6, _Span.borrow(command_mac_key),
-                                  _Span.borrow(application_aid))
+            return scratch._fixed("derive_card_challenge", 6, _Span.consume(command_mac_key),
+                                  _Span.consume(application_aid))
 
     def derive_keys(self, config: Configuration, challenges: Challenges):
         """Return SessionKeys for the given implementation and challenge pair.
@@ -188,7 +188,7 @@ class ScpTdea:
         the same exchange. On success call external_authenticate() and pass
         the response status to finish_external_authentication().
         """
-        return Host(self, config, _explicit(challenges), _Span.borrow(card_cryptogram))
+        return Host(self, config, _explicit(challenges), _Span.consume(card_cryptogram))
 
     def begin_card(self, config: Configuration, challenges: Challenges):
         """Return (card, cryptogram) for an explicit INITIALIZE UPDATE exchange.
@@ -217,8 +217,8 @@ class ScpTdea:
 def _explicit(challenges):
     if not isinstance(challenges, Challenges):
         raise TypeError("expected Challenges")
-    return _Challenges(_Span.borrow(challenges.host), _Span.borrow(challenges.card),
-                       _Span.borrow(challenges.sequence_counter), _Span())
+    return _Challenges(_Span.consume(challenges.host), _Span.consume(challenges.card),
+                       _Span.consume(challenges.sequence_counter), _Span())
 
 
 def _implicit(config, sequence_counter, application_aid):
@@ -226,7 +226,7 @@ def _implicit(config, sequence_counter, application_aid):
         raise TypeError("expected a Configuration")
     if config.protocol != Protocol.SCP02:
         raise ValueError("implicit initiation requires SCP02")
-    return _Challenges(_Span(), _Span(), _Span.borrow(sequence_counter), _Span.borrow(application_aid))
+    return _Challenges(_Span(), _Span(), _Span.consume(sequence_counter), _Span.consume(application_aid))
 
 
 class _Storage(_NativeSession):
@@ -244,8 +244,8 @@ class _Storage(_NativeSession):
 
 def _configuration(config, role):
     return _Configuration(config.protocol, role, config.implementation,
-                          _Span.borrow(config.encryption), _Span.borrow(config.mac),
-                          _Span.borrow(config.data_encryption))
+                          _Span.consume(config.encryption), _Span.consume(config.mac),
+                          _Span.consume(config.data_encryption))
 
 
 class SessionKeys(_Storage):
@@ -272,7 +272,7 @@ class SessionKeys(_Storage):
         if not isinstance(sender, Proof):
             raise TypeError("expected a Proof sender")
         return self._call("verify_cryptogram", sender, ffi.byref(_explicit(challenges)),
-                          _Span.borrow(proof), allow_invalid=True)
+                          _Span.consume(proof), allow_invalid=True)
 
 
 class _Session(_Storage):
@@ -341,7 +341,7 @@ class Host(_Session):
         Supply the corresponding command and the received response including SW1
         and SW2. The returned data excludes the status bytes.
         """
-        received = _Span.borrow(response)
+        received = _Span.consume(response)
         written, status = ffi.c_size_t(), ffi.c_uint16()
         with _temporary_output(received.length) as output:
             self._call("response_unprotect", ffi.byref(_Command.borrow(command)), received,
@@ -351,7 +351,7 @@ class Host(_Session):
     def finish_rmac(self, command: Command, status_word: int, received_mac: bytes):
         """Verify the SCP02 END R-MAC response before ending protection."""
         self._call("host_end_rmac", ffi.byref(_Command.borrow(command)),
-                   _unsigned(status_word, 65535), _Span.borrow(received_mac))
+                   _unsigned(status_word, 65535), _Span.consume(received_mac))
 
 
 class Card(_Session):
@@ -365,12 +365,12 @@ class Card(_Session):
 
     def unprotect_command(self, apdu: bytes) -> Command:
         """Authenticate and decode the short APDU without Le."""
-        received = _Span.borrow(apdu)
+        received = _Span.consume(apdu)
         return self._command("command_unprotect", received.length, received)
 
     def protect_response(self, command: Command, status_word: int, data: bytes) -> bytes:
         """Protect an SCP02 response and append its status word."""
-        payload = _Span.borrow(data)
+        payload = _Span.consume(data)
         # Allow for the optional eight-byte R-MAC and two-byte status word.
         return self._protect("response_protect", payload.length + 10,
                              ffi.byref(_Command.borrow(command)), payload,

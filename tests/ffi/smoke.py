@@ -1245,7 +1245,7 @@ def check_an10922(crypto, full):
         expected = bytes.fromhex(answer) + b"\xa5"
         expect("AN10922 key", output, expected)
         rejects(TypeError, derive, algorithm, key, value, bytes(size))
-        rejects(TypeError, derive, algorithm, key, bytearray(value), output)
+        rejects(TypeError, derive, algorithm, key, "value", output)
         rejects(ValueError, derive, algorithm, key[:-1], value, output)
         rejects(ValueError, derive, algorithm, key, b"", output)
         rejects(ValueError, derive, algorithm, key, bytes(32 if algorithm == Algorithm.AES128 else 16),
@@ -1339,7 +1339,7 @@ def check_hkdf_python(crypto, full):
     if full:
         sha = Digest.SHA256
         rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, ikm)
-        rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, [bytearray(ikm)])
+        rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, ["ikm"])
         rejects(ValueError, crypto.hkdf_extract_parts, sha, salt, [ikm] * (KDF_MAX_PARTS + 1))
         rejects(ValueError, crypto.hkdf_derive_parts, sha, salt, [ikm], info, 0)
         # RFC 5869 Appendix A.3 exercises an omitted salt and a partial second block.
@@ -1347,7 +1347,7 @@ def check_hkdf_python(crypto, full):
                                  "9d201395faa4b61a96c8")
         expect("HKDF empty salt", crypto.hkdf_derive(sha, b"", b"\x0b" * 22, b"", 42), expected)
         expect("HKDF limit", len(crypto.hkdf_expand(sha, bytes(32), info, 255 * 32)), 255 * 32)
-        rejects(TypeError, crypto.hkdf_extract, sha, bytearray(salt), ikm)
+        rejects(TypeError, crypto.hkdf_extract, sha, "salt", ikm)
         rejects(TypeError, crypto.hkdf_expand, sha, bytes(32), info, True)
         rejects(ValueError, crypto.hkdf_expand, sha, bytes(31), info, 1)
         for length in (0, 255 * 32 + 1, 1 << 128):
@@ -1453,6 +1453,19 @@ def check_generated_rsa(crypto):
     ciphertext = apply(RsaOptions(RsaOperation.ENCRYPT, sha, sha, label=b"test"), key[:2], digest)
     decrypt = RsaOptions(RsaOperation.DECRYPT, sha, sha, label=b"test")
     expect("generated OAEP", apply(decrypt, crt, ciphertext), digest)
+    # Private components and recovered plaintext can stay in wipeable buffers.
+    secrets = tuple(bytearray(part) for part in crt)
+    plaintext = bytearray(256)
+    written = crypto.rsa_execute_into(decrypt, secrets, ciphertext,
+                                      WorkBudget(crypto.rsa_cost(decrypt, secrets)), plaintext)
+    expect("generated OAEP into buffer", plaintext[:written], digest)
+    rejects(ValueError, crypto.rsa_execute_into, decrypt, secrets, ciphertext,
+            WorkBudget(crypto.rsa_cost(decrypt, secrets)), bytearray(1))
+    with crypto.begin_rsa_keygen(2048, candidates=10, requests=10) as job:
+        output = bytearray(job.output_size)
+        rejects(ValueError, job.step_into, WorkBudget(0), bytearray(job.output_size - 1))
+        expect("pending key generation", job.step_into(WorkBudget(0), output), None)
+        expect("pending output untouched", output, bytearray(job.output_size))
     rejects(ValueError, apply, RsaOptions(RsaOperation.DECRYPT, sha, sha), crt, ciphertext)
     value = bytes(255) + b"\x03"
     encoded = crypto.rsa_raw_public(*key[:2], value)
@@ -1508,7 +1521,7 @@ def check_rsa_python(crypto, full, *, card=False):
            crypto.encode_rsa_pss(Digest.SHA256, digest, len(n), mgf_hash=mask, salt=salt_bytes))
     rejects(ValueError, crypto.rsa_raw_public, n, e, n)
     rejects(ValueError, crypto.rsa_raw_public, n, e, v15[:-1])
-    rejects(TypeError, crypto.rsa_raw_public, n, bytearray(e), v15)
+    rejects(TypeError, crypto.rsa_raw_public, n, "e", v15)
     rejects(ValueError, crypto.encode_rsa_v15, Digest.SHA256, digest[:-1], len(n))
     rejects(ValueError, crypto.encode_rsa_pss, Digest.SHA256, digest, len(n),
             mgf_hash=mask, salt=bytes(len(n)))
@@ -1528,7 +1541,7 @@ def check_rsa_python(crypto, full, *, card=False):
     rejects(ValueError, crypto.verify_rsa_v15, Digest.SHA256, n, e, digest[:-1], v15)
     rejects(NotImplementedError, crypto.verify_rsa_v15, Digest.MD5, n, e, bytes(16), v15)
     rejects(TypeError, crypto.verify_rsa_v15, 3, n, e, digest, v15)
-    rejects(TypeError, crypto.verify_rsa_v15, Digest.SHA256, bytearray(n), e, digest, v15)
+    rejects(TypeError, crypto.verify_rsa_v15, Digest.SHA256, "n", e, digest, v15)
     for length, error in ((True, TypeError), (-1, ValueError), (1 << 128, ValueError)):
         rejects(error, lambda: crypto.verify_rsa_pss(
             *args, pss, mgf_hash=Digest.SHA1, salt_length=length))
@@ -1585,7 +1598,7 @@ def check_streaming_python(crypto, enabled, full):
             expect("digest size", stream.digest_size, size)
             rejects(TypeError, copy.copy, stream)
             rejects(TypeError, copy.deepcopy, stream)
-            rejects(TypeError, stream.update, bytearray(1))
+            rejects(TypeError, stream.update, "x")
             for chunk in chunks:
                 stream.update(chunk)
             expect("independent empty stream", empty.digest(), hashlib.new(name).digest())
@@ -1650,7 +1663,7 @@ def check_mac_streams(crypto, enabled, full):
     for operation in (crypto.mac_stream_size, crypto.mac_stream_workspace_size):
         rejects(TypeError, operation, Digest.SHA256)
     rejects(TypeError, crypto.mac_stream, Digest.SHA256, b"key")
-    rejects(TypeError, crypto.mac_stream, Mac.HMAC_SHA256, bytearray(16))
+    rejects(TypeError, crypto.mac_stream, Mac.HMAC_SHA256, "k" * 16)
     for algorithm in Mac:
         available = enabled if algorithm == Mac.AES_DYNAMIC_CMAC else full
         expect("MAC stream workspace", crypto.mac_stream_workspace_size(algorithm) > 0, available)
@@ -1675,7 +1688,7 @@ def check_mac_streams(crypto, enabled, full):
             iv = bytes(range(1, size + 1))
             with crypto.mac_stream(algorithm, key) as stream:
                 stream.update(b"")
-                rejects(TypeError, stream.set_iv, bytearray(iv))
+                rejects(TypeError, stream.set_iv, "iv")
                 stream.set_iv(iv)
                 rejects(ValueError, stream.set_iv, iv[:-1])
                 stream.update(data[:1])
@@ -1711,7 +1724,7 @@ def check_kmac256(crypto, full):
         expect("KMAC256 availability", crypto.kmac256_available(operation), full)
     expect("KMAC256 workspace", crypto.kmac256_workspace_size() > 0, full)
     rejects(TypeError, crypto.kmac256_available, 1)
-    rejects(TypeError, crypto.kmac256_stream, bytearray(32))
+    rejects(TypeError, crypto.kmac256_stream, "k" * 32)
     if not full:
         rejects(NotImplementedError, crypto.kmac256, b"", b"", 8)
         rejects(NotImplementedError, crypto.verify_kmac256, b"", b"", bytes(8))
@@ -2004,7 +2017,7 @@ def check_ciphers(crypto, enabled, full):
         expect("retry CBC", cipher.update(message), cbc)
     with crypto.cipher(Mode.AES_CTR, Direction.ENCRYPT, key, iv=b"\xff" * 16) as cipher:
         rejects(TypeError, cipher.update_in_place, b"")
-        rejects(TypeError, cipher.update, bytearray(1))
+        rejects(TypeError, cipher.update, "x")
         rejects(ValueError, lambda: cipher.update(b"x", bit_length=8))
         output = bytearray(17)
         rejects(RuntimeError, cipher.update_in_place, output)
@@ -2049,7 +2062,7 @@ def check_siv(crypto, full):
     for invalid in (tag[:-1], tag + b"x", bytes(16)):
         rejects(ValueError, unseal, key, parts, cipher, invalid)
     rejects(TypeError, seal, key, b"bytes", plain)
-    rejects(TypeError, seal, key, [bytearray()], plain)
+    rejects(TypeError, seal, key, ["ad"], plain)
     rejects(ValueError, seal, key, [b""] * 127, plain)
     rejects(ValueError, unseal, key, [b""] * 127, cipher, tag)
     for width in (32, 48, 64):
@@ -2250,7 +2263,7 @@ def check_tlv(crypto, enabled, full):
     iso, tag = TlvProfile.ISO7816, b"\x5f\x20"
     output = bytearray(b".....")
     rejects(TypeError, size, 1, tag, 0)
-    rejects(TypeError, encode, iso, tag, bytearray())
+    rejects(TypeError, encode, iso, tag, "")
     rejects(TypeError, write, iso, tag, b"", b"")
     for invalid in (-1, True, 1 << (8 * ctypes.sizeof(ctypes.c_size_t))):
         rejects(ValueError, size, iso, tag, invalid)
@@ -2396,6 +2409,52 @@ def check_piv_sm(crypto, enabled):
                 sm.clear()
                 expect("cleared", sm.state, PivSmState.IDLE)
         rejects(RuntimeError, sm.clear)
+
+
+def check_buffer_inputs(crypto):
+    """Consumed input accepts any byte buffer, and secret results fit caller buffers."""
+    from tiny_crypto import Aead, Digest, KeyWrap, ParseLimits
+
+    sha = Digest.SHA256
+    key, nonce = bytearray(range(16)), bytearray(12)
+    message = bytearray(b"secret message")
+    for view in (message, memoryview(message), memoryview(bytes(message))):
+        expect("buffer digest", crypto.digest(sha, view), crypto.digest(sha, bytes(message)))
+    rejects(TypeError, crypto.digest, sha, memoryview(message)[::2])
+
+    ciphertext, tag = crypto.seal(Aead.GCM, key, nonce, b"", message)
+    output = bytearray(b"\xaa" * (len(message) + 1))
+    expect("open_into length", crypto.open_into(Aead.GCM, key, nonce, b"", ciphertext, tag, output),
+           len(message))
+    expect("open_into bytes", output, message + b"\xaa")
+    untouched = bytearray(b"\xaa" * len(message))
+    rejects(ValueError, crypto.open_into, Aead.GCM, key, nonce, b"x", ciphertext, tag, untouched)
+    expect("rejected open_into leaves output", untouched, b"\xaa" * len(message))
+    rejects(ValueError, crypto.open_into, Aead.GCM, key, nonce, b"", ciphertext, tag, bytearray(1))
+
+    derived = bytearray(42)
+    crypto.hkdf_derive_into(sha, b"salt", key, b"info", derived)
+    expect("hkdf_derive_into", derived, crypto.hkdf_derive(sha, b"salt", key, b"info", 42))
+    prk = bytearray(32)
+    expect("hkdf_extract_into length", crypto.hkdf_extract_into(sha, b"salt", key, prk), 32)
+    crypto.hkdf_expand_into(sha, prk, b"info", derived)
+    expect("hkdf_expand_into", derived, crypto.hkdf_derive(sha, b"salt", key, b"info", 42))
+
+    wrapped = crypto.wrap_key(KeyWrap.KW, key, bytearray(32))
+    unwrapped = bytearray(b"\xaa" * 32)
+    expect("unwrap_key_into", crypto.unwrap_key_into(KeyWrap.KW, key, wrapped, unwrapped), 32)
+    expect("unwrapped key", unwrapped, bytearray(32))
+    damaged = wrapped[:-1] + bytes([wrapped[-1] ^ 1])
+    unwrapped = bytearray(b"\xaa" * 32)
+    rejects(ValueError, crypto.unwrap_key_into, KeyWrap.KW, key, damaged, unwrapped)
+    expect("rejected unwrap leaves output", unwrapped, b"\xaa" * 32)
+
+    # A borrowed result must come from immutable bytes. Its views qualify.
+    sequence = bytes.fromhex("3003020105")
+    limits = ParseLimits(64, 64, 8, 4, 64)
+    view = memoryview(sequence)[2:]
+    expect("view of bytes", bytes(crypto.der_positive_integer(view, limits)), b"\x05")
+    rejects(TypeError, crypto.der_positive_integer, bytearray(view), limits)
 
 
 def check_drbg_fork(crypto):
@@ -5233,7 +5292,7 @@ def check_twic_ccl(crypto, full):
     for field in times:
         for invalid in (-1, True, 1 << 64):
             rejects(ValueError, lambda: fresh(**{**times, field: invalid}))
-    rejects(TypeError, listed, bytearray(row), fascn, 1)
+    rejects(TypeError, listed, "row", fascn, 1)
     if not full:
         rejects(NotImplementedError, listed, row, fascn, 1)
         rejects(NotImplementedError, lambda: fresh(**times))
@@ -5379,7 +5438,7 @@ def check_ec_points(crypto, full):
         rejects(NotImplementedError, crypto.ec_point_multiply_into, curve, nonce, generator, bytearray(65))
         return
     rejects(TypeError, crypto.ec_point_add, curve, generator, shared, work=1000)
-    rejects(TypeError, crypto.ec_point_multiply, curve, memoryview(nonce), generator)
+    rejects(TypeError, crypto.ec_point_multiply, curve, memoryview(nonce)[::2], generator)
     expect("EC point addition cost", crypto.ec_point_work(curve, add), 258)
     work = WorkBudget(513 + 258)
     product = crypto.ec_point_multiply(curve, nonce, generator, work=work)
@@ -5567,7 +5626,7 @@ def check_crypto_python(path, enabled, full):
         rejects(TypeError, lambda: crypto.seal(Aead.GCM, bytes(16), bytes(12), b"", b"",
                                               tag_length=True))
     rejects(TypeError, crypto.digest, SHA256, b"sample")
-    rejects(TypeError, crypto.digest, Digest.SHA256, bytearray(b"sample"))
+    rejects(TypeError, crypto.digest, Digest.SHA256, "sample")
     rejects(TypeError, crypto.verify_ecdsa, P256, key, digest, signature)
     if not enabled:
         rejects(NotImplementedError, crypto.seal, Aead.GCM, bytes(16), bytes(12), b"", b"")
@@ -6286,6 +6345,7 @@ def main():
         if args.mode == "full":
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))
+            check_buffer_inputs(Crypto(path))
         check_scp11_python(path, enabled)
     if args.python_only:
         print(f"Python passed the {args.mode} installed ABI smoke test")

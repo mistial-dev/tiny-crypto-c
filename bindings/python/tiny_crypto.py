@@ -30,7 +30,7 @@ from _tiny_crypto_session import (
     Status,
     _CardCertificateRequest, _CmsRequest, _Entropy, _EntropyFill, _Limits, _Trust, _ValidationReport,
     _NativeSession, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
-    _bytes, _output_bytes, _temporary_output, _unsigned,
+    _BytesLike, _bytes, _input, _output_bytes, _temporary_output, _unsigned,
 )
 
 
@@ -304,17 +304,6 @@ class Curve(IntEnum):
     BRAINPOOL_P256 = 1256
     BRAINPOOL_P384 = 1384
     BRAINPOOL_P512 = 1512
-
-
-_BytesInput = Union[bytes, bytearray]
-
-
-def _input_span(value: _BytesInput) -> _Span:
-    if type(value) is bytearray:
-        # Keep the buffer pinned for the native call without copying sensitive data.
-        data = _destination(value, allow_empty=True)
-        return _Span(data, ffi.sizeof(data))
-    return _Span.borrow(value)
 
 
 class EcPointOperation(IntEnum):
@@ -863,6 +852,25 @@ def _destination(output, *, allow_empty=False):
     return (ffi.c_uint8 * len(output)).from_buffer(output)
 
 
+def _room(output, required):
+    """Borrow a caller destination that holds a result of up to required bytes."""
+    buffer = _destination(output, allow_empty=True)
+    if ffi.sizeof(buffer) < required:
+        raise ValueError(f"destination too small: {required} bytes required")
+    return buffer
+
+
+def _result(source, length, destination):
+    """Return bytes, or copy into the destination and return the length written.
+
+    The source is a temporary that the caller wipes. A destination keeps secrets
+    out of immutable objects, and a failed operation leaves it unchanged."""
+    if destination is None:
+        return _output_bytes(source, length)
+    ffi.memmove(destination, source, length)
+    return length
+
+
 def _native_error(status, operation="native operation", *, output_limit=False):
     if status == Status.ARGUMENT:
         return ValueError(f"invalid {operation} arguments")
@@ -927,14 +935,14 @@ def _tlv_element(view, layout):
 def _read_tlv(operation, profile, data, limits, *, header_only=False):
     bounds = _tlv_bounds(profile, limits)
     layout = (ffi.c_size_t * _Host.TLV_LAYOUT_ENTRIES)()
-    _check_encoding(operation(profile, _field_span(data), bounds, layout, len(layout)), "TLV")
+    _check_encoding(operation(profile, _Span.borrow(data), bounds, layout, len(layout)), "TLV")
     view = memoryview(data)
     return _tlv_header(view, layout) if header_only else _tlv_element(view, layout)
 
 
 def _tlv_elements(operation, profile, data, limits, *, child):
     bounds = _tlv_bounds(profile, limits)
-    span, view = _field_span(data), memoryview(data)
+    span, view = _Span.borrow(data), memoryview(data)
     cursor = (ffi.c_size_t * _Host.TLV_CURSOR_ENTRIES)()
     while True:
         previous = cursor[0]
@@ -1016,7 +1024,7 @@ class TlvStream(_NativeSession):
             self._require_available()
             self._calling = True
             try:
-                args = (ffi.byref(self._workspace), _field_span(chunk))
+                args = (ffi.byref(self._workspace), _Span.borrow(chunk))
                 status = _visit_tlv(self._operations["tlv_stream_feed"], args, visit)
             finally:
                 self._calling = False
@@ -1041,7 +1049,7 @@ def _tlv_count(operation, profile, tag, *args):
     if not isinstance(profile, TlvProfile):
         raise TypeError("expected a TlvProfile")
     count = ffi.c_size_t()
-    status = operation(profile, *_span(tag), *args, ffi.byref(count))
+    status = operation(profile, *_input(tag), *args, ffi.byref(count))
     if status == Status.LIMIT:
         raise OverflowError("TLV exceeds a profile limit or the output capacity")
     if status == Status.INVALID:
@@ -1060,7 +1068,7 @@ def _tag_length(length, short_tag, maximum):
 def _tag_inputs(selection, short_tag, inputs):
     args = [*selection, short_tag]
     for value in inputs:
-        args.extend(_span(value))
+        args.extend(_input(value))
     return args
 
 
@@ -1119,7 +1127,7 @@ class _Cipher(_NativeContext):
         self._call("cipher_update_bits", buffer, size, bit_length)
 
     def _updated(self, data, bit_length):
-        data, length = _span(data)
+        data, length = _input(data)
         with _temporary_output(length) as output:
             ffi.memmove(output, data, length)
             self._transform(output, bit_length)
@@ -1142,10 +1150,10 @@ class GcmSealer(_Cipher):
     def __init__(self, crypto, key: bytes, nonce: bytes, *, tag_length: int = 16,
                  short_tag: bool = False):
         _tag_length(tag_length, short_tag, 16)
-        secret = _Span.borrow(key)
+        secret = _Span.consume(key)
         self._tag_length = tag_length
         self._begin(crypto, "GCM", crypto.gcm_workspace_size(secret.length), "gcm_init",
-                    short_tag, secret, _Span.borrow(nonce), tag_length)
+                    short_tag, secret, _Span.consume(nonce), tag_length)
 
     def _error(self, operation, status):
         if status == Status.ERROR and operation != "gcm_init":
@@ -1154,7 +1162,7 @@ class GcmSealer(_Cipher):
 
     def update_aad(self, aad: bytes) -> None:
         """Authenticate associated data before the first plaintext update."""
-        self._call("gcm_aad_update", *_span(aad))
+        self._call("gcm_aad_update", *_input(aad))
 
     def update(self, data: bytes) -> bytes:
         """Encrypt a plaintext chunk and return its ciphertext."""
@@ -1180,7 +1188,7 @@ class StreamCipher(_Cipher):
                  counter: int):
         size = crypto.stream_cipher_workspace_size(algorithm)
         self._begin(crypto, algorithm.name, size, "stream_cipher_init", algorithm,
-                    _Span.borrow(key), _Span.borrow(nonce), _unsigned(counter, (1 << 64) - 1))
+                    _Span.consume(key), _Span.consume(nonce), _unsigned(counter, (1 << 64) - 1))
 
     @staticmethod
     def _error(operation, status):
@@ -1202,7 +1210,7 @@ class Cipher(_Cipher):
 
     def __init__(self, crypto, mode: CipherMode, direction: CipherDirection, key: bytes, *,
                  iv: Optional[bytes] = None):
-        key, length = _span(key)
+        key, length = _input(key)
         size = crypto.cipher_workspace_size(mode, direction, length)
         self._begin(crypto, mode.name, size, "cipher_init", mode, direction, key, length)
         if iv is not None:
@@ -1218,7 +1226,7 @@ class Cipher(_Cipher):
 
     def set_iv(self, iv: bytes) -> None:
         """Start another message and reset chaining or counter state."""
-        self._call("cipher_set_iv", *_span(iv))
+        self._call("cipher_set_iv", *_input(iv))
 
     def update_in_place(self, data: bytearray, *, bit_length: Optional[int] = None) -> None:
         """Transform an exclusive bytearray. CFB1 accepts an optional MSB-first bit count."""
@@ -1244,7 +1252,7 @@ class _Stream(_NativeContext):
 
     def update(self, data: bytes) -> None:
         """Append one chunk. Empty chunks are allowed."""
-        self._call(f"{self._prefix}_update", *_span(data))
+        self._call(f"{self._prefix}_update", *_input(data))
 
 
 class _DigestStream(_Stream):
@@ -1286,7 +1294,7 @@ class Blake2Hash(Hash):
     def __init__(self, crypto, algorithm: Blake2Algorithm, digest_size: int, key: bytes):
         size = crypto.blake2_workspace_size(algorithm)
         maximum = 64 if algorithm is Blake2Algorithm.BLAKE2B else 32
-        data, length = _span(key)
+        data, length = _input(key)
         if type(digest_size) is not int or not 1 <= digest_size <= maximum or length > maximum:
             raise ValueError(f"expected 1..{maximum} digest bytes and 0..{maximum} key bytes")
         self._digest_size = digest_size
@@ -1301,7 +1309,7 @@ class MacStream(_DigestStream):
     def __init__(self, crypto, algorithm: Mac, key: bytes):
         self._digest_size = crypto.mac_stream_size(algorithm)
         self._begin(crypto, algorithm.name, crypto.mac_stream_workspace_size(algorithm),
-                    "mac_stream_init", algorithm, *_span(key))
+                    "mac_stream_init", algorithm, *_input(key))
 
     def _error(self, operation, status):
         if operation == "mac_stream_init" and status == Status.ARGUMENT:
@@ -1315,7 +1323,7 @@ class MacStream(_DigestStream):
 
     def set_iv(self, iv: bytes) -> None:
         """Set an AES_CMAC (16 bytes) or DES_CMAC (8 bytes) IV before the first nonempty update."""
-        self._call("mac_stream_set_iv", *_span(iv))
+        self._call("mac_stream_set_iv", *_input(iv))
 
 
 class Iso9797Stream(_DigestStream):
@@ -1327,7 +1335,7 @@ class Iso9797Stream(_DigestStream):
     def __init__(self, crypto, algorithm: Iso9797Algorithm, padding: Iso9797Padding, key: bytes):
         selection = _iso9797_selection(algorithm, padding)
         self._begin(crypto, f"iso9797_{algorithm.name}", crypto.iso9797_workspace_size(),
-                    "iso9797_init", *selection, *_span(key))
+                    "iso9797_init", *selection, *_input(key))
 
 
 class Kmac256Stream(_Stream):
@@ -1338,7 +1346,7 @@ class Kmac256Stream(_Stream):
 
     def __init__(self, crypto, key: bytes, *, custom: bytes = b""):
         self._begin(crypto, "kmac256", crypto.kmac256_workspace_size(),
-                    "kmac256_init", *_span(key), *_span(custom))
+                    "kmac256_init", *_input(key), *_input(custom))
 
     def _error(self, operation, status):
         if operation == self._final_operation and status == Status.ARGUMENT:
@@ -1440,11 +1448,11 @@ def _security_check(status):
 
 def _ordered_parts(values, maximum):
     if not isinstance(values, Sequence) or isinstance(values, (bytes, bytearray, memoryview, str)):
-        raise TypeError("expected an ordered sequence of bytes objects")
+        raise TypeError("expected an ordered sequence of byte buffers")
     count = len(values)
     if count > maximum:
         raise ValueError("too many components")
-    return (_Span * count)(*(_Span.borrow(values[i]) for i in range(count)))
+    return (_Span * count)(*(_Span.consume(values[i]) for i in range(count)))
 
 
 _LDS_LAYOUT_ENTRIES = 10
@@ -1513,7 +1521,7 @@ def _apdu_args(command, ne, format, kind):
     if (type(command) is not ApduCommand or type(format) is not ApduFormat
             or type(kind) is not ApduKind):
         raise TypeError("expected ApduCommand, ApduFormat and ApduKind")
-    return _Span.borrow(command.data), _uint32(ne), format, kind
+    return _Span.consume(command.data), _uint32(ne), format, kind
 
 
 class ApduTransmission(NamedTuple):
@@ -1830,16 +1838,6 @@ def _cms_signing_certificate_rule(allow_unchecked):
 
 def _cms_status(status):
     _check_encoding(status, "CMS")
-
-
-def _field_span(field):
-    if isinstance(field, memoryview):
-        if (not isinstance(field.obj, bytes) or field.ndim != 1 or field.format != "B"
-                or not field.c_contiguous):
-            raise TypeError("expected a contiguous view of immutable bytes")
-        # ctypes needs immutable bytes for read-only slices of the original encoding.
-        field = field.tobytes()
-    return _Span.borrow(field)
 
 
 def _cms_read(operation, encoded, limits, profile, entries, *, max_signers=None):
@@ -2427,7 +2425,7 @@ def _x509_item(kind, encoded, row):
 def _bounded_layout(operation, encoded, limits, entries, label):
     bounds, _ = _parse_limits(limits)
     row = (ffi.c_size_t * entries)()
-    _check_encoding(operation(_field_span(encoded), bounds, row, len(row)), label)
+    _check_encoding(operation(_Span.borrow(encoded), bounds, row, len(row)), label)
     return row
 
 
@@ -2438,7 +2436,7 @@ def _extension_layout(operation, encoded, limits, entries):
 def _revocation_layout(operation, encoded, limits, entries, *options):
     bounds, work = _parse_limits(limits)
     row = (ffi.c_size_t * entries)()
-    _check_encoding(operation(_field_span(encoded), bounds, *options, ffi.byref(work), row, len(row)),
+    _check_encoding(operation(_Span.borrow(encoded), bounds, *options, ffi.byref(work), row, len(row)),
                     "X.509 revocation evidence")
     return row, work.value
 
@@ -3681,7 +3679,7 @@ class PivCatalog(Sequence[PivObjectInfo]):
 
     def find(self, tag: Union[bytes, memoryview]) -> Optional[PivObjectInfo]:
         """Find an encoded tag or return None. Disabled catalogs raise NotImplementedError."""
-        return self._lookup(self._crypto._ops["piv_catalog_find"], _field_span(tag))
+        return self._lookup(self._crypto._ops["piv_catalog_find"], _Span.borrow(tag))
 
 
 class PivOidProfile(IntEnum):
@@ -3933,7 +3931,7 @@ class PivBitGroup(NamedTuple):
 
 def _piv_object(operation, encoded, entries, *options):
     row = (ffi.c_size_t * entries)()
-    _check_encoding(operation(_field_span(encoded), *options, row, len(row)), "PIV object")
+    _check_encoding(operation(_Span.borrow(encoded), *options, row, len(row)), "PIV object")
     return row
 
 
@@ -4324,7 +4322,7 @@ class _PivSecureMixin:
     def vci_establish(self, pairing_code: bytes = b"") -> PivVciMode:
         """Use the secured Discovery Object from this session. Supply eight digits if required."""
         mode = ffi.c_uint32()
-        self._call("piv_vci_establish", _Span.borrow(pairing_code), ffi.byref(mode))
+        self._call("piv_vci_establish", _Span.consume(pairing_code), ffi.byref(mode))
         return PivVciMode(mode.value)
 
 
@@ -4381,20 +4379,20 @@ class PivSmSession(_NativeSession):
             raise TypeError("expected a PivSmSuite and a callable entropy source")
         source = _entropy_source(entropy)
         with _temporary_output(65 if suite == PivSmSuite.CS2 else 97) as output:
-            self._call("piv_sm_begin", suite, _Span.borrow(host_id), ffi.byref(source),
+            self._call("piv_sm_begin", suite, _Span.consume(host_id), ffi.byref(source),
                        _sm_output(output))
             return bytes(output)
 
     def finish(self, certificate: bytes, nonce: bytes, cryptogram: bytes, *,
                card_control: int, authenticated_key: bytes) -> None:
         """Confirm the received fields using the public key already verified for this CVC."""
-        self._call("piv_sm_finish", _Span.borrow(certificate), _Span.borrow(nonce),
-                   _Span.borrow(cryptogram), _unsigned(card_control, 255),
-                   _Span.borrow(authenticated_key))
+        self._call("piv_sm_finish", _Span.consume(certificate), _Span.consume(nonce),
+                   _Span.consume(cryptogram), _unsigned(card_control, 255),
+                   _Span.consume(authenticated_key))
 
     def peer_matches(self, certificate: bytes) -> bool:
         """Check for the exact CVC bound into a live exchange."""
-        return self._call("piv_sm_peer_matches", _Span.borrow(certificate), allow_invalid=True)
+        return self._call("piv_sm_peer_matches", _Span.consume(certificate), allow_invalid=True)
 
     def ciphertext_size(self, length: int) -> int:
         """Return the padded length, including a full padding block for nonempty aligned data."""
@@ -4405,19 +4403,19 @@ class PivSmSession(_NativeSession):
 
     def protect(self, plaintext: bytes, *, prefix: bytes, suffix: bytes) -> PivSmMessage:
         """Authenticate prefix, generated ciphertext and suffix in that order."""
-        data = _Span.borrow(plaintext)
+        data = _Span.consume(plaintext)
         with _temporary_output(self.ciphertext_size(data.length)) as output, _temporary_output(8) as tag:
-            self._call("piv_sm_protect", data, _Span.borrow(prefix), _Span.borrow(suffix),
+            self._call("piv_sm_protect", data, _Span.consume(prefix), _Span.consume(suffix),
                        _sm_output(output), _sm_output(tag))
             return PivSmMessage(bytes(output), bytes(tag))
 
     def unprotect(self, ciphertext: bytes, tag: bytes, *, prefix: bytes, suffix: bytes) -> bytes:
         """Verify the protected response and return only authenticated plaintext."""
-        data = _Span.borrow(ciphertext)
+        data = _Span.consume(ciphertext)
         written = ffi.c_size_t()
         with _temporary_output(data.length) as output:
-            self._call("piv_sm_unprotect", data, _Span.borrow(prefix), _Span.borrow(suffix),
-                       _Span.borrow(tag), _sm_output(output), ffi.byref(written))
+            self._call("piv_sm_unprotect", data, _Span.consume(prefix), _Span.consume(suffix),
+                       _Span.consume(tag), _sm_output(output), ffi.byref(written))
             return _output_bytes(output, written.value)
 
 
@@ -4462,7 +4460,7 @@ class Drbg(_NativeSession):
     def reseed(self, additional: bytes = b"") -> None:
         """Request fresh entropy and mix in optional additional input."""
         self._require_process()
-        self._call("drbg_reseed", ffi.byref(self._entropy), _Span.borrow(additional))
+        self._call("drbg_reseed", ffi.byref(self._entropy), _Span.consume(additional))
 
     def generate_into(self, output: bytearray, *, prediction_resistance: bool = False,
                       additional: bytes = b"") -> None:
@@ -4472,7 +4470,7 @@ class Drbg(_NativeSession):
             raise TypeError("expected a boolean prediction_resistance")
         buf = _destination(output, allow_empty=True)
         self._call("drbg_generate", ffi.byref(self._entropy), _Workspace(ffi.addressof(buf), len(buf)),
-                   prediction_resistance, _Span.borrow(additional))
+                   prediction_resistance, _Span.consume(additional))
 
     def fill(self, output: bytearray) -> None:
         """Fill a buffer in bounded requests without forcing a reseed or adding input."""
@@ -4524,7 +4522,7 @@ class RsaOptions:
         parts = _ordered_parts(key, 8)
         return (self.operation, parts, len(parts), 0 if self.hash is None else _digest_id(self.hash),
                 0 if self.mgf is None else _digest_id(self.mgf), _uint32(self.salt_length),
-                _Span.borrow(self.label), _uint32(self.attempts))
+                _Span.consume(self.label), _uint32(self.attempts))
 
 
 class RsaKeyGeneration(_NativeSession):
@@ -4554,11 +4552,38 @@ class RsaKeyGeneration(_NativeSession):
     def _error(operation, status):
         return _native_error(status, operation)
 
+    @property
+    def output_size(self) -> int:
+        """Bytes step_into() needs for all five components."""
+        return 3 * self._width + 3
+
     def step(self, work: WorkBudget, *, entropy=os.urandom) -> Optional[tuple[bytes, ...]]:
         """Return n,e,d,p,q on completion or None when another step is needed."""
+        with _temporary_output(self.output_size) as output:
+            parts = self._step(work, entropy, output)
+            return None if parts is None else tuple(
+                ffi.string_at(ffi.addressof(output) + start, end - start) for start, end in parts)
+
+    def step_into(self, work: WorkBudget, output: bytearray, *,
+                  entropy=os.urandom) -> Optional[tuple[memoryview, ...]]:
+        """Like step(), writing the components into output_size bytes of a caller buffer.
+
+        The views of n,e,d,p,q borrow output. Wipe it after use. It is unchanged
+        until the job completes.
+        """
+        buffer = _room(output, self.output_size)
+        with _temporary_output(self.output_size) as scratch:
+            parts = self._step(work, entropy, scratch)
+            if parts is None:
+                return None
+            ffi.memmove(buffer, scratch, len(scratch))
+        view = memoryview(output)
+        return tuple(view[start:end] for start, end in parts)
+
+    def _step(self, work, entropy, output):
         k = self._width
         source = _entropy_source(entropy)
-        with self._lock, work._lock, _temporary_output(3 * k + 3) as output:
+        with self._lock, work._lock:
             self._require_available()
             self._calling = True
             try:
@@ -4571,8 +4596,7 @@ class RsaKeyGeneration(_NativeSession):
                 return None
             _check(status, "RSA key generation")
             offsets = (0, k, k + 3, 2 * k + 3, 2 * k + 3 + k // 2, len(output))
-            return tuple(ffi.string_at(ffi.addressof(output) + a, b - a)
-                         for a, b in zip(offsets, offsets[1:]))
+            return tuple(zip(offsets, offsets[1:]))
 
 
 class PreparedRsaPublicKey(_NativeSession):
@@ -4581,10 +4605,10 @@ class PreparedRsaPublicKey(_NativeSession):
     _protocol = "prepared RSA public key"
     _clear_operation = "rsa_prepared_clear"
 
-    def __init__(self, crypto, modulus: _BytesInput, exponent: _BytesInput):
+    def __init__(self, crypto, modulus: _BytesLike, exponent: _BytesLike):
         if hasattr(self, "_storage"):
             raise RuntimeError("cannot replace a prepared RSA key")
-        n, e = _input_span(modulus), _input_span(exponent)
+        n, e = _Span.consume(modulus), _Span.consume(exponent)
         size = crypto._ops["rsa_prepared_size"](n.length)
         alignment = crypto._ops["rsa_prepared_alignment"](n.length)
         if not size or not alignment:
@@ -4611,14 +4635,14 @@ class PreparedRsaPublicKey(_NativeSession):
     def verify_v15(self, algorithm: Digest, digest: bytes, signature: bytes) -> bool:
         """Check a PKCS #1 v1.5 signature over a precomputed digest."""
         return self._call("rsa_verify_prepared", _Host.RSA_V15, _digest_id(algorithm), 0, 0,
-                          _Span.borrow(digest), _Span.borrow(signature), allow_invalid=True)
+                          _Span.consume(digest), _Span.consume(signature), allow_invalid=True)
 
     def verify_pss(self, algorithm: Digest, digest: bytes, signature: bytes, *,
                    mgf_hash: Digest, salt_length: int) -> bool:
         """Check a PSS signature with the protocol's MGF1 hash and salt length in bytes."""
         return self._call("rsa_verify_prepared", _Host.RSA_PSS, _digest_id(algorithm),
-                          *_pss_options(mgf_hash, salt_length), _Span.borrow(digest),
-                          _Span.borrow(signature), allow_invalid=True)
+                          *_pss_options(mgf_hash, salt_length), _Span.consume(digest),
+                          _Span.consume(signature), allow_invalid=True)
 
 
 class ChallengeScheme(IntEnum):
@@ -4643,7 +4667,7 @@ class KeyChallenge(_NativeSession):
             raise TypeError("expected ChallengeScheme and WorkBudget")
         if not callable(entropy):
             raise TypeError("expected a cryptographic entropy source")
-        key = _Span.borrow(spki)
+        key = _Span.consume(spki)
         if not key.length:
             raise ValueError("expected SubjectPublicKeyInfo")
         size = crypto._ops["key_challenge_size"](key.length)
@@ -4689,7 +4713,7 @@ class KeyChallenge(_NativeSession):
                 if not isinstance(work, WorkBudget):
                     raise TypeError("expected WorkBudget")
                 with work._lock:
-                    return self._call("key_challenge_verify", _Span.borrow(signature),
+                    return self._call("key_challenge_verify", _Span.consume(signature),
                                       ffi.byref(work._counter), allow_invalid=True)
             finally:
                 self.close()
@@ -4799,13 +4823,13 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         """Read a complete encoded data object, including its tag and length."""
         length = ffi.c_size_t()
         with _temporary_output(_unsigned(capacity, sys.maxsize)) as output:
-            self._call("piv_get_data", _Span.borrow(tag), _Workspace(ffi.addressof(output), len(output)),
+            self._call("piv_get_data", _Span.consume(tag), _Workspace(ffi.addressof(output), len(output)),
                        ffi.byref(length))
             return _output_bytes(output, length.value)
 
     def _reference(self, reference, submit, pin, minimum):
         row = (ffi.c_size_t * 4)()
-        self._call("piv_reference", _unsigned(reference, 255), submit, _input_span(pin),
+        self._call("piv_reference", _unsigned(reference, 255), submit, _Span.consume(pin),
                    _uint32(minimum), row, len(row))
         return PivReference(bool(row[0]), bool(row[1]), row[3] if row[2] else None)
 
@@ -4813,7 +4837,7 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         """Query the current reference state without submitting a PIN."""
         return self._reference(reference, False, b"", 0)
 
-    def verify_pin(self, reference: int, pin: _BytesInput, *, minimum_retries: int) -> PivReference:
+    def verify_pin(self, reference: int, pin: _BytesLike, *, minimum_retries: int) -> PivReference:
         """Request one verification subject to the native retry floor."""
         return self._reference(reference, True, pin, minimum_retries)
 
@@ -4899,16 +4923,16 @@ class Crypto:
                 raise TypeError("expected a Digest")
         return Drbg(self, entropy, mechanism, algorithm, key, df, prediction_resistance,
                     _unsigned(entropy_bytes, ffi.c_size_t(-1).value), _unsigned(reseed_interval, (1 << 48)),
-                    _Span.borrow(nonce), _Span.borrow(personalization))
+                    _Span.consume(nonce), _Span.consume(personalization))
 
     def _crc(self, operation, register, value, data):
-        _bytes(data)
+        data, length = _input(data)
         if type(value) is not int:
             raise TypeError("expected an integer CRC register")
         if not 0 <= value < 1 << (8 * ffi.sizeof(register)):
             raise ValueError("CRC register out of range")
         crc = register(value)
-        _check(self._ops[operation](ffi.byref(crc), data, bytes.__len__(data)))
+        _check(self._ops[operation](ffi.byref(crc), data, length))
         return crc.value
 
     def crc16_update(self, crc: int, data: bytes) -> int:
@@ -4919,7 +4943,7 @@ class Crypto:
         """Return the updated raw 32-bit CRC register."""
         return self._crc("crc32_update", ffi.c_uint32, crc, data)
 
-    def gzip_decode_into(self, encoded: _BytesInput, output: bytearray, work: GzipBudget) -> int:
+    def gzip_decode_into(self, encoded: _BytesLike, output: bytearray, work: GzipBudget) -> int:
         """Decode complete GZIP members and return the total bytes written.
 
         Keep input and output separate and exclusive. A decode failure clears
@@ -4928,7 +4952,7 @@ class Crypto:
         """
         if not isinstance(work, GzipBudget):
             raise TypeError("expected a GzipBudget")
-        source = _input_span(encoded)
+        source = _Span.consume(encoded)
         destination = _destination(output, allow_empty=True)
         written = ffi.c_size_t()
         with work._lock:
@@ -4947,7 +4971,7 @@ class Crypto:
         bounds, work = _parse_limits(limits)
         if length > limits.max_input:
             raise OverflowError("LDS input exceeds max_input")
-        capacity = length if content and bytes.startswith(encoded, b"\x24") else 0
+        capacity = length if content and bytes.startswith(data, b"\x24") else 0
         joined = (ffi.c_uint8 * capacity)() if capacity else None
         layout = (ffi.c_size_t * _LDS_LAYOUT_ENTRIES)()
         _lds_status(self._ops["lds_read"](data, length, content, bounds, ffi.byref(work),
@@ -5018,7 +5042,7 @@ class Crypto:
         Optionally call visit(event) with views of the immutable input. Raise in the
         visitor to stop delivery. Discard earlier events if the walk fails.
         """
-        args = (profile, _field_span(data), _tlv_bounds(profile, limits))
+        args = (profile, _Span.borrow(data), _tlv_bounds(profile, limits))
         _check_encoding(_visit_tlv(self._ops["tlv_walk"], args, visit, memoryview(data)), "TLV")
 
     def tlv_stream(self, profile: TlvProfile, limits: ParseLimits) -> TlvStream:
@@ -5034,11 +5058,11 @@ class Crypto:
                         output: bytearray) -> int:
         """Write one element and return its byte count. Errors leave output unchanged."""
         dest = _destination(output, allow_empty=True)
-        return _tlv_count(self._ops["tlv_encode"], profile, tag, *_span(value), dest, len(dest))
+        return _tlv_count(self._ops["tlv_encode"], profile, tag, *_input(value), dest, len(dest))
 
     def tlv_encode(self, profile: TlvProfile, tag: bytes, value: bytes) -> bytes:
         """Return the encoded tag, shortest definite length and unmodified value."""
-        data, length = _span(value)
+        data, length = _input(value)
         size = self.tlv_encoded_size(profile, tag, length)
         with _temporary_output(size) as dest:
             count = _tlv_count(self._ops["tlv_encode"], profile, tag, data, length, dest, size)
@@ -5046,7 +5070,7 @@ class Crypto:
 
     def _aamva_find(self, operation, data, code):
         offset, length = ffi.c_size_t(), ffi.c_size_t()
-        status = self._ops[operation](_field_span(data), _Span.borrow(code),
+        status = self._ops[operation](_Span.borrow(data), _Span.borrow(code),
                                       ffi.byref(offset), ffi.byref(length))
         if status == Status.END:
             return None
@@ -5068,7 +5092,7 @@ class Crypto:
     def fascn_read(self, encoded: bytes) -> Fascn:
         """Decode a 25-byte FASC-N, checking delimiters, digits, parity and LRC."""
         fields = (ffi.c_uint64 * len(Fascn._fields))()
-        status = self._ops["fascn_read"](*_span(encoded), fields, len(fields))
+        status = self._ops["fascn_read"](*_input(encoded), fields, len(fields))
         if status == Status.INVALID:
             raise ValueError("invalid FASC-N")
         _check(status)
@@ -5137,7 +5161,7 @@ class Crypto:
                                                  ffi.byref(result)), "APDU status")
         return ApduStatusClass(result.value)
 
-    def twic_tpk_read_into(self, encoded: _BytesInput, encoding: TwicTpkEncoding,
+    def twic_tpk_read_into(self, encoded: _BytesLike, encoding: TwicTpkEncoding,
                            output: bytearray) -> int:
         """Write a 16-byte TWIC privacy key. Failure preserves the destination.
 
@@ -5146,18 +5170,18 @@ class Crypto:
         if not isinstance(encoding, TwicTpkEncoding):
             raise TypeError("expected a TwicTpkEncoding")
         key = _destination(output, allow_empty=True)
-        status = self._ops["twic_tpk_read"](_input_span(encoded), encoding, _buffer_view(key))
+        status = self._ops["twic_tpk_read"](_Span.consume(encoded), encoding, _buffer_view(key))
         _check_encoding(status, "TWIC privacy key")
         return TWIC_TPK_BYTES
 
     def _twic_object(self, operation, key, buffer, *args):
         storage = _destination(buffer, allow_empty=True)
         written = ffi.c_size_t()
-        status = self._ops[operation](_input_span(key), _buffer_view(storage), *args, ffi.byref(written))
+        status = self._ops[operation](_Span.consume(key), _buffer_view(storage), *args, ffi.byref(written))
         _check(status, "TWIC object")
         return written.value
 
-    def twic_object_encrypt_in_place(self, key: _BytesInput, buffer: bytearray,
+    def twic_object_encrypt_in_place(self, key: _BytesLike, buffer: bytearray,
                                      plaintext_length: int) -> int:
         """Encrypt the plaintext prefix and return the padded length.
 
@@ -5166,7 +5190,7 @@ class Crypto:
         length = _unsigned(plaintext_length, ffi.c_size_t(-1).value)
         return self._twic_object("twic_object_encrypt", key, buffer, length)
 
-    def twic_object_decrypt_in_place(self, key: _BytesInput, ciphertext: bytearray) -> int:
+    def twic_object_decrypt_in_place(self, key: _BytesLike, ciphertext: bytearray) -> int:
         """Decrypt exactly the supplied ciphertext and return the unpadded length.
 
         Bad padding or cipher failure wipes the buffer and raises RuntimeError.
@@ -5177,7 +5201,7 @@ class Crypto:
     def twic_uuid_read(self, encoded: Union[bytes, memoryview]) -> int:
         """Read the 14-digit agency, system and credential number from a NEXGEN UUID."""
         number = ffi.c_uint64()
-        status = self._ops["twic_uuid_read"](_field_span(encoded), ffi.byref(number))
+        status = self._ops["twic_uuid_read"](_Span.borrow(encoded), ffi.byref(number))
         _check_encoding(status, "TWIC UUID")
         return number.value
 
@@ -5197,7 +5221,7 @@ class Crypto:
         A different number returns False. Malformed encodings raise ValueError.
         """
         matched = ffi.c_uint32()
-        status = self._ops["twic_uuid_match"](_field_span(encoded), _field_span(fascn),
+        status = self._ops["twic_uuid_match"](_Span.borrow(encoded), _Span.borrow(fascn),
                                                ffi.byref(matched))
         _check_encoding(status, "TWIC UUID or FASC-N")
         if matched.value not in (0, 1):
@@ -5213,7 +5237,7 @@ class Crypto:
         if not isinstance(profile, PivOidProfile):
             raise TypeError("expected a PivOidProfile")
         role = ffi.c_size_t()
-        _check(self._ops["piv_oid_identify"](_field_span(oid), profile, ffi.byref(role)),
+        _check(self._ops["piv_oid_identify"](_Span.borrow(oid), profile, ffi.byref(role)),
                "PIV OID classification")
         return PivOid(role.value)
 
@@ -5305,7 +5329,7 @@ class Crypto:
         """Identify the card UUID using the GUID from an authenticated CHUID."""
         bounds, work = _parse_limits(limits)
         row = _piv_object(self._ops["piv_authentication_identifiers_read"], names,
-                          _Host.PIV_IDENTIFIERS_ENTRIES, _field_span(card_guid),
+                          _Host.PIV_IDENTIFIERS_ENTRIES, _Span.borrow(card_guid),
                           _twic_reader_flag(twic_reader_policy), bounds, ffi.byref(work))
         return PivIdentifiers(*_borrowed_fields(names, row))
 
@@ -5317,8 +5341,8 @@ class Crypto:
         budget = ffi.c_size_t(_unsigned(work, ffi.c_size_t(-1).value))
         matched = ffi.c_uint32()
         status = self._ops["piv_card_identifiers_match"](
-            _field_span(identifiers.fascn or b""), _field_span(identifiers.uuid_urn or b""),
-            _field_span(fascn), _field_span(guid), _twic_reader_flag(twic_reader_policy),
+            _Span.borrow(identifiers.fascn or b""), _Span.borrow(identifiers.uuid_urn or b""),
+            _Span.borrow(fascn), _Span.borrow(guid), _twic_reader_flag(twic_reader_policy),
             ffi.byref(budget), ffi.byref(matched))
         _check_encoding(status, "PIV identifier comparison")
         return bool(matched.value)
@@ -5332,7 +5356,7 @@ class Crypto:
         bounds, work = _parse_limits(limits)
         row = _piv_object(self._ops["piv_certificate_identity_read"], certificate,
                           _Host.PIV_CERTIFICATE_IDENTITY_ENTRIES, profile, key_reference,
-                          _field_span(card_guid), bounds, ffi.byref(work))
+                          _Span.borrow(card_guid), bounds, ffi.byref(work))
         fields = _borrowed_fields(certificate, row[:10])
         return PivCertificateIdentity(PivIdentifiers(*islice(fields, 4)), next(fields),
                                       datetime(*row[10:16], tzinfo=timezone.utc),
@@ -5362,7 +5386,7 @@ class Crypto:
         fields = _utc_time(at)
         valid = ffi.c_int32()
         status = self._ops["piv_printed_expiration_check"](
-            numeric, _field_span(chuid_expiration), fields, len(fields), ffi.byref(valid))
+            numeric, _Span.borrow(chuid_expiration), fields, len(fields), ffi.byref(valid))
         return _read_decision(status, valid, "PIV printed expiration")
 
     def piv_cbeff(self, encoded: Union[bytes, memoryview]) -> PivCbeff:
@@ -5450,7 +5474,7 @@ class Crypto:
         bounds, _ = _parse_limits(limits)
         stride = _Host.X509_TRUST_ANCHOR_ENTRIES
         # Each DER entry needs at least a tag and length. Keep one slot for input errors.
-        source = _field_span(encoded)
+        source = _Span.borrow(encoded)
         maximum = max(1, min(maximum, min(len(encoded), limits.max_input) // 2, limits.max_elements))
         rows = (ffi.c_size_t * (stride * maximum))()
         count = ffi.c_size_t()
@@ -5513,8 +5537,8 @@ class Crypto:
         32 to 128 fresh random bytes.
         """
         write = self._ops["x509_ocsp_request_write"]
-        args = (_digest_id(algorithm), _field_span(issuer_name_hash), _field_span(issuer_key_hash),
-                _field_span(serial), _field_span(nonce))
+        args = (_digest_id(algorithm), _Span.borrow(issuer_name_hash), _Span.borrow(issuer_key_hash),
+                _Span.borrow(serial), _Span.borrow(nonce))
         length = ffi.c_size_t()
         status = write(*args, _Workspace(), ffi.byref(length))
         if status != Status.LIMIT:
@@ -5630,7 +5654,7 @@ class Crypto:
 
     def _x509_list_layout(self, encoded, limits, maximum, kind=_X509List.KEY_PURPOSES):
         bounds, _ = _parse_limits(limits)
-        span = _field_span(encoded)
+        span = _Span.borrow(encoded)
         eku = kind == _X509List.KEY_PURPOSES
         width = 2 if eku else _Host.X509_ROW_ENTRIES
         slots = self._ops["x509_list_capacity"](kind, span.length, bounds)
@@ -5712,7 +5736,7 @@ class Crypto:
 
     def _x509_match(self, kind, subject, rule, limits, scalar_capacity, attribute_capacity):
         bounds, work = _parse_limits(limits)
-        left, right = _field_span(subject), _field_span(rule)
+        left, right = _Span.borrow(subject), _Span.borrow(rule)
         # Two Unicode scalar buffers followed by one flag byte per attribute.
         # Account for the extra alignment bytes allocated by _aligned_workspace.
         scalars = _unsigned(scalar_capacity, (sys.maxsize - 3) // 8)
@@ -5792,7 +5816,7 @@ class Crypto:
         fields = _utc_time(at)
         valid = ffi.c_uint32()
         status = self._ops["x509_valid_at"](
-            _field_span(certificate), fields, len(fields), bounds, ffi.byref(work), ffi.byref(valid))
+            _Span.borrow(certificate), fields, len(fields), bounds, ffi.byref(work), ffi.byref(valid))
         return _read_decision(status, valid, "X.509")
 
     def x509_subject_public_key(self, encoded: bytes) -> X509PublicKey:
@@ -5978,10 +6002,10 @@ class Crypto:
         bounds, work = _parse_limits(limits)
         flags = _unsigned(int(compatibility), 0xffffffff)
         status = self._ops["cms_signer_verify"](
-            _field_span(encoded), _field_span(content_type), _field_span(spki), _field_span(data),
+            _Span.borrow(encoded), _Span.borrow(content_type), _Span.borrow(spki), _Span.borrow(data),
             kind, flags, attribute_oids, other,
             _cms_signing_certificate_rule(allow_unchecked_signing_certificate),
-            _field_span(signer_certificate), bounds, ffi.byref(work))
+            _Span.borrow(signer_certificate), bounds, ffi.byref(work))
         return _verified(status, "CMS signer verification")
 
     def build_cms_path(self, encoded: bytes, expected_type: bytes, trust: Trust, at: datetime, *,
@@ -6008,12 +6032,12 @@ class Crypto:
                                     allow_any_signer_key_usage, allow_unchecked_signing_certificate)
         sources, budget, _storage, workspace = self._prepare_validation(
             "cms_path_build", trust, at, Revocation.REQUIRED, purpose, key_usage, work, compatibility)
-        message = _field_span(encoded)
-        embedded = _field_span(certificates)
+        message = _Span.borrow(encoded)
+        embedded = _Span.borrow(certificates)
         path = (_Span * VALIDATION_MAX_CANDIDATES)()
         report = _ValidationReport()
         _check_validation(self._ops["cms_path_build"](
-            message, ffi.byref(request), _field_span(digest), embedded, ffi.byref(sources),
+            message, ffi.byref(request), _Span.borrow(digest), embedded, ffi.byref(sources),
             budget, ffi.byref(workspace), ffi.byref(report), path, len(path)))
         members = tuple(ffi.string_at(item.data, item.length) for item in path if item.length)
         return CmsPath(members, report.anchor_index, report.remaining)
@@ -6070,7 +6094,7 @@ class Crypto:
                            limits: ParseLimits) -> tuple[EacCvcExtension, ...]:
         """Read all templates in tag 65. Absent extensions give an empty tuple."""
         bounds, _ = _parse_limits(limits)
-        data = _field_span(b"" if encoded is None else encoded)
+        data = _Span.borrow(b"" if encoded is None else encoded)
         read = self._ops["eac_cvc_extensions"]
         count = ffi.c_size_t()
         _check_encoding(read(data, bounds, None, 0, ffi.byref(count)), "EAC CVC extensions")
@@ -6094,11 +6118,11 @@ class Crypto:
         subject = certificate.public_key
 
         def optional(value):
-            return _field_span(b"" if value is None else value)
+            return _Span.borrow(b"" if value is None else value)
 
         status = self._ops["eac_cvc_check_encoding"](
             _uint32(subject.algorithm), optional(subject.point), optional(subject.p),
-            _field_span(certificate.signature), _uint32(issuer.algorithm), optional(issuer.modulus),
+            _Span.borrow(certificate.signature), _uint32(issuer.algorithm), optional(issuer.modulus),
             optional(issuer.order), optional(inherited_prime))
         _check_encoding(status, "EAC CVC field widths")
 
@@ -6428,10 +6452,10 @@ class Crypto:
         if not isinstance(selected, DerAlgorithmIdentifier):
             raise TypeError("expected a DerAlgorithmIdentifier")
         bounds, work = _parse_limits(limits)
-        parameters = _Span() if selected.parameters is None else _field_span(selected.parameters)
+        parameters = _Span() if selected.parameters is None else _Span.borrow(selected.parameters)
         algorithm = ffi.c_uint32()
         _cms_status(self._ops["cms_digest_algorithms_check"](
-            _Span.borrow(algorithms), _field_span(selected.oid), parameters, bounds,
+            _Span.borrow(algorithms), _Span.borrow(selected.oid), parameters, bounds,
             ffi.byref(work), ffi.byref(algorithm)))
         return Digest(algorithm.value)
 
@@ -6467,8 +6491,8 @@ class Crypto:
         bounds, work = _parse_limits(limits)
         row = (ffi.c_size_t * _Host.PIV_CMS_ENTRIES)()
         _cms_status(self._ops["piv_cms_read"](
-            _Span.borrow(encoded), kind, profile, encoding, oids, other, _field_span(fascn),
-            _field_span(guid), bounds, ffi.byref(work), row, len(row)))
+            _Span.borrow(encoded), kind, profile, encoding, oids, other, _Span.borrow(fascn),
+            _Span.borrow(guid), bounds, ffi.byref(work), row, len(row)))
         end = _CMS_SIGNED_DATA_ENTRIES
         envelope = CmsSignedData(row[0], *_borrowed_fields(encoded, row[:end], 2))
         signer = _cms_signer(encoded, row[end:end + _CMS_SIGNER_ENTRIES])
@@ -6496,7 +6520,7 @@ class Crypto:
         budget = ffi.c_size_t(_unsigned(work, ffi.c_size_t(-1).value))
         matched = ffi.c_uint32()
         _cms_status(self._ops["cms_content_digest_check"](
-            _field_span(attributes.content_type), _field_span(attributes.message_digest),
+            _Span.borrow(attributes.content_type), _Span.borrow(attributes.message_digest),
             _Span.borrow(expected_type), _digest_id(algorithm), _Span.borrow(digest),
             ffi.byref(budget), ffi.byref(matched)))
         return bool(matched.value)
@@ -6530,7 +6554,7 @@ class Crypto:
         limit = _unsigned(max_records, ffi.c_size_t(-1).value)
         listed = ffi.c_uint32()
         status = self._ops["twic_ccl_contains"](
-            *_span(csv), *_span(fascn), limit, ffi.byref(listed))
+            *_input(csv), *_input(fascn), limit, ffi.byref(listed))
         if status == Status.ARGUMENT:
             raise ValueError("expected a 25-byte binary FASC-N")
         if status == Status.LIMIT:
@@ -6566,12 +6590,12 @@ class Crypto:
         Use digest_size() to check availability. For chunked input, open a hash()
         stream instead of joining the chunks.
         """
-        _bytes(data)
+        data, length = _input(data)
         size = self.digest_size(algorithm)
         if not size:
             raise NotImplementedError(f"{algorithm.name} unavailable in this build")
         with _temporary_output(size) as output:
-            _check(self._ops["digest"](algorithm, data, bytes.__len__(data), output, size))
+            _check(self._ops["digest"](algorithm, data, length, output, size))
             return bytes(output)
 
     def hash_size(self, algorithm: Digest) -> int:
@@ -6627,7 +6651,7 @@ class Crypto:
         if not size:
             raise NotImplementedError(f"{algorithm.name} AN10922 unavailable")
         buffer = _destination(output, allow_empty=True)
-        status = self._ops["an10922_diversify"](algorithm, *_span(master_key), *_span(input_data),
+        status = self._ops["an10922_diversify"](algorithm, *_input(master_key), *_input(input_data),
                                                 buffer, ffi.sizeof(buffer))
         if status:
             raise _native_error(status, "AN10922", output_limit=True)
@@ -6651,7 +6675,7 @@ class Crypto:
         """
         buffer = _destination(output, allow_empty=True)
         status = self._ops["pbkdf2_derive_bounded"](
-            _digest_id(algorithm), *_span(password), *_span(salt), _uint32(iterations),
+            _digest_id(algorithm), *_input(password), *_input(salt), _uint32(iterations),
             _uint32(max_hmac_calls), buffer, ffi.sizeof(buffer))
         if status == Status.ARGUMENT:
             raise ValueError("invalid PBKDF2 iteration count or destination length")
@@ -6664,7 +6688,7 @@ class Crypto:
     def sskdf_into(self, algorithm: Digest, secret: bytes, info: bytes, output: bytearray) -> None:
         """Fill output from a shared secret and encoded FixedInfo. Keep it exclusive during use."""
         buffer = _destination(output, allow_empty=True)
-        status = self._ops["sskdf_derive"](_digest_id(algorithm), *_span(secret), *_span(info),
+        status = self._ops["sskdf_derive"](_digest_id(algorithm), *_input(secret), *_input(info),
                                            buffer, ffi.sizeof(buffer))
         _check(status, "SSKDF")
 
@@ -6677,7 +6701,7 @@ class Crypto:
         """
         buffer = _destination(output, allow_empty=True)
         parts = _ordered_parts(info, KDF_MAX_PARTS)
-        status = self._ops["sskdf_derive_parts"](_digest_id(algorithm), *_span(secret),
+        status = self._ops["sskdf_derive_parts"](_digest_id(algorithm), *_input(secret),
                                                 parts, len(parts), buffer, ffi.sizeof(buffer))
         _check(status, "SSKDF")
 
@@ -6693,7 +6717,7 @@ class Crypto:
         if not 0 <= nibbles <= 32 or not isinstance(finalize, bool):
             raise ValueError("invalid LRP evaluation parameters")
         result = (ffi.c_uint8 * 16)()
-        _check(self._ops["lrp_eval"](_field_span(key), _uint32(index), _field_span(packed),
+        _check(self._ops["lrp_eval"](_Span.consume(key), _uint32(index), _Span.consume(packed),
                                      nibbles, finalize, result, len(result)), "LRP evaluation")
         return bytes(result)
 
@@ -6708,7 +6732,7 @@ class Crypto:
             RuntimeError: AES failed. data is wiped.
         """
         output = _destination(data, allow_empty=True)
-        _check(self._ops["lrp_crypt"](_field_span(key), _uint32(index), _uint32(counter),
+        _check(self._ops["lrp_crypt"](_Span.consume(key), _uint32(index), _uint32(counter),
                                       _uint32(direction), output, ffi.sizeof(output)), "LRICB")
 
     def lrp_cmac(self, key: bytes, index: int, data: bytes) -> bytes:
@@ -6720,7 +6744,7 @@ class Crypto:
             RuntimeError: AES failed.
         """
         result = (ffi.c_uint8 * 16)()
-        _check(self._ops["lrp_cmac"](_field_span(key), _uint32(index), _field_span(data),
+        _check(self._ops["lrp_cmac"](_Span.consume(key), _uint32(index), _Span.consume(data),
                                      result, len(result)), "LRP-CMAC")
         return bytes(result)
 
@@ -6730,36 +6754,43 @@ class Crypto:
             raise TypeError("expected a Digest and an HkdfOperation")
         return self._ops["hkdf_size"](algorithm, operation)
 
-    def _hkdf(self, algorithm, operation, length, first, second, info=None, *, multipart=False):
-        args = [algorithm, *_span(first)]
+    def _hkdf(self, algorithm, operation, length, first, second, info=None, *, multipart=False,
+              output=None):
+        args = [algorithm, *_input(first)]
         if multipart:
             parts = _ordered_parts(second, KDF_MAX_PARTS)
             args.extend((parts, len(parts)))
         else:
-            args.extend(_span(second))
+            args.extend(_input(second))
         if operation == HkdfOperation.DERIVE:
-            args.extend(_span(info))
+            args.extend(_input(info))
         size = self.hkdf_size(algorithm, operation)
         if not size:
             raise NotImplementedError(f"{algorithm.name} HKDF {operation.name} unavailable")
         if operation == HkdfOperation.EXTRACT:
             length = size
+        destination = None
+        if output is not None:
+            # Extract writes one digest. The other operations fill the destination.
+            if operation != HkdfOperation.EXTRACT:
+                length = len(_destination(output))
+            destination = _room(output, length)
         # Bound the allocation before entering ctypes (RFC 5869 section 2.3).
         if type(length) is not int:
             raise TypeError("expected an integer output length")
         if not 1 <= length <= 255 * size:
             raise ValueError("invalid HKDF output length")
-        with _temporary_output(length) as output:
+        with _temporary_output(length) as result:
             if multipart:
                 call = (self._ops["hkdf_extract_parts"] if operation == HkdfOperation.EXTRACT
                         else self._ops["hkdf_derive_parts"])
             else:
                 call = self._ops[f"hkdf_{operation.name.lower()}"]
-            status = call(*args, output, length)
+            status = call(*args, result, length)
             if status == Status.ARGUMENT:
                 raise ValueError("invalid HKDF input length")
             _check(status)
-            return bytes(output)
+            return _result(result, length, destination)
 
     def hkdf_extract(self, algorithm: Digest, salt: bytes, ikm: bytes) -> bytes:
         """Extract a digest-sized pseudorandom key. Use empty bytes for an omitted salt."""
@@ -6783,17 +6814,44 @@ class Crypto:
         """Extract and expand in one call, keeping the intermediate key in native storage."""
         return self._hkdf(algorithm, HkdfOperation.DERIVE, length, salt, ikm, info)
 
-    def _key_operation(self, mode, direction, kek, data):
+    def hkdf_extract_into(self, algorithm: Digest, salt: bytes, ikm: _BytesLike,
+                          output: bytearray) -> int:
+        """Write the pseudorandom key at the start of output and return its length."""
+        return self._hkdf(algorithm, HkdfOperation.EXTRACT, None, salt, ikm, output=output)
+
+    def hkdf_extract_parts_into(self, algorithm: Digest, salt: bytes, ikm: Sequence[bytes],
+                                output: bytearray) -> int:
+        """Extract from ordered fragments into output and return the length written."""
+        return self._hkdf(algorithm, HkdfOperation.EXTRACT, None, salt, ikm, multipart=True,
+                          output=output)
+
+    def hkdf_expand_into(self, algorithm: Digest, prk: _BytesLike, info: bytes,
+                         output: bytearray) -> int:
+        """Fill output with len(output) bytes of keying material. Errors leave it unchanged."""
+        return self._hkdf(algorithm, HkdfOperation.EXPAND, None, prk, info, output=output)
+
+    def hkdf_derive_into(self, algorithm: Digest, salt: bytes, ikm: _BytesLike, info: bytes,
+                         output: bytearray) -> int:
+        """Extract and expand into all of output. Errors leave it unchanged."""
+        return self._hkdf(algorithm, HkdfOperation.DERIVE, None, salt, ikm, info, output=output)
+
+    def hkdf_derive_parts_into(self, algorithm: Digest, salt: bytes, ikm: Sequence[bytes],
+                               info: bytes, output: bytearray) -> int:
+        """Derive from ordered fragments into all of output."""
+        return self._hkdf(algorithm, HkdfOperation.DERIVE, None, salt, ikm, info, multipart=True,
+                          output=output)
+
+    def _key_operation(self, mode, direction, kek, data, destination=None):
         if not isinstance(mode, KeyWrap):
             raise TypeError("expected a KeyWrap mode")
-        _bytes(kek)
-        _bytes(data)
-        width, length = bytes.__len__(kek), bytes.__len__(data)
+        kek, width = _input(kek)
+        data, length = _input(data)
         if not self._ops[f"key_can_{direction}"](mode, width):
             raise NotImplementedError(f"{mode.name} {direction} unavailable for this key length")
         capacity = self._ops[f"key_{direction}_size"](mode, length)
         if not capacity:
             raise ValueError("invalid key wrap input length")
+        target = None if destination is None else _room(destination, capacity)
         with _temporary_output(capacity) as output:
             args = mode, kek, width, data, length, output, capacity
             if direction == "wrap":
@@ -6804,7 +6862,7 @@ class Crypto:
             if status == Status.INVALID:
                 raise ValueError("key unwrap failed")
             _check(status)
-            return _output_bytes(output, written.value)
+            return _result(output, written.value, target)
 
     def wrap_key(self, mode: KeyWrap, kek: bytes, data: bytes) -> bytes:
         """Wrap key material with an AES key-encryption key.
@@ -6826,6 +6884,15 @@ class Crypto:
         immutable and remain in Python-managed memory.
         """
         return self._key_operation(mode, "unwrap", kek, wrapped)
+
+    def unwrap_key_into(self, mode: KeyWrap, kek: _BytesLike, wrapped: bytes,
+                        output: bytearray) -> int:
+        """Unwrap into output and return the key length.
+
+        output needs the padded key length, at least len(wrapped) - 8 bytes. A
+        failed check leaves it unchanged.
+        """
+        return self._key_operation(mode, "unwrap", kek, wrapped, output)
 
     def gcm_workspace_size(self, key_length: int) -> int:
         """Return streaming GCM workspace bytes or zero for an unsupported key width."""
@@ -6895,12 +6962,10 @@ class Crypto:
     def _packet(self, direction, mode, key, nonce, aad, text, short_tag):
         if type(short_tag) is not bool:
             raise TypeError("expected boolean short_tag")
-        for value in (key, nonce, aad, text):
-            _bytes(value)
-        if not self._can(direction, mode, bytes.__len__(key)):
+        key, nonce, aad, text = map(_input, (key, nonce, aad, text))
+        if not self._can(direction, mode, key[1]):
             raise NotImplementedError(f"{mode.name} {direction} unavailable for this key length")
-        return (mode, short_tag, key, bytes.__len__(key), nonce, bytes.__len__(nonce),
-                aad, bytes.__len__(aad), text, bytes.__len__(text))
+        return (mode, short_tag, *key, *nonce, *aad, *text)
 
     def seal(self, mode: Aead, key: bytes, nonce: bytes, aad: bytes, plaintext: bytes,
              *, tag_length: int = 16, short_tag: bool = False) -> tuple[bytes, bytes]:
@@ -6934,6 +6999,16 @@ class Crypto:
         args = self._packet("open", mode, key, nonce, aad, ciphertext, short_tag)
         return self._open_packet("aead_open", args, tag)
 
+    def open_into(self, mode: Aead, key: _BytesLike, nonce: _BytesLike, aad: _BytesLike,
+                  ciphertext: _BytesLike, tag: _BytesLike, output: bytearray, *,
+                  short_tag: bool = False) -> int:
+        """Like open(), writing len(ciphertext) plaintext bytes into output.
+
+        A failed check raises ValueError and leaves output unchanged.
+        """
+        args = self._packet("open", mode, key, nonce, aad, ciphertext, short_tag)
+        return self._open_packet("aead_open", args, tag, output)
+
     def siv_can_seal(self, key_length: int) -> bool:
         """Check AES-SIV encryption support for a combined key length in bytes."""
         return bool(self._ops["siv_can_seal"](_unsigned(key_length, sys.maxsize)))
@@ -6943,12 +7018,12 @@ class Crypto:
         return bool(self._ops["siv_can_open"](_unsigned(key_length, sys.maxsize)))
 
     def _siv_packet(self, direction, key, associated_data, text):
-        key, length = _span(key)
+        key, length = _input(key)
         if not self._ops[f"siv_can_{direction}"](length):
             raise NotImplementedError("AES-SIV unavailable for this key length")
         parts = _ordered_parts(associated_data, _SIV_MAX_AD)
         count = len(parts)
-        return key, length, parts, count, *_span(text)
+        return key, length, parts, count, *_input(text)
 
     def siv_seal(self, key: bytes, associated_data: Sequence[bytes],
                  plaintext: bytes) -> tuple[bytes, bytes]:
@@ -6959,10 +7034,18 @@ class Crypto:
     def siv_open(self, key: bytes, associated_data: Sequence[bytes], ciphertext: bytes,
                  tag: bytes) -> bytes:
         """Authenticate ordered components and ciphertext. A mismatch raises ValueError."""
+        return self._siv_open(key, associated_data, ciphertext, tag)
+
+    def siv_open_into(self, key: _BytesLike, associated_data: Sequence[_BytesLike],
+                      ciphertext: _BytesLike, tag: _BytesLike, output: bytearray) -> int:
+        """Like siv_open(), writing the plaintext into output and returning its length."""
+        return self._siv_open(key, associated_data, ciphertext, tag, output)
+
+    def _siv_open(self, key, associated_data, ciphertext, tag, destination=None):
         args = self._siv_packet("open", key, associated_data, ciphertext)
-        if bytes.__len__(_bytes(tag)) != _SIV_TAG_LENGTH:
+        if _input(tag)[1] != _SIV_TAG_LENGTH:
             raise ValueError("AES-SIV requires a 16-byte tag")
-        return self._open_packet("siv_open", args, tag)
+        return self._open_packet("siv_open", args, tag, destination)
 
     def _seal_packet(self, operation, args, tag_length):
         size = args[-1]  # Both packet forms end in the text span.
@@ -6970,15 +7053,16 @@ class Crypto:
             _check(self._ops[operation](*args, output, size, tag, tag_length))
             return bytes(output), bytes(tag)
 
-    def _open_packet(self, operation, args, tag):
-        _bytes(tag)
+    def _open_packet(self, operation, args, tag, destination=None):
+        tag, tag_length = _input(tag)
         size = args[-1]
+        target = None if destination is None else _room(destination, size)
         with _temporary_output(size) as output:
-            status = self._ops[operation](*args, tag, bytes.__len__(tag), output, size)
+            status = self._ops[operation](*args, tag, tag_length, output, size)
             if status == Status.INVALID:
                 raise ValueError("authentication failed")
             _check(status)
-            return bytes(output)
+            return _result(output, size, target)
 
     def _mac_size(self, direction, algorithm):
         return self._ops[f"mac_{direction}_size"](_mac_id(algorithm))
@@ -6991,15 +7075,15 @@ class Crypto:
 
     def kbkdf_fixed_input(self, label: bytes, context: bytes, derived_bytes: int) -> bytes:
         """Encode Label, Context and the requested derived length for SP 800-108r1."""
-        _bytes(label)
-        _bytes(context)
+        label, label_length = _input(label)
+        context, context_length = _input(context)
         if type(derived_bytes) is not int:
             raise TypeError("expected a derived length in bytes")
         _unsigned(derived_bytes, ffi.c_size_t(-1).value)
-        size = bytes.__len__(label) + bytes.__len__(context) + 5
+        size = label_length + context_length + 5
         with _temporary_output(size) as output:
-            status = self._ops["kbkdf_fixed_input"](label, bytes.__len__(label), context,
-                                                     bytes.__len__(context), derived_bytes, output, size)
+            status = self._ops["kbkdf_fixed_input"](label, label_length, context,
+                                                     context_length, derived_bytes, output, size)
             if status == Status.ARGUMENT:
                 raise ValueError("invalid fixed input label or derived length")
             _check(status)
@@ -7011,7 +7095,7 @@ class Crypto:
         destination = _destination(output, allow_empty=True)
         status = self._ops["kbkdf_derive"](
             _mac_id(algorithm), mode, _uint32(bits), location,
-            *_span(key), *_span(first), *_span(fixed), destination, ffi.sizeof(destination))
+            *_input(key), *_input(first), *_input(fixed), destination, ffi.sizeof(destination))
         _check(status, "KBKDF derivation")
 
     def kbkdf_counter_into(self, algorithm: Mac, key: bytes, bits: int, before: bytes,
@@ -7073,7 +7157,7 @@ class Crypto:
     def _verify_tag(self, operation, tag, short_tag, maximum, selection, *inputs):
         if not maximum:
             raise NotImplementedError("MAC verification unavailable in this build")
-        tag, length = _span(tag)
+        tag, length = _input(tag)
         _tag_length(length, short_tag, maximum)
         args = _tag_inputs(selection, short_tag, inputs)
         status = self._ops[operation](*args, tag, length)
@@ -7160,8 +7244,7 @@ class Crypto:
     def _verify_digest(self, operation, size, alignment, parameters, *inputs):
         args = list(parameters)
         for value in inputs:
-            _bytes(value)
-            args.extend((value, bytes.__len__(value)))
+            args.extend(_input(value))
         if not size or not alignment:
             raise NotImplementedError("verification unavailable in this build")
         storage, workspace = _aligned_workspace(size, alignment)
@@ -7198,11 +7281,11 @@ class Crypto:
         self._ec_private("ec_generate_key_pair", curve, args, attempts, work)
 
     def _sign_ecdsa(self, curve, private, public, digest, work, attempts, algorithm, entropy):
-        key = _input_span(private)
+        key = _Span.consume(private)
         if not 0 < key.length <= 66:
             raise ValueError("invalid EC private key length")
         output = (ffi.c_uint8 * (2 * key.length))()
-        args = (key, _input_span(public), _input_span(digest), _buffer_view(output))
+        args = (key, _Span.consume(public), _Span.consume(digest), _buffer_view(output))
         if entropy is None:
             if not isinstance(algorithm, Digest):
                 raise TypeError("expected a Digest")
@@ -7213,13 +7296,13 @@ class Crypto:
                              attempts, work)
         return bytes(output)
 
-    def sign_ecdsa(self, curve: Curve, algorithm: Digest, private: _BytesInput, public: _BytesInput,
-                   digest: _BytesInput, *, work: WorkBudget, attempts: int = 64) -> bytes:
+    def sign_ecdsa(self, curve: Curve, algorithm: Digest, private: _BytesLike, public: _BytesLike,
+                   digest: _BytesLike, *, work: WorkBudget, attempts: int = 64) -> bytes:
         """Sign the digest using RFC 6979 and return the fixed-width r and s concatenated."""
         return self._sign_ecdsa(curve, private, public, digest, work, attempts, algorithm, None)
 
-    def sign_ecdsa_random(self, curve: Curve, private: _BytesInput, public: _BytesInput,
-                          digest: _BytesInput, *, work: WorkBudget, attempts: int = 64,
+    def sign_ecdsa_random(self, curve: Curve, private: _BytesLike, public: _BytesLike,
+                          digest: _BytesLike, *, work: WorkBudget, attempts: int = 64,
                           entropy=os.urandom) -> bytes:
         """Sign with a fresh nonce. The entropy source must supply fresh cryptographic bytes."""
         if not callable(entropy):
@@ -7253,7 +7336,7 @@ class Crypto:
             raise TypeError("expected a WorkBudget")
         if destination is not None and ffi.sizeof(destination) < length:
             raise ValueError("destination too small for EC result")
-        left, right = _input_span(first), _input_span(second)
+        left, right = _Span.consume(first), _Span.consume(second)
         storage, workspace = _aligned_workspace(self._ops["ec_point_workspace_size"](curve),
                                                 self._ops["ec_point_workspace_alignment"](curve))
         try:
@@ -7276,51 +7359,51 @@ class Crypto:
         finally:
             ffi.memset(storage, 0, ffi.sizeof(storage))
 
-    def ec_point_add(self, curve: Curve, left: _BytesInput, right: _BytesInput, *,
+    def ec_point_add(self, curve: Curve, left: _BytesLike, right: _BytesLike, *,
                      work: Optional[WorkBudget] = None) -> bytes:
         """Add uncompressed SEC 1 points. An optional budget tracks charged arithmetic,
         including invalid points and infinite results. By default fund one operation.
         """
         return self._ec_point(curve, EcPointOperation.ADD, left, right, work)
 
-    def ec_point_add_into(self, curve: Curve, left: _BytesInput, right: _BytesInput, output: bytearray,
+    def ec_point_add_into(self, curve: Curve, left: _BytesLike, right: _BytesLike, output: bytearray,
                           *, work: Optional[WorkBudget] = None) -> None:
         """Write the sum into the first ec_point_size(curve) bytes of a separate buffer."""
         self._ec_point(curve, EcPointOperation.ADD, left, right, work, _destination(output))
 
-    def ec_point_multiply(self, curve: Curve, scalar: _BytesInput, base: _BytesInput, *,
+    def ec_point_multiply(self, curve: Curve, scalar: _BytesLike, base: _BytesLike, *,
                           work: Optional[WorkBudget] = None) -> bytes:
         """Multiply an uncompressed point by a fixed-width big-endian scalar.
         An optional budget tracks charged arithmetic, including invalid operands.
         """
         return self._ec_point(curve, EcPointOperation.MULTIPLY, scalar, base, work)
 
-    def ec_point_multiply_into(self, curve: Curve, scalar: _BytesInput, base: _BytesInput,
+    def ec_point_multiply_into(self, curve: Curve, scalar: _BytesLike, base: _BytesLike,
                                output: bytearray, *, work: Optional[WorkBudget] = None) -> None:
         """Write the product into the first ec_point_size(curve) bytes of a separate buffer."""
         self._ec_point(curve, EcPointOperation.MULTIPLY, scalar, base, work, _destination(output))
 
-    def ec_public_key(self, curve: Curve, scalar: _BytesInput, *,
+    def ec_public_key(self, curve: Curve, scalar: _BytesLike, *,
                       work: Optional[WorkBudget] = None) -> bytes:
         """Derive an uncompressed SEC 1 public key from a fixed-width big-endian scalar."""
         return self._ec_point(curve, EcPointOperation.PUBLIC_KEY, scalar, b"", work)
 
-    def ec_public_key_into(self, curve: Curve, scalar: _BytesInput, output: bytearray, *,
+    def ec_public_key_into(self, curve: Curve, scalar: _BytesLike, output: bytearray, *,
                            work: Optional[WorkBudget] = None) -> None:
         """Write ec_point_size(curve) bytes into a separate public key buffer."""
         self._ec_point(curve, EcPointOperation.PUBLIC_KEY, scalar, b"", work, _destination(output))
 
-    def ec_validate_public_key(self, curve: Curve, public_key: _BytesInput, *,
+    def ec_validate_public_key(self, curve: Curve, public_key: _BytesLike, *,
                                work: Optional[WorkBudget] = None) -> bool:
         """Check the uncompressed encoding and curve membership. Authenticate the peer separately."""
         return self._ec_point(curve, EcPointOperation.VALIDATE, public_key, b"", work)
 
-    def ecdh(self, curve: Curve, scalar: _BytesInput, peer_public_key: _BytesInput, *,
+    def ecdh(self, curve: Curve, scalar: _BytesLike, peer_public_key: _BytesLike, *,
              work: Optional[WorkBudget] = None) -> bytes:
         """Return the fixed-width shared X coordinate for the protocol's key derivation step."""
         return self._ec_point(curve, EcPointOperation.ECDH, scalar, peer_public_key, work)
 
-    def ecdh_into(self, curve: Curve, scalar: _BytesInput, peer_public_key: _BytesInput,
+    def ecdh_into(self, curve: Curve, scalar: _BytesLike, peer_public_key: _BytesLike,
                   output: bytearray, *, work: Optional[WorkBudget] = None) -> None:
         """Write (ec_point_size(curve) - 1) // 2 shared secret bytes into a separate buffer."""
         self._ec_point(curve, EcPointOperation.ECDH, scalar, peer_public_key, work, _destination(output))
@@ -7367,6 +7450,18 @@ class Crypto:
         fixed-width CRT components concatenated in order. Invalid encodings raise
         ValueError and a work limit raises OverflowError.
         """
+        return self._rsa_execute(options, key, data, work, entropy, None)
+
+    def rsa_execute_into(self, options: RsaOptions, key: Sequence[_BytesLike], data: _BytesLike,
+                         work: WorkBudget, output: bytearray, *, entropy=os.urandom) -> int:
+        """Like rsa_execute(), writing the result into output and returning its length.
+
+        Size output for the modulus, or three half-width values for DERIVE_CRT.
+        A failed operation leaves it unchanged.
+        """
+        return self._rsa_execute(options, key, data, work, entropy, output)
+
+    def _rsa_execute(self, options, key, data, work, entropy, destination):
         args = options._arguments(key)
         width = args[1][0].length if args[2] else 0
         if width > 512:
@@ -7377,12 +7472,13 @@ class Crypto:
             width = 3 * (width // 2)
         length = ffi.c_size_t()
         source = _entropy_source(entropy)
+        target = None if destination is None else _room(destination, width)
         with _temporary_output(width) as output, work._lock:
             status = self._ops["rsa_execute"](
-                *args, options.any_odd, _Span.borrow(data), _Workspace(ffi.addressof(output), width),
+                *args, options.any_odd, _Span.consume(data), _Workspace(ffi.addressof(output), width),
                 ffi.byref(length), ffi.byref(source), ffi.byref(work._counter))
             _check_encoding(status, "RSA")
-            return _output_bytes(output, length.value)
+            return _result(output, length.value, target)
 
     def rsa_modulus_supported(self, bits: int) -> bool:
         """Check a modulus width in bits. Each operation also has its own build settings."""
@@ -7394,15 +7490,15 @@ class Crypto:
     def rsa_exponent_in_fips_range(self, exponent: bytes) -> bool:
         """Check an unsigned big-endian exponent against FIPS 186-5 A.1.1."""
         accepted = ffi.c_uint32()
-        _check(self._ops["rsa_exponent_in_fips_range"](_Span.borrow(exponent),
+        _check(self._ops["rsa_exponent_in_fips_range"](_Span.consume(exponent),
                                                        ffi.byref(accepted)), "RSA exponent check")
         return bool(accepted.value)
 
     def rsa_raw_public(self, modulus: bytes, exponent: bytes, representative: bytes) -> bytes:
         """Apply the public operation to a modulus-width integer. Use verify_rsa_* for signatures."""
-        key = _Span.borrow(modulus)
-        public_exponent = _Span.borrow(exponent)
-        value = _Span.borrow(representative)
+        key = _Span.consume(modulus)
+        public_exponent = _Span.consume(exponent)
+        value = _Span.consume(representative)
         size = self._ops["rsa_public_workspace_size"](key.length)
         alignment = self._ops["rsa_public_workspace_alignment"](key.length)
         if not size or not alignment:
@@ -7427,8 +7523,8 @@ class Crypto:
         if not self.rsa_modulus_supported(length * 8):
             raise NotImplementedError("unsupported RSA modulus length")
         output = (ffi.c_uint8 * length)()
-        status = self._ops["rsa_encode_digest"](scheme, algorithm, mgf, _Span.borrow(digest),
-                                                _Span.borrow(salt), output, length)
+        status = self._ops["rsa_encode_digest"](scheme, algorithm, mgf, _Span.consume(digest),
+                                                _Span.consume(salt), output, length)
         _check_encoding(status, "RSA signature")
         return bytes(output)
 
@@ -7442,13 +7538,13 @@ class Crypto:
         return self._encode_rsa(_Host.RSA_PSS, algorithm, digest, modulus_length,
                                 _digest_id(mgf_hash), salt)
 
-    def prepare_rsa_public_key(self, modulus: _BytesInput, exponent: _BytesInput) -> PreparedRsaPublicKey:
+    def prepare_rsa_public_key(self, modulus: _BytesLike, exponent: _BytesLike) -> PreparedRsaPublicKey:
         """Copy minimal unsigned big-endian key components. Keep both stable during this call."""
         return PreparedRsaPublicKey(self, modulus, exponent)
 
     def _verify_rsa(self, scheme, algorithm, modulus, exponent, digest, signature, mgf, salt):
         algorithm = _digest_id(algorithm)
-        length = bytes.__len__(_bytes(modulus))
+        length = _input(modulus)[1]
         size = self._ops["rsa_workspace_size"](scheme, length)
         alignment = self._ops["rsa_workspace_alignment"](scheme, length)
         return self._verify_digest("rsa_verify_digest", size, alignment,

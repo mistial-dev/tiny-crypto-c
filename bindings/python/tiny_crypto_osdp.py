@@ -100,7 +100,7 @@ class _Channel(_NativeSession):
     def _start(self, library, source, key, controller_random):
         if not isinstance(source, KeySource):
             raise TypeError("expected a KeySource")
-        args = (source, _Span.borrow(key), _Span.borrow(controller_random))
+        args = (source, _Span.consume(key), _Span.consume(controller_random))
         self._library = library
         self._open(library)
         try:
@@ -127,7 +127,7 @@ class _Channel(_NativeSession):
         Construct the authenticated prefix with the padded length from
         ciphertext_size(). Transmit the same prefix with this ciphertext and tag.
         """
-        prefix, data = _Span.borrow(prefix), _Span.borrow(plaintext)
+        prefix, data = _Span.consume(prefix), _Span.consume(plaintext)
         size = self._library.ciphertext_size(data.length)
         with _temporary_output(size) as encrypted, _temporary_output(4) as tag:
             self._call("seal", prefix, data, _buffer_view(encrypted), _buffer_view(tag))
@@ -139,10 +139,10 @@ class _Channel(_NativeSession):
         Authentication failure raises OsdpError and clears the session. Start
         a fresh handshake before sending or accepting more messages.
         """
-        data = _Span.borrow(ciphertext)
+        data = _Span.consume(ciphertext)
         written = _Size()
         with _temporary_output(data.length) as output:
-            self._call("open", _Span.borrow(prefix), data, _Span.borrow(tag),
+            self._call("open", _Span.consume(prefix), data, _Span.consume(tag),
                        _buffer_view(output), ffi.byref(written))
             return _output_bytes(output, written.value)
 
@@ -156,11 +156,11 @@ class Controller(_Channel):
 
     def verify_peripheral(self, peripheral_random: bytes, proof: bytes) -> bytes:
         """Verify the peripheral and return the controller proof."""
-        return self._proof("acu_verify", _Span.borrow(peripheral_random), _Span.borrow(proof))
+        return self._proof("acu_verify", _Span.consume(peripheral_random), _Span.consume(proof))
 
     def complete(self, initial_rmac: bytes):
         """Verify the initial response MAC before sending commands."""
-        self._call("acu_complete", _Span.borrow(initial_rmac))
+        self._call("acu_complete", _Span.consume(initial_rmac))
 
 
 class Peripheral(_Channel):
@@ -168,8 +168,8 @@ class Peripheral(_Channel):
 
     def __init__(self, library, source, key, controller_random, peripheral_random):
         with self._start(library, source, key, controller_random) as args:
-            self.proof = self._proof("pd_start", *args, _Span.borrow(peripheral_random))
+            self.proof = self._proof("pd_start", *args, _Span.consume(peripheral_random))
 
     def complete(self, controller_proof: bytes) -> bytes:
         """Verify the controller proof and return the initial response MAC."""
-        return self._proof("pd_complete", _Span.borrow(controller_proof))
+        return self._proof("pd_complete", _Span.consume(controller_proof))
