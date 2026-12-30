@@ -49,6 +49,8 @@ pub struct SignedData<'a> {
     pub version: u32,
     /// Encoded set of digest algorithms declared by SignedData.
     pub digest_algorithms: &'a [u8],
+    /// Framing the reader accepted, used by the digest algorithm check.
+    envelope: sys::TC_CMS_envelope_encoding,
     /// The content-type OID value without its tag and length.
     pub content_type_oid: &'a [u8],
     /// Encoded OCTET STRING. `None` means the content is detached.
@@ -80,6 +82,7 @@ impl SignedData<'_> {
         // spans and integers, for which all-zero is a valid empty value.
         let data = sys::TC_CMS_signed_data {
             digest_algorithms: span(self.digest_algorithms),
+            envelope: self.envelope,
             // SAFETY: The unused C fields admit zero values and null spans.
             ..unsafe { core::mem::zeroed() }
         };
@@ -207,6 +210,7 @@ fn read_signed_data<'a, const N: usize>(
         encoded: borrowed_span(encoded, raw.encoded)?,
         version: raw.version,
         digest_algorithms: borrowed_span(encoded, raw.digest_algorithms)?,
+        envelope: raw.envelope,
         content_type_oid: borrowed_span(encoded, raw.content_type)?,
         content: if raw.has_content != 0 {
             Some(borrowed_span(encoded, raw.content)?)

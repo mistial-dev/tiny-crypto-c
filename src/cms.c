@@ -840,9 +840,15 @@ TC_TLV_result TC_CMS_digest_algorithms_check(const TC_CMS_signed_data* signed_da
   TC_TLV_result result = tc_pki_work_charge(work, tc_pki_storage_plan_used(&plan));
   if (result != TC_TLV_OK)
     return result;
-  result =
-      tc_cms_digest_algorithms(signed_data->digest_algorithms, digest_algorithm, limits,
-                               &(tc_pki_tree_workspace){frames.data, frames.capacity, work}, &hash);
+  if (signed_data->envelope != TC_CMS_ENVELOPE_DER && signed_data->envelope != TC_CMS_ENVELOPE_BER)
+    return TC_TLV_ARGUMENT;
+  const TC_TLV_profile profile =
+      signed_data->envelope == TC_CMS_ENVELOPE_DER ? TC_TLV_DER : TC_TLV_BER;
+  if (profile == TC_TLV_BER && !TC_TLV_ENABLE_BER)
+    return TC_TLV_UNSUPPORTED;
+  result = tc_cms_digest_algorithms_profile(
+      signed_data->digest_algorithms, profile, digest_algorithm, limits,
+      &(tc_pki_tree_workspace){frames.data, frames.capacity, work}, &hash);
   if (result != TC_TLV_OK)
     return result;
   /* SHAKE256 has no TC_hash_algorithm value. */
@@ -871,6 +877,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
   if (!out || (profile != TC_TLV_DER && profile != TC_TLV_BER))
     return TC_TLV_ARGUMENT;
   parsed.encoded = encoded;
+  parsed.envelope = profile == TC_TLV_BER ? TC_CMS_ENVELOPE_BER : TC_CMS_ENVELOPE_DER;
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
 #define CMS_FIELDS(input, tag)                                                                     \
   cms_fields(input, tag, profile, limits, &tree, fields, SIGNED_DATA_FIELDS, &count)

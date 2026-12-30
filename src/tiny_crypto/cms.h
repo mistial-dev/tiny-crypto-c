@@ -139,6 +139,9 @@ typedef struct {
   TC_bytes certificates, revocations, signers;
   uint32_t version;
   int has_content;
+  /* The framing the reader accepted. TC_CMS_digest_algorithms_check parses
+   * digest_algorithms under it, so a zeroed value selects DER. */
+  TC_CMS_envelope_encoding envelope;
 } TC_CMS_signed_data;
 
 #if TC_CMS_EXPOSE_SIGNED_DATA
@@ -236,6 +239,7 @@ TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, si
  * distinct BER encodings. Other listed algorithms need valid syntax only,
  * because they may belong to other signers.
  * - signed_data comes from TC_CMS_signed_data_read and keeps its input stable.
+ *   signed_data->envelope selects DER or BER parsing.
  * - signed_data, digest_algorithm, limits and their bytes may overlap each
  *   other. frames, work and out must be disjoint from them and each other.
  *

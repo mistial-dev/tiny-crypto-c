@@ -37,7 +37,9 @@ CertificateSet and takes revocation status from the caller's CRL index, ignoring
 RevocationInfoChoices.
 
 `TC_CMS_digest_algorithms_check` checks that a signer's digest algorithm appears in
-`digestAlgorithms` with valid parameters (RFC 5652 section 5.1) and returns the recognized hash. An
+`digestAlgorithms` with valid parameters (RFC 5652 section 5.1) and returns the recognized hash. The
+set is parsed under `signed_data->envelope`, which `TC_CMS_signed_data_read` records. A zeroed value
+selects DER. An
 unlisted digest returns `TC_TLV_INVALID` and an unknown selected digest `TC_TLV_UNSUPPORTED`. Other
 listed digests need only valid syntax, since they may belong to other signers. The signature-only
 verifiers leave this check to the caller.

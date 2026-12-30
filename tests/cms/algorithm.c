@@ -414,6 +414,22 @@ TC_TEST(digest_check)
                      ==, TC_TLV_LIMIT);
     munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   }
+  /* A long-form NULL length is BER. It needs the BER envelope. */
+  static const uint8_t ber_set[] = {0x31, 16,   0x30, 14, 6, 9, 0x60, 0x86, 0x48,
+                                    1,    0x65, 3,    4,  2, 1, 5,    0x81, 0};
+  TC_CMS_signed_data ber = {0};
+  ber.digest_algorithms = (TC_bytes){ber_set, sizeof ber_set};
+  work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_digest_algorithms_check(&ber, &selected, &limits,
+                                                  (TC_TLV_frames){frames, FRAME_COUNT}, &work,
+                                                  &hash),
+                   ==, TC_TLV_INVALID);
+  ber.envelope = TC_CMS_ENVELOPE_BER;
+  work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_digest_algorithms_check(&ber, &selected, &limits,
+                                                  (TC_TLV_frames){frames, FRAME_COUNT}, &work,
+                                                  &hash),
+                   ==, TC_TLV_OK);
   /* RFC 5652 section 5.1: an unlisted signer digest is invalid. An unknown
    * selected digest cannot be checked. */
   const struct {

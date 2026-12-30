@@ -181,7 +181,11 @@ int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(TC_FFI_bytes algorithms, 
   const TC_bytes inputs[] = {ffi_bytes(algorithms), ffi_bytes(oid), ffi_bytes(parameters)};
   if (!cms_scalar_outputs(inputs, 3, work, algorithm))
     return TC_FFI_ARGUMENT;
-  const TC_CMS_signed_data data = {.digest_algorithms = inputs[0]};
+  /* The host entry takes no envelope selector and keeps BER where the build has
+   * it. */
+  const TC_CMS_signed_data data = {.digest_algorithms = inputs[0],
+                                   .envelope = TC_TLV_ENABLE_BER ? TC_CMS_ENVELOPE_BER
+                                                                 : TC_CMS_ENVELOPE_DER};
   const TC_DER_algorithm selected = {.oid = inputs[1], .parameters = inputs[2]};
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];
   const TC_TLV_limits bounds = ffi_limits(limits);
