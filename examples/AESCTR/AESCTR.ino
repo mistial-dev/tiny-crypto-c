@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/aes.h>
+#include <tiny_crypto/aes.hpp>
 #include <string.h>
 
 static bool self_test()
@@ -17,18 +17,13 @@ static bool self_test()
                               0x64, 0x99, 0x0d, 0xb6, 0xce, 0x98, 0x06, 0xf6, 0x6b, 0x79, 0x70,
                               0xfd, 0xff, 0x86, 0x17, 0x18, 0x7b, 0xb9, 0xff, 0xfd, 0xff};
   uint8_t data[sizeof original];
-  const TC_bytes counter = {iv, sizeof iv};
-  const TC_buffer message = {data, sizeof data};
-  struct TC_AES_ctx context;
+  /* The destructor clears the key schedule on every path. */
+  tiny_crypto::AES aes;
   memcpy(data, original, sizeof data);
-  if (TC_AES_init(&context, TC_bytes{key, sizeof key}) != TC_OK ||
-      TC_AES_set_iv(&context, counter) != TC_OK || TC_AES_CTR_crypt(&context, message) != TC_OK ||
-      memcmp(data, expected, sizeof data) != 0 || TC_AES_set_iv(&context, counter) != TC_OK ||
-      TC_AES_CTR_crypt(&context, message) != TC_OK) {
-    TC_AES_ctx_clear(&context);
+  if (aes.init(key, iv) != TC_OK || aes.xcrypt_ctr(data) != TC_OK ||
+      memcmp(data, expected, sizeof data) != 0 || aes.set_iv(iv) != TC_OK ||
+      aes.xcrypt_ctr(data) != TC_OK)
     return false;
-  }
-  TC_AES_ctx_clear(&context);
   return memcmp(data, original, sizeof data) == 0;
 }
 
@@ -36,7 +31,7 @@ void setup()
 {
   Serial.begin(115200);
 #if TC_AES_SBOX_RUNTIME_TABLES
-  TC_AES_init_sbox();
+  tiny_crypto::initialize_aes_sbox();
 #endif
   Serial.println(self_test() ? "AES-CTR self-test passed" : "AES-CTR self-test failed");
 }
