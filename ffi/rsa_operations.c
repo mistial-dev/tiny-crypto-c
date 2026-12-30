@@ -2,7 +2,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/rsa.h>
 #include "internal_ffi.h"
+#include "rsa_internal.h"
 #include "rsa_key_internal.h"
+#include "rsa_padding_internal.h"
 
 #if TC_ENABLE_RSA
 typedef struct {
@@ -123,6 +125,39 @@ static uint32_t operation_cost(const rsa_request* r, uint32_t op, uint32_t attem
   }
 }
 
+/* The native estimates report every refusal as zero. Recover its status. */
+static int32_t cost_failure(const rsa_request* r, uint32_t op, uint32_t attempts)
+{
+  const int private_use = op == TC_FFI_RSA_PRIVATE || op == TC_FFI_RSA_SIGN_V15 ||
+                          op == TC_FFI_RSA_SIGN_PSS || op == TC_FFI_RSA_DECRYPT;
+  if (private_use || op == TC_FFI_RSA_ENCRYPT) {
+    const TC_RSA_result checked = tc_rsa_public_key_check(&r->key.public_key);
+    if (checked != TC_RSA_OK)
+      return ffi_result(checked);
+  }
+  if ((private_use && !attempts) ||
+      (op == TC_FFI_RSA_VALIDATE && attempts < TC_RSA_VALIDATION_ROUNDS))
+    return TC_FFI_LIMIT;
+  TC_RSA_result parameters = TC_RSA_OK;
+#if TC_RSA_PSS_SIGN_MASK
+  if (op == TC_FFI_RSA_SIGN_PSS) {
+    size_t cost;
+    parameters = tc_rsa_pss_cost(r->width, r->width * 8 - 1, r->pss.hash, r->pss.mgf_hash,
+                                 r->pss.salt_length, &cost);
+  }
+#endif
+#if TC_RSA_OAEP_MASK
+  if (op == TC_FFI_RSA_ENCRYPT || op == TC_FFI_RSA_DECRYPT || op == TC_FFI_RSA_PADDING) {
+    tc_hash_info info;
+    size_t cost;
+    parameters = tc_rsa_oaep_parameters(r->width, r->oaep.hash, r->oaep.mgf_hash,
+                                        r->oaep.label.length, &info, &cost);
+  }
+#endif
+  /* What remains is an operation or hash selection outside this build. */
+  return parameters == TC_RSA_OK ? TC_FFI_UNSUPPORTED : ffi_result(parameters);
+}
+
 static TC_RSA_result execute(const rsa_request* r, uint32_t op, uint32_t any_odd, TC_bytes input,
                              TC_buffer output, size_t* length, TC_RSA_workspace* scratch,
                              TC_RSA_execution* execution)
@@ -195,7 +230,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_cost(uint32_t operation, const TC_FFI_bytes* key,
     return status;
   const uint32_t units = operation_cost(&r, operation, attempts);
   if (!units)
-    return TC_FFI_UNSUPPORTED;
+    return cost_failure(&r, operation, attempts);
   *cost = units;
   return TC_FFI_OK;
 #else

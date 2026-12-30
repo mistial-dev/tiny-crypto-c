@@ -3059,7 +3059,10 @@ enum {
   TC_FFI_RSA_DECRYPT = 8,
   TC_FFI_RSA_PADDING = 9
 };
-/** Estimate work for the selected RSA operation using the supplied key and scheme parameters. */
+/** Estimate work for the selected RSA operation using the supplied key and scheme parameters.
+ * INVALID reports a malformed key or scheme parameters, LIMIT too few blinding
+ * or validation attempts, and UNSUPPORTED a selection outside this build. Only
+ * OK writes cost. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_rsa_cost(uint32_t operation, const TC_FFI_bytes* key,
                                                size_t count, uint32_t hash, uint32_t mgf,
                                                uint32_t salt, TC_FFI_bytes label, uint32_t attempts,

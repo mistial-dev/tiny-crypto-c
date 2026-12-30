@@ -57,6 +57,14 @@ TC_TEST(private_limits)
   munit_assert_int(TC_FFI_rsa_cost(TC_FFI_RSA_ENCRYPT, key, 2, TC_FFI_SHA256, TC_FFI_SHA256, 0,
                                    empty, 1, (uint32_t*)(void*)modulus),
                    ==, TC_FFI_ARGUMENT);
+  /* A leading zero byte makes the exponent malformed. */
+  uint8_t padded[] = {0, 1, 0, 1};
+  const TC_FFI_bytes malformed[] = {SPAN(modulus), SPAN(padded)};
+  const uint32_t estimated = cost;
+  munit_assert_int(TC_FFI_rsa_cost(TC_FFI_RSA_ENCRYPT, malformed, 2, TC_FFI_SHA256, TC_FFI_SHA256,
+                                   0, empty, 1, &cost),
+                   ==, TC_FFI_INVALID);
+  munit_assert_uint(cost, ==, estimated);
   return MUNIT_OK;
 }
 
