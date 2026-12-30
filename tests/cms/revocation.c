@@ -3804,6 +3804,16 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                                        0, &position, NULL, &effective),
                                    ==, TC_TLV_END);
                   munit_assert_memory_equal(sizeof effective, &effective, &prior);
+                  /* A sole latest candidate is applied without a second pass. */
+                  size_t tied = 0;
+                  munit_assert_int(tc_x509_crl_latest(
+                                       &(tc_x509_crl_scope_context){
+                                           &cache, selection_modes[mode], TC_X509_CRL_ORDER_NUMBER,
+                                           &(TC_X509_revocation_time){*(at), 0, 0}, &tree, NULL, 0},
+                                       0, &effective, NULL, &tied),
+                                   ==, TC_TLV_OK);
+                  munit_assert_size(tied, ==, SIZE_MAX);
+                  munit_assert_ptr_equal(effective.delta, prior.delta);
                 } else {
                   munit_assert_size(position, ==, 0);
                   munit_assert_memory_equal(sizeof effective, &effective, &untouched);

@@ -275,7 +275,14 @@ typedef struct {
   size_t evaluating;
 } tc_x509_crl_dependencies;
 
-/* Parse a guarded dependency using the caller's reusable validation scratch. */
+/* Parse encoded into out with the validation scratch, charging its length.
+ * out is zero-initialized or holds an earlier result. When it already views the
+ * same bytes it is kept, with no charge. The bytes stay unchanged while out is
+ * reused. out changes only on OK. */
+TC_TLV_result tc_x509_crl_certificate_view(TC_bytes encoded, const TC_TLV_limits* limits,
+                                           const TC_X509_path_workspace* validation, size_t* work,
+                                           TC_X509_certificate* out);
+/* View a guarded dependency. out follows tc_x509_crl_certificate_view. */
 TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* dependencies,
                                           size_t index, TC_X509_certificate* out);
 
@@ -413,18 +420,6 @@ TC_TLV_result tc_x509_crl_scope_run(const tc_x509_crl_candidate_source* candidat
                                     const TC_bytes writes[CRL_SCOPE_WRITES], int* source_failed,
                                     TC_X509_search_report* out);
 
-/* Resolve one parsed target through the shared, non-recursive dependency
- * operation. Validates the resolution and runs one storage preflight. */
-TC_TLV_result tc_x509_crl_resolve(const TC_X509_certificate* target,
-                                  const tc_x509_crl_resolution* resolution,
-                                  const tc_x509_crl_resolution_workspace* workspace,
-                                  TC_X509_crl_evidence* out);
-/* Resolve every member of a held path. One validation and storage preflight
- * cover all members and dependency nodes, and proven nodes are reused. */
-TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
-                                         const tc_x509_crl_resolution* resolution,
-                                         const tc_x509_crl_resolution_workspace* workspace);
-
 /* Record the dependency-node, output and held-path result writes in the
  * CRL_SCOPE_NODES through CRL_SCOPE_PATH_OUTPUT slots. Absent storage records
  * an empty span so slot numbers stay fixed. */
@@ -557,9 +552,12 @@ TC_TLV_result tc_x509_crl_scope_prepare(const tc_x509_crl_operation_source* cand
 
 /* Nonzero when a signature cache is bound to an index and signer. */
 int tc_x509_crl_signature_cache_valid(const tc_x509_crl_signature_cache* cache);
-/* The latest effective CRL for a reference scope. */
+/* The latest effective CRL for a reference scope. tied is optional. It receives
+ * SIZE_MAX when one candidate holds the latest rank, otherwise the cursor of
+ * tc_x509_crl_effective_next at which the first of them appears. Outputs change
+ * only on OK. */
 TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t reference,
-                                 tc_x509_crl_selected* out, int* conflict);
+                                 tc_x509_crl_selected* out, int* conflict, size_t* tied);
 /* Select the highest-numbered current delta signed by the validated base's
  * signer. Caller has authenticated the base and established signer trust.
  * Bad signatures are skipped. Provider failures and limits stop selection.
@@ -582,4 +580,50 @@ TC_TLV_result tc_x509_crl_delta_select(const tc_x509_crl_signature_cache* signer
  * and name scratch are provisional. Ranking across bases is a separate step. */
 TC_TLV_result tc_x509_crl_effective_next(const tc_x509_crl_scope_context* scope, size_t reference,
                                          size_t* cursor, int* conflict, tc_x509_crl_selected* out);
+/* One validated CRL resolution with its storage preflight. Every target
+ * resolved through it reuses the sealed write set, the anchor, the scope
+ * groups and the scratch below, which the preflight covered. */
+typedef struct {
+  const tc_x509_crl_resolution* resolution;
+  const tc_x509_crl_resolution_workspace* workspace;
+  tc_x509_crl_held_path* path;
+  TC_bytes writes[CRL_SCOPE_WRITES];
+  TC_X509_store_anchor anchor;
+  /* Evidence and discarded signer path of the node being evaluated. */
+  TC_X509_crl_evidence pending;
+  TC_X509_search_report scratch;
+  int source_failed;
+  /* The target of the current resolution, and the status with which
+   * authenticated CRLs block a good result for it. */
+  TC_bytes target;
+  TC_TLV_result blocked;
+  /* The certificate parsed last. A path member and its dependency node share
+   * this view. */
+  TC_X509_certificate view;
+} tc_x509_crl_prepared;
+
+/* Validate the resolution and preflight its storage once. target is the
+ * single target to resolve, or NULL for the members of path. out is that
+ * target's evidence, or NULL with a path, whose result is recorded instead. */
+TC_TLV_result tc_x509_crl_prepare(const TC_X509_certificate* target,
+                                  const tc_x509_crl_resolution* resolution,
+                                  const tc_x509_crl_resolution_workspace* workspace,
+                                  tc_x509_crl_held_path* path, TC_X509_crl_evidence* out,
+                                  tc_x509_crl_prepared* prepared);
+/* Resolve one target through a prepared resolution, without recursion. The
+ * dependency table guards the target bytes against the sealed writes before any
+ * use. */
+TC_TLV_result tc_x509_crl_resolve_target(tc_x509_crl_prepared* prepared, TC_bytes target,
+                                         TC_X509_crl_evidence* out);
+
+/* OCSP responses for the members of a held path. */
+typedef struct tc_x509_crl_ocsp_members tc_x509_crl_ocsp_members;
+
+/* Resolve every member of a held path. One validation and storage preflight
+ * cover all members and dependency nodes, and proven nodes are reused. ocsp is
+ * NULL when no member carries a response. */
+TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
+                                         const tc_x509_crl_resolution* resolution,
+                                         const tc_x509_crl_resolution_workspace* workspace,
+                                         const tc_x509_crl_ocsp_members* ocsp);
 #endif

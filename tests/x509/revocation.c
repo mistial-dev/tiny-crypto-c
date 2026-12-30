@@ -1333,6 +1333,30 @@ TC_TEST(dependency_read)
     munit_assert_int(tc_x509_crl_dependency_read(&dependencies, index, &out), ==, expected);
     munit_assert_memory_equal(sizeof out, &out, &saved);
   }
+  /* A view of the node's bytes is kept: no parse and no work charge. */
+  {
+    const uint8_t cached[] = {0x30, 0x00};
+    size_t work = 0;
+    const tc_pki_tree_workspace tree = {NULL, 0, &work};
+    TC_X509_path_workspace scratch = {0};
+    TC_X509_path_options parsing = {0};
+    TC_X509_revocation_node node = {.certificate = {cached, sizeof cached}};
+    tc_x509_crl_resolution_workspace workspace = {0};
+    workspace.tree = &tree;
+    workspace.validation = &scratch;
+    workspace.nodes = &node;
+    workspace.node_capacity = 1;
+    tc_x509_crl_dependencies held = {0};
+    held.options = &parsing;
+    held.workspace = &workspace;
+    held.count = 1;
+    TC_X509_certificate view = {0};
+    view.encoded = node.certificate;
+    const TC_X509_certificate kept = view;
+    munit_assert_int(tc_x509_crl_dependency_read(&held, 0, &view), ==, TC_TLV_OK);
+    munit_assert_size(work, ==, 0);
+    munit_assert_memory_equal(sizeof view, &view, &kept);
+  }
   return MUNIT_OK;
 }
 

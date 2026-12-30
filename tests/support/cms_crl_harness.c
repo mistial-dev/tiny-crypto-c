@@ -317,6 +317,23 @@ static TC_TLV_result cms_crl_resolution_init(const tc_cms_crl_resolution* input,
   return TC_TLV_OK;
 }
 
+/* Resolve one parsed target through the shared dependency operation, with its
+ * own storage preflight. The library resolves held paths only. */
+static TC_TLV_result x509_crl_resolve(const TC_X509_certificate* target,
+                                      const tc_x509_crl_resolution* resolution,
+                                      const tc_x509_crl_resolution_workspace* workspace,
+                                      TC_X509_crl_evidence* out)
+{
+  tc_x509_crl_prepared prepared;
+  if (!target)
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result result = tc_x509_crl_prepare(target, resolution, workspace, NULL, out, &prepared);
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_x509_crl_resolve_target(&prepared, target->encoded, out);
+  return result == TC_TLV_END ? TC_TLV_UNSUPPORTED : result;
+}
+
 TC_TLV_result tc_cms_crl_resolve(const TC_X509_certificate* target,
                                  const tc_cms_crl_resolution* resolution,
                                  const tc_x509_crl_resolution_workspace* workspace,
@@ -331,7 +348,7 @@ TC_TLV_result tc_cms_crl_resolve(const TC_X509_certificate* target,
       cms_crl_resolution_init(resolution, &store, metadata, &source, &time, &operation);
   if (result != TC_TLV_OK)
     return result;
-  return tc_x509_crl_resolve(target, &operation, workspace, out);
+  return x509_crl_resolve(target, &operation, workspace, out);
 }
 
 TC_TLV_result tc_cms_crl_path_resolve(const TC_bytes* chain, size_t count,
@@ -352,5 +369,5 @@ TC_TLV_result tc_cms_crl_path_resolve(const TC_bytes* chain, size_t count,
   held.chain = chain;
   held.count = count;
   held.out = out;
-  return tc_x509_crl_path_operation(&held, &operation, workspace);
+  return tc_x509_crl_path_operation(&held, &operation, workspace, NULL);
 }

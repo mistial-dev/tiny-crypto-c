@@ -74,7 +74,7 @@ TC_TLV_result tc_x509_crl_latest_number(const tc_x509_crl_scope_context* scope, 
     return TC_TLV_ARGUMENT;
   tc_x509_crl_scope_context numbered = *scope;
   numbered.order_policy = TC_X509_CRL_ORDER_NUMBER;
-  TC_TLV_result result = tc_x509_crl_latest(&numbered, reference, &latest, NULL);
+  TC_TLV_result result = tc_x509_crl_latest(&numbered, reference, &latest, NULL, NULL);
   if (result == TC_TLV_OK)
     *out = latest.delta ? latest.delta_info->number : latest.base_info->number;
   return result;
