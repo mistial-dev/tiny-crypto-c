@@ -12,6 +12,7 @@
 
 typedef struct {
   TC_PIV_object objects[TC_FFI_PIV_INVENTORY_MAX];
+  TC_PIV_object plain_copies[TC_FFI_PIV_INVENTORY_MAX];
   uint8_t certificates[65536];
   union {
 #if TC_ENABLE_PIV_CARD_CHECK
@@ -62,7 +63,7 @@ static int32_t inventory_inputs(uint32_t application, uint32_t profile, const ui
 
 /* The catalog controls mandatory checks and access rules. Never take metadata
  * from the capture, or skip a catalog entry when the capture is incomplete. */
-static TC_result inventory_read(TC_PIV_inventory* inventory, inventory_storage* storage,
+static TC_result inventory_read(TC_PIV_inventory* inventory, TC_PIV_object* objects,
                                 uint32_t application, TC_PIV_card_profile profile,
                                 const uint16_t* responses, const TC_FFI_bytes* data, size_t count)
 {
@@ -75,17 +76,17 @@ static TC_result inventory_read(TC_PIV_inventory* inventory, inventory_storage* 
     return TC_RESULT_LIMIT;
   inventory->link.application = app;
   inventory->link.profile = catalog;
-  inventory->objects = storage->objects;
+  inventory->objects = objects;
   inventory->capacity = inventory->count = slots;
   for (size_t i = 0; i < slots; ++i) {
-    storage->objects[i] =
+    objects[i] =
         (TC_PIV_object){.info = TC_PIV_catalog_at(app, catalog, i), .state = TC_PIV_OBJECT_SKIPPED};
   }
   for (size_t i = 0; i < count; ++i) {
     const TC_PIV_object* found = TC_PIV_inventory_find(inventory, responses[2 * i]);
     if (!found || found->state != TC_PIV_OBJECT_SKIPPED)
       return TC_RESULT_ARGUMENT;
-    TC_PIV_object* object = &storage->objects[found - storage->objects];
+    TC_PIV_object* object = &objects[found - objects];
     const uint16_t sw = responses[2 * i + 1];
     object->status = sw;
     const TC_PIV_status status = tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, app, NULL);
@@ -133,17 +134,132 @@ size_t TC_FFI_CALL TC_FFI_piv_inventory_alignment(void)
 }
 
 #if TC_ENABLE_PIV_CARD_CHECK
-static TC_result check_inventory(inventory_storage* storage, const TC_PIV_inventory* inventory,
-                                 const TC_PIV_link* link, TC_PIV_card_profile selected,
-                                 uint32_t piv_legacy, const TC_validation_context* context,
+typedef char card_slots_match[(int)TC_FFI_PIV_CARD_SLOTS == (int)TC_PIV_CARD_CERTIFICATES ? 1 : -1];
+
+/* The writable storage of one card check, then the second trust context. */
+typedef struct {
+  const TC_validation_context* card;
+  const TC_validation_context* content;
+  TC_PIV_card_check_ocsp ocsp;
+  TC_PIV_inventory plain;
+  int has_ocsp;
+} check_evidence;
+
+/* Evidence descriptors and bytes stay outside every writable region. */
+static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence, const TC_bytes writes[3],
+                               const TC_FFI_workspace* job)
+{
+  if (!evidence)
+    return TC_FFI_OK;
+  if (evidence->plain_count > TC_FFI_PIV_INVENTORY_MAX)
+    return TC_FFI_LIMIT;
+  const TC_FFI_workspace* content = evidence->content_validation;
+  if (!evidence->content_trust != !content ||
+      (evidence->plain_count && (!evidence->plain_responses || !evidence->plain_data)))
+    return TC_FFI_ARGUMENT;
+  TC_bytes all[5] = {writes[0], writes[1], writes[2], {0}, {0}};
+  if (content)
+    all[3] = (TC_bytes){content->data, content->capacity};
+  if (job)
+    all[4] = (TC_bytes){job->data, job->capacity};
+  const TC_bytes reads[] = {
+      {(const uint8_t*)evidence, sizeof *evidence},
+      {(const uint8_t*)content, content ? sizeof *content : 0},
+      {(const uint8_t*)evidence->plain_responses,
+       evidence->plain_count * 2 * sizeof *evidence->plain_responses},
+      {(const uint8_t*)evidence->plain_data, evidence->plain_count * sizeof *evidence->plain_data},
+      {(const uint8_t*)evidence->ocsp_responses,
+       evidence->ocsp_responses ? TC_FFI_PIV_CARD_SLOTS * sizeof *evidence->ocsp_responses : 0}};
+  if (!tc_internal_writes_disjoint(all, 5, reads, sizeof reads / sizeof reads[0]))
+    return TC_FFI_ARGUMENT;
+  for (size_t i = 0; i < evidence->plain_count; ++i) {
+    const TC_bytes bytes = ffi_bytes(evidence->plain_data[i]);
+    if (!tc_internal_writes_disjoint(all, 5, &bytes, 1))
+      return TC_FFI_ARGUMENT;
+  }
+  for (size_t i = 0; evidence->ocsp_responses && i < TC_FFI_PIV_CARD_SLOTS; ++i) {
+    const TC_bytes bytes = ffi_bytes(evidence->ocsp_responses[i]);
+    if (!tc_internal_writes_disjoint(all, 5, &bytes, 1))
+      return TC_FFI_ARGUMENT;
+  }
+  return TC_FFI_OK;
+}
+
+/* Build the card and content contexts and the OCSP descriptor. */
+static int32_t evidence_contexts(check_evidence* out, const TC_FFI_piv_card_evidence* evidence,
+                                 TC_FFI_bytes input, const TC_FFI_trust* trust,
+                                 const TC_FFI_workspace* validation, const TC_bytes writes[3],
+                                 const TC_FFI_workspace* job, uint32_t signing_certificate,
                                  size_t* work)
+{
+  const TC_FFI_workspace* content = evidence ? evidence->content_validation : NULL;
+  TC_bytes card_writes[3] = {writes[0], writes[1], writes[2]};
+  const TC_FFI_workspace* const card_others[2] = {job, content};
+  int32_t status = ffi_piv_report_context(input, trust, validation, card_writes, card_others,
+                                          signing_certificate, work, &out->card);
+  if (status != TC_FFI_OK)
+    return status;
+  out->content = out->card;
+  if (content) {
+    TC_bytes content_writes[3] = {{0}, writes[1], writes[2]};
+    const TC_FFI_workspace* const others[2] = {job, validation};
+    status = ffi_piv_report_context(input, evidence->content_trust, content, content_writes, others,
+                                    signing_certificate, work, &out->content);
+  }
+  if (evidence && evidence->ocsp_responses) {
+    for (size_t i = 0; i < TC_FFI_PIV_CARD_SLOTS; ++i)
+      out->ocsp.responses[i] = ffi_bytes(evidence->ocsp_responses[i]);
+    out->ocsp.max_responses = evidence->ocsp_max_responses;
+    out->ocsp.max_certificates = evidence->ocsp_max_certificates;
+    out->has_ocsp = 1;
+  }
+  return status;
+}
+
+static void evidence_clear(const TC_FFI_piv_card_evidence* evidence,
+                           const TC_FFI_workspace* validation)
+{
+  TC_secure_zero(validation->data, TC_FFI_validation_size());
+  if (evidence && evidence->content_validation)
+    TC_secure_zero(evidence->content_validation->data, TC_FFI_validation_size());
+}
+
+/* Parse the copies read before secure messaging with the inventory's catalog
+ * and keep only the supplied entries. */
+static TC_result plain_copies_read(TC_PIV_inventory* plain, inventory_storage* storage,
+                                   const TC_FFI_piv_card_evidence* evidence,
+                                   TC_PIV_application_id application, TC_PIV_card_profile profile)
+{
+  if (!evidence || !evidence->plain_count)
+    return TC_RESULT_OK;
+  const TC_result result =
+      inventory_read(plain, storage->plain_copies, (uint32_t)application, profile,
+                     evidence->plain_responses, evidence->plain_data, evidence->plain_count);
+  if (result != TC_RESULT_OK)
+    return result;
+  size_t kept = 0;
+  for (size_t i = 0; i < plain->count; ++i)
+    if (storage->plain_copies[i].state != TC_PIV_OBJECT_SKIPPED)
+      storage->plain_copies[kept++] = storage->plain_copies[i];
+  plain->count = kept;
+  return TC_RESULT_OK;
+}
+
+static TC_result check_inventory(inventory_storage* storage, const TC_PIV_inventory* inventory,
+                                 const TC_PIV_link* link, TC_bytes card_cvc,
+                                 TC_PIV_card_profile selected, uint32_t piv_legacy,
+                                 const check_evidence* evidence, size_t* work)
 {
   const TC_PIV_card_check_request request = {
       .inventory = inventory,
       .link = link,
       .profile = selected,
-      .card = context,
-      .content = context,
+      .card = evidence->card,
+      .content = evidence->content,
+      .ocsp = evidence->has_ocsp ? &evidence->ocsp : NULL,
+      .sm_card_cvc = card_cvc,
+      .plain_copies = evidence->plain.count ? storage->plain_copies : NULL,
+      .plain_copy_count = evidence->plain.count,
       .piv_card_chuid = piv_legacy ? TC_CHUID_PROFILE_PIV_SP800_73_4 : TC_CHUID_PROFILE_PIV};
   TC_PIV_card_check_workspace* workspace = &storage->operation.check.workspace;
   workspace->certificates = (TC_buffer){storage->certificates, sizeof storage->certificates};
@@ -189,11 +305,12 @@ static TC_result write_report(inventory_storage* storage, size_t remaining, cons
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_piv_card_check(
+int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
     size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
-    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity,
+    const TC_FFI_piv_card_evidence* evidence)
 {
 #if TC_ENABLE_PIV_CARD_CHECK
   if (!validation || contactless > 1 || piv_legacy > 1 ||
@@ -211,24 +328,34 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     return TC_FFI_ARGUMENT;
   if (!requirements_valid(requirements, required))
     return TC_FFI_ARGUMENT;
-  const TC_validation_context* context = NULL;
-  const TC_FFI_bytes descriptors = {(const uint8_t*)data, count * sizeof *data};
-  status = ffi_piv_report_context(descriptors, trust, validation, writes, NULL, signing_certificate,
-                                  &work, &context);
+  status = evidence_inputs(evidence, writes, NULL);
   if (status != TC_FFI_OK)
     return status;
+  check_evidence checked = {0};
+  const TC_FFI_bytes descriptors = {(const uint8_t*)data, count * sizeof *data};
+  status = evidence_contexts(&checked, evidence, descriptors, trust, validation, writes, NULL,
+                             signing_certificate, &work);
+  if (status != TC_FFI_OK) {
+    if (checked.card)
+      evidence_clear(evidence, validation);
+    return status;
+  }
   inventory_storage* storage = scratch.data;
   TC_PIV_inventory inventory = {0};
   const TC_PIV_card_profile selected = ffi_card_profile(profile);
   TC_result result =
-      inventory_read(&inventory, storage, application, selected, responses, data, count);
+      inventory_read(&inventory, storage->objects, application, selected, responses, data, count);
+  if (result == TC_RESULT_OK)
+    result = plain_copies_read(&checked.plain, storage, evidence,
+                               (TC_PIV_application_id)application, selected);
   if (result == TC_RESULT_OK) {
     inventory.link.interface = contactless ? TC_PIV_CONTACTLESS : TC_PIV_CONTACT;
-    result = check_inventory(storage, &inventory, NULL, selected, piv_legacy, context, &work);
+    result = check_inventory(storage, &inventory, NULL, (TC_bytes){0}, selected, piv_legacy,
+                             &checked, &work);
     if (result == TC_PIV_OK)
       result = write_report(storage, work, requirements, required, layout, capacity);
   }
-  TC_secure_zero(validation->data, TC_FFI_validation_size());
+  evidence_clear(evidence, validation);
   TC_PIV_inventory_clear(&inventory);
   TC_secure_zero(storage, sizeof *storage);
   return ffi_result(result);
@@ -249,8 +376,20 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check(
   (void)scratch;
   (void)layout;
   (void)capacity;
+  (void)evidence;
   return TC_FFI_UNSUPPORTED;
 #endif
+}
+
+int32_t TC_FFI_CALL TC_FFI_piv_card_check(
+    uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
+    const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+{
+  return TC_FFI_piv_card_check_evidence(application, profile, contactless, piv_legacy, responses,
+                                        data, count, requirements, required, signing_certificate,
+                                        trust, work, validation, scratch, layout, capacity, NULL);
 }
 
 int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t profile,
@@ -270,8 +409,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
     return status;
   inventory_storage* storage = scratch.data;
   TC_PIV_inventory inventory = {0};
-  TC_result result = inventory_read(&inventory, storage, application, ffi_card_profile(profile),
-                                    responses, data, count);
+  TC_result result = inventory_read(&inventory, storage->objects, application,
+                                    ffi_card_profile(profile), responses, data, count);
   TC_X509_crl_target* targets = storage->operation.crl.targets;
   size_t found = 0;
   if (result == TC_PIV_OK) {
@@ -388,12 +527,13 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
 #include "piv_proof_internal.h"
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
+int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
     const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
     const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
-    TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity,
+    const TC_FFI_piv_card_evidence* evidence)
 {
 #if TC_ENABLE_PIV_CARD_CHECK && TC_ENABLE_PIV_KEY_PROOF && TC_PIV_COMMAND_NEEDS_LINK
   const uint32_t known = TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE |
@@ -429,23 +569,38 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
       (link->application == TC_PIV_APPLICATION_TWIC &&
        keys != TC_PIV_CARD_PROVE_CARD_AUTHENTICATION))
     return TC_FFI_ARGUMENT;
-  const TC_validation_context* context = NULL;
-  const TC_FFI_bytes fields = {reads[0].data, reads[0].length};
-  const int32_t status = ffi_piv_report_context(fields, trust, validation, writes, job,
-                                                signing_certificate, &work, &context);
+  int32_t status = evidence_inputs(evidence, writes, job);
   if (status != TC_FFI_OK)
     return status;
+  check_evidence checked = {0};
+  const TC_FFI_bytes fields = {reads[0].data, reads[0].length};
+  status = evidence_contexts(&checked, evidence, fields, trust, validation, writes, job,
+                             signing_certificate, &work);
+  if (status != TC_FFI_OK) {
+    if (checked.card)
+      evidence_clear(evidence, validation);
+    return status;
+  }
   inventory_storage* storage = scratch.data;
   const TC_buffer pool = {(uint8_t*)(storage + 1), scratch.capacity - sizeof *storage};
   TC_PIV_inventory inventory = {.objects = storage->objects, .capacity = TC_FFI_PIV_INVENTORY_MAX};
   TC_result result = TC_PIV_inventory_read(link, NULL, pool, &work, &inventory);
   if (result == TC_PIV_OK)
-    result =
-        check_inventory(storage, &inventory, link, selected.profile, piv_legacy, context, &work);
+    result = plain_copies_read(&checked.plain, storage, evidence, inventory.link.application,
+                               selected.profile);
+  if (result == TC_PIV_OK) {
+    /* A secured link checks the card CVC that established its session. */
+    TC_bytes card_cvc = {0};
+#if TC_ENABLE_PIV_SM_APDU
+    card_cvc = ffi_piv_link_peer(job)->certificate;
+#endif
+    result = check_inventory(storage, &inventory, link, card_cvc, selected.profile, piv_legacy,
+                             &checked, &work);
+  }
   ffi_random source = {*entropy, 0};
   if (result == TC_PIV_OK) {
     const TC_PIV_card_proof_request request = {
-        (unsigned)keys, selected, {ffi_entropy_fill, &source}, &context->options->signatures};
+        (unsigned)keys, selected, {ffi_entropy_fill, &source}, &checked.card->options->signatures};
     TC_work_budget budget = {proof_work};
     TC_PIV_key_proof_workspace proof;
     TC_PIV_card_report* report = &storage->operation.check.report;
@@ -459,7 +614,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   }
   TC_PIV_inventory_clear(&inventory);
   TC_secure_zero(storage, sizeof *storage);
-  TC_secure_zero(validation->data, TC_FFI_validation_size());
+  evidence_clear(evidence, validation);
   return ffi_random_status(&source, ffi_result(result));
 #else
   (void)job;
@@ -477,6 +632,19 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   (void)scratch;
   (void)layout;
   (void)capacity;
+  (void)evidence;
   return TC_FFI_UNSUPPORTED;
 #endif
+}
+
+int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
+    const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
+    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const uint16_t* requirements, size_t required, uint32_t signing_certificate,
+    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+{
+  return TC_FFI_piv_inventory_prove_evidence(job, policy, keys, entropy, proof_work, piv_legacy,
+                                             requirements, required, signing_certificate, trust,
+                                             work, validation, scratch, layout, capacity, NULL);
 }

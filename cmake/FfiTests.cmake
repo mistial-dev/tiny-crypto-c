@@ -18,3 +18,6 @@ tc_sm_fixture_header(test_ffi_piv_link)
 
 tc_add_c_test(test_ffi_host_aead tiny-crypto-c-test-host tests/ffi/host_aead.c)
 tc_add_c_test(test_ffi_host_status tiny-crypto-c-test-host tests/ffi/host_status.c)
+tc_add_c_test(test_ffi_host_piv_report tiny-crypto-c-test-host tests/ffi/host_piv_report.c)
+target_compile_definitions(test_ffi_host_piv_report PRIVATE
+  TC_VECTOR_DIR="${PROJECT_SOURCE_DIR}/tests/vectors")

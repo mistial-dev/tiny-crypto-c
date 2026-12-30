@@ -1749,6 +1749,42 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
     size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+enum {
+  /* OCSP response slots in card certificate order: PIV Authentication (9A),
+   * Digital Signature (9C), Key Management (9D), Card Authentication (9E). */
+  TC_FFI_PIV_CARD_SLOTS = 4
+};
+
+/** Optional evidence for a card check. Zero members are absent. Everything is
+ * borrowed for the call.
+ * content_trust, content_validation: trust for the CHUID, Security Object,
+ *   biometric and secure messaging signers, with a second validation workspace.
+ *   Supply both or neither. Without them the card trust serves both. Both
+ *   trusts use one evaluation time.
+ * plain_responses, plain_data, plain_count: objects read before secure
+ *   messaging, in the layout of responses and data, for COPY_MATCH.
+ * ocsp_responses: NULL, or TC_FFI_PIV_CARD_SLOTS DER OCSPResponse spans with
+ *   an empty span for a slot without one. ocsp_max_responses and
+ *   ocsp_max_certificates bound each response. */
+typedef struct {
+  const TC_FFI_trust* content_trust;
+  const TC_FFI_workspace* content_validation;
+  const uint16_t* plain_responses;
+  const TC_FFI_bytes* plain_data;
+  size_t plain_count;
+  const TC_FFI_bytes* ocsp_responses;
+  size_t ocsp_max_responses, ocsp_max_certificates;
+} TC_FFI_piv_card_evidence;
+
+/** TC_FFI_piv_card_check with further evidence. evidence can be NULL. SM_CVC
+ * needs the live link of TC_FFI_piv_inventory_prove_evidence and is
+ * NOT_CHECKABLE here. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
+    uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
+    const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity,
+    const TC_FFI_piv_card_evidence* evidence);
 /** Collect unique CRL targets before checking trust. Layout: count, remaining
  * work, then offset/length pairs for serial and issuer in output per target.
  * Provide at least one entry for count and one for remaining work. */
@@ -1892,7 +1928,8 @@ enum {
   TC_FFI_LAYOUT_VALIDATION_REPORT = 15,
   TC_FFI_LAYOUT_CARD_CERTIFICATE_REQUEST = 16,
   TC_FFI_LAYOUT_CMS_REQUEST = 17,
-  TC_FFI_LAYOUT_ENTROPY = 18
+  TC_FFI_LAYOUT_ENTROPY = 18,
+  TC_FFI_LAYOUT_PIV_CARD_EVIDENCE = 19
 };
 
 /** Before passing a record, compare its size, alignment and all field offsets
@@ -2998,6 +3035,16 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
     const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
     TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+/** TC_FFI_piv_inventory_prove with further evidence, which can be NULL. A link
+ * secured with TC_FFI_piv_link_sm_key_request also checks SM_CVC against the
+ * card CVC of its session, with or without evidence. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
+    const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
+    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const uint16_t* requirements, size_t required, uint32_t signing_certificate,
+    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity,
+    const TC_FFI_piv_card_evidence* evidence);
 
 /** Policy is nine uint32_t values: UTC year, month, day, hour, minute,
  * second, TC_FFI_CARD_* profile, TC_PIV_rsa_padding and allow_rsa1024.

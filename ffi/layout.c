@@ -86,6 +86,10 @@ uint32_t TC_FFI_CALL TC_FFI_layout_matches(uint32_t record, size_t size, size_t 
     CHECK_LAYOUT(TC_FFI_cms_request, FIELD(expected_type), FIELD(signer), FIELD(detached),
                  FIELD(detached_count), FIELD(signer_index), FIELD(attribute_oids),
                  FIELD(other_attributes), FIELD(signer_key_usage), FIELD(signing_certificate))
+  case TC_FFI_LAYOUT_PIV_CARD_EVIDENCE:
+    CHECK_LAYOUT(TC_FFI_piv_card_evidence, FIELD(content_trust), FIELD(content_validation),
+                 FIELD(plain_responses), FIELD(plain_data), FIELD(plain_count),
+                 FIELD(ocsp_responses), FIELD(ocsp_max_responses), FIELD(ocsp_max_certificates))
   default:
     return 0;
   }

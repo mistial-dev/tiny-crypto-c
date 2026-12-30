@@ -205,6 +205,7 @@ fn check_exports() {
     std::hint::black_box(TC_FFI_piv_inventory_size as *const ());
     std::hint::black_box(TC_FFI_piv_inventory_alignment as *const ());
     std::hint::black_box(TC_FFI_piv_card_check as *const ());
+    std::hint::black_box(TC_FFI_piv_card_check_evidence as *const ());
     std::hint::black_box(TC_FFI_piv_card_crl_targets as *const ());
     std::hint::black_box(TC_FFI_piv_card_chuid_profile as *const ());
     std::hint::black_box(TC_FFI_piv_credential_validate as *const ());
@@ -388,6 +389,7 @@ fn check_exports() {
     std::hint::black_box(TC_FFI_gzip_decode as *const ());
     std::hint::black_box(TC_FFI_piv_inventory_read as *const ());
     std::hint::black_box(TC_FFI_piv_inventory_prove as *const ());
+    std::hint::black_box(TC_FFI_piv_inventory_prove_evidence as *const ());
     std::hint::black_box(TC_FFI_piv_key_parameters_select as *const ());
     std::hint::black_box(TC_FFI_piv_key_prove as *const ());
     std::hint::black_box(TC_FFI_twic_nexgen_key_prove as *const ());

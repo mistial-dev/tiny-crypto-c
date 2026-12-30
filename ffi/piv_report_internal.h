@@ -5,8 +5,11 @@
 #include <tiny_crypto/validation.h>
 #include <tiny_crypto/ffi.h>
 
+/* others names further writable storage that the trust inputs and the
+ * validation workspace stay clear of. Either entry can be NULL. */
 int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
                                const TC_FFI_workspace* validation, TC_bytes writes[3],
-                               const TC_FFI_workspace* job, uint32_t signing_certificate,
-                               size_t* work, const TC_validation_context** context);
+                               const TC_FFI_workspace* const others[2],
+                               uint32_t signing_certificate, size_t* work,
+                               const TC_validation_context** context);
 #endif
