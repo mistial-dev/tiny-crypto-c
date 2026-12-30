@@ -34,5 +34,9 @@ pico_add_extra_outputs(signed_image)
 
 # Compile the hardware adapters of ports/rp2350 against the SDK.
 add_library(tiny_crypto_rp2350_ports OBJECT ../../ports/rp2350/sha256.c ../../ports/rp2350/trng.c)
-target_compile_definitions(tiny_crypto_rp2350_ports PRIVATE TC_SHA256_HARDWARE_DIGEST=1)
-target_link_libraries(tiny_crypto_rp2350_ports PRIVATE tiny-crypto-c pico_stdlib pico_sha256)
+# The adapters take the headers alone. The library above carries the software digest, and its
+# interface definitions would name TC_SHA256_HARDWARE_DIGEST a second time.
+target_include_directories(tiny_crypto_rp2350_ports PRIVATE ../../src)
+target_compile_definitions(tiny_crypto_rp2350_ports PRIVATE
+  TC_ENABLE_AES=0 TC_ENABLE_SHA256=1 TC_SHA256_HARDWARE_DIGEST=1)
+target_link_libraries(tiny_crypto_rp2350_ports PRIVATE pico_stdlib pico_sha256)
