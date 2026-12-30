@@ -187,13 +187,13 @@ The install adds `tiny_crypto/ffi.h` and the native shared library. Look for
 `libtiny-crypto-c-ffi.so` on Linux, `libtiny-crypto-c-ffi.dylib` on macOS, or
 `tiny-crypto-c-ffi.dll` and its linker import library on Windows. Load a library built for the
 process architecture. The Linux and macOS linker names resolve to the installed library
-with ABI major 3 (`libtiny-crypto-c-ffi.so.3` or `libtiny-crypto-c-ffi.3.dylib`).
+with ABI major 4 (`libtiny-crypto-c-ffi.so.4` or `libtiny-crypto-c-ffi.4.dylib`).
 The host shared library is opt-in. Firmware builds use the native C API.
 
 ## Call the ABI
 
 The host ABI uses the release major as a 32-bit unsigned integer. A breaking ABI
-change requires a new major release. Check that `TC_FFI_abi_version` returns 3
+change requires a new major release. Check that `TC_FFI_abi_version` returns 4
 before making other calls. Use the C calling
 convention, signed 32-bit results, unsigned 32-bit identifiers, and native-width `size_t`
 lengths. Before passing a record, call `TC_FFI_layout_matches` with its

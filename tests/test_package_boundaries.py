@@ -254,6 +254,11 @@ class PackageTests(unittest.TestCase):
         row = read_match("docs/ffi.md", r"^\| (\d+\.\d+\.\d+\s*\|[^\n]+)\|$")
         self.assertEqual([cell.strip() for cell in row.split("|")],
                          [version, abi, f"{python} {version}", f"{DOTNET_PACKAGE} {version}"])
+        guide = (ROOT / "docs/ffi.md").read_text()
+        for pattern in (r"ABI major (\d+)", r"ffi\.so\.(\d+)", r"ffi\.(\d+)\.dylib",
+                        r"`TC_FFI_abi_version`\s+returns (\d+)", r"ABI version (\d+)"):
+            with self.subTest(guide=pattern):
+                self.assertEqual(set(re.findall(pattern, guide)), {abi})
         clients = {
             "bindings/python/_tiny_crypto_session.py": r"^ABI_VERSION = ([0-9]+)$",
             "bindings/dotnet/SecureChannel.cs": r"\bconst uint AbiVersion = ([0-9]+);",
