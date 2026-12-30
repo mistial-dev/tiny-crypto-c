@@ -50,13 +50,24 @@ public enum PivProofKeys : uint
 public readonly record struct PivInventoryEntry(ushort Container, PivObjectState State, ushort Status,
     bool Secured, ReadOnlyMemory<byte> Encoded, ReadOnlyMemory<byte> Value);
 
-/// <summary>A captured application catalog. Dispose to wipe the underlying data.</summary>
+/// <summary>A captured application catalog. The response pool stays pinned, so the collector leaves
+/// no copies behind. Dispose to wipe it.</summary>
 public sealed class PivInventory : IDisposable
 {
     private readonly byte[] pool;
+    private readonly IReadOnlyList<PivInventoryEntry> captured;
+    private bool disposed;
 
     /// <summary>One entry per catalog object.</summary>
-    public IReadOnlyList<PivInventoryEntry> Entries { get; }
+    /// <exception cref="ObjectDisposedException">The inventory was disposed.</exception>
+    public IReadOnlyList<PivInventoryEntry> Entries
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return captured;
+        }
+    }
     /// <summary>Unused work units.</summary>
     public nuint RemainingWork { get; }
     /// <summary>Pool bytes occupied by responses.</summary>
@@ -79,7 +90,7 @@ public sealed class PivInventory : IDisposable
             entries[i] = new PivInventoryEntry(checked((ushort)row[p]), (PivObjectState)row[p + 1],
                 checked((ushort)row[p + 2]), row[p + 3] == 1, View(p + 4), View(p + 6));
         }
-        Entries = Array.AsReadOnly(entries);
+        captured = Array.AsReadOnly(entries);
     }
 
     /// <summary>Find an entry by container ID.</summary>
@@ -94,7 +105,11 @@ public sealed class PivInventory : IDisposable
     }
 
     /// <summary>Wipe the response pool, including any restricted objects.</summary>
-    public void Dispose() => CryptographicOperations.ZeroMemory(pool);
+    public void Dispose()
+    {
+        CryptographicOperations.ZeroMemory(pool);
+        disposed = true;
+    }
 }
 
 public sealed unsafe partial class PivLink
@@ -112,7 +127,7 @@ public sealed unsafe partial class PivLink
         nuint maxObjectBytes = 0, bool includePairingCode = false, nuint work = 200_000_000)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(poolBytes);
-        var pool = new byte[poolBytes];
+        var pool = GC.AllocateArray<byte>(poolBytes, pinned: true);
         var row = new nuint[3 + HostConstants.PivInventoryMax * HostConstants.PivObjectFields];
         try
         {

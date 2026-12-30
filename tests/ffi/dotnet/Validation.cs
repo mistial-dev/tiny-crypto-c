@@ -225,14 +225,22 @@ internal static unsafe partial class Program
         {
             link.Select(PivApplication.Twic, scratch);
             ReadOnlyMemory<byte> captured;
+            PivInventory disposed;
             using (var inventory = link.ReadInventory())
             {
+                disposed = inventory;
                 var item = inventory.Find(0x3000).Value;
                 Require(item.State == PivObjectState.Present && inventory.Entries.Count == 12, "TWIC catalog.");
                 captured = item.Encoded;
                 Require(captured.Span[4..].SequenceEqual(item.Value.Span), "Inventory object framing.");
             }
             Require(captured.Span.IndexOfAnyExcept((byte)0) < 0, "Inventory pool was not wiped.");
+            try
+            {
+                _ = disposed.Find(0x3000);
+                throw new InvalidOperationException("Read a disposed inventory.");
+            }
+            catch (ObjectDisposedException) { }
         }
         cursor = 3;
         using (var link = new PivLink(Replay, 100))
