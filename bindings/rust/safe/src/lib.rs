@@ -174,6 +174,9 @@ macro_rules! opaque_debug {
 }
 #[allow(unused_imports)]
 pub(crate) use opaque_debug;
+// Narrow selections without a keyed wrapper leave this type unused.
+#[allow(dead_code)]
+mod key_material;
 
 /// Compare byte contents in constant time for public lengths.
 ///

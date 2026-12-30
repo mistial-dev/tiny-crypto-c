@@ -66,9 +66,8 @@ Des::new([0; 8]).authenticator().unwrap();
 #[cfg(any(tc_des_cmac_generate_oneshot, tc_des_cmac_verify))]
 use super::cmac_tag_length;
 use super::cmac_width;
-#[cfg(any(tc_des_cmac_generate_oneshot, tc_des_cmac_generate_stream))]
-use crate::buffer;
-use crate::{span, status, Error};
+use crate::key_material::KeyMaterial;
+use crate::{status, Error};
 use tiny_crypto_c_sys as sys;
 
 /// Full CMAC authentication tag.
@@ -78,107 +77,24 @@ pub type Tag = [u8; 8];
 pub const MIN_TAG_BYTES: usize = sys::TC_MIN_TAG_LEN as usize;
 
 /// DES/TDEA-CMAC key material. The owned bytes are wiped on drop.
-pub struct Key<const N: usize>([u8; N]);
+pub struct Key<const N: usize>(KeyMaterial<N>);
 
 crate::opaque_debug!([const N: usize] Key<N>, Key);
 
-impl<const N: usize> Drop for Key<N> {
-    fn drop(&mut self) {
-        // SAFETY: The key owns the writable byte array.
-        unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
-    }
-}
-
-#[cfg(tc_des_cmac_generate_oneshot)]
-fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Result<(), Error> {
-    cmac_tag_length(tag.len(), MIN_TAG_BYTES, 8, short)?;
-    let operation = if short {
-        sys::TC_DES_CMAC_short_tag
-    } else {
-        sys::TC_DES_CMAC
-    };
-    // SAFETY: Key and message are readable for this call and separate from the output.
-    status(unsafe { operation(span(key), span(message), buffer(tag)) })
-}
-
-#[cfg(tc_des_cmac_verify)]
-fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Error> {
-    cmac_tag_length(tag.len(), MIN_TAG_BYTES, 8, short)?;
-    let operation = if short {
-        sys::TC_DES_CMAC_verify_short_tag
-    } else {
-        sys::TC_DES_CMAC_verify
-    };
-    // SAFETY: The three input slices remain readable during the native comparison.
-    status(unsafe { operation(span(key), span(message), span(tag)) })
-}
-
-/// An incremental authenticator. Finishing consumes the stream and returns a
-/// full tag. Dropping the stream clears the expanded key and buffered state.
-#[cfg(tc_des_cmac_generate_stream)]
-pub struct Authenticator(sys::TC_DES_CMAC_ctx);
-
-#[cfg(tc_des_cmac_generate_stream)]
-crate::opaque_debug!([] Authenticator, Authenticator);
-
-#[cfg(tc_des_cmac_generate_stream)]
-impl Authenticator {
-    /// Storage occupied by the Rust streaming state.
-    pub const BYTES: usize = core::mem::size_of::<Self>();
-
-    fn new(key: &[u8]) -> Result<Self, Error> {
-        let mut state = core::mem::MaybeUninit::zeroed();
-        // SAFETY: The key remains readable and disjoint from the fresh context.
-        status(unsafe { sys::TC_DES_CMAC_init(state.as_mut_ptr(), span(key)) })?;
-        // SAFETY: The DES schedule and CMAC state are initialized on success.
-        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
-    }
-
-    /// Replace the zero initial chaining block before the first nonempty update.
-    ///
-    /// Use this only for a protocol that specifies chained CMAC. Derive the
-    /// chaining block from trusted session state, and keep CMAC and cipher keys
-    /// separate.
-    pub fn set_chaining_value(&mut self, value: &[u8; 8]) -> Result<(), Error> {
-        // SAFETY: The chaining block is readable and separate from the exclusive state.
-        status(unsafe { sys::TC_DES_CMAC_set_iv(&mut self.0, span(value)) })
-    }
-
-    /// Absorb the next piece of the message.
-    pub fn update(&mut self, message: &[u8]) -> Result<(), Error> {
-        // SAFETY: The input slice cannot overlap the exclusive stream.
-        status(unsafe { sys::TC_DES_CMAC_update(&mut self.0, span(message)) })
-    }
-
-    /// Return the full tag and clear the state.
-    pub fn finalize(mut self) -> Result<Tag, Error> {
-        let mut tag = [0; 8];
-        // SAFETY: The stack output has full tag capacity and is separate from the state.
-        status(unsafe { sys::TC_DES_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
-        Ok(tag)
-    }
-
-    /// Finish the stream and compare a full or truncated tag in constant time.
-    ///
-    /// Returns [Error::Invalid] for a mismatch and [Error::Argument] for a
-    /// length outside `MIN_TAG_BYTES` to the full tag.
-    pub fn finalize_verify(self, tag: &[u8]) -> Result<(), Error> {
-        let mut computed = self.finalize()?;
-        super::finish_verify(&mut computed, tag, MIN_TAG_BYTES..=8)
-    }
-
-    /// Finish the stream and compare a legacy tag shorter than `MIN_TAG_BYTES`.
-    pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
-        let mut computed = self.finalize()?;
-        super::finish_verify(&mut computed, tag, 1..=MIN_TAG_BYTES - 1)
-    }
-}
-
-#[cfg(tc_des_cmac_generate_stream)]
-impl Drop for Authenticator {
-    fn drop(&mut self) {
-        // SAFETY: The stream owns the native state.
-        unsafe { sys::TC_DES_CMAC_ctx_clear(&mut self.0) }
+super::cmac_engine! {
+    cfg: (tc_des_cmac_generate_oneshot, tc_des_cmac_generate_stream, tc_des_cmac_verify),
+    tag_bytes: 8,
+    context: TC_DES_CMAC_ctx,
+    functions: {
+        generate: TC_DES_CMAC,
+        short_tag: TC_DES_CMAC_short_tag,
+        verify_tag: TC_DES_CMAC_verify,
+        verify_short_tag: TC_DES_CMAC_verify_short_tag,
+        init: TC_DES_CMAC_init,
+        set_iv: TC_DES_CMAC_set_iv,
+        update: TC_DES_CMAC_update,
+        finish: TC_DES_CMAC_final,
+        clear: TC_DES_CMAC_ctx_clear,
     }
 }
 

@@ -73,6 +73,8 @@ macro_rules! define_tag_length {
     };
 }
 
+use crate::key_material::KeyMaterial;
+
 #[cfg(any(tc_aes_ccm_seal, tc_aes_ccm_open))]
 pub mod ccm;
 #[cfg(any(tc_aes_eax_seal, tc_aes_eax_open))]
@@ -83,18 +85,3 @@ pub mod eax_prime;
 pub mod gcm;
 #[cfg(any(tc_aes_siv_seal, tc_aes_siv_open))]
 pub mod siv;
-
-struct KeyMaterial<const N: usize>([u8; N]);
-
-impl<const N: usize> KeyMaterial<N> {
-    fn as_bytes(&self) -> &[u8; N] {
-        &self.0
-    }
-}
-
-impl<const N: usize> Drop for KeyMaterial<N> {
-    fn drop(&mut self) {
-        // SAFETY: This object owns its writable key bytes.
-        unsafe { tiny_crypto_c_sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
-    }
-}
