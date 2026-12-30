@@ -6422,7 +6422,7 @@ def check_tdea_sessions(library):
 def check_ctypes(path, enabled):
     library = ctypes.CDLL(str(path))
     check_exports(library, path, configure_abi(library))
-    expect("ABI version", library.TC_FFI_abi_version(), 4)
+    expect("ABI version", library.TC_FFI_abi_version(), ABI_VERSION)
     check_layouts(library)
     check_scp11_storage(library, enabled)
     check_scp11_host(library, enabled)
