@@ -349,6 +349,13 @@ impl core::error::Error for AuthenticationError {}
 /// A completed 9E proof with signed CHUID and all mapped LDS values checked
 /// on the same PIV link. Read the accepted certificates' evidence reports
 /// when the trust policy permits missing revocation evidence.
+///
+/// Certificate paths, CRL and OCSP freshness and signer validity are decided at
+/// the evaluation time taken when the transaction started, which the trust
+/// contexts share. The closing clock reading rechecks only card and PIV
+/// Authentication certificate expiry, CHUID binding and expiry, and clock order. Evidence that lapses
+/// during the transaction is accepted. Start a new transaction with newly
+/// prepared trust to apply later evidence.
 pub struct AuthenticatedCredential<'input> {
     card: CardCertificate<'input>,
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]

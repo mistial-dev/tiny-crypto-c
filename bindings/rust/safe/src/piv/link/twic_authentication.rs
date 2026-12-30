@@ -226,6 +226,14 @@ impl core::error::Error for AuthenticationError {}
 
 /// A completed TWIC proof with a trusted 9E certificate and signed CHUID,
 /// checked against one current CCL publication before and after the proof.
+///
+/// Certificate paths, CRL and OCSP freshness and signer validity are decided at
+/// the evaluation time taken when the transaction started, which the trust
+/// contexts share. The closing clock reading rechecks only card certificate
+/// expiry, CHUID binding and expiry, clock order and
+/// the cancellation list. Evidence that lapses
+/// during the transaction is accepted. Start a new transaction with newly
+/// prepared trust to apply later evidence.
 pub struct AuthenticatedCredential<'input> {
     card: CardCertificate<'input>,
     chuid: AuthenticatedChuid<'input>,
