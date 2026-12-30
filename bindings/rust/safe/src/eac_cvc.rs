@@ -6,13 +6,19 @@
 
 #[cfg(any(tc_capability = "eac-cvc-read", tc_capability = "eac-cvc-public-key"))]
 use crate::optional_borrowed_span;
+#[cfg(any(
+    tc_capability = "eac-cvc-public-key",
+    tc_capability = "eac-cvc-read",
+    tc_capability = "eac-cvc-check-encoding"
+))]
+use crate::status;
 #[cfg(tc_capability = "eac-cvc-read")]
 use crate::tlv::Frames;
+use crate::Error;
 #[cfg(tc_eac_cvc_parser)]
 use crate::{borrowed_span, tlv::Limits};
 #[cfg(tc_capability = "eac-cvc-extensions")]
 use crate::{complete_read_status, optional_span};
-use crate::{status, Error};
 #[cfg(tc_eac_cvc_parser)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;

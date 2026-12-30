@@ -28,7 +28,7 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(tc_lds_hash_check)]
 pub use crate::byte_part::BytePart as DataPart;
 pub use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, read_status, span, status, DigestAlgorithm, Error};
+use crate::{borrowed_span, read_status, span, DigestAlgorithm, Error};
 
 /// A remaining LDS work allowance. Storage checks, parsing and digest work
 /// charge this allowance, including work performed before a failure.
@@ -221,7 +221,7 @@ impl<'input> SecurityObject<'input> {
         if result == ffi::TC_result_TC_RESULT_END {
             return Ok(None);
         }
-        status(result)?;
+        read_status(result)?;
         Ok(Some(matched != 0))
     }
 
