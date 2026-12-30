@@ -322,8 +322,11 @@ typedef struct {
  *   information (TWIC Part 2 v5 4.6.5 note 1), which the card stores TPK
  *   encrypted, so it is NOT_CHECKABLE/UNSUPPORTED.
  * - BIOMETRIC for fingerprints and the facial image with
- *   TC_PIV_biometric_validate, and NOT_CHECKABLE/UNSUPPORTED for iris and
- *   the TWIC Privacy Key encrypted objects of the TWIC application.
+ *   TC_PIV_biometric_validate and REVOCATION 6010 and 6030 from its
+ *   revocation_checked. Iris and the TWIC Privacy Key encrypted objects of
+ *   the TWIC application are NOT_CHECKABLE/UNSUPPORTED and add no
+ *   REVOCATION entry. An absent or empty optional object, such as iris, adds
+ *   no entry.
  * - PRINTED_EXPIRATION after a passed digest of 3001.
  * - DISCOVERY_CONSISTENCY when the catalog holds the Discovery Object and
  *   the BIT group. Both get their integrity from the Security Object, so

@@ -95,18 +95,12 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
     } else {
       const TC_credential_status status = TC_PIV_content_signer_validate(
           fields.certificate, run->report->profile, run->request->content, run->work, &validated);
-      if (!tc_piv_check_status(run, &check, status))
+      if (!tc_piv_check_signer(run, status,
+                               status == TC_CREDENTIAL_VALID && validated.revocation_checked,
+                               &check, &revocation))
         return;
-      if (status == TC_CREDENTIAL_VALID) {
+      if (status == TC_CREDENTIAL_VALID)
         signer = &validated.certificate;
-        tc_piv_check_status(run, &revocation,
-                            validated.revocation_checked ? TC_CREDENTIAL_VALID
-                                                         : TC_CREDENTIAL_UNAVAILABLE);
-      } else if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
-                 status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
-        tc_piv_check_status(run, &revocation, status);
-      else
-        tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
     }
   }
   card_cvc_check(run, &fields, signer, &cvc);

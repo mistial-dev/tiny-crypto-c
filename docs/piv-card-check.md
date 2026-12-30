@@ -168,6 +168,10 @@ identifiers need an accepted CHUID. The printed expiration needs a passed `3001`
 consistency needs an authenticated Security Object and a passed digest of the Discovery Object and
 the BIT group when the map names them (Part 1 sections 3.3.2 and 3.3.6).
 
+Each passed or evaluated `BIOMETRIC` entry has a `REVOCATION` entry for `6010` or `6030`.
+Iris records and the TPK-encrypted TWIC objects are `NOT_CHECKABLE/UNSUPPORTED` without one, and
+an absent or empty iris object adds no entry.
+
 Without evidence, `TC_VALIDATION_REVOCATION_REQUIRED` makes the CHUID `NOT_CHECKABLE/NO_EVIDENCE`,
 and every signed object check depends on it. `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE` lets the
 checks pass and reports each `REVOCATION` entry as `NOT_CHECKABLE/NO_EVIDENCE`, so an application

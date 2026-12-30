@@ -329,12 +329,8 @@ static void expect_all_passed(const TC_PIV_check_requirement* exceptions, size_t
 /* Mapped containers of the card 2 Security Object. */
 static const uint16_t card2_mapped[] = {0xdb00, 0x3000, 0x6010, 0x3001, 0x6030, 0x6050, 0x6060};
 
-static const TC_PIV_check_requirement iris_only[] = {{TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-                                                     {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
 static const TC_PIV_check_requirement card2_exceptions[] = {
-    {TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-    {TC_PIV_CHECK_SM_CVC, 0, 0x1017},
-    {TC_PIV_CHECK_DISCOVERY_CONSISTENCY, 0, 0x6050}};
+    {TC_PIV_CHECK_SM_CVC, 0, 0x1017}, {TC_PIV_CHECK_DISCOVERY_CONSISTENCY, 0, 0x6050}};
 
 static void expect_card2_complete(void)
 {
@@ -356,7 +352,10 @@ static void expect_card2_complete(void)
     expect_passed(TC_PIV_CHECK_SECURITY_DIGEST, card2_mapped[i]);
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6010);
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6030);
-  expect(TC_PIV_CHECK_BIOMETRIC, 0x1015, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_UNSUPPORTED);
+  expect_passed(TC_PIV_CHECK_REVOCATION, 0x6010);
+  expect_passed(TC_PIV_CHECK_REVOCATION, 0x6030);
+  /* The optional iris object is empty, so it adds no entry. */
+  munit_assert_null(find(TC_PIV_CHECK_BIOMETRIC, 0x1015, 0));
   expect_passed(TC_PIV_CHECK_PRINTED_EXPIRATION, 0x3001);
   /* The card's Security Object hashes Discovery but omits the present BIT
    * group, so consistency cannot rely on the BIT bytes. */
@@ -371,7 +370,7 @@ static void expect_card2_complete(void)
   munit_assert_uint8(report.has_security, ==, 1);
   munit_assert_int(report.profile, ==, TC_PIV_CARD);
   munit_assert_int(report.application, ==, TC_PIV_APPLICATION_PIV);
-  expect_all_passed(card2_exceptions, 3);
+  expect_all_passed(card2_exceptions, 2);
 }
 
 /* ---- Key proofs ---- */
@@ -429,7 +428,7 @@ static TC_PIV_result card2_prove(unsigned keys)
 /* ---- Tests ---- */
 
 /* Card 2 on contact with the PIN and full evidence: every check passes
- * except iris, and SM_CVC has no session. Both proofs pass, and the
+ * except SM_CVC, which has no session. Both proofs pass, and the
  * baseline requirements accept the card. */
 TC_TEST(card2_contact)
 {
@@ -456,9 +455,9 @@ TC_TEST(card2_contact)
   /* SM_CVC is NOT_CHECKABLE on contact. */
   const TC_PIV_check_requirement sm[] = {{TC_PIV_CHECK_SM_CVC, 0, 0}};
   munit_assert_int(TC_PIV_card_report_accepts(&report, sm, 1), ==, 0);
-  /* Every entry matches kind 0 with any container, and iris fails it. */
+  /* Every entry matches kind 0 with any container. */
   const TC_PIV_check_requirement biometrics[] = {{TC_PIV_CHECK_BIOMETRIC, 0, 0}};
-  munit_assert_int(TC_PIV_card_report_accepts(&report, biometrics, 1), ==, 0);
+  munit_assert_int(TC_PIV_card_report_accepts(&report, biometrics, 1), ==, 1);
   /* The SP 800-73-4 CHUID profile also accepts an SP 800-73-5 CHUID. */
   TC_PIV_card_check_request earlier = check_request();
   earlier.piv_card_chuid = TC_CHUID_PROFILE_PIV_SP800_73_4;
@@ -632,9 +631,9 @@ TC_TEST(card2_evidence)
       {TC_PIV_CHECK_REVOCATION, 0, 0x0500}, {TC_PIV_CHECK_REVOCATION, 0, 0x0101},
       {TC_PIV_CHECK_REVOCATION, 0, 0x0100}, {TC_PIV_CHECK_REVOCATION, 0, 0x0102},
       {TC_PIV_CHECK_REVOCATION, 0, 0x3000}, {TC_PIV_CHECK_REVOCATION, 0, 0x9000},
-      {TC_PIV_CHECK_REVOCATION, 0, 0x1017}, {TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-      {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
-  for (size_t i = 0; i < 7; ++i)
+      {TC_PIV_CHECK_REVOCATION, 0, 0x1017}, {TC_PIV_CHECK_REVOCATION, 0, 0x6010},
+      {TC_PIV_CHECK_REVOCATION, 0, 0x6030}, {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
+  for (size_t i = 0; i < 9; ++i)
     expect(TC_PIV_CHECK_REVOCATION, unchecked[i].container, TC_PIV_CHECK_NOT_CHECKABLE,
            TC_PIV_REASON_NO_EVIDENCE);
   expect_all_passed(unchecked, sizeof unchecked / sizeof *unchecked);
@@ -734,8 +733,8 @@ TC_TEST(card2_failures)
   const TC_PIV_check_requirement face[] = {{TC_PIV_CHECK_MANDATORY_OBJECT, 0, 0x6030},
                                            {TC_PIV_CHECK_SECURITY_DIGEST, 0, 0x6030},
                                            {TC_PIV_CHECK_BIOMETRIC, 0, 0x6030},
-                                           iris_only[0],
-                                           iris_only[1]};
+                                           {TC_PIV_CHECK_REVOCATION, 0, 0x6030},
+                                           {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
   expect_all_passed(face, 5);
   TC_PIV_inventory_clear(&inventory);
 
@@ -763,9 +762,20 @@ TC_TEST(card2_failures)
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6030);
   const TC_PIV_check_requirement fingerprints[] = {{TC_PIV_CHECK_SECURITY_DIGEST, 0, 0x6010},
                                                    {TC_PIV_CHECK_BIOMETRIC, 0, 0x6010},
-                                                   iris_only[0],
-                                                   iris_only[1]};
+                                                   {TC_PIV_CHECK_REVOCATION, 0, 0x6010},
+                                                   {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
   expect_all_passed(fingerprints, 4);
+  TC_PIV_inventory_clear(&inventory);
+
+  /* A present iris record is unsupported and has no signer to report. */
+  static const uint8_t iris[] = {0x53, 0x01, 0x00};
+  link_open(TC_PIV_CONTACT);
+  munit_assert_int(
+      tc_card_simulator_override(&card, 0x5fc121, 0x9000, (TC_bytes){iris, sizeof iris}), ==, 1);
+  card2_contact_inventory();
+  munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+  expect(TC_PIV_CHECK_BIOMETRIC, 0x1015, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_UNSUPPORTED);
+  munit_assert_null(find(TC_PIV_CHECK_REVOCATION, 0x1015, 0));
   TC_PIV_inventory_clear(&inventory);
 
   /* A changed CHUID fails the CHUID and its digest. The checks that need an
@@ -892,7 +902,7 @@ TC_TEST(card4_contactless)
   expect_passed(TC_PIV_CHECK_SECURITY_SIGNATURE, 0x9000);
   expect_passed(TC_PIV_CHECK_SM_SIGNER, 0x1017);
   expect_passed(TC_PIV_CHECK_SM_CVC, 0x1017);
-  expect_all_passed(iris_only, 1);
+  expect_all_passed(NULL, 0);
   /* 9E with the recorded ECDSA input. */
   static const uint8_t key = 0x9e;
   const TC_X509_signature_provider provider = native_provider();

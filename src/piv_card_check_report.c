@@ -74,6 +74,21 @@ int tc_piv_check_status(tc_piv_check_run* run, TC_PIV_check* check, TC_credentia
   }
 }
 
+int tc_piv_check_signer(tc_piv_check_run* run, TC_credential_status status, int revocation_checked,
+                        TC_PIV_check* check, TC_PIV_check* revocation)
+{
+  if (!tc_piv_check_status(run, check, status))
+    return 0;
+  if (status == TC_CREDENTIAL_VALID)
+    return tc_piv_check_status(
+        run, revocation, revocation_checked ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_UNAVAILABLE);
+  if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
+      status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
+    return tc_piv_check_status(run, revocation, status);
+  tc_piv_check_not_checkable(revocation, TC_PIV_REASON_DEPENDENCY);
+  return 1;
+}
+
 int tc_piv_check_tlv(tc_piv_check_run* run, TC_PIV_check* check, TC_TLV_result result)
 {
   switch (result) {
