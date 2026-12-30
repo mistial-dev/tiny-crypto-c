@@ -241,6 +241,52 @@ def update_document(path, name, text):
                            flags=re.DOTALL))
 
 
+# A measured figure may differ from the documented one by this share of it, or
+# by this many bytes, whichever is larger. Compiler builds differ slightly.
+TOLERANCE_SHARE = 0.02
+TOLERANCE_BYTES = 64
+
+
+def documented_rows(contents, name):
+    """{program: figures} of one target's table. An unmeasured figure is None."""
+    begin, end = f"<!-- sizes:{name} -->", f"<!-- /sizes:{name} -->"
+    section = re.search(re.escape(begin) + "(.*?)" + re.escape(end), contents, re.DOTALL)
+    if not section:
+        raise SystemExit(f"missing {begin} markers")
+    rows = {}
+    for line in section.group(1).splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 5 or cells[0] == "Program" or cells[0].startswith("-"):
+            continue
+        rows[cells[0]] = [None if cell == "-" else int(cell.replace(",", ""))
+                          for cell in cells[1:]]
+    return rows
+
+
+def differences(contents, name, report):
+    """Lines describing where a measured report departs from the document. A
+    stack figure that this run did not measure is skipped."""
+    documented = documented_rows(contents, name)
+    found = []
+    for row in report["rows"]:
+        figures = documented.pop(row["label"], None)
+        if figures is None:
+            found.append(f"{name}: {row['label']}: missing from the document")
+            continue
+        measured = [row["flash"], row["input_data"],
+                    None if row["linked_only"] else row["static_ram"], row["stack"]]
+        for column, documented_value, value in zip(
+                ("flash", "constants", "static RAM", "stack"), figures, measured):
+            if value is None:
+                continue
+            if documented_value is None or abs(value - documented_value) > max(
+                    TOLERANCE_BYTES, documented_value * TOLERANCE_SHARE):
+                found.append(f"{name}: {row['label']}: {column} is {value}, "
+                             f"documented {documented_value}")
+    found += [f"{name}: {label}: documented and not measured" for label in documented]
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -259,7 +305,11 @@ def main():
     parser.add_argument("--json", type=Path, help="write the results as JSON")
     parser.add_argument("--update-doc", action="store_true",
                         help="rewrite the tables in docs/embedded-sizes.md")
+    parser.add_argument("--check", action="store_true",
+                        help="fail when the tables in docs/embedded-sizes.md are out of date")
     args = parser.parse_args()
+    if args.check and (args.case or args.resource_profile):
+        parser.error("--check needs every case and the default profile")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.update_doc and (args.case or args.resource_profile or not args.run):
@@ -291,6 +341,13 @@ def main():
             update_document(DOC, name, table(report))
     if args.json:
         args.json.write_text(json.dumps(reports, indent=2) + "\n")
+    if args.check:
+        # A target without a table yet, such as RISC-V, has nothing to compare.
+        contents = DOC.read_text()
+        found = [line for name, report in reports.items() if f"<!-- sizes:{name} -->" in contents
+                 for line in differences(contents, name, report)]
+        if found:
+            raise SystemExit("\n".join(found))
 
 
 if __name__ == "__main__":

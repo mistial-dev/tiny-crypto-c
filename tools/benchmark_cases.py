@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Small test programs used for both board measurements."""
+import re
 import shlex
 from pki_fixtures import benchmark_certificate, c_array, chuid, cvc, eac_certificate, eac_key
 from sm_fixtures import session as sm_session
@@ -30,6 +31,7 @@ static TC_status fixture_transmit(void* context, TC_bytes command, TC_buffer res
 static int feature(void)
 {
   memset(key, 0x11, sizeof key); memset(buf, 0x22, sizeof buf); memset(iv, 0x33, sizeof iv);
+  (void)tag; /* Not every body produces a tag. */
   %s
   return 0;
 }
@@ -188,12 +190,11 @@ SM_APT = bytes.fromhex("612a4f0ba00000030800001000010079074f05a000000308500a4944
 
 for bits in (256, 384):
     fixture = sm_session(bits)
-    arrays = "".join(c_array(value, name) for name, value in fixture.items())
     suite = "TC_PIV_SM_CS2" if bits == 256 else "TC_PIV_SM_CS7"
     apt = bytearray(SM_APT)
     apt[40] = 0x27 if bits == 256 else 0x2e
     key_bytes = 16 if bits == 256 else 32
-    body = (arrays + c_array(bytes(apt), "apt") +
+    body = (c_array(bytes(apt), "apt") +
             "static uint8_t scratch[261], sm_scratch[128], answer[400]; static TC_PIV_SM state; "
             "static TC_PIV_SM_workspace work; TC_PIV_link link; TC_PIV_application app; "
             "TC_PIV_SM_peer peer; TC_PIV_reference_status status; uint8_t host[8]={0}; "
@@ -212,6 +213,9 @@ for bits in (256, 384):
             "return 1; "
             "if(TC_PIV_verify_status(&link,0x80,&status)!=TC_PIV_OK || !status.verified) return 1; "
             "consume((const uint8_t*)&state,sizeof state); TC_PIV_link_clear(&link);")
+    # Declare only the fixture arrays this handshake reads.
+    body = "".join(c_array(value, name) for name, value in fixture.items()
+                   if re.search(rf"\b{name}\b", body)) + body
     flags = (AES + " -DTC_ENABLE_PIV_SM=1 -DTC_AES_ENABLE_DYNAMIC=1 -DTC_ENABLE_EC=1 -DTC_ENABLE_SSKDF=1"
              " -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1 -DTC_ENABLE_PIV_CVC=1"
              " -DTC_ENABLE_APDU=1 -DTC_ENABLE_PIV_COMMAND=1 -DTC_ENABLE_PIV_SM_APDU=1"

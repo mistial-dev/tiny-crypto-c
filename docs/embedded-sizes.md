@@ -120,6 +120,7 @@ Run from a full checkout.
 python3 tools/measure_embedded_sizes.py --run
 python3 tools/measure_embedded_sizes.py --run --case sha256 --build-dir build/sizes
 python3 tools/measure_embedded_sizes.py --run --update-doc
+python3 tools/measure_embedded_sizes.py --run --check
 python3 tests/test_embedded_sizes.py
 ```
 
