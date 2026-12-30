@@ -2614,7 +2614,7 @@ class Trust(TrustRecords):
     """Certificate checks to skip in every path, CRL signers and OCSP responders
     included. A trust store keeps records only, so set this on the Trust it
     returns, for example with dataclasses.replace."""
-    max_depth: int | None = None
+    max_depth: Optional[int] = None
     """Most intermediates the target path may hold, or None for no limit. The
     target and self-issued intermediates are left out, so 0 means the anchor
     issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths are
@@ -2728,7 +2728,7 @@ class PathPolicy:
     initial_policies: Sequence[bytes] = ()
     exceptions: PathExceptions = PathExceptions.NONE
     """Certificate checks this path may skip."""
-    max_depth: int | None = None
+    max_depth: Optional[int] = None
     """Most intermediates the path may hold, or None for no limit. The target and
     self-issued intermediates are left out, so 0 means the anchor issued the
     target (RFC 5280 section 6.1.4(l))."""
