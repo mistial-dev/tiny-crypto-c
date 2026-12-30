@@ -93,7 +93,9 @@ The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
 - **Stack** is the deepest use observed in one run under QEMU. Other inputs and your own
   callers and interrupts add to it.
 - **-** marks a program that is linked and never run. The PIV card check has stub transport
-  and trust sources.
+  and trust sources. It needs at least 12 KiB of thread stack, a figure
+  [derived statically](flipper-resources.md#piv-card-check-and-security-validation) for
+  Cortex-M4.
 
 Every image holds [`startup.c`](../tools/embedded_sizes/startup.c): an initial stack
 pointer, a reset function that prepares the FPU, `.data` and `.bss`, and a call to `main`.

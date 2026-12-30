@@ -132,6 +132,25 @@ workspaces, external callbacks, runtime functions and interrupts can change peak
 stack usage. Measure the target thread's high-water mark with the application's
 actual workload before setting its stack size.
 
+### PIV card check and security validation
+
+These ceilings are derived statically. Each figure is the longest path over the whole call graph
+of the `tiny-crypto-c-test-pki-native` sources, summing `-fstack-usage` frames from
+`-fcallgraph-info`, with Arm GNU GCC 13.3.1 and the Cortex-M4 flags of `check_sources.py`. The
+graph includes the CRL resolver callbacks and the native signature provider. Nothing was
+measured on hardware, and `check_validators.py` does not check these rows.
+
+| Function                       | Derived chain (bytes) | Ceiling (bytes) |
+| ------------------------------ | --------------------: | --------------: |
+| `TC_PIV_card_check`            |                10,732 |          12,288 |
+| `TC_PIV_security_validate`     |                10,476 |          12,288 |
+| `TC_PIV_security_authenticate` |                10,268 |          12,288 |
+
+Give a thread that calls one of these at least 12 KiB of stack for the library, plus the
+frames of the callers, of transport, signature, random and source callbacks you supply, of the
+runtime functions and of interrupts. A 4 KiB or 8 KiB thread overflows. 16 KiB is a reasonable
+starting size. Confirm it with the thread's high-water mark.
+
 Configure a Ninja test build and put the SDK compiler on `PATH`, or pass its
 path with `--cc`. Run from the full checkout.
 
