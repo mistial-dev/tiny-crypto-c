@@ -286,7 +286,7 @@ static void import_value(ec_state* s, word* out, const uint8_t* bytes)
 
 static void initialize(ec_state* s, TC_EC_workspace* workspace, TC_EC_curve curve)
 {
-  ec_curve_info info;
+  ec_curve_info info = {0};
   /* Every caller has already accepted the curve. */
   (void)curve_info(curve, &info);
   const uint8_t* params = info.parameters;
