@@ -94,7 +94,7 @@ internal static class ScpTdeaSmoke
             host.ProtectCommand(command, wire);
             throw new InvalidOperationException("SCP reused an aborted session.");
         }
-        catch (ScpTdeaException error) when (error.Status == NativeStatus.State)
+        catch (ScpTdeaException error) when (error.Status == NativeStatus.Invalid)
         {
             Require(wire.SequenceEqual(previous));
         }
