@@ -660,18 +660,11 @@ TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_b
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_RESOLVE
-static uint32_t name_hash_bytes(uint32_t hash, const uint8_t* data, size_t length)
-{
-  for (size_t i = 0; i < length; ++i)
-    hash = (hash ^ data[i]) * UINT32_C(16777619);
-  return hash;
-}
-
 static uint32_t name_hash_u32(uint32_t hash, uint32_t value)
 {
   uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16),
                       (uint8_t)(value >> 24)};
-  return name_hash_bytes(hash, bytes, sizeof bytes);
+  return tc_pki_fnv1a(hash, bytes, sizeof bytes);
 }
 
 /* Avalanche mixer for commutative accumulation within an unordered RDN SET. */
@@ -693,7 +686,7 @@ TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
   TC_bytes rdn;
   TC_X509_name_attribute attribute;
   TC_TLV_result result;
-  uint32_t hash = UINT32_C(2166136261);
+  uint32_t hash = TC_PKI_FNV1A_SEED;
   if (!limits || !workspace || !workspace->left || !tree || !tree->work || !out)
     return TC_TLV_ARGUMENT;
   result = tc_x509_name_validate(name, limits, tree->work, &rdns);
@@ -710,7 +703,7 @@ TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
       size_t prepared_length = 0;
       int exact = 1;
       uint32_t attr_hash =
-          name_hash_bytes(UINT32_C(2166136261), attribute.oid.data, attribute.oid.length);
+          tc_pki_fnv1a(TC_PKI_FNV1A_SEED, attribute.oid.data, attribute.oid.length);
       result = prepare(&attribute, TC_TLV_DER, workspace->left, workspace->scalar_capacity,
                        &prepared_length, tree->work, limits, tree, &exact);
       if (result != TC_TLV_OK)

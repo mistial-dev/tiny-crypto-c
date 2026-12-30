@@ -519,10 +519,11 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
     size_t* chain = &unhashed;
     TC_TLV_result result = crl_scope_match(index, i, unhashed, limits, tree, names, slots);
     if (hashed == TC_TLV_OK) {
-      uint32_t hash = tc_x509_crl_bytes_hash(distribution);
-      hash = (hash ^ !!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION)) *
-             UINT32_C(16777619);
-      hash = (hash ^ issuer_hash) * UINT32_C(16777619);
+      /* Presence of the distribution point extension, then the issuer. */
+      const uint8_t key[] = {!!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION),
+                             (uint8_t)issuer_hash, (uint8_t)(issuer_hash >> 8),
+                             (uint8_t)(issuer_hash >> 16), (uint8_t)(issuer_hash >> 24)};
+      const uint32_t hash = tc_pki_fnv1a(tc_x509_crl_bytes_hash(distribution), key, sizeof key);
       chain = &slots[(size_t)hash % index->count].head;
       if (result == TC_TLV_OK)
         result = crl_scope_match(index, i, *chain, limits, tree, names, slots);

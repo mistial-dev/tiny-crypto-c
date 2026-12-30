@@ -547,13 +547,10 @@ static inline TC_TLV_result x509_crl_order(const tc_x509_crl_selected* left,
                              : result;
 }
 
-/* FNV-1a over encoded bytes, used to bucket certificates and CRL scopes. */
+/* Hash of encoded bytes, used to bucket certificates and CRL scopes. */
 static inline uint32_t tc_x509_crl_bytes_hash(TC_bytes bytes)
 {
-  uint32_t hash = UINT32_C(2166136261);
-  for (size_t i = 0; i < bytes.length; ++i)
-    hash = (hash ^ bytes.data[i]) * UINT32_C(16777619);
-  return hash;
+  return tc_pki_fnv1a(TC_PKI_FNV1A_SEED, bytes.data, bytes.length);
 }
 
 /* Preflight storage for a scope operation, then commit the checked budget.

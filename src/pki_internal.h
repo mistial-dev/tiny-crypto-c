@@ -9,6 +9,16 @@
 #include "x509_reader_internal.h"
 #include <string.h>
 
+/* FNV-1a, used to bucket names, certificates and CRL scopes. Start from
+ * TC_PKI_FNV1A_SEED and pass the previous result to continue. */
+#define TC_PKI_FNV1A_SEED UINT32_C(2166136261)
+static inline uint32_t tc_pki_fnv1a(uint32_t hash, const uint8_t* data, size_t length)
+{
+  for (size_t i = 0; i < length; ++i)
+    hash = (hash ^ data[i]) * UINT32_C(16777619);
+  return hash;
+}
+
 static inline TC_TLV_result tc_pki_contents_reader(TC_TLV_reader* reader, TC_bytes contents,
                                                    const TC_TLV_limits* limits)
 {
