@@ -27,22 +27,22 @@ Nothing here ran on a board, and nothing measures speed.
 | Empty program (startup only)                                    |     100 |                 0 |          0 |     8 |
 | SHA-256                                                         |   1,760 |                 0 |        180 |   480 |
 | SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,324 |               114 |          0 |   744 |
-| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,408 |                66 |          0 |   960 |
+| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,368 |                66 |          0 |   952 |
 | AES-128 ECB (`aes128-ecb`)                                      |   1,660 |                65 |          0 |   384 |
-| AES-128 CMAC (`aes128-cmac`)                                    |   2,420 |                48 |          0 |   856 |
-| AES-128 GCM, bitwise GHASH                                      |   3,316 |                 0 |        180 |   736 |
-| HMAC-DRBG with SHA-256                                          |   4,360 |                24 |        356 |   752 |
-| ECDSA P-256 verify (`p256-verify`)                              |   4,268 |               161 |          0 | 1,564 |
-| ECDH P-256, public key and shared secret                        |   4,344 |                 0 |      1,052 |   668 |
-| Signed image check, P-256 (`examples/signed_image.c`)           |   5,932 |                97 |      1,168 |   592 |
-| RSA-2048 PKCS #1 v1.5 verify                                    |   5,636 |             1,125 |      2,344 |   544 |
-| DESFire primitives (`desfire`)                                  |   7,272 |               212 |          0 | 1,200 |
-| SCP03 host and card (`examples/scp03_exchange.c`)               |   9,976 |               100 |      1,024 | 1,168 |
-| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,188 |               601 |          0 | 1,880 |
-| PIV secure messaging CS2, handshake and message                 |  23,636 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,724 |             1,299 |      9,912 | 3,080 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,364 |             1,299 |      9,912 | 3,080 |
-| PIV card read and check (`piv` target)                          | 196,772 |                44 |          - |     - |
+| AES-128 CMAC (`aes128-cmac`)                                    |   2,456 |                48 |          0 |   864 |
+| AES-128 GCM, bitwise GHASH                                      |   3,352 |                 0 |        180 |   728 |
+| HMAC-DRBG with SHA-256                                          |   4,324 |                24 |        356 |   744 |
+| ECDSA P-256 verify (`p256-verify`)                              |   4,280 |               161 |          0 | 1,564 |
+| ECDH P-256, public key and shared secret                        |   4,320 |                 0 |      1,052 |   636 |
+| Signed image check, P-256 (`examples/signed_image.c`)           |   5,944 |                97 |      1,168 |   592 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   5,692 |             1,125 |      2,344 |   544 |
+| DESFire primitives (`desfire`)                                  |   7,284 |               212 |          0 | 1,200 |
+| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,008 |               100 |      1,024 | 1,160 |
+| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,244 |               601 |          0 | 1,880 |
+| PIV secure messaging CS2, handshake and message                 |  23,736 |               388 |      2,004 | 1,696 |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,916 |             1,299 |      9,912 | 3,080 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,560 |             1,299 |      9,912 | 3,080 |
+| PIV card read and check (`piv` target)                          | 199,444 |                44 |          - |     - |
 
 <!-- /sizes:rp2350-arm -->
 
@@ -64,22 +64,22 @@ The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
 | Empty program (startup only)                                    |     100 |                 0 |          0 |     8 |
 | SHA-256                                                         |   1,764 |                 0 |        180 |   480 |
 | SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,328 |               114 |          0 |   744 |
-| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,408 |                66 |          0 |   960 |
+| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,372 |                66 |          0 |   952 |
 | AES-128 ECB (`aes128-ecb`)                                      |   1,656 |                65 |          0 |   384 |
-| AES-128 CMAC (`aes128-cmac`)                                    |   2,424 |                48 |          0 |   856 |
-| AES-128 GCM, bitwise GHASH                                      |   3,316 |                 0 |        180 |   736 |
-| HMAC-DRBG with SHA-256                                          |   4,364 |                24 |        356 |   752 |
-| ECDSA P-256 verify (`p256-verify`)                              |   4,272 |               161 |          0 | 1,564 |
-| ECDH P-256, public key and shared secret                        |   4,344 |                 0 |      1,052 |   668 |
-| Signed image check, P-256 (`examples/signed_image.c`)           |   5,932 |                97 |      1,168 |   592 |
-| RSA-2048 PKCS #1 v1.5 verify                                    |   5,640 |             1,125 |      2,344 |   544 |
-| DESFire primitives (`desfire`)                                  |   7,272 |               212 |          0 | 1,200 |
-| SCP03 host and card (`examples/scp03_exchange.c`)               |   9,972 |               100 |      1,024 | 1,168 |
-| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,200 |               601 |          0 | 1,880 |
-| PIV secure messaging CS2, handshake and message                 |  23,632 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,732 |             1,299 |      9,912 | 3,080 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,376 |             1,299 |      9,912 | 3,080 |
-| PIV card read and check (`piv` target)                          | 196,780 |                44 |          - |     - |
+| AES-128 CMAC (`aes128-cmac`)                                    |   2,456 |                48 |          0 |   864 |
+| AES-128 GCM, bitwise GHASH                                      |   3,352 |                 0 |        180 |   728 |
+| HMAC-DRBG with SHA-256                                          |   4,324 |                24 |        356 |   744 |
+| ECDSA P-256 verify (`p256-verify`)                              |   4,284 |               161 |          0 | 1,564 |
+| ECDH P-256, public key and shared secret                        |   4,324 |                 0 |      1,052 |   636 |
+| Signed image check, P-256 (`examples/signed_image.c`)           |   5,944 |                97 |      1,168 |   592 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   5,692 |             1,125 |      2,344 |   544 |
+| DESFire primitives (`desfire`)                                  |   7,280 |               212 |          0 | 1,200 |
+| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,004 |               100 |      1,024 | 1,160 |
+| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,256 |               601 |          0 | 1,880 |
+| PIV secure messaging CS2, handshake and message                 |  23,732 |               388 |      2,004 | 1,696 |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,920 |             1,299 |      9,912 | 3,080 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,568 |             1,299 |      9,912 | 3,080 |
+| PIV card read and check (`piv` target)                          | 199,440 |                44 |          - |     - |
 
 <!-- /sizes:stm32wb55 -->
 
