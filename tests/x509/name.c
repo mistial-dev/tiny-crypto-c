@@ -1,6 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "../../src/pki_internal.h"
+#include "../../src/pki_names_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -475,6 +477,34 @@ TC_TEST(dns_leading_period_lists)
         TC_X509_name_constraints_check(&name, &lists[i], &bounds, &scratch, &work, &permitted), ==,
         TC_TLV_INVALID);
     munit_assert_int(permitted, ==, 99);
+  }
+  return MUNIT_OK;
+}
+
+/* Under TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS, a malformed "." dNSName
+ * constraint must still be rejected for wildcard names rather than stripped
+ * to an empty "match everything" constraint. */
+TC_TEST(dns_wildcard_dot_profile_violations)
+{
+  static const uint8_t dot[] = {0x30, 3, 0x82, 1, '.'};
+  static const uint8_t san[] = {0x30, 15,  0x82, 13,  '*', '.', 'e', 'x', 'a',
+                                'm',  'p', 'l',  'e', '.', 'c', 'o', 'm'};
+  static const uint8_t empty[] = {0x30, 0};
+  TC_X509_certificate certificate = {0};
+  const TC_X509_name_constraints lists[] = {{{dot, sizeof dot}, {NULL, 0}},
+                                            {{NULL, 0}, {dot, sizeof dot}}};
+  TC_TLV_frame frames[4];
+  const TC_X509_constraint_workspace scratch = {{frames, 4}, NULL};
+  certificate.subject.data = empty;
+  certificate.subject.length = sizeof empty;
+  for (size_t i = 0; i < sizeof lists / sizeof *lists; ++i) {
+    size_t work = 10000;
+    int allowed = 99;
+    munit_assert_int(tc_x509_certificate_names_check_san(&certificate, (TC_bytes){san, sizeof san},
+                                                         &lists[i], &bounds, &scratch, &work, 1,
+                                                         &allowed),
+                     ==, TC_TLV_INVALID);
+    munit_assert_int(allowed, ==, 99);
   }
   return MUNIT_OK;
 }
@@ -1402,6 +1432,8 @@ int main(int argc, char** argv)
       {"/dns-constraints", dns_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-leading-period-lists", dns_leading_period_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
+      {"/dns-wildcard-dot-profile-violations", dns_wildcard_dot_profile_violations, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/srv-name-constraints", srv_name_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/other-name-types", other_name_types, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-wildcard-lists", dns_wildcard_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

@@ -192,7 +192,7 @@ static TC_TLV_result dns_within(TC_bytes name, TC_bytes base, size_t* work, int 
   if (subdomains_only) {
     ++base.data;
     --base.length;
-    if (base.length && base.data[0] == '.')
+    if (!base.length || base.data[0] == '.')
       return TC_TLV_INVALID;
   }
   result = domain_within(parent, base, work, &within, 1, 0);
