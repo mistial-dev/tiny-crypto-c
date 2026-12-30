@@ -350,7 +350,7 @@ impl<T: Transport> Link<'_, T> {
                 },
                 &policy.cms,
                 reads.joined_lds,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
             )
@@ -380,7 +380,7 @@ impl<T: Transport> Link<'_, T> {
                     },
                     &context,
                     storage,
-                    scratch.cms(),
+                    scratch.cms.reborrow(),
                     execution.signature_work,
                     &mut verify,
                 )?);
@@ -395,7 +395,7 @@ impl<T: Transport> Link<'_, T> {
                     },
                     &context,
                     storage,
-                    scratch.cms(),
+                    scratch.cms.reborrow(),
                     execution.signature_work,
                     &mut verify,
                 )?);

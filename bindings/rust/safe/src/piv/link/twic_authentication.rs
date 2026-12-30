@@ -448,7 +448,7 @@ pub(super) fn validate_retained<
             &card,
             policy.content,
             policy.cms,
-            scratch.cms(),
+            scratch.cms.reborrow(),
             budget,
             &mut verify,
         )
@@ -469,34 +469,6 @@ pub(super) fn validate_retained<
         chuid,
         certificate,
     })
-}
-
-impl<
-        'arena,
-        'input,
-        const FRAMES: usize,
-        const OIDS: usize,
-        const CRLS: usize,
-        const NODES: usize,
-        const DEPTH: usize,
-        const POLICIES: usize,
-        const CANDIDATES: usize,
-    > Scratch<'_, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
-{
-    pub(super) fn cms(
-        &mut self,
-    ) -> CmsScratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES> {
-        CmsScratch {
-            trust: crate::x509::trust::Scratch {
-                validation: &mut *self.cms.trust.validation,
-                search: &mut *self.cms.trust.search,
-                held_path: &mut *self.cms.trust.held_path,
-                revocation: &mut *self.cms.trust.revocation,
-            },
-            signer: &mut *self.cms.signer,
-            signature: &mut *self.cms.signature,
-        }
-    }
 }
 
 pub(super) fn unix(at: UtcTime) -> Result<u64, AuthenticationError> {

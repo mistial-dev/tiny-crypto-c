@@ -31,43 +31,9 @@ impl<'a> Nonce<'a> {
 define_tag_length!(
     /// A tag size in bytes. Four- and eight-byte tags require the invocation and
     /// packet-size limits in NIST SP 800-38D Appendix C.
-    tc_aes_gcm_tag_class
+    tc_aes_gcm_tag_class,
+    "GCM"
 );
-
-/// A detached GCM authentication tag.
-///
-/// Equality compares the tag contents in constant time for public lengths.
-#[derive(Clone, Debug, Eq)]
-pub struct Tag {
-    bytes: [u8; 16],
-    length: TagLength,
-}
-
-impl PartialEq for Tag {
-    fn eq(&self, other: &Self) -> bool {
-        crate::constant_time_eq(self.as_bytes(), other.as_bytes())
-    }
-}
-
-impl Tag {
-    /// Copy a tag received with ciphertext.
-    ///
-    /// Accepted lengths are 4, 8, and 12 through 16 bytes.
-    pub fn from_bytes(input: &[u8]) -> Result<Self, Error> {
-        let length = TagLength::try_from(input.len())?;
-        let mut tag = Self {
-            bytes: [0; 16],
-            length,
-        };
-        tag.bytes[..input.len()].copy_from_slice(input);
-        Ok(tag)
-    }
-
-    /// Borrow the encoded tag bytes.
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.length.bytes()]
-    }
-}
 
 /// Fixed-length AES key material. The backing bytes are wiped on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);

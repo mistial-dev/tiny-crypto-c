@@ -11,7 +11,7 @@
     tc_aes_gcm_open
 ))]
 macro_rules! define_tag_length {
-    ($(#[$doc:meta])* $classify:ident) => {
+    ($(#[$doc:meta])* $classify:ident, $mode:literal) => {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub struct TagLength {
@@ -68,6 +68,37 @@ macro_rules! define_tag_length {
                 }
                 let bytes = u8::try_from(length).map_err(|_| crate::Error::Argument)?;
                 Ok(Self { bytes, short: class == 1 })
+            }
+        }
+
+        #[doc = concat!("A detached ", $mode, " authentication tag.")]
+        ///
+        /// Equality compares the tag contents in constant time for public lengths.
+        #[derive(Clone, Debug, Eq)]
+        pub struct Tag {
+            bytes: [u8; 16],
+            length: TagLength,
+        }
+
+        impl PartialEq for Tag {
+            fn eq(&self, other: &Self) -> bool {
+                crate::constant_time_eq(self.as_bytes(), other.as_bytes())
+            }
+        }
+
+        impl Tag {
+            /// Copy a tag received with ciphertext. [TagLength] accepts the
+            /// lengths this mode allows.
+            pub fn from_bytes(input: &[u8]) -> Result<Self, crate::Error> {
+                let length = TagLength::try_from(input.len())?;
+                let mut tag = Self { bytes: [0; 16], length };
+                tag.bytes[..input.len()].copy_from_slice(input);
+                Ok(tag)
+            }
+
+            /// Borrow the encoded tag bytes.
+            pub fn as_bytes(&self) -> &[u8] {
+                &self.bytes[..self.length.bytes()]
             }
         }
     };

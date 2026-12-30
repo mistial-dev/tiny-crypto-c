@@ -56,41 +56,9 @@ define_tag_length!(
     /// Short tags require limits on failed verification attempts and on the
     /// amount of data processed under each key. Prefer the longest tag the
     /// protocol supports.
-    tc_aes_ccm_tag_class
+    tc_aes_ccm_tag_class,
+    "CCM"
 );
-
-/// A detached CCM authentication tag.
-///
-/// Equality compares the tag contents in constant time for public lengths.
-#[derive(Clone, Debug, Eq)]
-pub struct Tag {
-    bytes: [u8; 16],
-    length: TagLength,
-}
-
-impl PartialEq for Tag {
-    fn eq(&self, other: &Self) -> bool {
-        crate::constant_time_eq(self.as_bytes(), other.as_bytes())
-    }
-}
-
-impl Tag {
-    /// Copy a tag received alongside ciphertext.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let length = TagLength::try_from(bytes.len())?;
-        let mut tag = Self {
-            bytes: [0; 16],
-            length,
-        };
-        tag.bytes[..bytes.len()].copy_from_slice(bytes);
-        Ok(tag)
-    }
-
-    /// Borrow the authenticated tag bytes.
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.length.bytes()]
-    }
-}
 
 /// Fixed-length AES key material, cleared on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);

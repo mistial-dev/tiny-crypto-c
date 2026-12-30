@@ -199,7 +199,7 @@ pub fn authenticate<
     request: Request<'input>,
     options: &Options,
     content: &'content mut [u8],
-    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    mut scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
     budget: &mut SignatureBudget,
     verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<OutcomeFor<AuthenticatedSecurity<'input, 'content>>, Error>
@@ -246,16 +246,7 @@ where
             trust,
             cms,
             &options,
-            Scratch {
-                trust: crate::x509::trust::Scratch {
-                    validation: &mut *scratch.trust.validation,
-                    search: scratch.trust.search,
-                    held_path: scratch.trust.held_path,
-                    revocation: scratch.trust.revocation,
-                },
-                signer: scratch.signer,
-                signature: scratch.signature,
-            },
+            scratch.reborrow(),
             budget,
             |path, workspace, work| {
                 status(sys::tc_piv_apply_content_signer_policy(

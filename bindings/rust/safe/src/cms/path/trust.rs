@@ -49,6 +49,34 @@ pub struct Scratch<
 
 crate::opaque_debug!(['work, 'arena, 'input, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize, const CANDIDATES: usize] Scratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>, Scratch);
 
+impl<
+        'arena,
+        'input,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    > Scratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
+{
+    /// Lend the same workspaces to one authentication.
+    #[allow(dead_code)]
+    pub(crate) fn reborrow(
+        &mut self,
+    ) -> Scratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES> {
+        Scratch {
+            trust: crate::x509::trust::Scratch {
+                validation: &mut *self.trust.validation,
+                search: &mut *self.trust.search,
+                held_path: &mut *self.trust.held_path,
+                revocation: &mut *self.trust.revocation,
+            },
+            signer: &mut *self.signer,
+            signature: &mut *self.signature,
+        }
+    }
+}
+
 /// A SignedData signer accepted for the exact envelope and content supplied.
 pub struct AuthenticatedSignedData<'input, 'parts> {
     request: SignedDataRequest<'input, 'parts>,

@@ -341,7 +341,7 @@ impl<T: Transport> Link<'_, T> {
                 &checked.card,
                 policy.content,
                 &policy.cms,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
             )
@@ -364,7 +364,7 @@ impl<T: Transport> Link<'_, T> {
                 },
                 &policy.cms,
                 reads.joined_lds,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
             )
@@ -413,7 +413,7 @@ impl<T: Transport> Link<'_, T> {
                     &checked.chuid,
                     proof,
                     &policy.cms,
-                    scratch.cms(),
+                    scratch.cms.reborrow(),
                     execution.signature_work,
                     &mut verify,
                 )

@@ -36,7 +36,7 @@ use crate::{
     tlv::Limits,
     x509::{
         read_certificate,
-        trust::{Context, Rejection, Scratch as TrustScratch},
+        trust::{Context, Rejection},
         CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Entropy, Error,
@@ -703,7 +703,7 @@ impl<T: Transport> Link<'_, T> {
             authenticate_card_certificate_with_evidence(
                 identity,
                 policy.card,
-                scratch.cms().trust,
+                scratch.cms.reborrow().trust,
                 execution.signature_work,
                 #[cfg(tc_capability = "x509-revocation-ocsp")]
                 ocsp.card_authentication,
@@ -724,7 +724,7 @@ impl<T: Transport> Link<'_, T> {
                 &card,
                 policy.content,
                 &policy.cms,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
             )
@@ -742,7 +742,7 @@ impl<T: Transport> Link<'_, T> {
                 },
                 &policy.cms,
                 reads.joined_lds,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
             )
@@ -842,7 +842,7 @@ impl<T: Transport> Link<'_, T> {
                         &chuid,
                         request,
                         &policy.cms,
-                        scratch.cms(),
+                        scratch.cms.reborrow(),
                         execution.signature_work,
                         &mut verify,
                     )
@@ -924,7 +924,7 @@ impl<T: Transport> Link<'_, T> {
             .map_err(failed)?;
             check_binding(&identity, chuid.chuid(), at, execution.signature_work)
                 .map_err(failed)?;
-            let path_scratch = scratch.cms().trust;
+            let path_scratch = scratch.cms.reborrow().trust;
             let budget = &mut *execution.signature_work;
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             let outcome = match ocsp.piv_authentication {
@@ -1024,32 +1024,6 @@ impl<T: Transport> Link<'_, T> {
             expected,
             buffer,
         )?)
-    }
-}
-
-impl<
-        'arena,
-        'input,
-        const FRAMES: usize,
-        const OIDS: usize,
-        const CRLS: usize,
-        const NODES: usize,
-        const DEPTH: usize,
-        const POLICIES: usize,
-        const CANDIDATES: usize,
-    > Scratch<'_, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
-{
-    fn cms(&mut self) -> CmsScratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES> {
-        CmsScratch {
-            trust: TrustScratch {
-                validation: self.cms.trust.validation,
-                search: self.cms.trust.search,
-                held_path: self.cms.trust.held_path,
-                revocation: self.cms.trust.revocation,
-            },
-            signer: self.cms.signer,
-            signature: self.cms.signature,
-        }
     }
 }
 
