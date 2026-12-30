@@ -82,4 +82,45 @@ tc_scp02_session_keys_derive_for_counters(TC_SCP_TDEA_workspace* workspace,
                                           TC_bytes response_counter, TC_SCP02_session_keys* out);
 TC_SCP_result tc_scp_compare(const uint8_t expected[8], TC_bytes received);
 
+/* The SCP01 and SCP02 session core. Each protocol describes one of its
+ * sessions with this view. The pointers borrow the session's fields. */
+typedef struct {
+  void* session;
+  size_t session_size;
+  TC_SCP_TDEA_workspace* workspace;
+  const uint8_t* command_mac_key; /* 16 bytes */
+  const uint8_t* encryption_key;  /* 16 bytes */
+  uint8_t* card_cryptogram;
+  uint8_t* host_cryptogram;
+  uint8_t* command_icv;
+  uint8_t* security_level;
+  uint8_t* state;
+  uint8_t* first_command;
+  uint8_t role;
+  uint8_t retail_mac;      /* SCP02 retail C-MAC, SCP01 full TDEA C-MAC */
+  uint8_t encrypt_icv;     /* encrypt the chaining ICV after the first command */
+  uint8_t unmodified_mac;  /* C-MAC over the APDU before secure messaging */
+  uint8_t length_prefixed; /* SCP01 encrypts Lc, data and optional padding */
+  uint8_t supplementary;   /* accepts further interindustry CLA values */
+  uint8_t rmac_levels;     /* accepts the R-MAC security level */
+  void (*activate)(void* session);
+  void (*abort)(void* session);
+} tc_scp_tdea_session;
+
+#if TC_SCP01_ENABLE_HOST || TC_SCP02_ENABLE_HOST
+TC_SCP_result tc_scp_tdea_external_finish(const tc_scp_tdea_session* s, uint16_t status_word);
+TC_SCP_result tc_scp_tdea_authenticate_peer(const tc_scp_tdea_session* s, TC_bytes received);
+TC_SCP_result tc_scp_tdea_host_external(const tc_scp_tdea_session* s, uint8_t cla,
+                                        uint8_t security_level, TC_buffer output,
+                                        TC_SCP_command* command);
+TC_SCP_result tc_scp_tdea_command_protect(const tc_scp_tdea_session* s, TC_SCP_command command,
+                                          TC_buffer output, size_t* written);
+#endif
+#if TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_CARD
+TC_SCP_result tc_scp_tdea_session_cryptogram(const tc_scp_tdea_session* s, TC_buffer output);
+TC_SCP_result tc_scp_tdea_external_accept(const tc_scp_tdea_session* s, TC_SCP_command command);
+TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp_tdea_session* s, TC_bytes input,
+                                            TC_buffer clear, TC_SCP_command* command);
+#endif
+
 #endif
