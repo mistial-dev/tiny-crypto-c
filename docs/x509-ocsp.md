@@ -252,8 +252,10 @@ Both calls take a `TC_X509_path_workspace`:
 
 The workspace holds parser views only. Serialize calls that share it.
 
-Each call charges the response and BasicOCSPResponse bytes, the bytes hashed for each matching
-CertID, Name comparison, extension walks, delegate path validation and every signature check. A
+Each call charges the response and BasicOCSPResponse bytes, the issuer name and key bytes hashed
+for CertID comparison, Name comparison, extension walks, delegate path validation and every
+signature check. The issuer digests are kept for the current CertID hash, so entries that share a
+hash charge them once. A
 delegated response costs roughly one path validation and two signature checks. The example's
 `EXAMPLE_OCSP_WORK_LIMIT` covers every SD 33 response. See [Work budgets](api.md#work-budgets) for
 units and the native provider's per-signature reservation.
