@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![no_std]
+#![warn(missing_debug_implementations)]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
 //! Heap-free Rust APIs for tiny-crypto-c.
@@ -156,6 +157,23 @@ impl core::fmt::Display for Error {
 }
 
 impl core::error::Error for Error {}
+
+/// Give a type a Debug form that names it and prints no contents, so keys and
+/// plaintext stay out of logs.
+#[allow(unused_macros)]
+macro_rules! opaque_debug {
+    ([$($generics:tt)*] $type:ty, $name:ident) => {
+        impl<$($generics)*> core::fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                formatter
+                    .debug_struct(stringify!($name))
+                    .finish_non_exhaustive()
+            }
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use opaque_debug;
 
 /// Compare byte contents in constant time for public lengths.
 ///

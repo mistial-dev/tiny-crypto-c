@@ -22,6 +22,8 @@ pub struct SnapshotSlot<'image> {
     borrowed: PhantomData<UnsafeCell<&'image [u8]>>,
 }
 
+crate::opaque_debug!(['image] SnapshotSlot<'image>, SnapshotSlot);
+
 const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
     index: sys::TC_TWIC_CCL_index {
         source: sys::TC_TWIC_CCL_source {
@@ -86,6 +88,8 @@ pub struct SnapshotStore<'slots, 'image> {
     #[cfg(tc_capability = "twic-ccl-index-source")]
     operation: RefCell<()>,
 }
+
+crate::opaque_debug!(['slots, 'image] SnapshotStore<'slots, 'image>, SnapshotStore);
 
 impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// Borrow the slots and start without an active list.
@@ -275,6 +279,8 @@ pub struct PreparedSnapshot<'store, 'slots, 'image> {
     prepared: bool,
 }
 
+crate::opaque_debug!(['store, 'slots, 'image] PreparedSnapshot<'store, 'slots, 'image>, PreparedSnapshot);
+
 impl PreparedSnapshot<'_, '_, '_> {
     /// Publish at the observed revision. Failure leaves the current list
     /// in place and discards this candidate.
@@ -311,6 +317,8 @@ pub struct Snapshot<'store, 'slots, 'image> {
     #[cfg(not(tc_capability = "twic-ccl-index-source"))]
     store: PhantomData<&'store SnapshotStore<'slots, 'image>>,
 }
+
+crate::opaque_debug!(['store, 'slots, 'image] Snapshot<'store, 'slots, 'image>, Snapshot);
 
 impl Snapshot<'_, '_, '_> {
     /// Look up one FASC-N. A retired reader returns [CclError::Stale].

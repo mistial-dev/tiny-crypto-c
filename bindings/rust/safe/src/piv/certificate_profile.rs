@@ -149,6 +149,8 @@ pub enum Usage<'a> {
     },
 }
 
+crate::opaque_debug!(['a] Usage<'a>, Usage);
+
 impl Usage<'_> {
     pub(super) fn native(self) -> (u8, sys::TC_bytes) {
         match self {

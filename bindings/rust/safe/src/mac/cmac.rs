@@ -91,6 +91,8 @@ pub const MIN_TAG_BYTES: usize = sys::TC_MIN_TAG_LEN as usize;
 /// AES-CMAC key material. The owned bytes are wiped on drop.
 pub struct Key<const N: usize>([u8; N]);
 
+crate::opaque_debug!([const N: usize] Key<N>, Key);
+
 impl<const N: usize> Drop for Key<N> {
     fn drop(&mut self) {
         // SAFETY: The key owns the writable byte array.
@@ -126,6 +128,9 @@ fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Err
 /// full tag. Dropping the stream clears the expanded key and buffered state.
 #[cfg(tc_aes_cmac_generate_stream)]
 pub struct Authenticator(sys::TC_AES_CMAC_ctx);
+
+#[cfg(tc_aes_cmac_generate_stream)]
+crate::opaque_debug!([] Authenticator, Authenticator);
 
 #[cfg(tc_aes_cmac_generate_stream)]
 impl Authenticator {

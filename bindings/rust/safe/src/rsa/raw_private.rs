@@ -13,6 +13,8 @@ pub struct RawPrivateKey<'a, const N: usize> {
     private_exponent: &'a [u8],
 }
 
+crate::opaque_debug!(['a, const N: usize] RawPrivateKey<'a, N>, RawPrivateKey);
+
 impl<'a, const N: usize> RawPrivateKey<'a, N> {
     /// Borrow big-endian key components. Both exponents must fit the modulus width.
     /// This checks the public key structure. Each operation checks the private

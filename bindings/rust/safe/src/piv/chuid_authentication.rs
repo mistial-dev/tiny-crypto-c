@@ -31,6 +31,8 @@ pub struct CardCertificate<'input> {
     certificate: Authenticated<'input>,
 }
 
+crate::opaque_debug!(['input] CardCertificate<'input>, CardCertificate);
+
 impl<'input> CardCertificate<'input> {
     /// Return the identity derived from the certificate.
     pub const fn identity(&self) -> &Identity<'input> {
@@ -140,6 +142,8 @@ pub struct AuthenticatedChuid<'input> {
     card_not_after: UtcTime,
 }
 
+crate::opaque_debug!(['input] AuthenticatedChuid<'input>, AuthenticatedChuid);
+
 impl<'input> AuthenticatedChuid<'input> {
     /// Return the CHUID associated with this credential.
     pub const fn chuid(&self) -> &Chuid<'input> {
@@ -232,6 +236,7 @@ pub(super) fn check_binding(
 /// A TWIC card's PIV application uses `ChuidProfile::PivSp80073_4`.
 /// Its TWIC application uses `ChuidProfile::TwicSigned`. Choose the profile
 /// for the application that returned these bytes.
+#[derive(Clone)]
 pub struct Request<'input> {
     /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
@@ -240,6 +245,8 @@ pub struct Request<'input> {
     /// Credential profile used to interpret this record.
     pub profile: ChuidProfile,
 }
+
+crate::opaque_debug!(['input] Request<'input>, Request);
 
 fn profile_matches(chuid: ChuidProfile, twic: bool) -> bool {
     let _ = twic;

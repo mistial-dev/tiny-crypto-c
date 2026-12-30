@@ -69,6 +69,8 @@ pub struct SessionKeys<'a> {
     response_mac: &'a mut [u8],
 }
 
+crate::opaque_debug!(['a] SessionKeys<'a>, SessionKeys);
+
 impl<'a> SessionKeys<'a> {
     /// Number of storage bytes required for the selected AES key width.
     pub const fn storage_bytes(width: KeyWidth) -> usize {

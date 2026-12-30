@@ -13,6 +13,8 @@ use tiny_crypto_c_sys as sys;
 #[repr(transparent)]
 pub struct CrlTargetSlot(MaybeUninit<sys::TC_X509_crl_target>);
 
+crate::opaque_debug!([] CrlTargetSlot, CrlTargetSlot);
+
 impl CrlTargetSlot {
     /// Reserve an empty slot for one certificate revocation target.
     pub const fn new() -> Self {
@@ -33,6 +35,8 @@ pub struct CrlTargetWorkspace<const DEPTH: usize, const OIDS: usize> {
     /// Also collect retired key management certificates. Defaults to false.
     pub include_retired: bool,
 }
+
+crate::opaque_debug!([const DEPTH: usize, const OIDS: usize] CrlTargetWorkspace<DEPTH, OIDS>, CrlTargetWorkspace);
 
 impl<const DEPTH: usize, const OIDS: usize> CrlTargetWorkspace<DEPTH, OIDS> {
     /// Initialize scratch space for extracting revocation targets from the inventory.

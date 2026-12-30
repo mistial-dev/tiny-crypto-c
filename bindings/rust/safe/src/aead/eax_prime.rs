@@ -14,6 +14,8 @@ pub type Tag = [u8; sys::TC_AES_EAX_PRIME_TAG_LEN as usize];
 /// Fixed-length AES key material, cleared on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
 
+crate::opaque_debug!([const N: usize] Key<N>, Key);
+
 #[cfg(tc_aes_eax_prime_seal)]
 fn seal(
     key: &[u8],

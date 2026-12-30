@@ -28,6 +28,7 @@ pub enum NexgenAlgorithm {
 }
 
 /// Proof request for TWIC NEXGEN Card Authentication (RSA-2048 or P-384).
+#[derive(Clone)]
 pub struct NexgenRequest<'cert, 'der> {
     /// Validate trust, revocation, and the certificate's binding to the card before proof.
     pub certificate: &'cert Certificate<'der>,
@@ -36,6 +37,8 @@ pub struct NexgenRequest<'cert, 'der> {
     /// Algorithm expected from the certificate and card.
     pub algorithm: NexgenAlgorithm,
 }
+
+crate::opaque_debug!(['cert, 'der] NexgenRequest<'cert, 'der>, NexgenRequest);
 
 impl<T: Transport> Link<'_, T> {
     /// Prove TWIC NEXGEN Card Authentication using the selected application.

@@ -377,3 +377,10 @@ pub struct SecureExchangeScratch<'a> {
     /// Complete wire response, including its status bytes.
     pub response: &'a mut [u8],
 }
+
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp11-host-core",
+    tc_scp_tdea_host
+))]
+crate::opaque_debug!(['a] SecureExchangeScratch<'a>, SecureExchangeScratch);

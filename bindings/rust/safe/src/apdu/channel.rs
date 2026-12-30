@@ -56,6 +56,8 @@ pub struct Channel<'a, T: Transport> {
     scratch: core::marker::PhantomData<&'a mut [u8]>,
 }
 
+crate::opaque_debug!(['a, T: Transport] Channel<'a, T>, Channel);
+
 impl<'a, T: Transport> Channel<'a, T> {
     /// Start a channel. Scratch holds one encoded command or chain fragment.
     /// [super::SHORT_COMMAND_SCRATCH_BYTES] covers every short fragment.

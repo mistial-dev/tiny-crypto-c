@@ -29,10 +29,14 @@ pub struct SecureScratch<'a> {
     pub command: &'a mut [u8],
 }
 
+crate::opaque_debug!(['a] SecureScratch<'a>, SecureScratch);
+
 /// A PIV link for commands that must use secure messaging.
 pub struct ProtectedLink<'a, 'link, T: Transport> {
     pub(super) link: &'a mut Link<'link, T>,
 }
+
+crate::opaque_debug!(['a, 'link, T: Transport] ProtectedLink<'a, 'link, T>, ProtectedLink);
 
 // The guard stores raw pointers because C retains them for the protected link.
 // Its lifetime marker keeps the caller's scratch exclusively borrowed without

@@ -23,6 +23,7 @@ use crate::{
     Error,
 };
 /// Original 9E certificate and signed CHUID from the TWIC application.
+#[derive(Clone)]
 pub struct Credential<'input> {
     /// Original DER certificate bytes.
     pub certificate_der: &'input [u8],
@@ -32,10 +33,13 @@ pub struct Credential<'input> {
     pub chuid_encoding: ContainerEncoding,
 }
 
+crate::opaque_debug!(['input] Credential<'input>, Credential);
+
 /// Held CCL publication and the caller's time and read limits.
 ///
 /// Authenticate the list's source and bind its publication metadata to the
 /// packed bytes before publishing the snapshot.
+#[derive(Clone)]
 pub struct Cancellation<'held, 'store, 'slots, 'image> {
     /// Retained cancellation list used for this check.
     pub snapshot: &'held Snapshot<'store, 'slots, 'image>,
@@ -46,6 +50,8 @@ pub struct Cancellation<'held, 'store, 'slots, 'image> {
     /// Maximum index reads for each membership check.
     pub max_reads: usize,
 }
+
+crate::opaque_debug!(['held, 'store, 'slots, 'image] Cancellation<'held, 'store, 'slots, 'image>, Cancellation);
 
 impl Cancellation<'_, '_, '_, '_> {
     pub(super) fn check(&self, fascn: &Fascn, now: u64) -> Result<(), AuthenticationError> {
@@ -92,6 +98,8 @@ pub struct Scratch<
     pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
 }
 
+crate::opaque_debug!(['work, 'arena, 'input, const FRAMES: usize, const OIDS: usize, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize, const CANDIDATES: usize] Scratch<'work, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>, Scratch);
+
 impl<
         'work,
         'arena,
@@ -132,6 +140,8 @@ pub struct Execution<'a, Random, Clock> {
     /// Supply trusted UTC at the beginning and end of the exchange.
     pub now: Clock,
 }
+
+crate::opaque_debug!(['a, Random, Clock] Execution<'a, Random, Clock>, Execution);
 
 /// Step associated with a certificate trust or evidence failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -271,6 +281,8 @@ pub struct AuthenticatedCredential<'input> {
     chuid: AuthenticatedChuid<'input>,
     publication: Publication,
 }
+
+crate::opaque_debug!(['input] AuthenticatedCredential<'input>, AuthenticatedCredential);
 
 impl<'input> AuthenticatedCredential<'input> {
     /// Return the verified card certificate and identity.

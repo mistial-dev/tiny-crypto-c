@@ -11,6 +11,7 @@ use crate::borrowed_span;
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
 
 /// The card's keys and the public key authorized by its host certificate policy.
+#[derive(Clone)]
 pub struct CardCredentials<'a> {
     /// The authorized host's SEC 1 point for mutual authentication. SCP11b uses None.
     pub trusted_host: Option<&'a [u8]>,
@@ -21,6 +22,8 @@ pub struct CardCredentials<'a> {
     /// The card ephemeral point for SCP11a/b, or its static point for SCP11c.
     pub public_point: &'a [u8],
 }
+
+crate::opaque_debug!(['a] CardCredentials<'a>, CardCredentials);
 
 /// A parsed card authentication command. Its original bytes stay borrowed.
 pub struct CardHandshake<'a> {
@@ -33,6 +36,8 @@ pub struct CardHandshake<'a> {
     oce_ephemeral_public: &'a [u8],
     command: &'a [u8],
 }
+
+crate::opaque_debug!(['a] CardHandshake<'a>, CardHandshake);
 
 // SAFETY: The parameter pointers refer to immutable bytes borrowed for 'a.
 unsafe impl Send for CardHandshake<'_> {}
@@ -199,6 +204,8 @@ pub struct CardReply<'keys, 'reply> {
     receipt: &'reply [u8],
 }
 
+crate::opaque_debug!(['keys, 'reply] CardReply<'keys, 'reply>, CardReply);
+
 impl<'reply> CardReply<'_, 'reply> {
     /// S-DEK for sensitive data such as PUT KEY. Copy it before activation,
     /// which wipes the handshake keys.
@@ -294,6 +301,7 @@ fn activate_card<'storage>(
 }
 
 /// Authenticated command fields supplied to the card authorization policy.
+#[derive(Clone)]
 pub struct CardCommand<'a> {
     /// Command class byte (CLA).
     pub class: u8,
@@ -305,10 +313,14 @@ pub struct CardCommand<'a> {
     pub data: &'a [u8],
 }
 
+crate::opaque_debug!(['a] CardCommand<'a>, CardCommand);
+
 /// Command authorization invoked in Rust after the native core verifies and
 /// decrypts a command. Returning false or unwinding clears the session and
 /// the command plaintext.
 pub struct CardPolicy<'a>(&'a mut (dyn FnMut(CardCommand<'_>) -> bool + Send));
+
+crate::opaque_debug!(['a] CardPolicy<'a>, CardPolicy);
 
 impl<'a> CardPolicy<'a> {
     /// Borrow a callback that decides whether the card permits the supplied command.
@@ -402,6 +414,8 @@ impl<'a> CardState<'a> {
 /// A card awaiting the first protected command as proof of host key possession.
 pub struct ProvisionalCard<'a>(CardState<'a>);
 
+crate::opaque_debug!(['a] ProvisionalCard<'a>, ProvisionalCard);
+
 impl<'a> ProvisionalCard<'a> {
     /// Return the bytes needed to authenticate and decrypt this command.
     /// This borrows the session so a caller can resize its buffer before advancing it.
@@ -457,6 +471,8 @@ impl<'a> ProvisionalCard<'a> {
 
 /// A card ready to authenticate another command.
 pub struct ActiveCard<'a>(CardState<'a>);
+
+crate::opaque_debug!(['a] ActiveCard<'a>, ActiveCard);
 
 impl<'a> ActiveCard<'a> {
     /// Return the bytes needed to authenticate and decrypt this command.
@@ -519,6 +535,8 @@ impl<'a> ActiveCard<'a> {
 
 /// A card that authenticated a command and owes a response.
 pub struct PendingCardResponse<'a>(CardState<'a>);
+
+crate::opaque_debug!(['a] PendingCardResponse<'a>, PendingCardResponse);
 
 impl<'a> PendingCardResponse<'a> {
     /// Return the bytes needed to protect this response.

@@ -97,6 +97,9 @@ impl NexgenUuid {
 pub struct PrivacyKey(ffi::TC_TWIC_tpk);
 
 #[cfg(any(tc_twic_tpk, tc_twic_crypto))]
+crate::opaque_debug!([] PrivacyKey, PrivacyKey);
+
+#[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 impl PrivacyKey {
     /// Copy an existing 16-byte secret. The caller owns and clears its own copy.
     #[cfg(tc_twic_crypto)]

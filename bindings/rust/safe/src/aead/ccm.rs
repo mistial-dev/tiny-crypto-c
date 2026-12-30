@@ -32,6 +32,8 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy)]
 pub struct Nonce<'a>(&'a [u8]);
 
+crate::opaque_debug!(['a] Nonce<'a>, Nonce);
+
 impl<'a> Nonce<'a> {
     /// Borrow the nonce for a packet.
     pub fn new(bytes: &'a [u8]) -> Result<Self, Error> {
@@ -92,6 +94,8 @@ impl Tag {
 
 /// Fixed-length AES key material, cleared on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
+
+crate::opaque_debug!([const N: usize] Key<N>, Key);
 
 fn validate_buffers(
     nonce: Nonce<'_>,

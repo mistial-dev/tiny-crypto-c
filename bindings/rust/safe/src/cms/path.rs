@@ -42,6 +42,9 @@ pub struct SignerPathRequest<'input> {
     pub signer_certificate: Option<&'input [u8]>,
 }
 
+#[cfg(tc_cms_prehashed_signer_path)]
+crate::opaque_debug!(['input] SignerPathRequest<'input>, SignerPathRequest);
+
 #[cfg(tc_cms_signed_data_path)]
 pub use crate::x509::MessagePart;
 
@@ -61,6 +64,9 @@ pub struct SignedDataRequest<'input, 'parts> {
     /// Require this DER signer certificate. Other candidates may supply issuers.
     pub signer_certificate: Option<&'input [u8]>,
 }
+
+#[cfg(tc_cms_signed_data_path)]
+crate::opaque_debug!(['input, 'parts] SignedDataRequest<'input, 'parts>, SignedDataRequest);
 
 /// A SignedData request whose detached part descriptors live with the input.
 #[cfg(tc_cms_signed_data_path)]
@@ -91,6 +97,7 @@ impl SignedDataRequest<'_, '_> {
 }
 
 /// Signer path limits and compatibility policy.
+#[derive(Clone)]
 pub struct SignerPathOptions<'input> {
     /// Path validation settings for certificate checks.
     pub path: PathOptions<'input>,
@@ -102,11 +109,15 @@ pub struct SignerPathOptions<'input> {
     pub max_candidate_bytes: usize,
 }
 
+crate::opaque_debug!(['input] SignerPathOptions<'input>, SignerPathOptions);
+
 /// Index slots for X.509 candidates and scratch for the signed attributes digest.
 pub struct SignerWorkspace<const CANDIDATES: usize> {
     candidates: [MaybeUninit<sys::TC_bytes>; CANDIDATES],
     digest: [u8; sys::TC_CMS_SIGNED_DIGEST_BYTES as usize],
 }
+
+crate::opaque_debug!([const CANDIDATES: usize] SignerWorkspace<CANDIDATES>, SignerWorkspace);
 
 impl<const CANDIDATES: usize> SignerWorkspace<CANDIDATES> {
     /// Allocate fixed-size scratch storage for signer verification.
@@ -135,6 +146,8 @@ pub struct Workspace<'scratch, 'arena, const PATH: usize, const CANDIDATES: usiz
     /// An empty buffer suffices for contiguous signatures.
     pub signature: &'scratch mut [u8],
 }
+
+crate::opaque_debug!(['scratch, 'arena, const PATH: usize, const CANDIDATES: usize] Workspace<'scratch, 'arena, PATH, CANDIDATES>, Workspace);
 
 #[cfg(tc_cms_prehashed_signer_path)]
 /// Find the signer, authenticate its signature, and build a path to a configured anchor.

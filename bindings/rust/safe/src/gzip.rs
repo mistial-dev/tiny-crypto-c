@@ -53,6 +53,8 @@ pub struct Workspace {
     native: MaybeUninit<sys::TC_GZIP_workspace>,
 }
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
     /// Size of the scratch in bytes. [Self::new] is const, so it can live in
     /// static storage.

@@ -22,28 +22,47 @@ pub use crate::scp_level::SecurityLevel;
 
 /// The host role.
 pub enum Host {}
+
+crate::opaque_debug!([] Host, Host);
 /// The card role.
 pub enum Card {}
+
+crate::opaque_debug!([] Card, Card);
 
 /// A host with derived keys ready to send EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct HostHandshake<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] HostHandshake<'a>, HostHandshake);
+
 /// A host awaiting the response to EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct PendingHostAuthentication<'a>(Storage<'a>);
+
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] PendingHostAuthentication<'a>, PendingHostAuthentication);
 
 /// A card with derived keys awaiting EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct CardHandshake<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] CardHandshake<'a>, CardHandshake);
+
 /// A host ready to protect its next command.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct ActiveHost<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] ActiveHost<'a>, ActiveHost);
+
 /// A card ready to verify its next command.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct ActiveCard<'a>(Storage<'a>);
+
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] ActiveCard<'a>, ActiveCard);
 
 /// A host awaiting a response to a protected command.
 #[cfg(tc_capability = "scp03-host-core")]
@@ -52,9 +71,15 @@ pub struct PendingHostResponse<'a> {
     clear_ne: u32,
 }
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] PendingHostResponse<'a>, PendingHostResponse);
+
 /// A card ready to protect a response.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct PendingCardResponse<'a>(Storage<'a>);
+
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] PendingCardResponse<'a>, PendingCardResponse);
 
 /// Protection added to responses for an SCP03 R-MAC session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -72,6 +97,8 @@ pub struct Challenges<'a> {
     host: &'a [u8],
     card: &'a [u8],
 }
+
+crate::opaque_debug!(['a] Challenges<'a>, Challenges);
 
 impl<'a> Challenges<'a> {
     fn native(&self) -> sys::TC_SCP03_challenges {
@@ -104,6 +131,8 @@ pub struct Configuration<'a> {
     /// Static command authentication key.
     pub mac_key: &'a [u8],
 }
+
+crate::opaque_debug!(['a] Configuration<'a>, Configuration);
 
 impl Configuration<'_> {
     fn native(&self) -> sys::TC_SCP03_configuration {

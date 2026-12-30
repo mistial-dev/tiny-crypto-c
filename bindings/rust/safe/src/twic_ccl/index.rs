@@ -14,6 +14,9 @@ pub struct PackedKeys<'a> {
 }
 
 #[cfg(tc_capability = "twic-ccl-index-memory")]
+crate::opaque_debug!(['a] PackedKeys<'a>, PackedKeys);
+
+#[cfg(tc_capability = "twic-ccl-index-memory")]
 impl<'a> PackedKeys<'a> {
     /// Describe an image. Opening the index validates its size and key order.
     pub fn new(image: &'a [u8]) -> Self {
@@ -44,6 +47,8 @@ pub struct Index<'a> {
     native: sys::TC_TWIC_CCL_index,
     borrowed: PhantomData<&'a mut ()>,
 }
+
+crate::opaque_debug!(['a] Index<'a>, Index);
 
 impl<'a> Index<'a> {
     /// Open an index over a packed image.

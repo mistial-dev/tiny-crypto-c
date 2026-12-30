@@ -34,6 +34,9 @@ pub struct Envelope<'a> {
 }
 
 #[cfg(tc_capability = "piv-object-cbeff")]
+crate::opaque_debug!(['a] Envelope<'a>, Envelope);
+
+#[cfg(tc_capability = "piv-object-cbeff")]
 impl<'a> Envelope<'a> {
     /// Check the header version and block lengths and borrow the original bytes.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
@@ -177,6 +180,9 @@ pub struct Metadata<'a> {
     /// Whether the record marks its biometric data as encrypted.
     pub encrypted: bool,
 }
+
+#[cfg(tc_capability = "piv-object-cbeff-metadata")]
+crate::opaque_debug!(['a] Metadata<'a>, Metadata);
 
 #[cfg(tc_capability = "piv-object-cbeff-metadata")]
 impl<'a> Metadata<'a> {

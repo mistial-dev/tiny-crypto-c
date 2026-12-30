@@ -133,6 +133,9 @@ pub struct Parameters<'a> {
 }
 
 #[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['a] Parameters<'a>, Parameters);
+
+#[cfg(tc_capability = "scp11-host-core")]
 impl Parameters<'_> {
     fn native(&self) -> sys::TC_SCP11_auth_parameters {
         self.settings.native(
@@ -174,6 +177,7 @@ impl Parameters<'_> {
 
 /// The authorized card key and the host's private scalars for this exchange.
 #[cfg(tc_capability = "scp11-host-core")]
+#[derive(Clone)]
 pub struct HostCredentials<'a> {
     /// The peer's SEC 1 public point from the application's certificate or key policy.
     pub trusted_card: &'a [u8],
@@ -182,6 +186,9 @@ pub struct HostCredentials<'a> {
     /// The host scalar paired with the public point in the command.
     pub ephemeral_private: &'a [u8],
 }
+
+#[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['a] HostCredentials<'a>, HostCredentials);
 
 /// Card identifiers bound into SharedInfo when the command carries a HostID.
 #[derive(Clone, Copy, Default)]
@@ -199,6 +206,8 @@ pub enum Identifiers<'a> {
     /// SCP11c Card Group ID.
     CardGroup(&'a [u8]),
 }
+
+crate::opaque_debug!(['a] Identifiers<'a>, Identifiers);
 
 impl<'a> Identifiers<'a> {
     fn parts(self, variant: sys::TC_SCP11_variant) -> Result<(&'a [u8], &'a [u8]), Error> {
@@ -221,6 +230,8 @@ pub struct HandshakeWorkspace<'a> {
     /// Temporary shared secrets and encoded SharedInfo.
     pub scratch: &'a mut [u8],
 }
+
+crate::opaque_debug!(['a] HandshakeWorkspace<'a>, HandshakeWorkspace);
 
 fn handshake_scratch_bytes(
     curve: Curve,
@@ -253,6 +264,9 @@ pub struct HostHandshake<'a> {
     host_id_length: usize,
     command: &'a [u8],
 }
+
+#[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['a] HostHandshake<'a>, HostHandshake);
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl<'a> HostHandshake<'a> {
@@ -361,6 +375,9 @@ pub struct ConfirmedHost<'keys, 'receipt> {
     keys: SessionKeys<'keys>,
     receipt: &'receipt [u8],
 }
+
+#[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['keys, 'receipt] ConfirmedHost<'keys, 'receipt>, ConfirmedHost);
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl<'receipt> ConfirmedHost<'_, 'receipt> {
@@ -519,6 +536,9 @@ impl SessionKeys<'_> {
 /// A verified host session. Dropping it wipes the borrowed native storage.
 #[cfg(tc_capability = "scp11-host-core")]
 pub struct ActiveHost<'a>(MessagingStorage<'a>);
+
+#[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['a] ActiveHost<'a>, ActiveHost);
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl<'a> ActiveHost<'a> {
@@ -688,6 +708,9 @@ pub struct PendingHostResponse<'a> {
     active: ActiveHost<'a>,
     clear_ne: u32,
 }
+
+#[cfg(tc_capability = "scp11-host-core")]
+crate::opaque_debug!(['a] PendingHostResponse<'a>, PendingHostResponse);
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl<'a> PendingHostResponse<'a> {

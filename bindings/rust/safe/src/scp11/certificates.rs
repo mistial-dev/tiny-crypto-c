@@ -41,6 +41,8 @@ pub struct GpCertificate<'a> {
     signed_data: &'a [u8],
 }
 
+crate::opaque_debug!(['a] GpCertificate<'a>, GpCertificate);
+
 impl<'a> GpCertificate<'a> {
     /// Parse a complete certificate. Every field borrows the original encoding.
     pub fn parse(encoded: &'a [u8]) -> Result<Self, Error> {
@@ -178,6 +180,8 @@ pub struct CertificateStore<'a> {
     leaf: &'a [u8],
 }
 
+crate::opaque_debug!(['a] CertificateStore<'a>, CertificateStore);
+
 impl<'a> CertificateStore<'a> {
     /// Parse a BF21 response body within the supplied certificate-count limit.
     pub fn parse(encoded: &'a [u8], max_certificates: usize) -> Result<Self, Error> {
@@ -310,11 +314,17 @@ pub struct GpAnchor<'a> {
     pub curve: Curve,
 }
 
+#[cfg(tc_capability = "scp11-gp-certificates-core")]
+crate::opaque_debug!(['a] GpAnchor<'a>, GpAnchor);
+
 /// The key-agreement leaf of a validated GlobalPlatform chain.
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
 pub struct AuthorizedGpPeer<'a> {
     certificate: GpCertificate<'a>,
 }
+
+#[cfg(tc_capability = "scp11-gp-certificates-core")]
+crate::opaque_debug!(['a] AuthorizedGpPeer<'a>, AuthorizedGpPeer);
 
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
 impl<'a> AuthorizedGpPeer<'a> {

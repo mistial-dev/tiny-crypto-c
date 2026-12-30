@@ -16,6 +16,8 @@ pub enum Key<'a> {
     Installation,
 }
 
+crate::opaque_debug!(['a] Key<'a>, Key);
+
 impl Key<'_> {
     fn native(&self) -> sys::TC_OSDP_SC_key {
         let (source, scbk) = match self {
@@ -88,6 +90,8 @@ pub struct SessionStorage {
     raw: sys::TC_OSDP_SC_session,
 }
 
+crate::opaque_debug!([] SessionStorage, SessionStorage);
+
 impl SessionStorage {
     /// Create zeroed session storage.
     pub const fn new() -> Self {
@@ -142,6 +146,8 @@ impl Drop for State<'_> {
 /// An ACU awaiting the PD random value and cryptogram.
 pub struct AcuChallenge<'session>(State<'session>);
 
+crate::opaque_debug!(['session] AcuChallenge<'session>, AcuChallenge);
+
 impl<'session> AcuChallenge<'session> {
     /// Prepare the ACU with a fresh, unpredictable random value to send to the PD.
     pub fn start(
@@ -180,6 +186,8 @@ impl<'session> AcuChallenge<'session> {
 /// An ACU awaiting the PD's initial response MAC.
 pub struct AcuConfirmation<'session>(State<'session>);
 
+crate::opaque_debug!(['session] AcuConfirmation<'session>, AcuConfirmation);
+
 impl<'session> AcuConfirmation<'session> {
     /// Verify the initial response MAC and establish the ACU channel.
     pub fn complete(mut self, initial_rmac: &[u8; 16]) -> Result<Channel<'session>, Error> {
@@ -191,6 +199,8 @@ impl<'session> AcuConfirmation<'session> {
 
 /// A PD awaiting the ACU cryptogram.
 pub struct PdChallenge<'session>(State<'session>);
+
+crate::opaque_debug!(['session] PdChallenge<'session>, PdChallenge);
 
 impl<'session> PdChallenge<'session> {
     /// Derive keys from the ACU challenge and generate the PD cryptogram.
@@ -232,6 +242,8 @@ impl<'session> PdChallenge<'session> {
 
 /// An established OSDP channel. Dropping it clears its session keys.
 pub struct Channel<'session>(State<'session>);
+
+crate::opaque_debug!(['session] Channel<'session>, Channel);
 
 impl Channel<'_> {
     /// Whether the established channel uses the public installation key.

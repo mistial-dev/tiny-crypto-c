@@ -27,6 +27,8 @@ macro_rules! blake2 {
         /// Streaming hash state. Dropping the hasher wipes its native context.
         pub struct $name(sys::$ctx);
 
+        crate::opaque_debug!([] $name, $name);
+
         impl $name {
             /// Maximum digest length in bytes.
             pub const MAX_DIGEST_BYTES: usize = sys::$digest_bytes as usize;

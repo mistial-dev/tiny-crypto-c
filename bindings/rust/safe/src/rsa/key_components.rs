@@ -11,6 +11,8 @@ pub struct PrivateKeyComponents<'a, const N: usize, const H: usize> {
     q: &'a [u8],
 }
 
+crate::opaque_debug!(['a, const N: usize, const H: usize] PrivateKeyComponents<'a, N, H>, PrivateKeyComponents);
+
 impl<'a, const N: usize, const H: usize> PrivateKeyComponents<'a, N, H> {
     /// Borrow the components of an imported key. Validation is a separate operation.
     pub fn from_components(
@@ -75,6 +77,15 @@ pub struct CrtValues<'a> {
 
 #[cfg(any(
     tc_rsa_validate_crt,
+    tc_rsa_derive_crt,
+    tc_rsa_sign_v15_crt,
+    tc_rsa_sign_pss_crt,
+    tc_rsa_decrypt_oaep_crt
+))]
+crate::opaque_debug!(['a] CrtValues<'a>, CrtValues);
+
+#[cfg(any(
+    tc_rsa_validate_crt,
     tc_rsa_sign_v15_crt,
     tc_rsa_sign_pss_crt,
     tc_rsa_decrypt_oaep_crt
@@ -96,6 +107,9 @@ pub struct CrtComponents<const H: usize> {
     dq: [u8; H],
     q_inverse: [u8; H],
 }
+
+#[cfg(tc_rsa_derive_crt)]
+crate::opaque_debug!([const H: usize] CrtComponents<H>, CrtComponents);
 
 #[cfg(tc_rsa_derive_crt)]
 impl<const H: usize> CrtComponents<H> {

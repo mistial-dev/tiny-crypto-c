@@ -10,10 +10,16 @@ use tiny_crypto_c_sys as sys;
 #[repr(transparent)]
 pub struct Blowfish(sys::TC_Blowfish_ctx);
 
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!([] Blowfish, Blowfish);
+
 /// Caller-owned storage for a Blowfish key schedule of about 4 KB, for targets
 /// that cannot return one by value.
 #[cfg(tc_capability = "blowfish")]
 pub struct BlowfishStorage(MaybeUninit<Blowfish>);
+
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!([] BlowfishStorage, BlowfishStorage);
 
 #[cfg(tc_capability = "blowfish")]
 impl BlowfishStorage {
@@ -49,6 +55,9 @@ impl Default for BlowfishStorage {
 /// A key prepared in [BlowfishStorage].
 #[cfg(tc_capability = "blowfish")]
 pub struct PreparedBlowfish<'a>(&'a mut Blowfish);
+
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!(['a] PreparedBlowfish<'a>, PreparedBlowfish);
 
 #[cfg(tc_capability = "blowfish")]
 impl core::ops::Deref for PreparedBlowfish<'_> {
@@ -123,6 +132,9 @@ impl Drop for Blowfish {
 /// A prepared AES-128 LRP key. Dropping it clears the native state.
 #[cfg(tc_capability = "lrp")]
 pub struct Lrp(sys::TC_LRP_ctx);
+
+#[cfg(tc_capability = "lrp")]
+crate::opaque_debug!([] Lrp, Lrp);
 
 #[cfg(tc_capability = "lrp")]
 impl Lrp {

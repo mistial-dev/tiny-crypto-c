@@ -57,6 +57,8 @@ pub use crate::byte_part::BytePart as PolicyOid;
 #[repr(transparent)]
 pub struct PathStorage(MaybeUninit<sys::TC_X509_path_storage>);
 
+crate::opaque_debug!([] PathStorage, PathStorage);
+
 impl PathStorage {
     /// Create an empty arena unit for path validation.
     pub const fn new() -> Self {
@@ -132,6 +134,8 @@ pub struct PathWorkspace<'arena> {
     pub(crate) native: sys::TC_X509_path_workspace,
     _arena: core::marker::PhantomData<&'arena mut [PathStorage]>,
 }
+
+crate::opaque_debug!(['arena] PathWorkspace<'arena>, PathWorkspace);
 
 // SAFETY: The workspace pointers refer only to the arena it borrows exclusively.
 unsafe impl Send for PathWorkspace<'_> {}
@@ -307,6 +311,9 @@ pub struct PathOptions<'a> {
 }
 
 #[cfg(tc_x509_path)]
+crate::opaque_debug!(['a] PathOptions<'a>, PathOptions);
+
+#[cfg(tc_x509_path)]
 impl PathOptions<'_> {
     /// Bound the path length, encoded bytes and validation work at the given evaluation time.
     pub const fn new(
@@ -397,6 +404,9 @@ pub struct ValidPath<'a, 'scratch> {
     pub work_used: usize,
     policies: &'scratch [sys::TC_bytes],
 }
+
+#[cfg(tc_x509_path)]
+crate::opaque_debug!(['a, 'scratch] ValidPath<'a, 'scratch>, ValidPath);
 
 #[cfg(tc_x509_path)]
 impl<'a> ValidPath<'a, '_> {

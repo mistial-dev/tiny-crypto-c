@@ -21,6 +21,7 @@ use tiny_crypto_c_sys as sys;
 /// Trust inputs and evidence. The contexts must agree on evaluation time.
 /// The card policy uses native per-slot purposes. Leave its required EKU unset.
 #[non_exhaustive]
+#[derive(Clone)]
 pub struct Request<'a> {
     /// Credential profile used to interpret this record.
     pub profile: Profile,
@@ -40,6 +41,8 @@ pub struct Request<'a> {
     pub ocsp: Option<Ocsp<'a>>,
 }
 
+crate::opaque_debug!(['a] Request<'a>, Request);
+
 impl<'a> Request<'a> {
     /// Set the card and content signer trust contexts for the selected profile.
     pub fn new(profile: Profile, card: &'a Context<'a>, content: &'a Context<'a>) -> Self {
@@ -58,6 +61,7 @@ impl<'a> Request<'a> {
 
 /// Bounded DER OCSP responses for the four active certificate slots.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
+#[derive(Clone)]
 pub struct Ocsp<'a> {
     /// OCSP evidence for the PIV authentication certificate.
     pub piv_authentication: Option<&'a [u8]>,
@@ -72,6 +76,9 @@ pub struct Ocsp<'a> {
     /// Upper bound on the number of certificates processed.
     pub max_certificates: usize,
 }
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+crate::opaque_debug!(['a] Ocsp<'a>, Ocsp);
 
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 impl Ocsp<'_> {
@@ -111,6 +118,8 @@ pub struct Workspace {
     report: MaybeUninit<sys::TC_PIV_card_report>,
 }
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
     /// Storage size required in bytes for this build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -141,6 +150,8 @@ pub struct Scratch<'a, 'arena> {
     /// Scratch space for the signed data group digest list.
     pub lds_content: &'a mut [u8],
 }
+
+crate::opaque_debug!(['a, 'arena] Scratch<'a, 'arena>, Scratch);
 
 impl Inventory<'_> {
     /// Check a retained snapshot. The resulting report exposes only scalar entries.
@@ -245,6 +256,8 @@ pub struct Read<'a> {
     pub work: &'a mut usize,
 }
 
+crate::opaque_debug!(['a] Read<'a>, Read);
+
 #[cfg(tc_piv_ordinary_key_proof)]
 mod proof;
 
@@ -259,6 +272,8 @@ pub struct Checked<'a, 'link, T: Transport> {
     #[cfg(not(tc_piv_ordinary_key_proof))]
     _link: &'a mut Link<'link, T>,
 }
+
+crate::opaque_debug!(['a, 'link, T: Transport] Checked<'a, 'link, T>, Checked);
 
 impl<'a, 'link, T: Transport> Checked<'a, 'link, T> {
     /// Inspect the completed check before any proof or PIN operation.

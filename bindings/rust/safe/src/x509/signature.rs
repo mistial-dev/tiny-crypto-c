@@ -45,6 +45,8 @@ pub struct SignatureBudget {
     pub(crate) remaining: usize,
 }
 
+crate::opaque_debug!([] SignatureBudget, SignatureBudget);
+
 impl SignatureBudget {
     /// Limit the total work available for signature processing.
     pub const fn new(units: usize) -> Self {
@@ -356,6 +358,9 @@ pub enum SignerPathSignature<'a> {
     CmsMessage(&'a SignedMessage<'a>),
 }
 
+#[cfg(tc_cms_signer_path)]
+crate::opaque_debug!(['a] SignerPathSignature<'a>, SignerPathSignature);
+
 #[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub(super) mod provider_input {
     use super::{SignedDigest, SignedMessage};
@@ -367,6 +372,8 @@ pub(super) mod provider_input {
         /// Precomputed digest and resolved signature algorithm.
         Digest(&'a SignedDigest<'a>),
     }
+
+    crate::opaque_debug!(['a] SignatureInput<'a>, SignatureInput);
 }
 
 #[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
@@ -440,6 +447,7 @@ where
 
 /// Ordered message segments and their DER signature metadata.
 #[cfg(tc_x509_message_input)]
+#[derive(Clone)]
 pub struct SignedMessage<'a> {
     /// Ordered message segments hashed as a single concatenation.
     pub parts: &'a [MessagePart<'a>],
@@ -448,6 +456,9 @@ pub struct SignedMessage<'a> {
     /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
+
+#[cfg(tc_x509_message_input)]
+crate::opaque_debug!(['a] SignedMessage<'a>, SignedMessage);
 
 /// Verify a signature over the ordered concatenation of the message parts.
 ///
@@ -691,6 +702,7 @@ impl DigestSignature {
 
 /// Digest and signature for a resolved signature algorithm.
 #[cfg(tc_x509_digest_input)]
+#[derive(Clone)]
 pub struct SignedDigest<'a> {
     /// Precomputed message hash required by the signature algorithm.
     pub digest: &'a [u8],
@@ -699,6 +711,9 @@ pub struct SignedDigest<'a> {
     /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
+
+#[cfg(tc_x509_digest_input)]
+crate::opaque_debug!(['a] SignedDigest<'a>, SignedDigest);
 
 /// Verify a signature over a precomputed digest of the declared length.
 ///

@@ -98,6 +98,9 @@ pub struct ChuidSignature<'a> {
     pub signed_content: [&'a [u8]; 2],
 }
 
+#[cfg(tc_piv_chuid_signature)]
+crate::opaque_debug!(['a] ChuidSignature<'a>, ChuidSignature);
+
 /// Fields of a cardholder unique identifier borrowed from its original encoding.
 ///
 /// Authenticate the CMS object and signed content before using the fields as
@@ -120,6 +123,8 @@ pub struct Chuid<'a> {
     #[cfg(tc_piv_chuid_signature)]
     pub signature: Option<ChuidSignature<'a>>,
 }
+
+crate::opaque_debug!(['a] Chuid<'a>, Chuid);
 
 impl ContainerEncoding {
     pub(in crate::piv) const fn chuid_encoding(self) -> ffi::TC_PIV_CHUID_encoding {

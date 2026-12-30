@@ -153,6 +153,8 @@ impl Capacity {
 #[repr(transparent)]
 pub struct Storage(MaybeUninit<sys::TC_validation_storage>);
 
+crate::opaque_debug!([] Storage, Storage);
+
 impl Storage {
     /// Initialize storage for the selected validation profile.
     pub const fn new() -> Self {
@@ -192,6 +194,8 @@ pub struct Workspace<'arena> {
     #[cfg_attr(not(any(test, tc_capability = "cms-validation")), allow(dead_code))]
     native: &'arena sys::TC_validation_workspace,
 }
+
+crate::opaque_debug!(['arena] Workspace<'arena>, Workspace);
 
 impl<'arena> Workspace<'arena> {
     /// Initialize using [Capacity::storage_len] elements. A short slice

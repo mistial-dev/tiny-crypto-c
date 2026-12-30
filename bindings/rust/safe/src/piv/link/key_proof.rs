@@ -162,6 +162,7 @@ impl Policy {
 
 /// Request for the certificate belonging to the selected key slot.
 #[cfg(tc_piv_ordinary_key_proof)]
+#[derive(Clone)]
 pub struct Request<'cert, 'der> {
     /// Validate the certificate's trust, revocation status, and binding to the
     /// card and slot before proving possession.
@@ -172,8 +173,13 @@ pub struct Request<'cert, 'der> {
     pub policy: Policy,
 }
 
+#[cfg(tc_piv_ordinary_key_proof)]
+crate::opaque_debug!(['cert, 'der] Request<'cert, 'der>, Request);
+
 /// Caller-owned storage for one proof, sized for the selected build.
 pub struct Workspace(pub(super) MaybeUninit<sys::TC_PIV_key_proof_workspace>);
+
+crate::opaque_debug!([] Workspace, Workspace);
 
 impl Workspace {
     /// Storage size required in bytes for this build.

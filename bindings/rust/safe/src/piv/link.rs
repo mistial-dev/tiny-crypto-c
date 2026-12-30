@@ -167,6 +167,8 @@ impl core::error::Error for CardError {
 /// Caller-owned storage for one initialized link.
 pub struct LinkWorkspace(MaybeUninit<sys::TC_PIV_link>);
 
+crate::opaque_debug!([] LinkWorkspace, LinkWorkspace);
+
 impl LinkWorkspace {
     /// Initialize reusable APDU exchange storage.
     pub const fn new() -> Self {
@@ -188,6 +190,8 @@ pub struct Link<'a, T: Transport> {
     transport: *mut T,
     borrowed: PhantomData<(&'a mut T, &'a mut [u8])>,
 }
+
+crate::opaque_debug!(['a, T: Transport] Link<'a, T>, Link);
 
 #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
 type ExchangeOutcome = Result<sys::TC_APDU_response, sys::TC_APDU_result>;

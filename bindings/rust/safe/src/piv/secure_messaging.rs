@@ -56,6 +56,8 @@ pub struct SessionStorage {
     state: MaybeUninit<ffi::TC_PIV_SM>,
 }
 
+crate::opaque_debug!([] SessionStorage, SessionStorage);
+
 impl SessionStorage {
     /// Initialize fixed storage for a fresh secure messaging operation.
     pub const fn new() -> Self {
@@ -148,6 +150,8 @@ type Scratch = ffi::TC_PIV_SM_workspace;
 /// Scratch space shared by CVC verification, handshake and session operations.
 pub struct Workspace(MaybeUninit<Scratch>);
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
     /// Initialize fixed storage for a fresh secure messaging operation.
     pub const fn new() -> Self {
@@ -181,6 +185,8 @@ pub struct Handshake<'s> {
     lease: Lease<'s>,
     fields: ffi::TC_PIV_SM_handshake,
 }
+
+crate::opaque_debug!(['s] Handshake<'s>, Handshake);
 
 impl<'s> Handshake<'s> {
     /// Read the state during key establishment.
@@ -271,6 +277,9 @@ pub struct ResponseAuthentication<'a> {
 }
 
 #[cfg(tc_piv_sm_authentication)]
+crate::opaque_debug!(['a] ResponseAuthentication<'a>, ResponseAuthentication);
+
+#[cfg(tc_piv_sm_authentication)]
 impl<'a> ResponseAuthentication<'a> {
     /// Start with a direct CVC chain under an already validated content signer.
     pub const fn new(signer: TrustedSigner<'a, 'a>, limits: Limits) -> Self {
@@ -297,6 +306,7 @@ impl<'a> ResponseAuthentication<'a> {
 }
 
 /// Decoded peer response. Keep the card's original CVC encoding and control byte.
+#[derive(Clone)]
 pub struct PeerResponse<'a> {
     /// Certificate bytes borrowed from the decoded object.
     pub certificate: &'a [u8],
@@ -307,6 +317,8 @@ pub struct PeerResponse<'a> {
     /// Control byte returned by the card during setup.
     pub card_control: u8,
 }
+
+crate::opaque_debug!(['a] PeerResponse<'a>, PeerResponse);
 
 impl<'a> PeerResponse<'a> {
     fn native(&self) -> ffi::TC_PIV_SM_peer {
@@ -341,6 +353,8 @@ pub struct AuthenticatedPeer<'a> {
     key: &'a [u8],
 }
 
+crate::opaque_debug!(['a] AuthenticatedPeer<'a>, AuthenticatedPeer);
+
 /// Framed data authenticated immediately before and after the ciphertext.
 #[derive(Clone, Copy, Default)]
 pub struct Frame<'a> {
@@ -349,6 +363,8 @@ pub struct Frame<'a> {
     /// Bytes authenticated after the ciphertext.
     pub after: &'a [&'a [u8]],
 }
+
+crate::opaque_debug!(['a] Frame<'a>, Frame);
 
 const MAX_SPANS: usize = ffi::TC_PIV_SM_AUTHENTICATED_SPANS_MAX as usize;
 
@@ -389,6 +405,8 @@ pub fn ciphertext_size(plaintext_length: usize) -> Result<usize, Error> {
 pub struct Session<'s> {
     lease: Lease<'s>,
 }
+
+crate::opaque_debug!(['s] Session<'s>, Session);
 
 impl<'s> Session<'s> {
     /// Check whether the session can still protect a command.
@@ -461,6 +479,8 @@ pub struct Pending<'a, 's> {
     tag: [u8; 8],
     accepted: bool,
 }
+
+crate::opaque_debug!(['a, 's] Pending<'a, 's>, Pending);
 
 impl Pending<'_, '_> {
     /// Read the state while awaiting a protected response.

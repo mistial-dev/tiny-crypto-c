@@ -33,6 +33,8 @@ pub struct SearchWorkspace<const N: usize> {
     frames: [MaybeUninit<sys::TC_X509_search_frame>; N],
 }
 
+crate::opaque_debug!([const N: usize] SearchWorkspace<N>, SearchWorkspace);
+
 impl<const N: usize> SearchWorkspace<N> {
     /// Initialize the search stack for the chosen maximum path depth.
     pub const fn new() -> Self {
@@ -65,6 +67,8 @@ pub struct DiscoveredPath<'a, 'scratch> {
     pub validation: ValidPath<'a, 'scratch>,
     path: &'scratch [CertificateDer<'a>],
 }
+
+crate::opaque_debug!(['a, 'scratch] DiscoveredPath<'a, 'scratch>, DiscoveredPath);
 
 impl<'a> DiscoveredPath<'a, '_> {
     /// Certificates from anchor-issued to target. The anchor is excluded.

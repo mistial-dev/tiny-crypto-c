@@ -29,6 +29,8 @@ pub struct NameWorkspace<'a> {
     matched_attributes: &'a mut [u8],
 }
 
+crate::opaque_debug!(['a] NameWorkspace<'a>, NameWorkspace);
+
 impl<'a> NameWorkspace<'a> {
     /// Borrow separate scalar buffers and an attribute match table for comparing names.
     pub fn new(

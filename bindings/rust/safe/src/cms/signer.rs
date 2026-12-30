@@ -150,6 +150,8 @@ pub struct Signers<'input> {
     reader: sys::TC_TLV_reader,
 }
 
+crate::opaque_debug!(['input] Signers<'input>, Signers);
+
 impl<'input> Signers<'input> {
     /// Open a complete SignerInfos SET, including its tag and length.
     ///

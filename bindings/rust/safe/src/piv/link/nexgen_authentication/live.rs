@@ -69,6 +69,8 @@ pub struct LiveReads<'input> {
     pub biometrics: Option<BiometricReads<'input>>,
 }
 
+crate::opaque_debug!(['input] LiveReads<'input>, LiveReads);
+
 impl<'input> LiveReads<'input> {
     /// Supply the storage every transaction needs. Set the optional fields to
     /// request GZIP decoding or biometric checks.
@@ -103,6 +105,9 @@ pub struct CertificateGzip<'input> {
 }
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+crate::opaque_debug!(['input] CertificateGzip<'input>, CertificateGzip);
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
 impl<'input> CertificateGzip<'input> {
     fn decode(self, input: &'input [u8], limit: NonZeroUsize) -> Result<&'input [u8], Error> {
         let capacity = self.der.len().min(limit.get());
@@ -134,6 +139,9 @@ pub struct BiometricReads<'input> {
     /// Optional storage for the facial image.
     pub face: Option<BiometricBuffers<'input>>,
 }
+
+#[cfg(tc_nexgen_live_biometric)]
+crate::opaque_debug!(['input] BiometricReads<'input>, BiometricReads);
 
 #[cfg(tc_nexgen_live_biometric)]
 impl<'input> BiometricReads<'input> {
@@ -173,6 +181,9 @@ pub struct BiometricBuffers<'input> {
 }
 
 #[cfg(tc_nexgen_live_biometric)]
+crate::opaque_debug!(['input] BiometricBuffers<'input>, BiometricBuffers);
+
+#[cfg(tc_nexgen_live_biometric)]
 impl<'input> BiometricBuffers<'input> {
     /// Require a current record from the CHUID signer.
     pub fn new(response: &'input mut [u8], plaintext: &'input mut [u8]) -> Self {
@@ -195,6 +206,8 @@ pub struct LiveCredential<'input> {
     #[cfg(tc_nexgen_live_biometric)]
     face: Option<AuthenticatedBiometric<'input>>,
 }
+
+crate::opaque_debug!(['input] LiveCredential<'input>, LiveCredential);
 
 impl<'input> LiveCredential<'input> {
     /// Return the authenticated credential for this card exchange.

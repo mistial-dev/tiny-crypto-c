@@ -90,6 +90,8 @@ pub struct SecurityObject<'input> {
     digest_algorithm: DigestAlgorithm,
 }
 
+crate::opaque_debug!(['input] SecurityObject<'input>, SecurityObject);
+
 impl<'input> SecurityObject<'input> {
     /// Parse the complete DER LDSSecurityObject carried as CMS eContent.
     #[cfg(tc_capability = "lds-read")]

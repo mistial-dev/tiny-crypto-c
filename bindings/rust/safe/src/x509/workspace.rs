@@ -15,6 +15,8 @@ pub struct CertificateWorkspace<const DEPTH: usize, const EXTENSIONS: usize> {
     anchor_descriptor: MaybeUninit<sys::TC_X509_workspace>,
 }
 
+crate::opaque_debug!([const DEPTH: usize, const EXTENSIONS: usize] CertificateWorkspace<DEPTH, EXTENSIONS>, CertificateWorkspace);
+
 impl<const DEPTH: usize, const EXTENSIONS: usize> CertificateWorkspace<DEPTH, EXTENSIONS> {
     /// Initialize buffers for reading certificates at the chosen capacities.
     pub const fn new() -> Self {

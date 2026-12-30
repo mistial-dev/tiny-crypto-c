@@ -189,6 +189,9 @@ pub struct ExtendedKeyUsage<'input, 'scratch> {
 }
 
 #[cfg(tc_capability = "x509-extension-extended-key-usage")]
+crate::opaque_debug!(['input, 'scratch] ExtendedKeyUsage<'input, 'scratch>, ExtendedKeyUsage);
+
+#[cfg(tc_capability = "x509-extension-extended-key-usage")]
 impl<'input> ExtendedKeyUsage<'input, '_> {
     /// Iterate over the OID contents in their encoded order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Result<&'input [u8], Error>> + '_ {

@@ -70,6 +70,8 @@ impl Tag {
 /// Fixed-length AES key material, cleared on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
 
+crate::opaque_debug!([const N: usize] Key<N>, Key);
+
 #[cfg(tc_aes_eax_seal)]
 fn seal(
     key: &[u8],

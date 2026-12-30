@@ -85,6 +85,8 @@ pub struct Request<'input> {
     embedded_trust: Option<&'input Context<'input>>,
 }
 
+crate::opaque_debug!(['input] Request<'input>, Request);
+
 impl<'input> Request<'input> {
     /// Select the expected format, standard signed attributes and current validity.
     pub const fn new(cbeff: &'input [u8], format: RecordFormat) -> Self {
@@ -127,6 +129,8 @@ pub struct AuthenticatedBiometric<'input> {
     format: RecordFormat,
     signer: Authenticated<'input>,
 }
+
+crate::opaque_debug!(['input] AuthenticatedBiometric<'input>, AuthenticatedBiometric);
 
 impl<'input> AuthenticatedBiometric<'input> {
     /// Exact bytes authenticated by the signature.

@@ -130,6 +130,9 @@ macro_rules! algorithm {
         pub struct $name(());
 
         #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
+        crate::opaque_debug!([] $name, $name);
+
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
         impl $name {
             /// Length of a full tag, in bytes.
             pub const TAG_BYTES: usize = $bytes;
@@ -191,6 +194,9 @@ macro_rules! algorithm {
         #[cfg(tc_capability = $streaming)]
         #[doc = concat!("Incremental HMAC-", stringify!($name), " state. Dropping it clears the keyed state.")]
         pub struct $stream(sys::$ctx);
+
+        #[cfg(tc_capability = $streaming)]
+        crate::opaque_debug!([] $stream, $stream);
 
         #[cfg(tc_capability = $streaming)]
         impl $stream {

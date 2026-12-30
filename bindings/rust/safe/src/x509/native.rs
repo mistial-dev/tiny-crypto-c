@@ -37,6 +37,8 @@ pub struct NativeVerifier {
     signature_work: usize,
 }
 
+crate::opaque_debug!([] NativeVerifier, NativeVerifier);
+
 impl NativeVerifier {
     /// Size of the verifier in bytes. It is large for a task stack, so place it
     /// in static storage with [Self::init_in] on small targets.

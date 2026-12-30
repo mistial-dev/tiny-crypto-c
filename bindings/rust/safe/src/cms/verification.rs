@@ -20,6 +20,8 @@ pub struct SignatureWorkspace<'a, const DEPTH: usize> {
     pub signature: &'a mut [u8],
 }
 
+crate::opaque_debug!(['a, const DEPTH: usize] SignatureWorkspace<'a, DEPTH>, SignatureWorkspace);
+
 /// Content to bind to the SignerInfo signature.
 #[cfg(tc_cms_verify_content)]
 #[non_exhaustive]
@@ -31,6 +33,9 @@ pub enum Content<'a> {
     #[cfg(tc_capability = "cms-verify-ber")]
     EncodedOctets(&'a [u8]),
 }
+
+#[cfg(tc_cms_verify_content)]
+crate::opaque_debug!(['a] Content<'a>, Content);
 
 enum VerificationInput<'a> {
     #[cfg(tc_cms_verify_digest)]
@@ -64,6 +69,8 @@ pub struct SignerVerification<'a> {
     /// Resource limits for CMS parsing and verification.
     pub limits: Limits,
 }
+
+crate::opaque_debug!(['a] SignerVerification<'a>, SignerVerification);
 
 impl SignerVerification<'_> {
     /// Authenticate an independently computed content digest.

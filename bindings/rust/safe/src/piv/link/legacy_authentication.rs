@@ -49,6 +49,7 @@ const SECURITY: &[u8] = &[0xdf, 0xc1, 0x0f];
 use crate::piv::{biometric_authentication::Validity, signed_objects::BiometricSignature};
 
 /// Caller-selected trust sources and CMS policy.
+#[derive(Clone)]
 pub struct Policy<'input> {
     /// Trust context for the card authentication certificate.
     pub card: &'input Context<'input>,
@@ -57,6 +58,8 @@ pub struct Policy<'input> {
     /// Verification policy for CMS signatures.
     pub cms: CmsOptions,
 }
+
+crate::opaque_debug!(['input] Policy<'input>, Policy);
 
 /// Caller-owned responses for this transaction.
 pub struct LiveReads<'input> {
@@ -75,6 +78,8 @@ pub struct LiveReads<'input> {
     /// Needed only when CMS encodes the LDS data in multiple BER chunks.
     pub joined_lds: &'input mut [u8],
 }
+
+crate::opaque_debug!(['input] LiveReads<'input>, LiveReads);
 
 /// Storage and policy for checking the signed fingerprint already read by the transaction.
 #[cfg(tc_legacy_live_biometric)]
@@ -99,6 +104,9 @@ pub struct Fingerprint<'input, 'key> {
 }
 
 #[cfg(tc_legacy_live_biometric)]
+crate::opaque_debug!(['input, 'key] Fingerprint<'input, 'key>, Fingerprint);
+
+#[cfg(tc_legacy_live_biometric)]
 impl<'input, 'key> Fingerprint<'input, 'key> {
     /// Require a current record with standard signed attributes from the CHUID
     /// signer.
@@ -121,6 +129,8 @@ pub struct LiveCredential<'input> {
     #[cfg(tc_legacy_live_biometric)]
     fingerprint: Option<AuthenticatedBiometric<'input>>,
 }
+
+crate::opaque_debug!(['input] LiveCredential<'input>, LiveCredential);
 
 impl<'input> LiveCredential<'input> {
     /// Return the authenticated credential for this card exchange.

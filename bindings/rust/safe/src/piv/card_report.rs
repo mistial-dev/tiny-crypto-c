@@ -173,6 +173,8 @@ impl Check {
 #[repr(transparent)]
 pub struct Requirement(sys::TC_PIV_check_requirement);
 
+crate::opaque_debug!([] Requirement, Requirement);
+
 impl Requirement {
     /// Match every key and container of this kind.
     pub const fn new(kind: Kind) -> Self {
@@ -212,6 +214,8 @@ impl Clone for Requirement {
 
 /// An immutable view of a completed native card report.
 pub struct Report<'a>(&'a sys::TC_PIV_card_report);
+
+crate::opaque_debug!(['a] Report<'a>, Report);
 
 impl<'a> Report<'a> {
     /// Borrow a report produced by a trusted native card check.

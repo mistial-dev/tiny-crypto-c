@@ -58,6 +58,8 @@ pub struct AuthenticatedSecurity<'input, 'content> {
     signed_card: super::chuid_authentication::ChuidIdentity<'input>,
 }
 
+crate::opaque_debug!(['input, 'content] AuthenticatedSecurity<'input, 'content>, AuthenticatedSecurity);
+
 impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
     /// The original Security Object, including its outer map.
     pub const fn encoded(&self) -> &'input [u8] {
@@ -163,12 +165,15 @@ pub enum DigestCheck {
 }
 
 /// The original Security Object in the selected container encoding.
+#[derive(Clone)]
 pub struct Request<'input> {
     /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
     /// Framing rules applied while decoding the signed data.
     pub encoding: ContainerEncoding,
 }
+
+crate::opaque_debug!(['input] Request<'input>, Request);
 
 /// Authenticate attached Security Object content and reconcile its outer map.
 /// The CHUID card profile governs both the CMS and LDS digest algorithms.

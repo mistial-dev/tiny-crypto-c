@@ -69,6 +69,8 @@ pub type Tag = [u8; 8];
 /// algorithm modules.
 pub struct Mac<const KEY_BYTES: usize, const ALGORITHM: u16, const PADDING: u8>;
 
+crate::opaque_debug!([const KEY_BYTES: usize, const ALGORITHM: u16, const PADDING: u8] Mac<KEY_BYTES, ALGORITHM, PADDING>, Mac);
+
 #[cfg(any(tc_iso9797_generate_oneshot, tc_iso9797_verify))]
 fn check_short_tag(length: usize) -> Result<(), Error> {
     if (4..8).contains(&length) {
@@ -81,6 +83,9 @@ fn check_short_tag(length: usize) -> Result<(), Error> {
 /// A streaming ISO 9797 generation context that owns and clears its schedule.
 #[cfg(tc_iso9797_generate_stream)]
 pub struct Authenticator(sys::TC_DES_ISO9797_ctx);
+
+#[cfg(tc_iso9797_generate_stream)]
+crate::opaque_debug!([] Authenticator, Authenticator);
 
 #[cfg(tc_iso9797_generate_stream)]
 impl Authenticator {

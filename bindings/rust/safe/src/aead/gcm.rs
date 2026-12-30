@@ -12,6 +12,8 @@ use tiny_crypto_c_sys as sys;
 #[derive(Clone, Copy)]
 pub struct Nonce<'a>(&'a [u8]);
 
+crate::opaque_debug!(['a] Nonce<'a>, Nonce);
+
 impl<'a> Nonce<'a> {
     /// Borrow a nonempty GCM nonce.
     ///
@@ -69,6 +71,8 @@ impl Tag {
 
 /// Fixed-length AES key material. The backing bytes are wiped on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
+
+crate::opaque_debug!([const N: usize] Key<N>, Key);
 
 #[cfg(tc_aes_gcm_seal_oneshot)]
 fn seal(
@@ -146,6 +150,9 @@ pub struct Sealer {
     state: sys::TC_AES_GCM_ctx,
     length: TagLength,
 }
+
+#[cfg(tc_aes_gcm_seal_stream)]
+crate::opaque_debug!([] Sealer, Sealer);
 
 #[cfg(tc_aes_gcm_seal_stream)]
 impl Sealer {

@@ -15,6 +15,8 @@ pub use crl_targets::{CrlTargetSlot, CrlTargetWorkspace};
 #[repr(transparent)]
 pub struct Slot(MaybeUninit<sys::TC_PIV_object>);
 
+crate::opaque_debug!([] Slot, Slot);
+
 impl Slot {
     /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
@@ -57,6 +59,7 @@ pub enum State {
 }
 
 /// One catalog entry with its result and views of the retained response.
+#[derive(Clone)]
 pub struct Object<'a> {
     /// Index entry for the current item.
     pub entry: Entry,
@@ -72,6 +75,8 @@ pub struct Object<'a> {
     pub secured: bool,
 }
 
+crate::opaque_debug!(['a] Object<'a>, Object);
+
 /// Objects and access decisions from one catalog read.
 ///
 /// Dropping the inventory wipes its retained responses and slot array.
@@ -80,6 +85,8 @@ pub struct Inventory<'a> {
     pub(super) native: sys::TC_PIV_inventory,
     storage: PhantomData<(&'a mut [Slot], &'a mut [u8])>,
 }
+
+crate::opaque_debug!(['a] Inventory<'a>, Inventory);
 
 impl Inventory<'_> {
     /// Return the number of stored entries.

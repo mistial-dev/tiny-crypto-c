@@ -147,6 +147,9 @@ pub struct Stream<'scratch> {
 }
 
 #[cfg(tc_tlv_stream)]
+crate::opaque_debug!(['scratch] Stream<'scratch>, Stream);
+
+#[cfg(tc_tlv_stream)]
 /// Where the decoder stopped after accepting a complete chunk.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Progress {

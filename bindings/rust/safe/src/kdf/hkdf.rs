@@ -53,6 +53,9 @@ pub use crate::byte_part::BytePart as InputPart;
 pub struct Prk<const N: usize>([u8; N]);
 
 #[cfg(tc_hkdf_extract)]
+crate::opaque_debug!([const N: usize] Prk<N>, Prk);
+
+#[cfg(tc_hkdf_extract)]
 impl<const N: usize> Prk<N> {
     /// Borrow the secret bytes for expansion.
     pub fn as_bytes(&self) -> &[u8; N] {
@@ -83,6 +86,9 @@ macro_rules! algorithm {
         #[cfg(any(tc_capability = $sel_x, tc_capability = $sel_e, tc_capability = $sel_d))]
         #[doc = concat!("HKDF using ", stringify!($hash), ".")]
         pub struct $hash(());
+
+        #[cfg(any(tc_capability = $sel_x, tc_capability = $sel_e, tc_capability = $sel_d))]
+        crate::opaque_debug!([] $hash, $hash);
 
         #[cfg(any(tc_capability = $sel_x, tc_capability = $sel_e, tc_capability = $sel_d))]
         impl $hash {

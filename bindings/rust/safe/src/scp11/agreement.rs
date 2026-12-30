@@ -21,6 +21,7 @@ pub enum AgreementRole {
 /// Inputs for standalone key derivation. Supply trusted peer points and the exact
 /// SharedInfo encoding for the negotiated variant, usage, width and identifiers.
 /// Use the handshake API when establishing a secure channel.
+#[derive(Clone)]
 pub struct KeyAgreement<'a> {
     /// Local endpoint for the key agreement.
     pub role: AgreementRole,
@@ -39,6 +40,8 @@ pub struct KeyAgreement<'a> {
     /// Context bytes bound into the shared secret derivation.
     pub shared_info: &'a [u8],
 }
+
+crate::opaque_debug!(['a] KeyAgreement<'a>, KeyAgreement);
 
 impl KeyAgreement<'_> {
     /// Two curve coordinates in bytes. Derivation checks the enabled SCP11 profile.
@@ -99,6 +102,8 @@ pub struct SessionKeys<'a> {
     response_mac: &'a mut [u8],
     data_encryption: &'a mut [u8],
 }
+
+crate::opaque_debug!(['a] SessionKeys<'a>, SessionKeys);
 
 impl<'a> SessionKeys<'a> {
     pub(super) fn new(width: KeyWidth, storage: &'a mut [u8]) -> Result<Self, Error> {

@@ -109,12 +109,17 @@ pub use super::padding_hash::{Sha1, Sha224, Sha256, Sha384, Sha512};
 /// `H` identifies the message hash and `M` identifies the MGF1 hash.
 pub struct Pss<const N: usize, H, M>(PhantomData<(H, M)>);
 
+crate::opaque_debug!([const N: usize, H, M] Pss<N, H, M>, Pss);
+
 /// Salt length and blinding parameters for one PSS signature.
 #[cfg(tc_rsa_sign_pss)]
 pub struct SigningOptions<'a, R> {
     salt_bytes: usize,
     blinding: Blinding<'a, R>,
 }
+
+#[cfg(tc_rsa_sign_pss)]
+crate::opaque_debug!(['a, R] SigningOptions<'a, R>, SigningOptions);
 
 #[cfg(tc_rsa_sign_pss)]
 impl<'a, R: Entropy> SigningOptions<'a, R> {

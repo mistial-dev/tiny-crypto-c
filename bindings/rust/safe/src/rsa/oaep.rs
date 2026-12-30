@@ -77,6 +77,8 @@ pub use super::padding_hash::{Sha1, Sha224, Sha256, Sha384, Sha512};
 /// `H` identifies the message hash and `M` identifies the MGF1 hash.
 pub struct Oaep<const N: usize, H, M>(PhantomData<(H, M)>);
 
+crate::opaque_debug!([const N: usize, H, M] Oaep<N, H, M>, Oaep);
+
 fn checked_work(cost: u32) -> Result<u32, Error> {
     match cost {
         0 => Err(Error::Limit),
@@ -90,6 +92,9 @@ pub struct DecryptionOptions<'label, 'entropy, R> {
     label: &'label [u8],
     blinding: Blinding<'entropy, R>,
 }
+
+#[cfg(tc_rsa_decrypt_oaep)]
+crate::opaque_debug!(['label, 'entropy, R] DecryptionOptions<'label, 'entropy, R>, DecryptionOptions);
 
 #[cfg(tc_rsa_decrypt_oaep)]
 impl<'label, 'entropy, R: Entropy> DecryptionOptions<'label, 'entropy, R> {

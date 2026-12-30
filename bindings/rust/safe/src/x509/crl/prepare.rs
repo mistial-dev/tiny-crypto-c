@@ -27,6 +27,8 @@ pub use super::CrlTarget as Target;
 #[repr(transparent)]
 pub struct State(MaybeUninit<sys::TC_X509_crl_storage>);
 
+crate::opaque_debug!([] State, State);
+
 impl State {
     /// Initialize fresh CRL preparation state.
     pub const fn new() -> Self {
@@ -58,6 +60,8 @@ impl Default for State {
 #[repr(transparent)]
 pub struct MatchSlot(MaybeUninit<sys::TC_X509_crl_match>);
 
+crate::opaque_debug!([] MatchSlot, MatchSlot);
+
 impl MatchSlot {
     /// Reserve storage for one CRL target match.
     pub const fn new() -> Self {
@@ -80,6 +84,8 @@ pub struct Storage<'a> {
     /// Storage for entries matching the requested certificates.
     pub matches: &'a mut [MatchSlot],
 }
+
+crate::opaque_debug!(['a] Storage<'a>, Storage);
 
 // Native preparation retains these pointers across incremental scan steps.
 // Store raw spans so moving the Rust job does not retag the original mutable
@@ -108,7 +114,10 @@ pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
     pub names: NameWorkspace<'a>,
 }
 
+crate::opaque_debug!(['a, const DEPTH: usize, const OIDS: usize] Scratch<'a, DEPTH, OIDS>, Scratch);
+
 /// Limits for one complete preparation.
+#[derive(Clone)]
 pub struct PrepareLimits {
     /// Limits for each metadata or revoked entry object.
     pub parsing: Limits,
@@ -121,6 +130,8 @@ pub struct PrepareLimits {
     /// Maximum number of entries to inspect.
     pub max_entries: u64,
 }
+
+crate::opaque_debug!([] PrepareLimits, PrepareLimits);
 
 /// Date and reason recorded for a matched certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,6 +173,8 @@ pub struct PreparedCrl<'a> {
     digest_algorithm: DigestAlgorithm,
     digest: sys::TC_bytes,
 }
+
+crate::opaque_debug!(['a] PreparedCrl<'a>, PreparedCrl);
 
 impl PreparedCrl<'_> {
     #[cfg(tc_capability = "x509-crl-index")]

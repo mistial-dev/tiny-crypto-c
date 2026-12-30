@@ -61,6 +61,7 @@ pub fn subject_public_key(input: &[u8]) -> Result<SubjectPublicKeyInfo<'_>, Erro
 ))]
 /// Fields of a PKCS #8 PrivateKeyInfo or RFC 5958 OneAsymmetricKey.
 /// The slices borrow secret material from the input. Keep the input private.
+#[derive(Clone)]
 pub struct PrivateKeyInfo<'input> {
     /// Key algorithm declared by the enclosing ASN.1 structure.
     pub algorithm: AlgorithmIdentifier<'input>,
@@ -71,6 +72,12 @@ pub struct PrivateKeyInfo<'input> {
     /// Optional public key carried with the private key.
     pub public_key: Option<BitString<'input>>,
 }
+
+#[cfg(any(
+    tc_capability = "der-private-key-info",
+    tc_capability = "der-rsa-key-read"
+))]
+crate::opaque_debug!(['input] PrivateKeyInfo<'input>, PrivateKeyInfo);
 
 #[cfg(any(
     tc_capability = "der-private-key-info",
@@ -120,6 +127,7 @@ pub fn rsa_public_key(input: &[u8]) -> Result<RsaPublicKey<'_>, Error> {
 #[cfg(any(tc_capability = "der-rsa-private", tc_capability = "der-rsa-key-read"))]
 /// The unsigned big-endian components of a two-prime PKCS #1 private key.
 /// The caller retains ownership of the secret input.
+#[derive(Clone)]
 pub struct RsaPrivateKey<'input> {
     /// RSA modulus n, in big-endian order.
     pub modulus: &'input [u8],
@@ -138,6 +146,9 @@ pub struct RsaPrivateKey<'input> {
     /// The CRT coefficient `q^-1 mod p`.
     pub coefficient: &'input [u8],
 }
+
+#[cfg(any(tc_capability = "der-rsa-private", tc_capability = "der-rsa-key-read"))]
+crate::opaque_debug!(['input] RsaPrivateKey<'input>, RsaPrivateKey);
 
 #[cfg(any(tc_capability = "der-rsa-private", tc_capability = "der-rsa-key-read"))]
 impl<'input> RsaPrivateKey<'input> {
@@ -201,6 +212,9 @@ pub struct RsaPrivateKeyInfo<'input> {
     /// RSA key components decoded from the container.
     pub components: RsaPrivateKey<'input>,
 }
+
+#[cfg(tc_capability = "der-rsa-key-read")]
+crate::opaque_debug!(['input] RsaPrivateKeyInfo<'input>, RsaPrivateKeyInfo);
 
 #[cfg(tc_capability = "der-rsa-key-read")]
 /// Read a PKCS #8 RSA private key and check any embedded public key against `n` and `e`.

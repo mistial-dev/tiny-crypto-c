@@ -232,6 +232,9 @@ pub struct ChuidEnvelope<'input> {
 }
 
 #[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
+crate::opaque_debug!(['input] ChuidEnvelope<'input>, ChuidEnvelope);
+
+#[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
 impl<'input> ChuidEnvelope<'input> {
     /// Read the selected CHUID profile and match the signed identifiers when present.
     pub fn read<const N: usize>(
@@ -332,6 +335,9 @@ pub struct SecurityEnvelope<'input> {
     object: SecurityObject<'input>,
     cms: SecurityCms<'input>,
 }
+
+#[cfg(all(tc_capability = "piv-cms-security", tc_piv_security))]
+crate::opaque_debug!(['input] SecurityEnvelope<'input>, SecurityEnvelope);
 
 #[cfg(all(tc_capability = "piv-cms-security", tc_piv_security))]
 impl<'input> SecurityEnvelope<'input> {

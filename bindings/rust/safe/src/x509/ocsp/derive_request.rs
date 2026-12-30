@@ -21,6 +21,7 @@ pub enum CertIdHash {
 }
 
 /// An unsigned request derived from a complete DER certificate.
+#[derive(Clone)]
 pub struct CertificateRequest<'a> {
     /// Original certificate for which status is requested.
     pub certificate: &'a [u8],
@@ -33,6 +34,8 @@ pub struct CertificateRequest<'a> {
     /// Limits for processing encoded inputs.
     pub parsing: Limits,
 }
+
+crate::opaque_debug!(['a] CertificateRequest<'a>, CertificateRequest);
 
 impl CertificateRequest<'_> {
     /// Measure the DER output using the same parsing and work limits as encoding.

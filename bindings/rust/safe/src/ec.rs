@@ -19,6 +19,8 @@ use tiny_crypto_c_sys as sys;
 /// such as `validate_public_key` to check that the point is valid for a curve.
 pub struct PublicKey<const N: usize>([u8; N]);
 
+crate::opaque_debug!([const N: usize] PublicKey<N>, PublicKey);
+
 impl<const N: usize> PublicKey<N> {
     /// Store a point encoded with the SEC 1 uncompressed-point prefix.
     pub fn from_sec1(bytes: [u8; N]) -> Result<Self, Error> {
@@ -37,6 +39,8 @@ impl<const N: usize> PublicKey<N> {
 
 /// Elliptic-curve scalar or point bytes, cleared when dropped.
 pub struct Secret<const N: usize>([u8; N]);
+
+crate::opaque_debug!([const N: usize] Secret<N>, Secret);
 
 impl<const N: usize> Secret<N> {
     /// Copy secret bytes. Curve operations validate inputs before use. The
@@ -100,6 +104,16 @@ pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
+crate::opaque_debug!([] KeyWorkspace, KeyWorkspace);
+
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_validate,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_piv_cvc_verify
+))]
 impl KeyWorkspace {
     /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_EC_workspace>();
@@ -136,6 +150,9 @@ impl Default for KeyWorkspace {
 #[cfg(tc_ec_verify)]
 /// Caller-owned scratch for one ECDSA verification at a time.
 pub struct VerificationWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
+
+#[cfg(tc_ec_verify)]
+crate::opaque_debug!([] VerificationWorkspace, VerificationWorkspace);
 
 #[cfg(tc_ec_verify)]
 impl VerificationWorkspace {
@@ -184,6 +201,9 @@ fn buffer(bytes: &mut [u8]) -> sys::TC_buffer {
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
 /// Caller-owned scratch for one ECDSA signing operation at a time.
 pub struct SigningWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
+
+#[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
+crate::opaque_debug!([] SigningWorkspace, SigningWorkspace);
 
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
 impl SigningWorkspace {

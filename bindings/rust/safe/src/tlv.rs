@@ -368,6 +368,11 @@ macro_rules! encoding {
         #[cfg(any(tc_capability = $header, tc_capability = $read, tc_capability = $cursor,
                           tc_capability = $tree, tc_capability = $walk, tc_capability = $stream,
                           tc_capability = $encode))]
+        crate::opaque_debug!([] $type, $type);
+
+        #[cfg(any(tc_capability = $header, tc_capability = $read, tc_capability = $cursor,
+                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream,
+                          tc_capability = $encode))]
         impl $type {
             /// Read the first header. The value can extend past the available input.
             #[cfg(tc_capability = $header)]

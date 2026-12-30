@@ -22,6 +22,8 @@ pub use crate::scp_level::SecurityLevel;
 /// wipes the scratch it used before returning. Reuse it across both protocols.
 pub struct Workspace(sys::TC_SCP_TDEA_workspace);
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
     /// Initialize clear TDEA storage for the selected session.
     pub const fn new() -> Self {
@@ -41,6 +43,8 @@ macro_rules! key_storage {
         /// Caller-owned session keys. Derivation writes directly into this
         /// storage. Dropping or clearing the storage wipes every key.
         pub struct KeyStorage(sys::$keys);
+
+        crate::opaque_debug!([] KeyStorage, KeyStorage);
 
         impl KeyStorage {
             /// Initialize clear TDEA storage for the selected session.
@@ -120,6 +124,7 @@ pub mod scp01;
 pub mod scp02;
 
 /// Implementation option and static two-key TDEA keys.
+#[derive(Clone)]
 pub struct Keys<'a> {
     /// The security domain's implementation option.
     pub implementation: u8,
@@ -128,6 +133,8 @@ pub struct Keys<'a> {
     /// The 16-byte static MAC key.
     pub mac: &'a [u8; 16],
 }
+
+crate::opaque_debug!(['a] Keys<'a>, Keys);
 
 /// Static keys and exchange values for an explicit session.
 pub enum Explicit<'a> {
@@ -157,8 +164,11 @@ pub enum Explicit<'a> {
     },
 }
 
+crate::opaque_debug!(['a] Explicit<'a>, Explicit);
+
 #[cfg(tc_scp02)]
 /// Static keys and exchange values for an implicit SCP02 session.
+#[derive(Clone)]
 pub struct Implicit<'a> {
     /// Provisioned keys and an implicit-mode implementation.
     pub keys: Keys<'a>,
@@ -169,6 +179,9 @@ pub struct Implicit<'a> {
     /// Selected application's AID.
     pub application_aid: &'a [u8],
 }
+
+#[cfg(tc_scp02)]
+crate::opaque_debug!(['a] Implicit<'a>, Implicit);
 
 enum Native {
     Empty,
@@ -184,6 +197,8 @@ pub struct SessionStorage {
     session: Native,
     scratch: Workspace,
 }
+
+crate::opaque_debug!([] SessionStorage, SessionStorage);
 
 // SAFETY: The only pointer in the native session refers to the workspace in this
 // same value, and every use writes it again before the call.
@@ -428,11 +443,17 @@ macro_rules! dispatch {
 pub struct HostAuthentication<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_host)]
+crate::opaque_debug!(['a] HostAuthentication<'a>, HostAuthentication);
+
+#[cfg(tc_scp_tdea_host)]
 /// The EXTERNAL AUTHENTICATE command, including its 16-byte authenticated data field.
 pub struct ExternalAuthenticate {
     header: [u8; 4],
     data: [u8; 16],
 }
+
+#[cfg(tc_scp_tdea_host)]
+crate::opaque_debug!([] ExternalAuthenticate, ExternalAuthenticate);
 
 #[cfg(tc_scp_tdea_host)]
 impl ExternalAuthenticate {
@@ -498,6 +519,9 @@ impl<'a> HostAuthentication<'a> {
 pub struct HostConfirmation<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_host)]
+crate::opaque_debug!(['a] HostConfirmation<'a>, HostConfirmation);
+
+#[cfg(tc_scp_tdea_host)]
 impl<'a> HostConfirmation<'a> {
     /// Confirm that the card accepted authentication and activate the host.
     pub fn finish(mut self, response: Response<'_>) -> Result<Host<'a>, Error> {
@@ -514,6 +538,9 @@ impl<'a> HostConfirmation<'a> {
 #[cfg(tc_scp_tdea_card)]
 /// A card awaiting an authenticated EXTERNAL AUTHENTICATE command.
 pub struct CardAuthentication<'a>(State<'a>);
+
+#[cfg(tc_scp_tdea_card)]
+crate::opaque_debug!(['a] CardAuthentication<'a>, CardAuthentication);
 
 #[cfg(tc_scp_tdea_card)]
 impl<'a> CardAuthentication<'a> {
@@ -540,6 +567,9 @@ impl<'a> CardAuthentication<'a> {
 #[cfg(tc_scp_tdea_host)]
 /// An active off-card secure channel. Dropping it wipes its session keys.
 pub struct Host<'a>(State<'a>);
+
+#[cfg(tc_scp_tdea_host)]
+crate::opaque_debug!(['a] Host<'a>, Host);
 
 #[cfg(tc_scp_tdea_host)]
 impl<'a> Host<'a> {
@@ -713,6 +743,9 @@ impl<'a> Host<'a> {
 #[cfg(tc_scp_tdea_card)]
 /// An active card-side secure channel. Dropping it wipes its session keys.
 pub struct Card<'a>(State<'a>);
+
+#[cfg(tc_scp_tdea_card)]
+crate::opaque_debug!(['a] Card<'a>, Card);
 
 #[cfg(tc_scp_tdea_card)]
 impl<'a> Card<'a> {

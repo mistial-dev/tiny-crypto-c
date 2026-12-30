@@ -16,6 +16,7 @@ use core::ptr;
 use tiny_crypto_c_sys as sys;
 
 /// Time and resource limits for one OCSP response.
+#[derive(Clone)]
 pub struct VerificationOptions {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
@@ -33,6 +34,8 @@ pub struct VerificationOptions {
     /// [PathExceptions::NONE] applies every default check.
     pub exceptions: PathExceptions,
 }
+
+crate::opaque_debug!([] VerificationOptions, VerificationOptions);
 
 /// A responder whose certificate was authorized by the issuer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,6 +96,7 @@ pub struct VerifiedResponse<'a> {
 }
 
 /// Inputs for verifying a complete OCSP response for one certificate.
+#[derive(Clone)]
 pub struct ResponseToVerify<'a> {
     /// Encoded OCSP response to authenticate.
     pub response: &'a [u8],
@@ -107,6 +111,8 @@ pub struct ResponseToVerify<'a> {
     /// Extra untrusted delegate certificates, tried after embedded certificates.
     pub candidates: &'a [CertificateDer<'a>],
 }
+
+crate::opaque_debug!(['a] ResponseToVerify<'a>, ResponseToVerify);
 
 impl<'a> ResponseToVerify<'a> {
     /// Authenticate the response, match its CertID, and check its freshness.

@@ -270,6 +270,9 @@ pub struct TrustAnchors<'a, 'scratch> {
 }
 
 #[cfg(tc_x509_anchor_list)]
+crate::opaque_debug!(['a, 'scratch] TrustAnchors<'a, 'scratch>, TrustAnchors);
+
+#[cfg(tc_x509_anchor_list)]
 impl<'a, 'scratch> TrustAnchors<'a, 'scratch> {
     /// Open a complete nonempty DER list. Consume it to check every anchor.
     ///

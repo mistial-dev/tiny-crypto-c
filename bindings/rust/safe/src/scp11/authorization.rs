@@ -63,6 +63,8 @@ pub struct Authorizations<'a> {
     system: &'a [u8],
 }
 
+crate::opaque_debug!(['a] Authorizations<'a>, Authorizations);
+
 impl<'a> Authorizations<'a> {
     /// Parse the value of a BF20 field. The source certificate must be authorized
     /// before its restrictions are used to make decisions.
@@ -151,6 +153,8 @@ pub enum CertificateExtension<'a> {
     /// Extension identifying the certificate subject.
     SubjectId(&'a [u8]),
 }
+
+crate::opaque_debug!(['a] CertificateExtension<'a>, CertificateExtension);
 
 impl<'a> CertificateExtension<'a> {
     /// Decode X.509 extension OID and extnValue contents. Validate the

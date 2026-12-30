@@ -12,6 +12,8 @@ pub struct Blinding<'a, R> {
     attempts: NonZeroUsize,
 }
 
+crate::opaque_debug!(['a, R] Blinding<'a, R>, Blinding);
+
 impl<'a, R: Entropy> Blinding<'a, R> {
     /// Borrow cryptographic entropy and set the maximum number of blinding requests.
     pub const fn new(entropy: &'a mut R, attempts: NonZeroUsize) -> Self {

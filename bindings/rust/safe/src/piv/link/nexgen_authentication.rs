@@ -26,6 +26,7 @@ mod live;
 pub use live::*;
 
 /// Caller-selected trust sources, content verification policy and proof algorithm.
+#[derive(Clone)]
 pub struct Policy<'input> {
     /// Trust context for the card authentication certificate.
     pub card: &'input Context<'input>,
@@ -36,6 +37,8 @@ pub struct Policy<'input> {
     /// Proof algorithm expected from the NEXGEN card.
     pub algorithm: NexgenAlgorithm,
 }
+
+crate::opaque_debug!(['input] Policy<'input>, Policy);
 
 impl<'input> Policy<'input> {
     fn trust(&self) -> Trust<'input, '_> {

@@ -152,6 +152,9 @@ impl VerificationCurve {
 pub struct TrustedSigner<'a, 'der>(&'a crate::x509::Certificate<'der>);
 
 #[cfg(tc_piv_cvc_verify)]
+crate::opaque_debug!(['a, 'der] TrustedSigner<'a, 'der>, TrustedSigner);
+
+#[cfg(tc_piv_cvc_verify)]
 impl<'a, 'der> TrustedSigner<'a, 'der> {
     /// Use the certificate after checking trust path, content-signing usage,
     /// policy, validity and revocation for the application.
@@ -183,9 +186,15 @@ pub struct Chain<'a> {
     expected_uuid: Option<&'a [u8; 16]>,
 }
 
+#[cfg(tc_piv_cvc_verify)]
+crate::opaque_debug!(['a] Chain<'a>, Chain);
+
 /// Borrowed card CVC verified under the caller's trusted content signer.
 #[cfg(tc_piv_cvc_verify)]
 pub struct VerifiedCard<'a>(Certificate<'a>);
+
+#[cfg(tc_piv_cvc_verify)]
+crate::opaque_debug!(['a] VerifiedCard<'a>, VerifiedCard);
 
 #[cfg(tc_piv_cvc_verify)]
 impl<'a> VerifiedCard<'a> {
@@ -312,6 +321,13 @@ pub struct ValidationRequest<'card, 'signer> {
     /// Curve that determines point format and scalar width.
     pub curve: VerificationCurve,
 }
+
+#[cfg(all(
+    tc_piv_cvc_verify,
+    tc_capability = "piv-cvc-read",
+    tc_capability = "piv-credential-validation"
+))]
+crate::opaque_debug!(['card, 'signer] ValidationRequest<'card, 'signer>, ValidationRequest);
 
 #[cfg(all(
     tc_piv_cvc_verify,

@@ -51,6 +51,8 @@ macro_rules! hasher {
         /// Dropping the hasher clears its native context.
         pub struct $name(sys::$context);
 
+        crate::opaque_debug!([] $name, $name);
+
         #[cfg(all(tc_capability = $oneshot, not(tc_capability = $stream)))]
         $(#[$attribute])*
         pub struct $name {

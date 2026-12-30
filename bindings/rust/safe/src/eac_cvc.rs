@@ -387,6 +387,9 @@ pub struct Extensions<'a> {
 }
 
 #[cfg(tc_capability = "eac-cvc-extensions")]
+crate::opaque_debug!(['a] Extensions<'a>, Extensions);
+
+#[cfg(tc_capability = "eac-cvc-extensions")]
 impl<'a> Extensions<'a> {
     /// Set `encoded` to `None` when the certificate has no extension template.
     pub fn new(encoded: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {

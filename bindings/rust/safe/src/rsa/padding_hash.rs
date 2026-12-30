@@ -10,6 +10,8 @@ macro_rules! hash {
         #[doc = $doc]
         pub struct $name;
 
+        crate::opaque_debug!([] $name, $name);
+
         impl Hash for $name {
             const ID: sys::TC_hash_algorithm = sys::$algorithm;
         }

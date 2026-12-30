@@ -178,6 +178,9 @@ pub fn verify_short_tag(
 pub struct Authenticator(sys::TC_KMAC256_ctx);
 
 #[cfg(tc_capability = "kmac256-generate-stream")]
+crate::opaque_debug!([] Authenticator, Authenticator);
+
+#[cfg(tc_capability = "kmac256-generate-stream")]
 impl Authenticator {
     /// Storage occupied by the streaming state.
     pub const BYTES: usize = core::mem::size_of::<Self>();

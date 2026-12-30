@@ -16,6 +16,8 @@ pub use crate::execution::WorkBudget;
 /// Storage for one active challenge. It can be reused after verification or cancellation.
 pub struct Workspace(MaybeUninit<sys::TC_key_challenge_workspace>);
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
     /// Number of bytes occupied by this workspace in the selected build.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -144,6 +146,8 @@ pub struct Pending<'workspace, 'key> {
     algorithm: DigestSignature,
     length: usize,
 }
+
+crate::opaque_debug!(['workspace, 'key] Pending<'workspace, 'key>, Pending);
 
 impl Pending<'_, '_> {
     /// The fresh digest retained for signature verification.

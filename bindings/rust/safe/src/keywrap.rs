@@ -11,6 +11,8 @@ const SEMIBLOCK: usize = 8;
 /// AES key-encryption key. The owned bytes are wiped on drop.
 pub struct Key<const N: usize>([u8; N]);
 
+crate::opaque_debug!([const N: usize] Key<N>, Key);
+
 impl<const N: usize> Drop for Key<N> {
     fn drop(&mut self) {
         // SAFETY: This object owns the writable key bytes.

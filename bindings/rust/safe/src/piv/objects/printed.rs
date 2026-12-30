@@ -50,6 +50,8 @@ pub struct PrintedInformation<'a> {
     pub organization_2: Option<&'a str>,
 }
 
+crate::opaque_debug!(['a] PrintedInformation<'a>, PrintedInformation);
+
 fn text(input: &[u8], value: ffi::TC_bytes) -> Result<&str, Error> {
     core::str::from_utf8(borrowed_span(input, value)?).map_err(|_| Error::NativeFailure)
 }

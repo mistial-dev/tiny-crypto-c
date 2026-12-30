@@ -26,6 +26,9 @@ pub struct Extension<'a> {
 pub struct Extensions<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-extension-iterate")]
+crate::opaque_debug!(['a] Extensions<'a>, Extensions);
+
+#[cfg(tc_capability = "x509-extension-iterate")]
 impl<'a> Extensions<'a> {
     /// Start bounded traversal of the optional encoded extension sequence.
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
@@ -69,6 +72,9 @@ pub struct PolicyMapping<'a> {
 #[cfg(tc_capability = "x509-extension-policy-mappings")]
 /// Iterate issuer-to-subject policy mappings, reporting malformed entries.
 pub struct PolicyMappings<'a>(Cursor<'a, sys::TC_TLV_reader>);
+
+#[cfg(tc_capability = "x509-extension-policy-mappings")]
+crate::opaque_debug!(['a] PolicyMappings<'a>, PolicyMappings);
 
 #[cfg(tc_capability = "x509-extension-policy-mappings")]
 impl<'a> PolicyMappings<'a> {
@@ -116,6 +122,9 @@ pub struct Policies<'a, 'scratch> {
     cursor: Cursor<'a, sys::TC_X509_policy_reader>,
     scratch: PhantomData<&'scratch mut [MaybeUninit<sys::TC_bytes>]>,
 }
+
+#[cfg(tc_capability = "x509-extension-policies")]
+crate::opaque_debug!(['a, 'scratch] Policies<'a, 'scratch>, Policies);
 
 #[cfg(tc_capability = "x509-extension-policies")]
 impl<'a, 'scratch> Policies<'a, 'scratch> {
@@ -173,6 +182,9 @@ pub struct PolicyQualifier<'a> {
 #[cfg(tc_capability = "x509-extension-policy-qualifiers")]
 /// Iterate policy qualifier identifiers and encoded values.
 pub struct PolicyQualifiers<'a>(Cursor<'a, sys::TC_TLV_reader>);
+
+#[cfg(tc_capability = "x509-extension-policy-qualifiers")]
+crate::opaque_debug!(['a] PolicyQualifiers<'a>, PolicyQualifiers);
 
 #[cfg(tc_capability = "x509-extension-policy-qualifiers")]
 impl<'a> PolicyQualifiers<'a> {

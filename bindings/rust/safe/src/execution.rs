@@ -6,6 +6,9 @@ use tiny_crypto_c_sys as sys;
 pub struct WorkBudget(pub(crate) sys::TC_work_budget);
 
 #[cfg(tc_has_execution)]
+crate::opaque_debug!([] WorkBudget, WorkBudget);
+
+#[cfg(tc_has_execution)]
 impl WorkBudget {
     /// Create a budget of `units` which successive operations can charge.
     pub const fn new(units: u32) -> Self {

@@ -85,6 +85,8 @@ pub struct ValidatedChuid<'input, 'trust> {
     profile: Profile,
 }
 
+crate::opaque_debug!(['input, 'trust] ValidatedChuid<'input, 'trust>, ValidatedChuid);
+
 /// Validate and bind a signed CHUID to the accepted card certificate. The card
 /// and signer contexts must have the same evaluation time. The workspace can
 /// be reused immediately after validation.
@@ -145,6 +147,8 @@ pub fn validate_chuid<'input, 'trust>(
 #[repr(transparent)]
 pub struct Data<'a>(sys::TC_PIV_security_data, PhantomData<&'a [DataPart<'a>]>);
 
+crate::opaque_debug!(['a] Data<'a>, Data);
+
 impl<'a> Data<'a> {
     /// Pass at least one part. For an outer 53 or 7E template, use its value.
     /// TWIC printed information requires the decrypted value.
@@ -179,6 +183,8 @@ pub struct AuthenticatedMap<'a> {
     signer: &'a [u8],
     lds_der: &'a [u8],
 }
+
+crate::opaque_debug!(['a] AuthenticatedMap<'a>, AuthenticatedMap);
 
 impl<'a> AuthenticatedMap<'a> {
     /// The outer map names the signed LDS groups. The container identifiers
@@ -228,6 +234,8 @@ pub struct ValidatedInventory<'input, 'objects> {
     signer: &'input [u8],
     raw: sys::TC_PIV_security_report,
 }
+
+crate::opaque_debug!(['input, 'objects] ValidatedInventory<'input, 'objects>, ValidatedInventory);
 
 impl<'input, 'objects> ValidatedInventory<'input, 'objects> {
     /// Object identifiers and their encoded contents to check against the signed inventory.

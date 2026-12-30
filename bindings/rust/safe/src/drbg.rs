@@ -52,6 +52,8 @@ pub struct Drbg<'entropy> {
     entropy: PhantomData<&'entropy mut (dyn Entropy + Send)>,
 }
 
+crate::opaque_debug!(['entropy] Drbg<'entropy>, Drbg);
+
 // SAFETY: The state's only external pointer is the exclusively borrowed entropy
 // source, and every constructor requires that source to be Send.
 unsafe impl Send for Drbg<'_> {}
@@ -161,6 +163,9 @@ macro_rules! digest_mechanism {
             #[doc = concat!("Generator using ", stringify!($name), ".")]
             #[cfg(tc_capability = $feature)]
             pub struct $name;
+
+            #[cfg(tc_capability = $feature)]
+            crate::opaque_debug!([] $name, $name);
 
             #[cfg(tc_capability = $feature)]
             impl $name {
@@ -282,6 +287,9 @@ pub mod ctr {
             #[doc = concat!("CTR_DRBG using ", stringify!($name), ".")]
             #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
             pub struct $name;
+
+            #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
+            crate::opaque_debug!([] $name, $name);
 
             #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
             impl $name {

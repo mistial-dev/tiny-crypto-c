@@ -8,6 +8,8 @@ macro_rules! checksum {
         #[doc = $doc]
         pub struct $name($bits);
 
+        crate::opaque_debug!([] $name, $name);
+
         impl $name {
             /// Start a checksum with this variant's initial register value.
             pub const fn new() -> Self {

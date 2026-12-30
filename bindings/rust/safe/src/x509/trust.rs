@@ -38,6 +38,8 @@ pub struct Policy<'input> {
     pub max_candidates: usize,
 }
 
+crate::opaque_debug!(['input] Policy<'input>, Policy);
+
 /// Stable candidate and CRL sources for one policy and evaluation time.
 ///
 /// Construction checks basic policy limits and requires the target and CRL
@@ -48,6 +50,8 @@ pub struct Context<'input> {
     crls: &'input Index<'input, 'input>,
     policy: Policy<'input>,
 }
+
+crate::opaque_debug!(['input] Context<'input>, Context);
 
 /// Scratch that can be reused as soon as authentication returns.
 ///
@@ -71,6 +75,8 @@ pub struct Scratch<
     /// Workspace for checking revocation of the selected path.
     pub revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
+
+crate::opaque_debug!(['work, 'arena, 'input, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize] Scratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES>, Scratch);
 
 /// Revocation evidence at the accepted certificate's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -66,6 +66,8 @@ pub struct Preparation<'record, 'scan, S> {
     _scan: PhantomData<&'scan mut S>,
 }
 
+crate::opaque_debug!(['record, 'scan, S] Preparation<'record, 'scan, S>, Preparation);
+
 impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
     /// Read the CRL layout, issuer, extensions and signature metadata.
     ///

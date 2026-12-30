@@ -10,6 +10,8 @@ pub struct PreparedPublicKey<'a, const N: usize> {
     borrowed: PhantomData<(&'a [u8], &'a mut [WorkspaceWord])>,
 }
 
+crate::opaque_debug!(['a, const N: usize] PreparedPublicKey<'a, N>, PreparedPublicKey);
+
 impl<'a, const N: usize> PreparedPublicKey<'a, N> {
     // C enum signedness depends on the target ABI.
     #[allow(clippy::unnecessary_cast)]

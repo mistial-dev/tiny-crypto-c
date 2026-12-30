@@ -8,6 +8,8 @@ pub struct PublicKey<'key, const N: usize> {
     exponent: &'key [u8],
 }
 
+crate::opaque_debug!(['key, const N: usize] PublicKey<'key, N>, PublicKey);
+
 impl<'key, const N: usize> PublicKey<'key, N> {
     /// Borrow a big-endian modulus and minimally encoded public exponent.
     ///

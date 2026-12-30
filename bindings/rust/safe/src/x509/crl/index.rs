@@ -14,6 +14,8 @@ use tiny_crypto_c_sys as sys;
 #[repr(transparent)]
 pub struct RecordSlot(MaybeUninit<sys::TC_X509_crl_record>);
 
+crate::opaque_debug!([] RecordSlot, RecordSlot);
+
 impl RecordSlot {
     /// Initialize a vacant CRL index entry.
     pub const fn new() -> Self {
@@ -36,6 +38,8 @@ pub struct Index<'storage, 'evidence> {
     len: usize,
     evidence: PhantomData<&'evidence [u8]>,
 }
+
+crate::opaque_debug!(['storage, 'evidence] Index<'storage, 'evidence>, Index);
 
 impl<'storage, 'evidence> Index<'storage, 'evidence> {
     /// Open an empty index backed by the supplied slots.
@@ -144,6 +148,8 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
 
 /// One indexed record. Its views borrow the index and the original evidence.
 pub struct Record<'a>(&'a sys::TC_X509_crl_record);
+
+crate::opaque_debug!(['a] Record<'a>, Record);
 
 impl<'a> Record<'a> {
     fn bytes(&self, field: &sys::TC_bytes) -> &'a [u8] {

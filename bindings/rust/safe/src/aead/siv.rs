@@ -43,6 +43,8 @@ pub use crate::byte_part::BytePart as AssociatedData;
 /// Fixed-length compound key material, cleared on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
 
+crate::opaque_debug!([const N: usize] Key<N>, Key);
+
 fn validate_lengths(
     associated_count: usize,
     text_length: usize,

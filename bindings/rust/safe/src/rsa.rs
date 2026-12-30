@@ -331,6 +331,9 @@ macro_rules! pkcs1v15_digest {
         pub struct $name;
 
         #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt))]
+        crate::opaque_debug!([] $name, $name);
+
+        #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt))]
         impl $name {
             fn options() -> sys::TC_RSA_v15_options {
                 sys::TC_RSA_v15_options { hash: sys::$hash }

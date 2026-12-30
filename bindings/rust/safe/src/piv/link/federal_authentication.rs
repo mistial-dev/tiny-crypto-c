@@ -85,6 +85,8 @@ pub struct Reads<'input, 'temporary> {
     pub mapped: &'temporary mut [u8],
 }
 
+crate::opaque_debug!(['input, 'temporary] Reads<'input, 'temporary>, Reads);
+
 impl<'input, 'temporary> Reads<'input, 'temporary> {
     /// Supply the storage every transaction needs. Set `piv_authentication`
     /// to require 9A.
@@ -116,6 +118,8 @@ pub struct RequestedReads<'input, 'temporary> {
     #[cfg(tc_federal_biometric)]
     biometrics: BiometricReads<'input>,
 }
+
+crate::opaque_debug!(['input, 'temporary] RequestedReads<'input, 'temporary>, RequestedReads);
 
 impl<'input, 'temporary> From<Reads<'input, 'temporary>> for RequestedReads<'input, 'temporary> {
     fn from(reads: Reads<'input, 'temporary>) -> Self {
@@ -157,6 +161,9 @@ pub struct BiometricReads<'input> {
 }
 
 #[cfg(tc_federal_biometric)]
+crate::opaque_debug!(['input] BiometricReads<'input>, BiometricReads);
+
+#[cfg(tc_federal_biometric)]
 impl BiometricReads<'_> {
     fn pending_container(&self) -> Option<u16> {
         #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
@@ -178,6 +185,9 @@ pub struct BiometricBuffer<'input> {
     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
     embedded_signer_trust: Option<&'input Context<'input>>,
 }
+
+#[cfg(tc_federal_biometric)]
+crate::opaque_debug!(['input] BiometricBuffer<'input>, BiometricBuffer);
 
 #[cfg(tc_federal_biometric)]
 impl<'input> BiometricBuffer<'input> {
@@ -214,6 +224,9 @@ pub struct PivAuthentication<'input> {
     /// Space for the 9A DER when 5FC105 uses GZIP compression.
     pub decoded_certificate: &'input mut [u8],
 }
+
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+crate::opaque_debug!(['input] PivAuthentication<'input>, PivAuthentication);
 
 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
 impl<'input> PivAuthentication<'input> {
@@ -254,6 +267,9 @@ pub struct CertificateOcsp<'der, 'scratch> {
     pub piv_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
 }
 
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+crate::opaque_debug!(['der, 'scratch] CertificateOcsp<'der, 'scratch>, CertificateOcsp);
+
 /// Separate trust contexts for card certificates and content signers.
 #[non_exhaustive]
 pub struct Policy<'input> {
@@ -267,6 +283,8 @@ pub struct Policy<'input> {
     /// Padding mode for the RSA signature.
     pub rsa_padding: RsaPadding,
 }
+
+crate::opaque_debug!(['input] Policy<'input>, Policy);
 
 impl<'input> Policy<'input> {
     /// Combine the trust contexts and CMS rules with the default RSA padding.
@@ -308,6 +326,8 @@ pub struct Scratch<
     pub proof: &'work mut ProofWorkspace,
 }
 
+crate::opaque_debug!(['work, 'arena, 'input, const FRAMES: usize, const OIDS: usize, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize, const CANDIDATES: usize] Scratch<'work, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>, Scratch);
+
 /// Caller-supplied entropy and work budgets for a credential authentication.
 pub struct Execution<'a, Random, Clock> {
     /// Work reserved for checking signatures.
@@ -322,6 +342,8 @@ pub struct Execution<'a, Random, Clock> {
     /// trusted time after the proof.
     pub now: Clock,
 }
+
+crate::opaque_debug!(['a, Random, Clock] Execution<'a, Random, Clock>, Execution);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage of the credential check that reported an error.
@@ -448,6 +470,8 @@ pub struct AuthenticatedCredential<'input> {
     ))]
     face: Option<AuthenticatedBiometric<'input>>,
 }
+
+crate::opaque_debug!(['input] AuthenticatedCredential<'input>, AuthenticatedCredential);
 
 impl<'input> AuthenticatedCredential<'input> {
     /// Trust context for the card's authentication certificates.

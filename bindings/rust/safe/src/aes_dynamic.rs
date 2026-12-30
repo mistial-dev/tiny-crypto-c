@@ -104,6 +104,9 @@ pub struct Key {
 }
 
 #[cfg(tc_aes_dynamic_key)]
+crate::opaque_debug!([] Key, Key);
+
+#[cfg(tc_aes_dynamic_key)]
 impl Key {
     /// Storage occupied by the expanded key, in bytes.
     pub const BYTES: usize = size_of::<Self>();
@@ -239,6 +242,9 @@ let tag = mac.finalize()?;
 )]
 #[cfg(tc_aes_dynamic_cmac_generate)]
 pub struct Cmac(sys::TC_AES_dynamic_CMAC);
+
+#[cfg(tc_aes_dynamic_cmac_generate)]
+crate::opaque_debug!([] Cmac, Cmac);
 
 #[cfg(tc_aes_dynamic_cmac_generate)]
 impl Cmac {
