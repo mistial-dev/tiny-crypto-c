@@ -175,7 +175,8 @@ impl Replay {
                 // Keep the GET DATA response intact but remove the required map tag.
                 response[4] = 0xbb;
             }
-            Fault::InvalidProof => {
+            _ => {
+                assert!(fault.invalidates_proof());
                 let negative = Self::read("apdu-ga-invalid.txt");
                 let commands = &negative.exchanges[1..];
                 let start = self.exchanges.len() - commands.len();
@@ -241,8 +242,20 @@ enum Fault {
     MissingSecurity,
     MalformedSecurity,
     InvalidProof,
+    #[cfg(tc_legacy_live_biometric)]
+    FingerprintInvalidProof,
     Listed,
     ExpiredAtCompletion,
+}
+
+impl Fault {
+    fn invalidates_proof(&self) -> bool {
+        #[cfg(tc_legacy_live_biometric)]
+        if matches!(self, Self::FingerprintInvalidProof) {
+            return true;
+        }
+        matches!(self, Self::InvalidProof)
+    }
 }
 
 fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), AuthenticationError> {
@@ -379,9 +392,9 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                 max_candidate_bytes: LIMITS.max_input,
             },
         };
-        let scratch = Scratch {
-            certificate: &mut parser,
-            cms: CmsScratch {
+        let scratch = Scratch::new(
+            &mut parser,
+            CmsScratch {
                 trust: tiny_crypto_rust::x509::trust::Scratch {
                     validation: &mut validation,
                     search: &mut search,
@@ -391,10 +404,8 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                 signer: &mut signer,
                 signature: &mut [],
             },
-            proof: &mut proof,
-            #[cfg(tc_capability = "x509-revocation-ocsp")]
-            card_ocsp: None,
-        };
+            &mut proof,
+        );
         let execution = Execution {
             signature_work: &mut SignatureBudget::new(WORK),
             proof_work: &mut key_proof::WorkBudget::new(1_000_000),
@@ -423,6 +434,7 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                 | Fault::ShortFingerprint
                 | Fault::WrongPrivacyKey
                 | Fault::AlteredFingerprint
+                | Fault::FingerprintInvalidProof
         );
         #[cfg(tc_legacy_live_biometric)]
         let result = if requested {
@@ -439,15 +451,7 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                 plaintext.len()
             };
             link.authenticate_twic_legacy_with_fingerprint(
-                (
-                    reads,
-                    Fingerprint {
-                        privacy_key: &key,
-                        plaintext: &mut plaintext[..capacity],
-                        #[cfg(tc_capability = "piv-biometric-embedded-signer")]
-                        embedded_signer_trust: None,
-                    },
-                ),
+                (reads, Fingerprint::new(&key, &mut plaintext[..capacity])),
                 policy,
                 cancellation,
                 scratch,
@@ -489,6 +493,11 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
         if matches!(fault, Fault::ShortFingerprint | Fault::AlteredFingerprint) {
             assert!(plaintext.iter().all(|&byte| byte == 0xa5));
         }
+        // A failure after decryption leaves no record behind.
+        #[cfg(tc_legacy_live_biometric)]
+        if matches!(fault, Fault::FingerprintInvalidProof) {
+            assert!(!plaintext.windows(4).any(|window| window == b"FMR\0"));
+        }
         result
     };
     assert!(
@@ -496,7 +505,7 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
         "unexpected APDU at {}",
         transcript.position
     );
-    if result.is_ok() || matches!(fault, Fault::InvalidProof | Fault::ExpiredAtCompletion) {
+    if result.is_ok() || fault.invalidates_proof() || matches!(fault, Fault::ExpiredAtCompletion) {
         assert_eq!(transcript.position, transcript.exchanges.len());
     }
     #[cfg(tc_legacy_live_biometric)]
@@ -534,6 +543,16 @@ fn verifies_the_legacy_card_on_both_interfaces() {
 #[test]
 #[ignore = "requires the synthetic Legacy TWIC fingerprint replay"]
 fn verifies_the_signed_stored_fingerprint_without_an_extra_apdu() {
+    assert_eq!(
+        replay(
+            Interface::Contactless,
+            "apdu-contactless.txt",
+            Fault::FingerprintInvalidProof
+        ),
+        Err(AuthenticationError::Proof(CardError::Library(
+            Error::Invalid
+        )))
+    );
     for (interface, transcript) in [
         (Interface::Contact, "apdu-contact.txt"),
         (Interface::Contactless, "apdu-contactless.txt"),

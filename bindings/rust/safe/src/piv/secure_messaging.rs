@@ -30,6 +30,7 @@ pub enum State {
 
 /// Enabled PIV secure messaging cipher suites.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Suite {
     /// P-256, SHA-256 and AES-128.
     #[cfg(tc_capability = "piv-sm-cs2")]

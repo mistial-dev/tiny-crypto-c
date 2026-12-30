@@ -247,6 +247,7 @@ impl core::ops::BitOr for PathExceptions {
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct PathOptions<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,

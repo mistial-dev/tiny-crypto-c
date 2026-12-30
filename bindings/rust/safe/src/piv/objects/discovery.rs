@@ -13,6 +13,7 @@ use tiny_crypto_c_sys as ffi;
 /// Rules for locating an application AID and PIN usage policy.
 #[cfg(tc_piv_discovery)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum DiscoveryProfile {
     /// PIV application on a PIV card (SP 800-73-5 Part 1, Table 19).
     #[cfg(tc_capability = "piv-object-discovery")]

@@ -28,6 +28,7 @@ pub use crate::cms::path::trust::{Options, Scratch};
 
 /// Biometric record profile expected for the object's application.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RecordFormat {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
     /// Fingerprint minutiae template.

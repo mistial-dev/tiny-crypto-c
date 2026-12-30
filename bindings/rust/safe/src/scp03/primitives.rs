@@ -18,6 +18,7 @@ use tiny_crypto_c_sys as sys;
 /// Selected challenge, cryptogram and wire MAC length in bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
+#[non_exhaustive]
 pub enum Mode {
     #[cfg(tc_capability = "scp03-s8")]
     /// Use eight-byte secure messaging MACs.

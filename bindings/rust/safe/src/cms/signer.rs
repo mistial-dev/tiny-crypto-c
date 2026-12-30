@@ -8,6 +8,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Encoding of a SignerInfo or its parent SignerInfos SET.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum EnvelopeEncoding {
     /// Strict DER framing.
     #[cfg(tc_capability = "cms-signers-der")]

@@ -31,7 +31,7 @@ use tiny_crypto_rust::{
     gzip,
     piv::{
         federal_authentication::{AuthenticationError, Check, Execution, Policy, Reads, Scratch},
-        key_proof::{RsaPadding, WorkBudget, Workspace as ProofWorkspace},
+        key_proof::{WorkBudget, Workspace as ProofWorkspace},
         CardError, Interface, LengthFormat, Link, LinkOptions, LinkWorkspace, PinReference,
         Transport, TransportError, SHORT_COMMAND_SCRATCH_BYTES,
     },
@@ -561,21 +561,20 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         let authenticate = Link::authenticate_federal_piv_with_ocsp;
         #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
         let authenticate = Link::authenticate_federal_piv;
-        let reads = Reads {
-            certificate: &mut card_bytes,
-            decoded_certificate: &mut card_der,
-            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-            piv_authentication: pin_requested.then_some(PivAuthentication {
-                trust: pin_trust,
-                rsa_padding: RsaPadding::Pkcs1v15,
-                response: &mut piv_response,
-                decoded_certificate: &mut piv_der,
-            }),
-            chuid: &mut chuid,
-            security: &mut security,
-            joined_lds: &mut [],
-            mapped: &mut mapped,
-        };
+        #[cfg_attr(not(tc_capability = "piv-federal-authenticate-pin"), allow(unused_mut))]
+        let mut reads = Reads::new(
+            &mut card_bytes,
+            &mut card_der,
+            &mut chuid,
+            &mut security,
+            &mut [],
+            &mut mapped,
+        );
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        {
+            reads.piv_authentication = pin_requested
+                .then(|| PivAuthentication::new(pin_trust, &mut piv_response, &mut piv_der));
+        }
         #[cfg(all(
             tc_federal_biometric,
             tc_capability = "piv-biometric-authenticate-fingerprint"
@@ -594,24 +593,40 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         #[cfg(all(tc_federal_biometric, tc_capability = "x509-revocation-ocsp"))]
         let request_biometrics = request_biometrics || mode == Mode::GoodOcsp;
         #[cfg(tc_federal_biometric)]
-        let reads = reads.with_biometrics(BiometricReads {
+        let reads = {
+            let mut biometrics = BiometricReads::default();
             #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
-            fingerprint: request_biometrics.then_some(BiometricBuffer::new(&mut fingerprint)),
+            {
+                biometrics.fingerprint =
+                    request_biometrics.then(|| BiometricBuffer::new(&mut fingerprint));
+            }
             #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
-            face: request_biometrics.then_some(BiometricBuffer::new(&mut face)),
-        });
+            {
+                biometrics.face = request_biometrics.then(|| BiometricBuffer::new(&mut face));
+            }
+            reads.with_biometrics(biometrics)
+        };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let certificate_ocsp = {
+            let mut evidence = CertificateOcsp::default();
+            evidence.card_authentication = card_ocsp;
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            {
+                evidence.piv_authentication = pin_ocsp;
+            }
+            evidence
+        };
         let result = authenticate(
             &mut link,
             reads,
-            Policy {
-                card: mode_card_trust,
-                content: &content_trust,
-                rsa_padding: RsaPadding::Pkcs1v15,
-                cms: Options {
+            Policy::new(
+                mode_card_trust,
+                &content_trust,
+                Options {
                     verification: Default::default(),
                     max_candidate_bytes: LIMITS.max_input,
                 },
-            },
+            ),
             Scratch {
                 certificate: &mut parser,
                 gzip: &mut gzip::Workspace::new(),
@@ -635,11 +650,7 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 now: || Ok(at),
             },
             #[cfg(tc_capability = "x509-revocation-ocsp")]
-            CertificateOcsp {
-                card_authentication: card_ocsp,
-                #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                piv_authentication: pin_ocsp,
-            },
+            certificate_ocsp,
             |input: SignatureInput<'_>, key: &PublicKey<'_>, work: &mut SignatureBudget| match input
             {
                 SignatureInput::Message(message) => native.verify_message(message, key, work),
@@ -1251,40 +1262,62 @@ mod protected {
                     let authenticate = ProtectedLink::authenticate_federal_piv_with_ocsp;
                     #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
                     let authenticate = ProtectedLink::authenticate_federal_piv;
-                    let reads = Reads {
-                        certificate: &mut card_bytes,
-                        decoded_certificate: &mut card_der,
-                        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                        piv_authentication: Some(PivAuthentication {
-                            trust: &card_trust,
-                            rsa_padding: RsaPadding::Pkcs1v15,
-                            response: &mut piv_response,
-                            decoded_certificate: &mut piv_der,
-                        }),
-                        chuid: &mut chuid,
-                        security: &mut security,
-                        joined_lds: &mut [],
-                        mapped: &mut receipt_reads,
-                    };
+                    #[cfg_attr(
+                        not(tc_capability = "piv-federal-authenticate-pin"),
+                        allow(unused_mut)
+                    )]
+                    let mut reads = Reads::new(
+                        &mut card_bytes,
+                        &mut card_der,
+                        &mut chuid,
+                        &mut security,
+                        &mut [],
+                        &mut receipt_reads,
+                    );
+                    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                    {
+                        reads.piv_authentication = Some(PivAuthentication::new(
+                            &card_trust,
+                            &mut piv_response,
+                            &mut piv_der,
+                        ));
+                    }
                     #[cfg(tc_federal_biometric)]
-                    let reads = reads.with_biometrics(BiometricReads {
+                    let reads = {
+                        let mut biometrics = BiometricReads::default();
                         #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
-                        fingerprint: Some(BiometricBuffer::new(&mut fingerprint)),
+                        {
+                            biometrics.fingerprint = Some(BiometricBuffer::new(&mut fingerprint));
+                        }
                         #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
-                        face: Some(BiometricBuffer::new(&mut face)),
-                    });
+                        {
+                            biometrics.face = Some(BiometricBuffer::new(&mut face));
+                        }
+                        reads.with_biometrics(biometrics)
+                    };
+                    #[cfg(tc_capability = "x509-revocation-ocsp")]
+                    let certificate_ocsp = {
+                        let mut evidence = CertificateOcsp::default();
+                        evidence.card_authentication =
+                            Some(leaf_ocsp(&ocsp_response, &mut card_slots));
+                        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                        {
+                            evidence.piv_authentication =
+                                Some(leaf_ocsp(&ocsp_response, &mut pin_slots));
+                        }
+                        evidence
+                    };
                     Ok(authenticate(
                         protected,
                         reads,
-                        Policy {
-                            card: &card_trust,
-                            content: &content_trust,
-                            rsa_padding: RsaPadding::Pkcs1v15,
-                            cms: Options {
+                        Policy::new(
+                            &card_trust,
+                            &content_trust,
+                            Options {
                                 verification: Default::default(),
                                 max_candidate_bytes: LIMITS.max_input,
                             },
-                        },
+                        ),
                         Scratch {
                             certificate: &mut parser,
                             gzip: &mut gzip::Workspace::new(),
@@ -1308,11 +1341,7 @@ mod protected {
                             now: || Ok(at),
                         },
                         #[cfg(tc_capability = "x509-revocation-ocsp")]
-                        CertificateOcsp {
-                            card_authentication: Some(leaf_ocsp(&ocsp_response, &mut card_slots)),
-                            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                            piv_authentication: Some(leaf_ocsp(&ocsp_response, &mut pin_slots)),
-                        },
+                        certificate_ocsp,
                         |input: SignatureInput<'_>,
                          key: &PublicKey<'_>,
                          work: &mut SignatureBudget| {

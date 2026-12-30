@@ -49,6 +49,7 @@ impl Slot {
 /// Padding for an RSA challenge. Both formats use SHA-256.
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RsaPadding {
     #[cfg(tc_piv_key_proof_rsa_v15)]
     /// RSA signature with PKCS #1 v1.5 encoding.

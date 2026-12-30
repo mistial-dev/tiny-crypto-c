@@ -67,6 +67,7 @@ impl Cancellation<'_, '_, '_, '_> {
 
 /// Caller-owned scratch reused by the evidence checks. The proof clears its
 /// own scratch on return.
+#[non_exhaustive]
 pub struct Scratch<
     'work,
     'arena,
@@ -91,6 +92,35 @@ pub struct Scratch<
     pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
 }
 
+impl<
+        'work,
+        'arena,
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    > Scratch<'work, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
+{
+    /// Borrow the workspaces. Set `card_ocsp` to add OCSP evidence.
+    pub fn new(
+        certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
+        cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+        proof: &'work mut ProofWorkspace,
+    ) -> Self {
+        Self {
+            certificate,
+            cms,
+            proof,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            card_ocsp: None,
+        }
+    }
+}
+
 /// Caller-supplied entropy and work budgets for a credential authentication.
 pub struct Execution<'a, Random, Clock> {
     /// Work reserved for checking signatures.
@@ -105,6 +135,7 @@ pub struct Execution<'a, Random, Clock> {
 
 /// Step associated with a certificate trust or evidence failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Check {
     /// Authentication certificate and trust path check.
     CardCertificate,
@@ -126,6 +157,7 @@ pub enum Check {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage and underlying reason for a failed credential authentication.
+#[non_exhaustive]
 pub enum AuthenticationError {
     /// Invalid or unavailable evaluation time.
     Time(Error),
@@ -285,20 +317,55 @@ pub(super) struct Trust<'input, 'policy> {
     pub profile: Profile,
 }
 
+/// A decrypted record in caller storage. It is cleared when dropped, so every
+/// failure path of a transaction wipes it. Success keeps it with [Self::keep].
+#[cfg(tc_twic_live_biometric)]
+pub(super) struct Plaintext<'a> {
+    data: *mut u8,
+    length: usize,
+    borrow: core::marker::PhantomData<&'a mut [u8]>,
+}
+
+#[cfg(tc_twic_live_biometric)]
+impl Plaintext<'_> {
+    /// Leave the record in the caller's buffer for the returned credential.
+    pub(super) fn keep(self) {
+        core::mem::forget(self);
+    }
+}
+
+#[cfg(tc_twic_live_biometric)]
+impl Drop for Plaintext<'_> {
+    fn drop(&mut self) {
+        // SAFETY: The guard holds the exclusive borrow of the buffer. Every
+        // shared view of it is unused by the time the guard drops.
+        unsafe { tiny_crypto_c_sys::TC_secure_zero(self.data.cast(), self.length) };
+    }
+}
+
 /// Decrypt the exact BC child of an already authenticated stored container value.
 #[cfg(tc_twic_live_biometric)]
 pub(super) fn decrypt_biometric<'output>(
     stored: &[u8],
     key: &crate::credentials::twic::PrivacyKey,
-    plaintext: &'output mut [u8],
+    buffer: &'output mut [u8],
     limits: crate::tlv::Limits,
     budget: &mut SignatureBudget,
-) -> Result<&'output [u8], Error> {
+) -> Result<(Plaintext<'output>, &'output [u8]), Error> {
     let payload = super::credential_objects::biometric_value(stored, limits, &[])?;
     budget.charge(payload.len())?;
-    let plaintext = plaintext.get_mut(..payload.len()).ok_or(Error::Limit)?;
+    let length = payload.len();
+    let data = buffer.get_mut(..length).ok_or(Error::Limit)?.as_mut_ptr();
+    let guard = Plaintext {
+        data,
+        length,
+        borrow: core::marker::PhantomData,
+    };
+    // SAFETY: The buffer borrow covers these bytes for 'output. The guard only
+    // touches them after this view is finished with.
+    let plaintext = unsafe { core::slice::from_raw_parts_mut(data, length) };
     plaintext.copy_from_slice(payload);
-    key.decrypt_in_place(plaintext)
+    Ok((guard, key.decrypt_in_place(plaintext)?))
 }
 
 pub(super) struct CheckedCredential<'input> {

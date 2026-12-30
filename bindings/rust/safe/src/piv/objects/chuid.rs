@@ -17,6 +17,7 @@ pub enum ChuidApplication {
 
 /// Structure rules for the application that supplied a cardholder unique identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChuidProfile {
     /// SP 800-73-5 PIV application. Checks the card and cardholder UUID formats.
     #[cfg(tc_capability = "piv-object-chuid")]
@@ -102,6 +103,7 @@ pub struct ChuidSignature<'a> {
 /// Authenticate the CMS object and signed content before using the fields as
 /// credential evidence.
 #[derive(Clone, Copy, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct Chuid<'a> {
     /// Encoded Federal Agency Smart Credential Number.
     pub fascn: &'a [u8; 25],

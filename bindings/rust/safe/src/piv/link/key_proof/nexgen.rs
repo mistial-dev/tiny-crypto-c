@@ -14,6 +14,7 @@ pub enum NexgenRoute {
 
 /// Card Authentication algorithm used by the NEXGEN card.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum NexgenAlgorithm {
     /// ECDSA P-384 over the SHA-384 digest of the random message.
     #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]

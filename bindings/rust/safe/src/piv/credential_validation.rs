@@ -65,6 +65,7 @@ pub fn validate_content_signer<'der>(
 
 /// Reader policy for a PIV card. TWIC profiles already select their own rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ReaderPolicy {
     /// Apply the reader rules for the selected card profile.
     CardProfile,

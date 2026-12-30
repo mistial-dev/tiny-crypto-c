@@ -26,6 +26,7 @@ pub fn civ_content_signing_policy_oid() -> &'static [u8] {
 
 /// Credential rules for the certificate. Select the profile you expect.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Profile {
     /// Federal Personal Identity Verification (PIV) profile.
     Piv,

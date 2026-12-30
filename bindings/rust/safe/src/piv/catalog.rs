@@ -6,6 +6,7 @@ use tiny_crypto_c_sys as ffi;
 
 /// The set of readable objects for one card application and profile.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Catalog {
     /// PIV, PIV-I and CIV application objects.
     #[cfg(any(tc_capability = "piv-catalog", tc_capability = "piv-inventory"))]

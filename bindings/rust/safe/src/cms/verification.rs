@@ -19,6 +19,7 @@ pub struct SignatureWorkspace<'a, const DEPTH: usize> {
 
 /// Content to bind to the SignerInfo signature.
 #[cfg(tc_cms_verify_content)]
+#[non_exhaustive]
 pub enum Content<'a> {
     /// Original content bytes, including a detached or empty message.
     Bytes(&'a [u8]),

@@ -350,21 +350,28 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                 minimum_publication: 0,
                 max_reads: 8,
             },
-            Scratch {
-                certificate: &mut parser,
-                cms: CmsScratch {
-                    trust: trust::Scratch {
-                        validation: &mut validation,
-                        search: &mut search,
-                        held_path: &mut held_path,
-                        revocation: &mut revocation,
+            {
+                #[cfg_attr(not(tc_capability = "x509-revocation-ocsp"), allow(unused_mut))]
+                let mut scratch = Scratch::new(
+                    &mut parser,
+                    CmsScratch {
+                        trust: trust::Scratch {
+                            validation: &mut validation,
+                            search: &mut search,
+                            held_path: &mut held_path,
+                            revocation: &mut revocation,
+                        },
+                        signer: &mut signer,
+                        signature: &mut [],
                     },
-                    signer: &mut signer,
-                    signature: &mut [],
-                },
-                proof: &mut proof_workspace,
+                    &mut proof_workspace,
+                );
                 #[cfg(tc_capability = "x509-revocation-ocsp")]
-                card_ocsp: response.map(|response| card_ocsp(response, &mut responses)),
+                {
+                    scratch.card_ocsp =
+                        response.map(|response| card_ocsp(response, &mut responses));
+                }
+                scratch
             },
             Execution {
                 signature_work: &mut SignatureBudget::new(MAX_WORK),
@@ -464,10 +471,8 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         ))]
         let embedded_trust = {
             let other_at = UtcTime::new(2026, 1, 2, 0, 0, 0).unwrap();
-            let other_path = PathOptions {
-                at: other_at,
-                ..path
-            };
+            let mut other_path = path;
+            other_path.at = other_at;
             let other = Context::new(
                 source,
                 &crls,
@@ -712,44 +717,51 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             let mut responses = [const { revocation::OcspResponse::new(&[]) }; 3];
 
+            let mut reads = LiveReads::new(&mut cert, &mut chuid, &mut security, &mut []);
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            if (case.is_gzip() && case != GzipDisabled) || case == PlainWithGzip {
+                reads.certificate_gzip = Some(CertificateGzip {
+                    der: &mut decoded[..decoded_capacity],
+                    workspace: &mut gzip_workspace,
+                    work: &mut gzip_work,
+                });
+            }
+            #[cfg(tc_nexgen_live_biometric)]
+            {
+                let mut biometrics = BiometricReads::new(&key);
+                #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+                {
+                    #[cfg_attr(
+                        not(
+                            tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer"
+                        ),
+                        allow(unused_mut)
+                    )]
+                    let mut storage =
+                        BiometricBuffers::new(&mut fingerprint_buf, &mut fingerprint_plaintext);
+                    #[cfg(
+                        tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer"
+                    )]
+                    {
+                        storage.embedded_signer_trust = match case {
+                            Embedded | EmbeddedSameKey => Some(&embedded_trust.0),
+                            EmbeddedWrongTime => Some(&embedded_trust.1),
+                            EmbeddedMissingEvidence => Some(&missing),
+                            _ => None,
+                        };
+                    }
+                    biometrics.fingerprint = Some(storage);
+                }
+                #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
+                if embedded_suffix.is_none() {
+                    biometrics.face =
+                        Some(BiometricBuffers::new(&mut face_buf, &mut face_plaintext));
+                }
+                reads.biometrics = Some(biometrics);
+            }
+
             let result = link.authenticate_twic_nexgen(
-                LiveReads {
-                    certificate: &mut cert,
-                    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
-                    certificate_gzip: ((case.is_gzip() && case != GzipDisabled)
-                        || case == PlainWithGzip)
-                        .then_some(CertificateGzip {
-                            der: &mut decoded[..decoded_capacity],
-                            workspace: &mut gzip_workspace,
-                            work: &mut gzip_work,
-                        }),
-                    signed_chuid: &mut chuid,
-                    security: &mut security,
-                    joined_lds: &mut [],
-                    #[cfg(tc_nexgen_live_biometric)]
-                    biometrics: Some(BiometricReads {
-                        privacy_key: &key,
-                        #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
-                        fingerprint: Some(BiometricBuffers {
-                            response: &mut fingerprint_buf,
-                            plaintext: &mut fingerprint_plaintext,
-                            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
-                            embedded_signer_trust: match case {
-                                Embedded | EmbeddedSameKey => Some(&embedded_trust.0),
-                                EmbeddedWrongTime => Some(&embedded_trust.1),
-                                EmbeddedMissingEvidence => Some(&missing),
-                                _ => None,
-                            },
-                        }),
-                        #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
-                        face: embedded_suffix.is_none().then_some(BiometricBuffers {
-                            response: &mut face_buf,
-                            plaintext: &mut face_plaintext,
-                            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
-                            embedded_signer_trust: None,
-                        }),
-                    }),
-                },
+                reads,
                 Policy {
                     card: card_trust,
                     content: &context,
@@ -765,21 +777,28 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     minimum_publication: 0,
                     max_reads: 8,
                 },
-                Scratch {
-                    certificate: &mut parser,
-                    cms: CmsScratch {
-                        trust: trust::Scratch {
-                            validation: &mut validation,
-                            search: &mut search,
-                            held_path: &mut held_path,
-                            revocation: &mut revocation,
+                {
+                    #[cfg_attr(not(tc_capability = "x509-revocation-ocsp"), allow(unused_mut))]
+                    let mut scratch = Scratch::new(
+                        &mut parser,
+                        CmsScratch {
+                            trust: trust::Scratch {
+                                validation: &mut validation,
+                                search: &mut search,
+                                held_path: &mut held_path,
+                                revocation: &mut revocation,
+                            },
+                            signer: &mut signer,
+                            signature: &mut [],
                         },
-                        signer: &mut signer,
-                        signature: &mut [],
-                    },
-                    proof: &mut proof_workspace,
+                        &mut proof_workspace,
+                    );
                     #[cfg(tc_capability = "x509-revocation-ocsp")]
-                    card_ocsp: (case == Plain).then(|| card_ocsp(&good_response, &mut responses)),
+                    {
+                        scratch.card_ocsp =
+                            (case == Plain).then(|| card_ocsp(&good_response, &mut responses));
+                    }
+                    scratch
                 },
                 Execution {
                     signature_work: &mut SignatureBudget::new(MAX_WORK),

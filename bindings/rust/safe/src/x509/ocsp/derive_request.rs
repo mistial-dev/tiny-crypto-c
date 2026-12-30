@@ -10,6 +10,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Issuer-name and issuer-key hash used in the request's CertID.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CertIdHash {
     #[cfg(tc_capability = "x509-ocsp-request-from-certificate-sha1")]
     /// Hash the issuer name and public key with SHA-1.

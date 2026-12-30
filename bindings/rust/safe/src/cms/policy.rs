@@ -6,6 +6,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Framing and ordering rules for the signedAttrs field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum AttributeEncoding {
     /// RFC 5652 framing with DER SET OF ordering.
     #[cfg(any(
@@ -111,6 +112,7 @@ impl AttributePolicy {
 /// Framing of the encoded SignerInfo.
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SignerEncoding {
     /// Require canonical DER encoding.
     Der,

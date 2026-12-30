@@ -20,6 +20,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Trust inputs and evidence. The contexts must agree on evaluation time.
 /// The card policy uses native per-slot purposes. Leave its required EKU unset.
+#[non_exhaustive]
 pub struct Request<'a> {
     /// Credential profile used to interpret this record.
     pub profile: Profile,

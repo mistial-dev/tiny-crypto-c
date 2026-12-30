@@ -64,6 +64,7 @@ const FINGERPRINT: u16 = 0x6010;
 const FACE: u16 = 0x6030;
 
 /// Separate caller-owned buffers for card responses and larger decoded data.
+#[non_exhaustive]
 pub struct Reads<'input, 'temporary> {
     /// Storage for the authentication certificate read from the card.
     pub certificate: &'input mut [u8],
@@ -82,6 +83,30 @@ pub struct Reads<'input, 'temporary> {
     /// Reused for each additional mapped object. Size for the largest requested
     /// response, including framing.
     pub mapped: &'temporary mut [u8],
+}
+
+impl<'input, 'temporary> Reads<'input, 'temporary> {
+    /// Supply the storage every transaction needs. Set `piv_authentication`
+    /// to require 9A.
+    pub fn new(
+        certificate: &'input mut [u8],
+        decoded_certificate: &'input mut [u8],
+        chuid: &'input mut [u8],
+        security: &'input mut [u8],
+        joined_lds: &'input mut [u8],
+        mapped: &'temporary mut [u8],
+    ) -> Self {
+        Self {
+            certificate,
+            decoded_certificate,
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            piv_authentication: None,
+            chuid,
+            security,
+            joined_lds,
+            mapped,
+        }
+    }
 }
 
 /// Read inputs for one Federal PIV transaction. Plain [Reads] select the
@@ -121,6 +146,7 @@ impl<'input, 'temporary> Reads<'input, 'temporary> {
 /// Each supplied buffer requires the corresponding signed CBEFF object.
 #[cfg(tc_federal_biometric)]
 #[derive(Default)]
+#[non_exhaustive]
 pub struct BiometricReads<'input> {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
     /// Optional storage for fingerprint records.
@@ -175,6 +201,7 @@ impl<'input> BiometricBuffer<'input> {
 
 /// Request 9A trust and proof during the same transaction as 9E.
 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+#[non_exhaustive]
 pub struct PivAuthentication<'input> {
     /// Use the same evaluation time as the Federal transaction. Any required
     /// purpose and revocation policy apply to this certificate's own path.
@@ -188,9 +215,37 @@ pub struct PivAuthentication<'input> {
     pub decoded_certificate: &'input mut [u8],
 }
 
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+impl<'input> PivAuthentication<'input> {
+    /// Require 9A under this trust context with the default RSA padding.
+    pub fn new(
+        trust: &'input Context<'input>,
+        response: &'input mut [u8],
+        decoded_certificate: &'input mut [u8],
+    ) -> Self {
+        Self {
+            trust,
+            #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+            rsa_padding: default_rsa_padding(),
+            response,
+            decoded_certificate,
+        }
+    }
+}
+
+/// The padding a key proof policy starts with.
+#[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+fn default_rsa_padding() -> RsaPadding {
+    #[cfg(tc_piv_key_proof_rsa_v15)]
+    return RsaPadding::Pkcs1v15;
+    #[cfg(not(tc_piv_key_proof_rsa_v15))]
+    RsaPadding::Pss
+}
+
 /// Optional OCSP inputs for the separately validated key certificates.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 #[derive(Default)]
+#[non_exhaustive]
 pub struct CertificateOcsp<'der, 'scratch> {
     /// Response and descriptor storage for the 9E path.
     pub card_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
@@ -200,6 +255,7 @@ pub struct CertificateOcsp<'der, 'scratch> {
 }
 
 /// Separate trust contexts for card certificates and content signers.
+#[non_exhaustive]
 pub struct Policy<'input> {
     /// Trust context for the card's authentication certificates.
     pub card: &'input Context<'input>,
@@ -210,6 +266,23 @@ pub struct Policy<'input> {
     #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
     /// Padding mode for the RSA signature.
     pub rsa_padding: RsaPadding,
+}
+
+impl<'input> Policy<'input> {
+    /// Combine the trust contexts and CMS rules with the default RSA padding.
+    pub fn new(
+        card: &'input Context<'input>,
+        content: &'input Context<'input>,
+        cms: CmsOptions,
+    ) -> Self {
+        Self {
+            card,
+            content,
+            cms,
+            #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+            rsa_padding: default_rsa_padding(),
+        }
+    }
 }
 
 /// Caller-owned workspaces shared by the checks.
@@ -252,6 +325,7 @@ pub struct Execution<'a, Random, Clock> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage of the credential check that reported an error.
+#[non_exhaustive]
 pub enum Check {
     /// Read the evaluation time from the caller's clock.
     Time,
@@ -271,6 +345,7 @@ pub enum Check {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage and underlying reason for a failed credential authentication.
+#[non_exhaustive]
 pub enum AuthenticationError {
     /// Communication or application selection failed.
     Link(CardError),

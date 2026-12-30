@@ -53,6 +53,7 @@ impl<'a> FingerprintRecord<'a> {
 /// Facial record format rules for the source card.
 #[cfg(tc_piv_face)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FaceProfile {
     /// Full Frontal PIV images at least 421 pixels wide.
     #[cfg(tc_capability = "piv-object-face")]

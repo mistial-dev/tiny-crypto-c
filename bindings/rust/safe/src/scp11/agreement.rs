@@ -8,6 +8,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Local endpoint for the two SCP11 key-agreement operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum AgreementRole {
     #[cfg(tc_capability = "scp11-host-core")]
     /// Host side of the exchange.

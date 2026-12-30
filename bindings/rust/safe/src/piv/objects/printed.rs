@@ -8,6 +8,7 @@ use tiny_crypto_c_sys as ffi;
 
 /// Field rules for the source application.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Profile {
     /// PIV Printed Information under SP 800-73-5 Part 1, Table 15.
     #[cfg(tc_capability = "piv-object-printed")]

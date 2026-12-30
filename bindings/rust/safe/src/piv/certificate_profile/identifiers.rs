@@ -12,6 +12,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Select the slot and identifier requirements at the application boundary.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum IdentifierRules<'a> {
     /// Strict 9E card profile. TWIC NEXGEN requires a FASC-N-derived UUID.
     CardAuthentication(Profile),
