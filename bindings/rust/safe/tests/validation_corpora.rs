@@ -271,7 +271,7 @@ fn directory_string_comparisons() {
     let (mut matched, mut different, mut invalid) = (0, 0, 0);
     cases("names", 27_023 + 16_992, |row| {
         let expected = match row.get(2) {
-            Some(Value::Bool(matched)) => Ok(*matched),
+            Some(Value::Bool(matched)) => Ok(tiny_crypto_rust::Verdict::from_bool(*matched)),
             Some(Value::Null) => Err(Error::Invalid),
             _ => panic!("missing or invalid name verdict: {row}"),
         };
@@ -285,8 +285,8 @@ fn directory_string_comparisons() {
         );
         assert_eq!(result, expected, "{row}");
         match result {
-            Ok(true) => matched += 1,
-            Ok(false) => different += 1,
+            Ok(tiny_crypto_rust::Verdict::Pass) => matched += 1,
+            Ok(tiny_crypto_rust::Verdict::Fail) => different += 1,
             Err(Error::Invalid) => invalid += 1,
             Err(error) => panic!("{row}: {error}"),
         }

@@ -390,6 +390,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     }
 
     /// Check that the live session authenticated this exact CVC.
+    #[must_use]
     pub fn peer_matches(&self, certificate: &[u8]) -> bool {
         // SAFETY: The secure binding keeps the peer live for the certificate comparison.
         unsafe {

@@ -55,6 +55,7 @@ pub enum NonceMode {
     Optional,
 }
 
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Status asserted for the queried certificate by the verified responder.
 pub enum CertificateStatus {
@@ -76,6 +77,7 @@ pub enum CertificateStatus {
 }
 
 /// An authenticated and fresh OCSP answer for the requested certificate.
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VerifiedResponse<'a> {
     /// Certificate status asserted by the OCSP responder.

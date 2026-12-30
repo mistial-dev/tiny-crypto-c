@@ -104,14 +104,11 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         check(unsafe { ffi::TC_FFI_piv_link_unsecure(&self.native()) })
     }
 
-    /// Compare the complete card CVC with the authenticated peer.
-    pub fn sm_peer_matches(&mut self, certificate: &[u8]) -> Result<bool, Error> {
+    /// Require that the complete card CVC is the authenticated peer. A
+    /// different CVC returns an error.
+    pub fn sm_peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
         // SAFETY: The link is exclusive and the certificate is borrowed only for this check.
-        match unsafe { ffi::TC_FFI_piv_link_sm_peer_matches(&self.native(), span(certificate)) } {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_INVALID => Ok(false),
-            status => Err(Error(status)),
-        }
+        check(unsafe { ffi::TC_FFI_piv_link_sm_peer_matches(&self.native(), span(certificate)) })
     }
 
     /// Read the selected application's policy and keep it for this session only.

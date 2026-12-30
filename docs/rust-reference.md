@@ -1203,7 +1203,7 @@ applicable revocation policy before relying on the certificate.
 
 With `x509-certificate-read`, add only the checks you use.
 
-- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive.
+- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive and the answer is a `Verdict`.
 - `x509-name-equal` and `x509-signature-certificate` enable `x509::check_issuer`.
   Pass the issuer's complete DER Name, public key and a verifier closure. The
   name comparison and signature share a `SignatureBudget`. A name mismatch

@@ -922,7 +922,14 @@ macro_rules! gcm_vector {
 
                 let mut short_output = [0xa5; 15];
                 assert_eq!(
-                    key.open_short_tag_into(nonce, &[], &ciphertext, &mut short_output, &short, four),
+                    key.open_short_tag_into(
+                        nonce,
+                        &[],
+                        &ciphertext,
+                        &mut short_output,
+                        &short,
+                        four
+                    ),
                     Err(Error::Limit)
                 );
                 assert_eq!(short_output, [0xa5; 15]);
@@ -1978,8 +1985,15 @@ macro_rules! eax_vector {
 
                 let mut output = [0xa5; LEN + 1];
                 let full = Tag::from_bytes(&tag).unwrap();
-                key.open_into(&nonce, &aad, &ciphertext, &mut output, &full, TagLength::FULL)
-                    .unwrap();
+                key.open_into(
+                    &nonce,
+                    &aad,
+                    &ciphertext,
+                    &mut output,
+                    &full,
+                    TagLength::FULL,
+                )
+                .unwrap();
                 assert_eq!(&output[..LEN], plaintext);
                 assert_eq!(output[LEN], 0xa5);
 
@@ -2002,7 +2016,14 @@ macro_rules! eax_vector {
 
                 let mut small = [0xa5; LEN - 1];
                 assert_eq!(
-                    key.open_into(&nonce, &aad, &ciphertext, &mut small, &full, TagLength::FULL),
+                    key.open_into(
+                        &nonce,
+                        &aad,
+                        &ciphertext,
+                        &mut small,
+                        &full,
+                        TagLength::FULL
+                    ),
                     Err(Error::Limit)
                 );
                 assert_eq!(small, [0xa5; LEN - 1]);

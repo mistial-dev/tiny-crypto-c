@@ -74,11 +74,17 @@ fn certificate_validity_includes_both_endpoints() {
     let der = certificate(1);
     let mut scratch = CertificateWorkspace::<12, 1>::new();
     let cert = read_certificate(&der, LIMITS, &mut scratch).unwrap();
-    assert_eq!(cert.valid_at(cert.not_before()), Ok(true));
-    assert_eq!(cert.valid_at(cert.not_after()), Ok(true));
+    assert_eq!(
+        cert.valid_at(cert.not_before()),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        cert.valid_at(cert.not_after()),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
     assert_eq!(
         cert.valid_at(UtcTime::new(2030, 1, 1, 0, 0, 1).unwrap()),
-        Ok(false)
+        Ok(tiny_crypto_rust::Verdict::Fail)
     );
 }
 
@@ -164,8 +170,14 @@ fn certificate_name_constraints_check_subject_and_limits() {
         )
     };
     let subtree = [b"\x30\x16\xa4\x14".as_slice(), cert.subject()].concat();
-    assert_eq!(check(&subtree, &[], 10_000), Ok(true));
-    assert_eq!(check(&[], &subtree, 10_000), Ok(false));
+    assert_eq!(
+        check(&subtree, &[], 10_000),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        check(&[], &subtree, 10_000),
+        Ok(tiny_crypto_rust::Verdict::Fail)
+    );
     assert_eq!(check(&subtree, &[], 0), Err(Error::Limit));
     assert_eq!(check(&subtree[..3], &[], 10_000), Err(Error::Invalid));
 }
@@ -212,7 +224,7 @@ fn certificate_name_constraints_reach_dns_subject_alternative_names() {
                 &mut names,
                 &mut 100_000,
             ),
-            Ok(expected)
+            Ok(tiny_crypto_rust::Verdict::from_bool(expected))
         );
     }
 }

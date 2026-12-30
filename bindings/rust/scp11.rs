@@ -342,10 +342,11 @@ impl<'a> Transcript<'a> {
         Ok(tag)
     }
 
-    /// Return false for an invalid transcript or mismatched receipt.
-    pub fn verify_receipt(&self, key: &[u8], response: &[u8]) -> Result<bool, Error> {
+    /// Verify the card receipt. An invalid transcript or a mismatched receipt
+    /// returns an error.
+    pub fn verify_receipt(&self, key: &[u8], response: &[u8]) -> Result<(), Error> {
         // SAFETY: All inputs stay live and the call writes nothing through them.
-        let status = unsafe {
+        check(unsafe {
             ffi::TC_FFI_scp11_receipt_verify(
                 self.curve as u32,
                 self.key_version,
@@ -353,12 +354,7 @@ impl<'a> Transcript<'a> {
                 span(key),
                 span(response),
             )
-        };
-        match status {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_INVALID => Ok(false),
-            other => Err(Error(other)),
-        }
+        })
     }
 }
 

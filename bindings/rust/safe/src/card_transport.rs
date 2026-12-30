@@ -141,8 +141,7 @@ impl Exchange {
                 let command =
                     unsafe { core::slice::from_raw_parts(send.command.data, send.command.length) };
                 // SAFETY: The response window is exclusively lent until the transport returns.
-                let output =
-                    unsafe { response_window(send.response.data, send.response.capacity) };
+                let output = unsafe { response_window(send.response.data, send.response.capacity) };
                 transport
                     .exchange(command, output)
                     .map_err(|_| sys::TC_result_TC_RESULT_ERROR)?

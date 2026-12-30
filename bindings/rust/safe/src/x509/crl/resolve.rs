@@ -261,6 +261,7 @@ pub struct Scratch<
 }
 
 /// An authenticated revocation decision for a validated path.
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     /// Every path member has complete reason coverage.

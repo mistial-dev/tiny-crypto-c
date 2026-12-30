@@ -63,6 +63,35 @@ pub use tiny_crypto_c_sys::{
 #[cfg(tc_aes_hardware_ghash)]
 mod ghash_provider;
 
+/// The answer to a yes-or-no security check.
+///
+/// An `Ok` result only reports that the check ran, so read the verdict.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "the check ran and may still have answered Fail"]
+pub enum Verdict {
+    /// The checked property holds.
+    Pass,
+    /// The checked property does not hold.
+    Fail,
+}
+
+impl Verdict {
+    /// The verdict for a checked property.
+    pub const fn from_bool(holds: bool) -> Self {
+        if holds {
+            Self::Pass
+        } else {
+            Self::Fail
+        }
+    }
+
+    /// Whether the checked property holds.
+    #[must_use]
+    pub const fn passed(self) -> bool {
+        matches!(self, Self::Pass)
+    }
+}
+
 /// Errors reported by safe operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]

@@ -126,11 +126,11 @@ impl<'der> Certificate<'der> {
         tc_capability = "x509-time-valid-at",
         tc_capability = "x509-certificate-read"
     ))]
-    pub fn valid_at(&self, at: UtcTime) -> Result<bool, Error> {
+    pub fn valid_at(&self, at: UtcTime) -> Result<crate::Verdict, Error> {
         let mut valid = 0;
         // SAFETY: The certificate and instant stay borrowed while C updates the local flag.
         crate::status(unsafe { sys::TC_X509_valid_at(&self.native(), &at.native(), &mut valid) })?;
-        Ok(valid != 0)
+        Ok(crate::Verdict::from_bool(valid != 0))
     }
 
     /// Return the version number from the certificate.

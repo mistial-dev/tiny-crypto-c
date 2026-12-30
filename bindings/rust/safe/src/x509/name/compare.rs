@@ -67,7 +67,7 @@ pub fn equal(
     limits: Limits,
     workspace: &mut NameWorkspace<'_>,
     work: &mut usize,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     let mut matched = 0;
     // SAFETY: Both names stay readable while the workspace and comparison flag are exclusive.
     status(unsafe {
@@ -80,7 +80,7 @@ pub fn equal(
             &mut matched,
         )
     })?;
-    Ok(matched != 0)
+    Ok(crate::Verdict::from_bool(matched != 0))
 }
 
 /// Check if a complete DER Name is within a subtree given as a complete DER Name.
@@ -93,7 +93,7 @@ pub fn within(
     limits: Limits,
     workspace: &mut NameWorkspace<'_>,
     work: &mut usize,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     let mut matched = 0;
     // SAFETY: The name and subtree remain borrowed separately from comparison scratch.
     status(unsafe {
@@ -106,7 +106,7 @@ pub fn within(
             &mut matched,
         )
     })?;
-    Ok(matched != 0)
+    Ok(crate::Verdict::from_bool(matched != 0))
 }
 
 #[cfg(any(
@@ -139,7 +139,7 @@ pub fn general_within(
     limits: Limits,
     workspace: Option<&mut NameWorkspace<'_>>,
     work: &mut usize,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     let workspace = workspace.map(NameWorkspace::native);
     let name = general_value(name);
     let subtree = sys::TC_X509_general_subtree {
@@ -162,7 +162,7 @@ pub fn general_within(
             &mut matched,
         )
     })?;
-    Ok(matched != 0)
+    Ok(crate::Verdict::from_bool(matched != 0))
 }
 
 /// The permitted and excluded GeneralSubtrees contents from one issuer.
@@ -202,7 +202,7 @@ pub fn check_constraints<const N: usize>(
     frames: &mut Frames<N>,
     workspace: Option<&mut NameWorkspace<'_>>,
     work: &mut usize,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     check_with_scratch(
         constraints,
         frames,
@@ -236,7 +236,7 @@ pub fn check_certificate_names<const N: usize>(
     frames: &mut Frames<N>,
     workspace: &mut NameWorkspace<'_>,
     work: &mut usize,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     check_with_scratch(
         constraints,
         frames,
@@ -265,7 +265,7 @@ fn check_with_scratch<const N: usize>(
         &sys::TC_X509_constraint_workspace,
         &mut core::ffi::c_int,
     ) -> sys::TC_TLV_result,
-) -> Result<bool, Error> {
+) -> Result<crate::Verdict, Error> {
     let workspace = workspace.map(NameWorkspace::native);
     let scratch = sys::TC_X509_constraint_workspace {
         frames: frames.native(),
@@ -279,5 +279,5 @@ fn check_with_scratch<const N: usize>(
     };
     let mut permitted = 0;
     status(check(&constraints, &scratch, &mut permitted))?;
-    Ok(permitted != 0)
+    Ok(crate::Verdict::from_bool(permitted != 0))
 }

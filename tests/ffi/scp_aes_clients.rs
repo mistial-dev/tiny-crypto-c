@@ -303,9 +303,9 @@ fn check_11(enabled: bool) {
         .derive_into(&[0x3c, 0x88, 16], &mut material, &mut work)
         .unwrap();
     assert!(work < u32::MAX);
-    assert!(transcript
+    transcript
         .verify_receipt(&material[..16], &response)
-        .unwrap());
+        .unwrap();
     let receipt = curve.parse_response(&response).unwrap().receipt;
     let mut sender = transcript
         .messaging(Role::Host, Mode::S8, &material, receipt, None)

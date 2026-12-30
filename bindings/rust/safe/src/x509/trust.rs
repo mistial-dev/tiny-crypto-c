@@ -131,6 +131,7 @@ impl<'der> Authenticated<'der> {
 pub type Outcome<'der> = OutcomeFor<Authenticated<'der>>;
 
 /// A revocation decision for an authenticated object.
+#[must_use = "a rejected path is reported inside Ok"]
 #[derive(Debug)]
 pub enum OutcomeFor<Accepted> {
     /// The path passed and the configured evidence policy allowed acceptance.

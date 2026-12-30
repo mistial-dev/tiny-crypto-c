@@ -2357,9 +2357,9 @@ fn check_scp11_transcript(enabled: bool) {
     let fields = curve.parse_response(response).unwrap();
     assert_eq!(fields.sd_public, point);
     assert_eq!(fields.receipt, &receipt);
-    assert_eq!(tx.verify_receipt(&key, response), Ok(true));
+    assert_eq!(tx.verify_receipt(&key, response), Ok(()));
     wire[85] ^= 1;
-    assert_eq!(tx.verify_receipt(&key, &wire), Ok(false));
+    assert_eq!(tx.verify_receipt(&key, &wire), Err(Error(TC_FFI_INVALID)));
     let mut offset = usize::MAX;
     let mut size = 0;
     let mut tag = 0;
@@ -2515,7 +2515,7 @@ fn check_piv_secure() {
     assert_eq!(peer.certificate, records[1]);
     assert_eq!(peer.nonce, records[2]);
     assert_eq!(peer.cryptogram.as_slice(), records[3]);
-    assert!(!link.sm_peer_matches(peer.certificate).unwrap());
+    assert!(link.sm_peer_matches(peer.certificate).is_err());
     let signer =
         std::fs::read(root.join("vci_trust_anchors/card-2-direct/content-signing-certificate.der"))
             .unwrap();
@@ -2612,8 +2612,8 @@ fn check_piv_sm(full: bool) {
                 .finish(peer(confirmation.as_slice().try_into().unwrap()), point)
                 .unwrap();
             assert_eq!(session.state(), Ok(State::Ready));
-            assert_eq!(session.peer_matches(cvc), Ok(true));
-            assert_eq!(session.peer_matches(&cvc[1..]), Ok(false));
+            assert_eq!(session.peer_matches(cvc), Ok(()));
+            assert!(session.peer_matches(&cvc[1..]).is_err());
         };
         let empty = Frame {
             prefix: &[0x0c, 0x20, 0, 0x80, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],

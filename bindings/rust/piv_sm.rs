@@ -171,14 +171,11 @@ impl Session {
         })
     }
 
-    /// Check whether this exact certificate is bound to the live exchange.
-    pub fn peer_matches(&mut self, certificate: &[u8]) -> Result<bool, Error> {
+    /// Require that this exact certificate is bound to the live exchange. A
+    /// different certificate returns an error.
+    pub fn peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
         // SAFETY: The input remains live and disjoint from the session.
-        match unsafe { ffi::TC_FFI_piv_sm_peer_matches(&self.native(), span(certificate)) } {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_INVALID => Ok(false),
-            status => Err(Error(status)),
-        }
+        check(unsafe { ffi::TC_FFI_piv_sm_peer_matches(&self.native(), span(certificate)) })
     }
 
     /// Protect one command. Reserve [`ciphertext_size`] bytes. The returned

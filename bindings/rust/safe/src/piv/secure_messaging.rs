@@ -396,6 +396,7 @@ impl<'s> Session<'s> {
     }
 
     /// Compare a candidate CVC against the exact certificate bound to this session.
+    #[must_use]
     pub fn peer_matches(&self, certificate: &[u8]) -> bool {
         // SAFETY: both inputs remain live for the call.
         unsafe {
