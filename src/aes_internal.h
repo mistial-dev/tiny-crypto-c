@@ -174,6 +174,22 @@ static inline int tc_aes_text_ok(TC_bytes input, TC_buffer output)
          ((const void*)input.data == (const void*)output.data ||
           tc_internal_ranges_disjoint(input.data, input.length, output.data, input.length));
 }
+
+/*
+ * Argument policy shared by the one-shot AEAD modes. The key, nonce and AAD
+ * spans are valid, the key is present, the text buffers pass tc_aes_text_ok,
+ * and the tag storage is present and disjoint from the text output. Key
+ * widths, nonce lengths, tag lengths and packet limits are mode rules.
+ */
+static inline int tc_aes_aead_args_ok(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes input,
+                                      TC_buffer output, TC_bytes tag)
+{
+  return key.data != NULL && tc_internal_span_valid(key.data, key.length) &&
+         tc_internal_span_valid(nonce.data, nonce.length) &&
+         tc_internal_span_valid(aad.data, aad.length) && tag.data != NULL &&
+         tc_internal_span_valid(tag.data, tag.length) && tc_aes_text_ok(input, output) &&
+         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length);
+}
 #endif
 
 #endif

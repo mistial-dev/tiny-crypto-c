@@ -354,14 +354,12 @@ static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, T
                                       TC_buffer output, TC_bytes tag, int short_tag,
                                       unsigned widths)
 {
-  return key.data != NULL && TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL &&
-         iv.length != 0 && tc_internal_span_valid(aad.data, aad.length) && tag.data != NULL &&
+  return tc_aes_aead_args_ok(key, iv, aad, input, output, tag) &&
+         TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL && iv.length != 0 &&
          tc_aes_gcm_tag_class(tag.length) == short_tag &&
          tc_aes_gcm_length_is_valid(0, iv.length, TC_AES_GCM_MAX_IV_BYTES) &&
          tc_aes_gcm_length_is_valid(0, aad.length, TC_AES_GCM_MAX_AAD_BYTES) &&
          tc_aes_gcm_length_is_valid(0, input.length, TC_AES_GCM_MAX_PLAINTEXT_BYTES) &&
-         tc_aes_text_ok(input, output) &&
-         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length) &&
          tc_aes_gcm_packet_lengths_ok(tag.length, (uint64_t)aad.length, (uint64_t)input.length, 0);
 }
 

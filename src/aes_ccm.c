@@ -91,11 +91,9 @@ typedef struct {
 static int tc_aes_ccm_inputs_valid(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes input,
                                    TC_buffer output, TC_bytes tag)
 {
-  return tc_internal_span_valid(key.data, key.length) && nonce.data && tag.data &&
-         tc_internal_span_valid(aad.data, aad.length) && tc_aes_text_ok(input, output) &&
+  return tc_aes_aead_args_ok(key, nonce, aad, input, output, tag) && nonce.data &&
          nonce.length >= TC_AES_CCM_MIN_NONCE_LEN && nonce.length <= TC_AES_CCM_MAX_NONCE_LEN &&
-         tc_aes_ccm_payload_length_is_valid(nonce.length, input.length) &&
-         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length);
+         tc_aes_ccm_payload_length_is_valid(nonce.length, input.length);
 }
 
 static TC_status tc_aes_ccm_start(tc_aes_ccm_packet* packet, uint8_t* schedule, TC_bytes key,

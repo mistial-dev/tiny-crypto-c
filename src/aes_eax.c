@@ -69,12 +69,9 @@ static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonc
   TC_status status = TC_ERROR;
   uint8_t i;
 
-  if (key.data == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
-      !tc_internal_span_valid(aad.data, aad.length) || !tc_aes_text_ok(input_span, output_span) ||
-      (expected_tag == NULL && output_tag == NULL) || tag_len == 0 || tag_len > TC_AES_BLOCKLEN ||
-      !tc_internal_ranges_disjoint(output, input_len,
-                                   decrypt ? (const void*)expected_tag : (const void*)output_tag,
-                                   tag_len))
+  const TC_bytes tag = {decrypt ? expected_tag : output_tag, tag_len};
+  if (!tc_aes_aead_args_ok(key, nonce, aad, input_span, output_span, tag) || tag_len == 0 ||
+      tag_len > TC_AES_BLOCKLEN)
     return TC_ERROR;
 
   if (tc_aes_expand_variable(schedule, key) != TC_OK)
@@ -212,11 +209,9 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   uint8_t i;
   TC_status status = TC_ERROR;
 
-  if (key.data == NULL || !tc_internal_span_valid(cleartext.data, cleartext.length) ||
-      !tc_aes_text_ok(input_span, output_span) || (expected_tag == NULL && output_tag == NULL) ||
-      !tc_internal_ranges_disjoint(output, input_len,
-                                   decrypt ? (const void*)expected_tag : (const void*)output_tag,
-                                   TC_AES_EAX_PRIME_TAG_LEN))
+  const TC_bytes tag = {decrypt ? expected_tag : output_tag, TC_AES_EAX_PRIME_TAG_LEN};
+  /* The cleartext string is both the nonce and the header. */
+  if (!tc_aes_aead_args_ok(key, (TC_bytes){NULL, 0}, cleartext, input_span, output_span, tag))
     return TC_ERROR;
 
   if (tc_aes_expand_variable(schedule, key) != TC_OK)
