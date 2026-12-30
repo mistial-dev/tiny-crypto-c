@@ -95,17 +95,17 @@ crate::opaque_debug!([const N: usize] Key<N>, Key);
 super::cmac_engine! {
     cfg: (tc_aes_cmac_generate_oneshot, tc_aes_cmac_generate_stream, tc_aes_cmac_verify),
     tag_bytes: 16,
-    context: TC_AES_CMAC_ctx,
+    context: sys::TC_AES_CMAC_ctx,
     functions: {
-        generate: TC_AES_CMAC,
-        short_tag: TC_AES_CMAC_short_tag,
-        verify_tag: TC_AES_CMAC_verify,
-        verify_short_tag: TC_AES_CMAC_verify_short_tag,
-        init: TC_AES_CMAC_init,
-        set_iv: TC_AES_CMAC_set_iv,
-        update: TC_AES_CMAC_update,
-        finish: TC_AES_CMAC_final,
-        clear: TC_AES_CMAC_ctx_clear,
+        generate: sys::TC_AES_CMAC,
+        short_tag: sys::TC_AES_CMAC_short_tag,
+        verify_tag: sys::TC_AES_CMAC_verify,
+        verify_short_tag: sys::TC_AES_CMAC_verify_short_tag,
+        init: sys::TC_AES_CMAC_init,
+        set_iv: sys::TC_AES_CMAC_set_iv,
+        update: sys::TC_AES_CMAC_update,
+        finish: sys::TC_AES_CMAC_final,
+        clear: sys::TC_AES_CMAC_ctx_clear,
     }
 }
 

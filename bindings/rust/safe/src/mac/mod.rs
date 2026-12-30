@@ -173,26 +173,26 @@ macro_rules! cmac_engine {
     (
         cfg: ($oneshot:meta, $stream:meta, $verify:meta),
         tag_bytes: $tag_bytes:literal,
-        context: $context:ident,
+        context: $context:ty,
         functions: {
-            generate: $generate:ident,
-            short_tag: $short_tag:ident,
-            verify_tag: $verify_tag:ident,
-            verify_short_tag: $verify_short_tag:ident,
-            init: $init:ident,
-            set_iv: $set_iv:ident,
-            update: $update:ident,
-            finish: $finish:ident,
-            clear: $clear:ident,
+            generate: $generate:path,
+            short_tag: $short_tag:path,
+            verify_tag: $verify_tag:path,
+            verify_short_tag: $verify_short_tag:path,
+            init: $init:path,
+            set_iv: $set_iv:path,
+            update: $update:path,
+            finish: $finish:path,
+            clear: $clear:path,
         }
     ) => {
         #[cfg($oneshot)]
         fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Result<(), Error> {
             cmac_tag_length(tag.len(), MIN_TAG_BYTES, $tag_bytes, short)?;
             let operation = if short {
-                sys::$short_tag
+                $short_tag
             } else {
-                sys::$generate
+                $generate
             };
             // SAFETY: Key and message are readable for this call and separate from the output.
             status(unsafe { operation(crate::span(key), crate::span(message), crate::buffer(tag)) })
@@ -202,9 +202,9 @@ macro_rules! cmac_engine {
         fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Error> {
             cmac_tag_length(tag.len(), MIN_TAG_BYTES, $tag_bytes, short)?;
             let operation = if short {
-                sys::$verify_short_tag
+                $verify_short_tag
             } else {
-                sys::$verify_tag
+                $verify_tag
             };
             // SAFETY: The three input slices remain readable during the native comparison.
             status(unsafe { operation(crate::span(key), crate::span(message), crate::span(tag)) })
@@ -213,7 +213,7 @@ macro_rules! cmac_engine {
         /// An incremental authenticator. Finishing consumes the stream and returns a
         /// full tag. Dropping the stream clears the expanded key and buffered state.
         #[cfg($stream)]
-        pub struct Authenticator(sys::$context);
+        pub struct Authenticator($context);
 
         #[cfg($stream)]
         crate::opaque_debug!([] Authenticator, Authenticator);
@@ -226,7 +226,7 @@ macro_rules! cmac_engine {
             fn new(key: &[u8]) -> Result<Self, Error> {
                 let mut state = core::mem::MaybeUninit::zeroed();
                 // SAFETY: The key remains readable and disjoint from the fresh context.
-                status(unsafe { sys::$init(state.as_mut_ptr(), crate::span(key)) })?;
+                status(unsafe { $init(state.as_mut_ptr(), crate::span(key)) })?;
                 // SAFETY: The keyed CMAC initializer returned success.
                 Ok(Self(unsafe { crate::take_keyed(&mut state) }))
             }
@@ -238,20 +238,20 @@ macro_rules! cmac_engine {
             /// separate.
             pub fn set_chaining_value(&mut self, value: &[u8; $tag_bytes]) -> Result<(), Error> {
                 // SAFETY: The chaining block is readable and separate from the exclusive state.
-                status(unsafe { sys::$set_iv(&mut self.0, crate::span(value)) })
+                status(unsafe { $set_iv(&mut self.0, crate::span(value)) })
             }
 
             /// Absorb the next piece of the message.
             pub fn update(&mut self, message: &[u8]) -> Result<(), Error> {
                 // SAFETY: The input slice cannot overlap the exclusive stream.
-                status(unsafe { sys::$update(&mut self.0, crate::span(message)) })
+                status(unsafe { $update(&mut self.0, crate::span(message)) })
             }
 
             /// Return the full tag and clear the state.
             pub fn finalize(mut self) -> Result<Tag, Error> {
                 let mut tag = [0; $tag_bytes];
                 // SAFETY: The stack output has full tag capacity and is separate from the state.
-                status(unsafe { sys::$finish(&mut self.0, crate::buffer(&mut tag)) })?;
+                status(unsafe { $finish(&mut self.0, crate::buffer(&mut tag)) })?;
                 Ok(tag)
             }
 
@@ -275,7 +275,7 @@ macro_rules! cmac_engine {
         impl Drop for Authenticator {
             fn drop(&mut self) {
                 // SAFETY: The stream owns the native state.
-                unsafe { sys::$clear(&mut self.0) }
+                unsafe { $clear(&mut self.0) }
             }
         }
     };
