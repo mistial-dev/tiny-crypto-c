@@ -41,7 +41,7 @@ TC_DRBG_result tc_drbg_ctr_parameters(uint8_t key_bytes, int derivation_function
 
 static uint8_t rounds(const TC_DRBG* drbg)
 {
-  return (uint8_t)(drbg->key_bytes / 4u + 6u);
+  return tc_aes_round_count(drbg->key_bytes);
 }
 
 static int encrypt(const TC_DRBG* drbg, const uint8_t* key, uint8_t block[BLOCK])
