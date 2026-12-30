@@ -881,6 +881,10 @@ def _native_error(status, operation="native operation", *, output_limit=False):
         return OverflowError(f"{operation} resource limit exceeded")
     if status == Status.UNSUPPORTED:
         return NotImplementedError(f"{operation} unavailable in this build")
+    if status == Status.STATE:
+        return NativeError(f"wrong state for {operation}")
+    if status == Status.ENTROPY:
+        return NativeError(f"{operation} entropy source failed")
     return NativeError(f"{operation} failed with status {status}")
 
 
@@ -890,7 +894,10 @@ def _check(status, operation="native operation"):
 
 
 def _check_lengths(status, operation):
-    """Check an operation whose native ERROR status reports a rejected argument length."""
+    """Check a one-shot AEAD call.
+
+    Builds with hardware AES report a rejected length with ERROR. Software builds report ARGUMENT.
+    """
     if status == Status.ERROR:
         raise ValueError(f"invalid {operation} key, nonce, tag or input length")
     _check(status, operation)

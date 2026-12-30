@@ -31,6 +31,7 @@ from tiny_crypto_scp03 import _key_signatures
 
 SHA256, P192, P256, P384 = 3, 192, 256, 384
 OK, ARGUMENT, LIMIT, UNSUPPORTED, INVALID = range(5)
+STATE = 6
 LIBRARY_NAME = "tiny-crypto-c-ffi"
 CLIENTS = Path(__file__).resolve().parent
 
@@ -6272,7 +6273,7 @@ def check_tdea_python(path, full):
                 changed = protected[:-1] + bytes([protected[-1] ^ 1])
                 rejected(lambda: card.unprotect_command(changed), INVALID)
                 host.abort()
-                rejected(lambda: host.protect_command(command), ARGUMENT)
+                rejected(lambda: host.protect_command(command), STATE)
         host.close()
         try:
             host.protect_command(command)
