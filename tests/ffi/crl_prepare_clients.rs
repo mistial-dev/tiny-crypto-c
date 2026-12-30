@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::host::{
-    ffi::{TC_FFI_INVALID, TC_FFI_IO, TC_FFI_UNSUPPORTED},
+    ffi::{TC_FFI_ARGUMENT, TC_FFI_INVALID, TC_FFI_IO, TC_FFI_UNSUPPORTED},
     parse::{Error, ParseLimits},
     x509_crl_prepare::{Limits, PreparedCrl, Scan, Target},
 };
@@ -58,7 +58,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
     assert_eq!(info.digest.len(), 32);
     info.extension_policy.unwrap();
     assert!(job.match_target(0).unwrap().is_none());
-    assert_eq!(job.match_target(1).err(), unsupported);
+    assert_eq!(job.match_target(1).err(), Some(Error(TC_FFI_ARGUMENT)));
     if mode == "full" {
         job.verify_signature(spki, &mut 2000000).unwrap();
         let retained = memory.unwrap();

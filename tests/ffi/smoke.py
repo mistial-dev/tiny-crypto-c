@@ -3687,7 +3687,7 @@ def check_prepared_crl(crypto, enabled, full):
         assert info.digest == sha256(encoded[4:106]).digest()
         assert info.issuer == targets[0].issuer
         assert job.match_target(0) is None
-        rejects(NotImplementedError, job.match_target, 1)
+        rejects(ValueError, job.match_target, 1)
         if full:
             assert job.verify_signature(spki)
         else:
