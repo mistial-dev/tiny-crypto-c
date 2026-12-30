@@ -1222,23 +1222,49 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_twic_apdu_corpus COMMAND ${Python3_EXECUTABLE}
       ${PROJECT_SOURCE_DIR}/tests/twic/apdu_replay.py --check)
   endif()
+  # PC/SC headers for the card commands: a framework on macOS, pcsc-lite
+  # elsewhere, where memory locking also needs _DEFAULT_SOURCE.
+  set(tc_card_commands ${APPLE})
+  if(UNIX AND NOT APPLE)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+      pkg_check_modules(TC_PCSCLITE QUIET libpcsclite)
+    endif()
+    if(TC_PCSCLITE_FOUND)
+      set(tc_card_commands TRUE)
+    else()
+      message(STATUS "libpcsclite is missing: the card command tests are not built")
+    endif()
+  endif()
+  function(tc_use_pcsc_headers target)
+    if(NOT APPLE)
+      target_compile_definitions(${target} PRIVATE _DEFAULT_SOURCE)
+      target_include_directories(${target} SYSTEM PRIVATE ${TC_PCSCLITE_INCLUDE_DIRS})
+    endif()
+  endfunction()
+  # The transport mock declares the macOS PC/SC types.
   if(APPLE)
     tc_add_c_test(test_twic_pcsc tiny-crypto-c-test-twic-cipher
       tests/twic/pcsc.c examples/credential_pcsc.c)
+  endif()
+  if(tc_card_commands)
     add_library(test_credential_command_entry OBJECT examples/credential_check.c)
     target_link_libraries(test_credential_command_entry PRIVATE tiny-crypto-c-test-pki-native)
     target_compile_definitions(test_credential_command_entry PRIVATE
       main=example_credential_main setrlimit=example_test_setrlimit
       mlock=example_test_mlock munlock=example_test_munlock)
     tc_warnings(test_credential_command_entry)
+    tc_use_pcsc_headers(test_credential_command_entry)
     tc_use_test_sanitizers(test_credential_command_entry)
     tc_add_c_test(test_twic_command tiny-crypto-c-test-pki-native
       tests/twic/command.c $<TARGET_OBJECTS:test_credential_command_entry>)
+    tc_use_pcsc_headers(test_twic_command)
     # The piv_inspect command builds here for its warnings. The installed
     # consumer links and runs it.
     add_library(test_piv_inspect_main OBJECT examples/piv_inspect_main.c)
     target_link_libraries(test_piv_inspect_main PRIVATE tiny-crypto-c-test-pki-native)
     tc_warnings(test_piv_inspect_main)
+    tc_use_pcsc_headers(test_piv_inspect_main)
   endif()
   foreach(profile IN ITEMS runtime runtime_words packed fast)
     tc_add_test_library(tiny-crypto-c-test-twic-cipher-${profile}
@@ -1852,7 +1878,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_compile_definitions(test_card_authentication PRIVATE TC_ENABLE_TWIC_CCL=1)
     target_link_libraries(test_card_authentication PRIVATE OpenSSL::Crypto)
     set_property(TARGET test_card_authentication PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
-    if(APPLE)
+    if(tc_card_commands)
       find_package(ZLIB REQUIRED)
       add_library(twic_authenticate_command OBJECT examples/twic_authenticate.c)
       target_link_libraries(twic_authenticate_command PRIVATE tiny-crypto-c-test-pki-native)
@@ -1863,12 +1889,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
         fopen=example_twic_fopen)
       tc_warnings(twic_authenticate_command)
       tc_use_test_sanitizers(twic_authenticate_command)
+      tc_use_pcsc_headers(twic_authenticate_command)
       tc_add_c_test(test_twic_authenticate_command tiny-crypto-c-test-pki-native
         tests/twic/authenticate_command.c $<TARGET_OBJECTS:twic_authenticate_command>
         examples/credential_validate.c examples/credential_object.c examples/cms_reader.c examples/cms_validate.c examples/pki_input.c
         examples/x509_revocation.c
         src/twic_ccl.c)
       target_compile_definitions(test_twic_authenticate_command PRIVATE TC_ENABLE_TWIC_CCL=1)
+      tc_use_pcsc_headers(test_twic_authenticate_command)
       target_link_libraries(test_twic_authenticate_command PRIVATE OpenSSL::Crypto ${ZLIB_LIBRARIES})
       target_include_directories(test_twic_authenticate_command SYSTEM PRIVATE ${ZLIB_INCLUDE_DIRS})
       set_property(TARGET test_twic_authenticate_command PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)

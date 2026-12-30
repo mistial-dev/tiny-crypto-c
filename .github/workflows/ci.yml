@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install OpenSSL development files
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev libpcsclite-dev
       - name: Configure
         shell: bash
         run: >-
@@ -881,6 +881,19 @@ jobs:
         run: |
           export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
           bash tests/arm_sections.sh
+      - name: Cross-compile the nRF52840 adapter
+        run: |
+          export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
+          # The nRF5 SDK is not fetched here. The test headers stand in for nrf_crypto.
+          arm-none-eabi-gcc -std=c99 -mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -Werror \
+            -DTC_ENABLE_AES=1 -DTC_AES_ENABLE_CCM=1 -DTC_AES_HARDWARE_BLOCK=1 \
+            -DTC_AES_HARDWARE_CBC_ENCRYPT=1 -DTC_AES_HARDWARE_CBC_MAC=1 \
+            -DTC_AES_HARDWARE_DECRYPT_BLOCK=1 -DTC_AES_HARDWARE_CCM=1 \
+            -DTC_ENABLE_SHA256=1 -DTC_SHA256_HARDWARE_DIGEST=1 -DTC_ENABLE_SHA512=1 \
+            -DTC_SHA512_HARDWARE_DIGEST=1 -DTC_ENABLE_HMAC=1 -DTC_HMAC_SHA256_HARDWARE_DIGEST=1 \
+            -DTC_HMAC_SHA512_HARDWARE_DIGEST=1 -DTC_ENABLE_EC=1 -DTC_EC_HARDWARE_ECDH=1 \
+            -DTC_EC_HARDWARE_ECDSA_VERIFY=1 -Isrc -Itests/nrf52840 -Iports/nrf52840 \
+            -c ports/nrf52840/cc310.c -o "$RUNNER_TEMP/cc310.o"
       - name: Enforce linked flash and stack budgets
         run: |
           export AVR_CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"

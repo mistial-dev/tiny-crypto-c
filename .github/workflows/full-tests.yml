@@ -46,6 +46,11 @@ jobs:
             sudo apt-get install --no-install-recommends -y libssl-dev
           fi
           pkg-config --modversion openssl
+      - name: Install the card command and EC oracle dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libpcsclite-dev python3-cryptography
+          python3 -c 'import cryptography'
       - name: Run full ${{ matrix.suite }} suite
         # The selector probes configure their own uninstrumented Release builds.
         # Keep them on both Release compilers and run all instrumented tests.
@@ -55,6 +60,8 @@ jobs:
         run: >-
           make "${{ matrix.target }}"
           TINY_CRYPTO_TEST_OPENSSL="${{ matrix.openssl }}"
+          TINY_CRYPTO_TEST_EC_ORACLE=ON
+          CMAKE_ARGS=-DPython3_EXECUTABLE=/usr/bin/python3
 
       - name: Collect checked sanitizer results
         if: matrix.suite == 'sanitizers'

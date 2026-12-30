@@ -16,6 +16,8 @@ if(APPLE)
   find_library(PCSC_LIBRARY PCSC REQUIRED)
   target_link_libraries(piv_inspect PRIVATE ${PCSC_LIBRARY})
 elseif(UNIX)
+  # Terminal and memory controls are outside strict C99 on these systems.
+  add_compile_definitions(_DEFAULT_SOURCE)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(PCSC REQUIRED IMPORTED_TARGET libpcsclite)
   target_link_libraries(piv_inspect PRIVATE PkgConfig::PCSC)
@@ -26,7 +28,9 @@ set_target_properties(piv_inspect_flow piv_inspect PROPERTIES C_STANDARD 99
   C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 enable_testing()
 add_test(NAME piv_inspect_help COMMAND piv_inspect --help)
-add_test(NAME piv_inspect_arguments COMMAND piv_inspect)
-set_tests_properties(piv_inspect_arguments PROPERTIES WILL_FAIL TRUE)
-add_test(NAME piv_inspect_unknown_option COMMAND piv_inspect --reader x --anchor a --bogus y)
-set_tests_properties(piv_inspect_unknown_option PROPERTIES WILL_FAIL TRUE)
+add_test(NAME piv_inspect_arguments COMMAND ${CMAKE_COMMAND}
+  -DCOMMAND=$<TARGET_FILE:piv_inspect> -DEXPECTED=2
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)
+add_test(NAME piv_inspect_unknown_option COMMAND ${CMAKE_COMMAND}
+  -DCOMMAND=$<TARGET_FILE:piv_inspect> -DEXPECTED=2 "-DARGUMENTS=--reader;x;--anchor;a;--bogus;y"
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)

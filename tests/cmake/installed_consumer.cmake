@@ -172,7 +172,36 @@ run("${CMAKE_COMMAND}" --build "${BINARY_DIR}/consumer" --config Release)
 run("${CMAKE_CTEST_COMMAND}" --test-dir "${BINARY_DIR}/consumer"
   -C Release --output-on-failure)
 
-if(CMAKE_HOST_APPLE)
+# The card utilities need PC/SC: a framework on macOS, pcsc-lite elsewhere.
+set(have_pcsc ${CMAKE_HOST_APPLE})
+if(CMAKE_HOST_UNIX AND NOT CMAKE_HOST_APPLE)
+  find_program(pkg_config NAMES pkg-config)
+  if(pkg_config)
+    execute_process(COMMAND "${pkg_config}" --exists libpcsclite RESULT_VARIABLE pcsc_status)
+    if(pcsc_status EQUAL 0)
+      set(have_pcsc TRUE)
+    endif()
+  endif()
+  if(NOT have_pcsc)
+    message(STATUS "libpcsclite is missing: the card utilities are not built")
+  endif()
+endif()
+# The CMS utility as its own project.
+file(COPY "${SOURCE_DIR}/examples/cms_check.c"
+  "${SOURCE_DIR}/examples/cms_reader.c" "${SOURCE_DIR}/examples/cms_reader.h"
+  "${SOURCE_DIR}/examples/cms_validate.c" "${SOURCE_DIR}/examples/cms_validate.h"
+  "${SOURCE_DIR}/examples/x509_workspace.h"
+  "${SOURCE_DIR}/examples/pki_input.c" "${SOURCE_DIR}/examples/pki_input.h"
+  DESTINATION "${BINARY_DIR}/cms-source")
+file(COPY "${SOURCE_DIR}/examples/cms_check/" DESTINATION "${BINARY_DIR}/cms-source/cms_check")
+run("${CMAKE_COMMAND}" -S "${BINARY_DIR}/cms-source/cms_check"
+  -B "${BINARY_DIR}/cms-check-consumer" -DCMAKE_BUILD_TYPE=Release
+  "-DCMAKE_C_COMPILER=${C_COMPILER}" "-DCMAKE_PREFIX_PATH=${BINARY_DIR}/prefix")
+run("${CMAKE_COMMAND}" --build "${BINARY_DIR}/cms-check-consumer" --config Release)
+
+if(have_pcsc)
+  file(COPY "${SOURCE_DIR}/examples/expect_exit.cmake"
+    DESTINATION "${BINARY_DIR}/credential-source")
   file(COPY "${SOURCE_DIR}/examples/credential_check.c"
     "${SOURCE_DIR}/examples/twic_authenticate.c"
     "${SOURCE_DIR}/examples/credential_object.c" "${SOURCE_DIR}/examples/credential_object.h"

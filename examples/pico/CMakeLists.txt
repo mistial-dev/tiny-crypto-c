@@ -31,3 +31,8 @@ target_link_libraries(signed_image PRIVATE tiny-crypto-c pico_stdlib)
 pico_enable_stdio_uart(signed_image 1)
 pico_enable_stdio_usb(signed_image 0)
 pico_add_extra_outputs(signed_image)
+
+# Compile the hardware adapters of ports/rp2350 against the SDK.
+add_library(tiny_crypto_rp2350_ports OBJECT ../../ports/rp2350/sha256.c ../../ports/rp2350/trng.c)
+target_compile_definitions(tiny_crypto_rp2350_ports PRIVATE TC_SHA256_HARDWARE_DIGEST=1)
+target_link_libraries(tiny_crypto_rp2350_ports PRIVATE tiny-crypto-c pico_stdlib pico_sha256)
