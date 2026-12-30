@@ -135,6 +135,20 @@ pub fn content_digest<'out, const DEPTH: usize>(
 }
 
 /// Read a complete DER ContentInfo. `work` is the remaining work budget.
+///
+/// The result borrows the encoding, which has to outlive it.
+///
+/// ```compile_fail,E0597
+/// use tiny_crypto_rust::{cms::read_signed_data_der, tlv::{Frames, Limits}};
+/// let limits = Limits { max_input: 1024, max_value: 1024, max_elements: 100, max_depth: 12 };
+/// let mut frames = Frames::<12>::new();
+/// let mut work = 4096;
+/// let signed = {
+///     let encoded = [0_u8; 16];
+///     read_signed_data_der(&encoded, limits, &mut frames, &mut work)
+/// };
+/// let _ = signed;
+/// ```
 #[cfg(tc_capability = "cms-signed-data-der")]
 pub fn read_signed_data_der<'a, const N: usize>(
     encoded: &'a [u8],
