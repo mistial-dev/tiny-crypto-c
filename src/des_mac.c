@@ -259,15 +259,16 @@ static TC_status tc_des_iso9797_init(struct TC_DES_ISO9797_ctx* ctx,
       !tc_des_iso9797_selected((uint32_t)algorithm, (uint32_t)padding, key.length, operation))
     return TC_ERROR;
 
+#if TC_DES_REJECT_WEAK_KEYS
+  if (tc_des_bundle_is_rejected(key.data, key.length))
+    return TC_ERROR;
+#else
   /* Adjacent equal effective keys collapse a DES stage. */
   uint8_t degenerate = (uint8_t)tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN);
   if (key.length == TC_DES_KEYLEN_3KEY)
     degenerate |=
         (uint8_t)tc_des_keys_equal(key.data + TC_DES_KEYLEN, key.data + TC_DES_KEYLEN_2KEY);
   if (degenerate)
-    return TC_ERROR;
-#if TC_DES_REJECT_WEAK_KEYS
-  if (tc_des_bundle_is_rejected(key.data, key.length))
     return TC_ERROR;
 #endif
 
