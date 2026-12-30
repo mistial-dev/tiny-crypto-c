@@ -157,8 +157,14 @@ fn built_in_digest_verifier_uses_the_selected_curve() {
             algorithm,
             signature: &signature,
         };
+        // Each attempt charges the whole signature work, and the two above
+        // leave too little of the shared budget for a third.
         assert_eq!(
             provider.verify_digest(&signed, &key, &mut budget),
+            Err(Error::Limit)
+        );
+        assert_eq!(
+            provider.verify_digest(&signed, &key, &mut SignatureBudget::new(100_000)),
             Err(Error::Invalid)
         );
     } else {
