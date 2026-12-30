@@ -506,6 +506,37 @@ internal static unsafe partial class Program
         }
     }
 
+    // A changed command MAC is refused, publishes no plaintext and ends the card session.
+    private static void CheckScp03Rejection(Scp03Configuration configuration,
+        byte[] hostChallenge, byte[] cardChallenge)
+    {
+        byte[] wire = new byte[64], clear = new byte[64];
+        using var card = Scp03Session.BeginCard(
+            configuration, hostChallenge, cardChallenge, clear, out int cryptogramLength);
+        using var host = Scp03Session.BeginHost(
+            configuration, hostChallenge, cardChallenge, clear.AsSpan(0, cryptogramLength));
+        int count = host.WriteExternalAuthentication(0x84, 0x03, wire);
+        card.AcceptExternalAuthentication(new(0x84, 0x82, 0x03, 0), wire.AsSpan(0, count));
+        host.FinishExternalAuthentication(0x9000);
+        var header = new ApduCommandHeader(0x80, 0xca, 0x01, 0x02);
+        count = host.ProtectCommand(ref header, "command"u8, wire);
+        wire[count - 1] ^= 1;
+        Array.Clear(clear);
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            var received = header;
+            try
+            {
+                card.UnprotectCommand(ref received, wire.AsSpan(0, count), clear);
+                throw new InvalidDataException("SCP03 accepted a changed command MAC.");
+            }
+            catch (Scp03Exception) { }
+            Require(received == header && Array.TrueForAll(clear, b => b == 0),
+                "Rejected SCP03 command published output.");
+            wire[count - 1] ^= 1;
+        }
+    }
+
     private static void CheckScp03(bool enabled)
     {
         byte[] key = Convert.FromHexString("404142434445464748494a4b4c4d4e4f");
@@ -529,6 +560,8 @@ internal static unsafe partial class Program
                 return;
             }
         }
+
+        CheckScp03Rejection(configuration, hostChallenge, cardChallenge);
 
         Span<byte> protectedData = stackalloc byte[64];
         Span<byte> clearData = stackalloc byte[64];
@@ -813,6 +846,16 @@ internal static unsafe partial class Program
         wrapped[0] ^= 1;
         Require(!KeyWrap.TryUnwrap(mode, kek, wrapped, result, out written) &&
             written == 0 && Array.TrueForAll(result, b => b == 0), "Key rejection failed.");
+        wrapped[0] ^= 1;
+        byte[] otherKek = [.. kek];
+        otherKek[0] ^= 1;
+        Array.Fill(result, (byte)0xa5);
+        Require(!KeyWrap.TryUnwrap(mode, otherKek, wrapped, result, out written) &&
+            written == 0 && Array.TrueForAll(result, b => b == 0), "Accepted the wrong wrapping key.");
+        byte[] shortened = new byte[wrapped.Length - 1];
+        Array.Fill(shortened, (byte)0xa5);
+        RequireArgumentError(() => KeyWrap.Wrap(mode, kek, key, shortened));
+        Require(Array.TrueForAll(shortened, b => b == 0xa5), "Short wrap destination was written.");
     }
 
     private static void CheckPacket(AeadMode mode, bool full, bool shortTag)
@@ -839,6 +882,20 @@ internal static unsafe partial class Program
         tag[0] ^= 1;
         Require(!Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext, shortTag) &&
             Array.TrueForAll(plaintext, b => b == 0), $"{mode} failed to clear plaintext.");
+        tag[0] ^= 1;
+        ciphertext[0] ^= 1;
+        Array.Fill(plaintext, (byte)0xa5);
+        Require(!Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext, shortTag) &&
+            Array.TrueForAll(plaintext, b => b == 0), $"{mode} accepted changed ciphertext.");
+        ciphertext[0] ^= 1;
+        byte[] otherNonce = [.. nonce];
+        otherNonce[^1] ^= 1;
+        Require(!Aead.TryOpen(mode, key, otherNonce, aad, ciphertext, tag, plaintext, shortTag),
+            $"{mode} accepted another nonce.");
+        Array.Fill(plaintext, (byte)0xa5);
+        RequireArgumentError(() =>
+            Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext.AsSpan(0, 3), shortTag));
+        Require(Array.TrueForAll(plaintext, b => b == 0xa5), $"{mode} wrote a short destination.");
     }
 
     private static byte[] StreamingMessage()

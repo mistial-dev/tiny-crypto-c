@@ -107,6 +107,7 @@ internal static unsafe partial class Program
         Require(PivPairingCode.Read(pairing).SequenceEqual(pairing.AsSpan(4, 8)), "Pairing field");
         RequireArgumentError(() => PivPairingCode.Read(pairing.AsSpan(1)));
         CheckPivPinOutcomes();
+        CheckPivLinkFailures();
     }
 
     private static void CheckPivPinOutcomes()
@@ -153,6 +154,20 @@ internal static unsafe partial class Program
             }
             catch (PivRefusedException) { }
         }
+    }
+
+    private static void CheckPivLinkFailures()
+    {
+        byte[] response = new byte[512];
+        Array.Fill(response, (byte)0xa5);
+        using var link = new PivLink((_, _) => -1, 4);
+        try
+        {
+            link.Select(PivApplication.Piv, response);
+            throw new ArgumentException("A failed transport selected an application.");
+        }
+        catch (InvalidOperationException) { }
+        Require(link.Info.Application == PivApplication.None, "Failed selection changed the link.");
     }
 
     private static void CheckPivIdentifiers(byte[] card, ReadOnlySpan<byte> fascn, ReadOnlySpan<byte> guid)
