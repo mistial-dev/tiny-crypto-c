@@ -267,7 +267,6 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 {
   const size_t bytes = operation_bytes(curve, TC_EC_GENERATE_MASK);
   uint8_t candidate[TC_EC_MAX_BYTES];
-  uint8_t point[1 + 2 * TC_EC_MAX_BYTES];
   const TC_bytes spans[] = {{private_key.data, private_key.capacity},
                             {public_key.data, public_key.capacity},
                             {(const uint8_t*)workspace, sizeof *workspace},
@@ -291,17 +290,16 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 #if TC_EC_GENERATE_MASK & TC_EC_CURVE_P521_BIT
     mask_random_scalar(curve, candidate);
 #endif
-    /* SEC 1 3.2.1: an out-of-range draw is discarded. */
-    status = key_operation(curve, candidate, NULL, point, workspace);
+    /* SEC 1 3.2.1: an out-of-range draw is discarded. key_operation writes
+     * the public key only on success. */
+    status = key_operation(curve, candidate, NULL, public_key.data, workspace);
     if (status == TC_EC_OK) {
       memcpy(private_key.data, candidate, bytes);
-      memcpy(public_key.data, point, 1 + 2 * bytes);
       break;
     }
     status = TC_EC_LIMIT;
   }
   TC_secure_zero(candidate, sizeof candidate);
-  TC_secure_zero(point, sizeof point);
   return status;
 }
 #endif
