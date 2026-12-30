@@ -13,8 +13,9 @@ TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_lim
                                  int* matched);
 /* Hash of the prepared name, independent of attribute order within an RDN.
  * When two names both hash with OK, different hashes prove that
- * tc_x509_name_equal() reports a mismatch. UNSUPPORTED marks a name with a
- * value that is only comparable by exact encoding. Such a name, or one that
+ * tc_x509_name_equal() reports a mismatch. An attribute type without a matching
+ * rule contributes its OID alone. UNSUPPORTED marks a name where a type with a
+ * matching rule has a value that is only comparable by exact encoding. Such a name, or one that
  * fails with another status, has no hash and needs a full comparison. */
 TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
                                 const TC_X509_name_workspace* workspace,

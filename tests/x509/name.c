@@ -1445,6 +1445,9 @@ TC_TEST(name_hash_semantics)
   /* Unknown OID 1.2.3.4 with distinct values must collide */
   static const uint8_t unk_x[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'X'};
   static const uint8_t unk_y[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'Y'};
+  /* CN as TeletexString is comparable only by encoding. */
+  static const uint8_t cn_teletex[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                                       4,    3,  0x14, 5,  'a',  'l', 'i', 'c', 'e'};
   static const uint8_t bad_dn[] = {0x30, 2, 0x05, 0x00};
   TC_TLV_frame frames[16];
   uint32_t left[16], right[16];
@@ -1493,6 +1496,11 @@ TC_TEST(name_hash_semantics)
   munit_assert_int(tc_x509_name_hash((TC_bytes){unk_y, sizeof unk_y}, &bounds, &names, &tree, &h2),
                    ==, TC_TLV_OK);
   munit_assert_uint32(h1, ==, h2);
+
+  munit_assert_int(tc_x509_name_hash((TC_bytes){cn_teletex, sizeof cn_teletex}, &bounds, &names,
+                                     &tree, &sentinel),
+                   ==, TC_TLV_UNSUPPORTED);
+  munit_assert_uint32(sentinel, ==, UINT32_C(0x12345678));
 
   munit_assert_int(
       tc_x509_name_hash((TC_bytes){bad_dn, sizeof bad_dn}, &bounds, &names, &tree, &sentinel), ==,

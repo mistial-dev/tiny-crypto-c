@@ -708,7 +708,10 @@ TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
                        &prepared_length, tree->work, limits, tree, &exact);
       if (result != TC_TLV_OK)
         return result;
-      if (exact)
+      /* A type without a matching rule always compares by encoding, so its OID
+       * alone is hashed. A type with a rule may also arrive prepared, and no
+       * hash covers both forms. */
+      if (exact && matching_rule(attribute.oid))
         return TC_TLV_UNSUPPORTED;
       for (size_t i = 0; i < prepared_length; ++i)
         attr_hash = name_hash_u32(attr_hash, workspace->left[i]);
