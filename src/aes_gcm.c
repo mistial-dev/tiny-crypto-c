@@ -395,8 +395,8 @@ static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
   if (status != TC_OK) {
     if (plaintext.length != 0)
       TC_secure_zero(ciphertext.data, plaintext.length);
-    if (ctx.phase != TC_AES_GCM_PHASE_FINAL)
-      gcm_clear(&ctx);
+    /* init can fail before it writes ctx, so clear without reading it. */
+    gcm_clear(&ctx);
   }
   return status;
 }
