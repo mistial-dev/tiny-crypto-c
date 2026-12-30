@@ -912,6 +912,38 @@ TC_TEST(candidate_iteration)
   return MUNIT_OK;
 }
 
+TC_TEST(oversized_version)
+{
+  /* CMSVersion > UINT32_MAX (0x100000000) is invalid schema, not a limit. */
+  static const uint8_t big_version[] = {2, 5, 1, 0, 0, 0, 0};
+  enum {
+    VERSION_OFFSET = 2,
+    OLD_VERSION_LENGTH = 3,
+    AFTER_VERSION = VERSION_OFFSET + OLD_VERSION_LENGTH
+  };
+  uint8_t oversized[sizeof signer - OLD_VERSION_LENGTH + sizeof big_version];
+  const uint8_t delta = sizeof big_version - OLD_VERSION_LENGTH;
+  memcpy(oversized, signer, VERSION_OFFSET);
+  memcpy(oversized + VERSION_OFFSET, big_version, sizeof big_version);
+  memcpy(oversized + VERSION_OFFSET + sizeof big_version, signer + AFTER_VERSION,
+         sizeof signer - AFTER_VERSION);
+  oversized[1] = (uint8_t)(oversized[1] + delta);
+  const TC_TLV_limits limits = {256, 256, 64, 8};
+  TC_TLV_frame frames[8];
+  TC_CMS_signer_info result, saved;
+  memset(&saved, 0xa5, sizeof saved);
+  const TC_CMS_verification_policy policies[] = {cms_der_policy, cms_policy};
+  for (size_t i = 0; i < sizeof policies / sizeof policies[0]; ++i) {
+    size_t work = 1000;
+    result = saved;
+    munit_assert_int(TC_CMS_signer_info_read((TC_bytes){oversized, sizeof oversized}, &policies[i],
+                                             &limits, (TC_TLV_frames){frames, 8}, &work, &result),
+                     ==, TC_TLV_INVALID);
+    munit_assert_memory_equal(sizeof result, &result, &saved);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -926,6 +958,7 @@ int main(int argc, char** argv)
       {"/certificate-identifiers", certificate_identifiers, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
       {"/candidate-iteration", candidate_iteration, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/oversized-version", oversized_version, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/signer-info", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

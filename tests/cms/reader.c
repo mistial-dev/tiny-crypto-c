@@ -495,15 +495,53 @@ TC_TEST(signer_iteration)
   return MUNIT_OK;
 }
 
+TC_TEST(oversized_version)
+{
+  /* CMSVersion > UINT32_MAX (0x100000000) is invalid schema, not a limit. */
+  static const uint8_t big_version[] = {2, 5, 1, 0, 0, 0, 0};
+  enum {
+    VERSION_OFFSET = 17,
+    OLD_VERSION_LENGTH = 3,
+    AFTER_VERSION = VERSION_OFFSET + OLD_VERSION_LENGTH
+  };
+  uint8_t oversized[sizeof detached - OLD_VERSION_LENGTH + sizeof big_version];
+  const uint8_t delta = sizeof big_version - OLD_VERSION_LENGTH;
+  memcpy(oversized, detached, VERSION_OFFSET);
+  memcpy(oversized + VERSION_OFFSET, big_version, sizeof big_version);
+  memcpy(oversized + VERSION_OFFSET + sizeof big_version, detached + AFTER_VERSION,
+         sizeof detached - AFTER_VERSION);
+  oversized[1] = (uint8_t)(oversized[1] + delta);
+  oversized[14] = (uint8_t)(oversized[14] + delta);
+  oversized[16] = (uint8_t)(oversized[16] + delta);
+  const TC_TLV_limits limits = {INPUT_CAPACITY, INPUT_CAPACITY, 32, FRAME_CAPACITY};
+  TC_TLV_frame frames[FRAME_CAPACITY];
+  TC_CMS_signed_data parsed, saved;
+  memset(&saved, 0xa5, sizeof saved);
+  const TC_CMS_verification_policy der = {.envelope = TC_CMS_ENVELOPE_DER};
+  const TC_CMS_verification_policy policies[] = {der, cms_policy};
+  for (size_t i = 0; i < sizeof policies / sizeof policies[0]; ++i) {
+    size_t work = WORK_BUDGET;
+    parsed = saved;
+    munit_assert_int(TC_CMS_signed_data_read((TC_bytes){oversized, sizeof oversized}, &policies[i],
+                                             &limits, (TC_TLV_frames){frames, FRAME_CAPACITY},
+                                             &work, &parsed),
+                     ==, TC_TLV_INVALID);
+    munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
-  MunitTest tests[] = {{"/envelope", read_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/content", embedded_content, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/der-envelope", der_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/storage", storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/signers", signer_iteration, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/signer-issuer", signer_issuer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
+  MunitTest tests[] = {
+      {"/envelope", read_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/content", embedded_content, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/der-envelope", der_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/storage", storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/signers", signer_iteration, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/signer-issuer", signer_issuer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/oversized-version", oversized_version, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/reader", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
 }

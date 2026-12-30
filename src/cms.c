@@ -896,7 +896,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
     return TC_TLV_INVALID;
   result = tc_der_uint32_contents(fields[0].value, &parsed.version);
   if (result != TC_TLV_OK)
-    return result;
+    return result == TC_TLV_LIMIT ? TC_TLV_INVALID : result;
   parsed.digest_algorithms = fields[1].encoded;
   encap = fields[2].encoded;
   index = 3;
@@ -1097,12 +1097,15 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   TC_TLV_element element;
   TC_TLV_reader fields, identifier;
   size_t octets;
+  TC_TLV_result result;
   if (!limits || !work || !out || (profile != TC_TLV_DER && profile != TC_TLV_BER))
     return TC_TLV_ARGUMENT;
   parsed.encoded = encoded;
   TC_CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, &workspace, &fields));
   TC_CMS_TRY(tc_pki_tree_field(&fields, 2, &workspace, &element));
-  TC_CMS_TRY(tc_der_uint32_contents(element.value, &parsed.version));
+  result = tc_der_uint32_contents(element.value, &parsed.version);
+  if (result != TC_TLV_OK)
+    return result == TC_TLV_LIMIT ? TC_TLV_INVALID : result;
   TC_CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   if (tc_tlv_tag_is(&element, 0x80) || tc_tlv_tag_is(&element, 0xa0)) {
     if (parsed.version != 3)
