@@ -404,7 +404,8 @@ cmake -S . -B build-fuzz \
   -DTINY_CRYPTO_BUILD_FUZZERS=ON \
   -DCMAKE_C_COMPILER=clang
 cmake --build build-fuzz \
-  --target fuzz_tlv fuzz_pki fuzz_ocsp fuzz_piv_apdu fuzz_gzip fuzz_twic
+  --target fuzz_tlv fuzz_pki fuzz_ocsp fuzz_piv_apdu fuzz_gzip fuzz_twic \
+    fuzz_piv_objects fuzz_secure_channel
 ctest --test-dir build-fuzz -R '^test_fuzz_' --output-on-failure
 ```
 

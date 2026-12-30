@@ -2266,6 +2266,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_ENABLE_TWIC_CCL=1 TC_ENABLE_AAMVA=1 TC_ENABLE_TWIC_TPK=1
       TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
     tc_add_fuzz_regression(twic ${tc_vectors}/twic/synthetic/legacy)
+
+    tc_add_fuzzer(fuzz_piv_objects tests/piv/objects_fuzz.c ${piv_apdu_fuzz_sources})
+    target_compile_definitions(fuzz_piv_objects PRIVATE ${piv_apdu_fuzz_definitions})
+    tc_add_fuzz_regression(piv_objects)
+
+    get_target_property(scp_fuzz_sources tiny-crypto-c-test SOURCES)
+    get_target_property(scp_fuzz_definitions tiny-crypto-c-test COMPILE_DEFINITIONS)
+    tc_add_fuzzer(fuzz_secure_channel tests/scp/fuzz.c ${scp_fuzz_sources})
+    target_compile_definitions(fuzz_secure_channel PRIVATE ${scp_fuzz_definitions})
+    tc_add_fuzz_regression(secure_channel)
   endif()
 
   tc_add_c_test(test_kmac tiny-crypto-c-test tests/kmac/test.c)

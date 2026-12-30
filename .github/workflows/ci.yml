@@ -911,7 +911,7 @@ jobs:
       - name: Build
         run: >-
           cmake --build build-parser --target
-          fuzz_tlv fuzz_pki fuzz_piv_apdu fuzz_gzip fuzz_ocsp fuzz_twic
+          fuzz_tlv fuzz_pki fuzz_piv_apdu fuzz_gzip fuzz_ocsp fuzz_twic fuzz_piv_objects fuzz_secure_channel
           test_tlv_corpus_reader test_x509_reader test_piv_cvc test_piv_chuid
           test_x509_key test_eac_cvc test_eac_reader --parallel 4
       - name: External length cases
@@ -940,6 +940,8 @@ jobs:
           seed gzip '*.gz'
           seed ocsp '*/x509/ocsp/*.der'
           seed twic '*/twic/synthetic/*/tpk.bin'
+          seed piv_objects '*/piv/sd33/*'
+          seed secure_channel
       - name: Fuzz TLV
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_tlv "$RUNNER_TEMP/corpus/tlv" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
@@ -955,6 +957,12 @@ jobs:
       - name: Fuzz OCSP responses and requests
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_ocsp "$RUNNER_TEMP/corpus/ocsp" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
+      - name: Fuzz PIV object readers
+        if: env.TC_PRE_RELEASE == 'true'
+        run: build-parser/fuzz_piv_objects "$RUNNER_TEMP/corpus/piv_objects" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
+      - name: Fuzz secure channel inputs
+        if: env.TC_PRE_RELEASE == 'true'
+        run: build-parser/fuzz_secure_channel "$RUNNER_TEMP/corpus/secure_channel" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz TWIC CCL, AAMVA and privacy key inputs
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_twic "$RUNNER_TEMP/corpus/twic" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
