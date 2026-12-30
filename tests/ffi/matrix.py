@@ -63,26 +63,47 @@ def configured(build, options):
                (option[2:].split("=", 1) for option in options))
 
 
-def exercise(mode, directory, dotnet_output, full):
+def sanitizer_environment(build):
+    """Load the AddressSanitizer runtime ahead of the uninstrumented interpreter."""
+    cache = (build / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
+    compiler = next(line.partition("=")[2] for line in cache.splitlines()
+                    if line.startswith("CMAKE_C_COMPILER:"))
+    runtime = Path(subprocess.check_output([compiler, "-print-file-name=libasan.so"],
+                                           text=True).strip())
+    if not runtime.is_absolute():
+        raise SystemExit("--sanitize needs GCC and its libasan.so")
+    return {**os.environ, "LD_PRELOAD": str(runtime), "ASAN_OPTIONS": "detect_leaks=0",
+            "UBSAN_OPTIONS": "halt_on_error=1"}
+
+
+def exercise(mode, directory, dotnet_output, full, sanitize):
     build = directory / mode
     print(f"Checking installed {mode} ABI", flush=True)
     options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON",
                "-DTINY_CRYPTO_BUILD_TESTS=OFF", "-DTINY_CRYPTO_BUILD_FFI=ON",
                *(f"-DTINY_CRYPTO_{feature}" for feature in FEATURES[mode])]
+    if sanitize:
+        options[0] = "-DCMAKE_BUILD_TYPE=Debug"
+        options.append("-DTINY_CRYPTO_SANITIZE=address,undefined")
+    configuration = "Debug" if sanitize else "Release"
     if not configured(build, options):
         subprocess.run(["cmake", "-S", ".", "-B", build, *options], check=True)
-    subprocess.run(["cmake", "--build", build, "--config", "Release"],
+    subprocess.run(["cmake", "--build", build, "--config", configuration],
                    env={"CMAKE_BUILD_PARALLEL_LEVEL": "4", **os.environ}, check=True)
     # Reuse compiled objects, but keep obsolete installed files out of the test.
     with TemporaryDirectory(dir=build) as prefix:
-        subprocess.run(["cmake", "--install", build, "--config", "Release", "--prefix",
+        subprocess.run(["cmake", "--install", build, "--config", configuration, "--prefix",
                         Path(prefix).resolve()], check=True)
         command = [sys.executable, "tests/ffi/smoke.py", "--prefix", prefix, "--mode", mode]
         if mode == "full" and full:
             command.append("--vectors")
         if mode == "full" and dotnet_output:
             command.extend(["--dotnet-output", dotnet_output])
-        subprocess.run(command, check=True)
+        environment = None
+        if sanitize:
+            command.append("--python-only")
+            environment = sanitizer_environment(build)
+        subprocess.run(command, env=environment, check=True)
 
 
 if __name__ == "__main__":
@@ -90,6 +111,14 @@ if __name__ == "__main__":
     parser.add_argument("--build-dir", type=Path, default=Path("build-ffi-matrix"))
     parser.add_argument("--dotnet-output", type=Path, help="stage the full-profile .NET artifact")
     parser.add_argument("--full", action="store_true", help="replay installed ABI vectors")
+    parser.add_argument("--sanitize", action="store_true",
+                        help="run the Python client against ASan and UBSan libraries (Linux, GCC)")
     args = parser.parse_args()
+    if args.sanitize:
+        if not sys.platform.startswith("linux"):
+            parser.error("--sanitize needs Linux")
+        if args.dotnet_output is not None:
+            parser.error("--sanitize runs the Python client only")
+        args.build_dir = args.build_dir.with_name(args.build_dir.name + "-sanitize")
     for profile in FEATURES:
-        exercise(profile, args.build_dir, args.dotnet_output, args.full)
+        exercise(profile, args.build_dir, args.dotnet_output, args.full, args.sanitize)

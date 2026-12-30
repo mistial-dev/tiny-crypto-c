@@ -6165,6 +6165,8 @@ def main():
     parser.add_argument("--dotnet-output", type=Path,
                         help="test and stage assemblies for a full-profile native install")
     parser.add_argument("--vectors", action="store_true", help="run full-profile Wycheproof cases")
+    parser.add_argument("--python-only", action="store_true",
+                        help="skip the Rust and .NET clients")
     args = parser.parse_args()
     if args.dotnet_output is not None:
         if args.mode in ("disabled", "card"):
@@ -6240,6 +6242,9 @@ def main():
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))
         check_scp11_python(path, enabled)
+    if args.python_only:
+        print(f"Python passed the {args.mode} installed ABI smoke test")
+        return
     check_external_clients(path, link_dir, args.mode, loader_variable, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")
 

@@ -143,6 +143,11 @@ jobs:
       - uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
         with:
           dotnet-version: '8.0.x'
+      - name: Run the host profiles under AddressSanitizer and UndefinedBehaviorSanitizer
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc
+        run: python tests/ffi/matrix.py --sanitize
       - name: Test installed host profiles and stage the full .NET package
         run: python tests/ffi/matrix.py --dotnet-output build-ffi-full/dotnet ${{ env.TC_PRE_RELEASE == 'true' && '--full' || '' }}
       - name: Upload .NET artifacts

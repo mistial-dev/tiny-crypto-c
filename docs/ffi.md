@@ -2310,6 +2310,10 @@ Each client checks version, layout, and rejected calls. The enabled and full pro
 also hash a known message and verify a P-256 signature. The full profile exercises
 managed SCP01, SCP02, and OSDP exchanges.
 
+On Linux with GCC, `python3 tests/ffi/matrix.py --sanitize` builds each profile
+with AddressSanitizer and UndefinedBehaviorSanitizer and runs the Python client
+against it, so every host source runs instrumented.
+
 Run `python3 tests/ffi/matrix.py --full` for pre-release replay through the
 installed Python client. The matrix enables all three AES key widths for KW,
 KWP and one-shot GCM, CCM and EAX. It checks 419 key-wrap cases, 1,108
