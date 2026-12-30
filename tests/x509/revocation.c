@@ -42,6 +42,23 @@ static TC_TLV_result index_inputs(const TC_X509_crl_index* index, TC_bytes write
   return tc_pki_storage_plan_finish(&plan, work);
 }
 
+/* A prepared record with a count and no target array fails the plan. */
+TC_TEST(index_inputs_null_targets)
+{
+  static const uint8_t encoded[] = {0x30, 0};
+  uint8_t written[1];
+  TC_X509_crl_prepared prepared = {0};
+  TC_X509_crl_record record = {0};
+  prepared.count = 1;
+  record.crl.encoded = (TC_bytes){encoded, sizeof encoded};
+  record.crl.prepared = &prepared;
+  const TC_X509_crl_index index = {&record, 1, 0};
+  size_t work = 1000;
+  munit_assert_int(index_inputs(&index, (TC_bytes){written, sizeof written}, &work), ==,
+                   TC_TLV_ARGUMENT);
+  return MUNIT_OK;
+}
+
 static TC_TLV_result scope_inputs_result(const tc_x509_crl_scope_processing* processing,
                                          const tc_x509_crl_trust* trust, TC_bytes write,
                                          size_t* work)
@@ -1874,6 +1891,8 @@ int main(int argc, char** argv)
       {"/trust-arguments", trust_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/signer-search", signer_search, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/resolution-reliance", resolution_reliance, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/index-inputs-null-targets", index_inputs_null_targets, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/dependencies", dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

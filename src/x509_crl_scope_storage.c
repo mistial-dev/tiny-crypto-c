@@ -179,7 +179,7 @@ void tc_x509_crl_index_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_
       TC_PKI_PLAN_INPUT(plan, prepared->targets, prepared->count);
       TC_PKI_PLAN_INPUT(plan, prepared->matches, prepared->count);
       tc_pki_storage_plan_input_span(plan, prepared->digest);
-      for (size_t target = 0; target < prepared->count; ++target) {
+      for (size_t target = 0; plan->status == TC_TLV_OK && target < prepared->count; ++target) {
         tc_pki_storage_plan_input_span(plan, prepared->targets[target].serial);
         tc_pki_storage_plan_input_span(plan, prepared->targets[target].issuer);
       }
