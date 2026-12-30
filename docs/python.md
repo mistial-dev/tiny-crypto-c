@@ -549,3 +549,132 @@ clears the session. Exit the context and start a fresh exchange after failure.
 For explicit installation mode, pass `KeySource.INSTALLATION` and an empty key. Check
 `uses_installation_key` on an established session. Closing wipes native session storage.
 The caller owns all Python input and returned bytes, which are immutable and cannot be wiped.
+
+## Random bits
+
+`Crypto.drbg` creates an SP 800-90A generator seeded by `os.urandom` or by the `entropy`
+callable you supply. It selects HMAC_DRBG unless you pass a `DrbgMechanism`. Request fresh
+entropy with `reseed()`, and use one generator in one process. `os.fork()` copies the state,
+so calls in the child raise `RuntimeError`. Create a new generator there.
+
+```python
+def random_token(crypto):
+    token = bytearray(32)
+    with crypto.drbg(personalization=b"example session tokens") as rng:
+        rng.fill(token)
+    return token
+```
+
+## Password and counter-mode key derivation
+
+PBKDF2 stretches a password, single-step KDF (`sskdf_into`) derives from a shared secret, and
+KBKDF (`kbkdf_counter_into`, `kbkdf_feedback_into`, `kbkdf_pipeline_into`) derives from a key.
+Each writes into a `bytearray`. PBKDF2 takes an explicit ceiling on HMAC calls.
+
+```python
+import os
+from tiny_crypto import Digest, Mac
+
+def stretch_password(crypto):
+    salt = os.urandom(16)
+    derived = bytearray(32)
+    crypto.pbkdf2_into(Digest.SHA256, b"correct horse", salt, 10_000, 10_000, derived)
+    return salt, derived
+
+def derive_channel_key(crypto, key):
+    fixed = crypto.kbkdf_fixed_input(b"channel", b"door 4", 16)
+    derived = bytearray(16)
+    crypto.kbkdf_counter_into(Mac.HMAC_SHA256, key, 32, b"", fixed, derived)
+    return derived
+```
+
+## PIV and TWIC cards
+
+`Crypto.piv_link` drives a card through a `transmit(command, capacity)` callable that returns
+response data followed by SW1 and SW2. `select`, `get_data`, `verify_pin`, `discovery_get`,
+`sm_key_request`, `sm_authenticate_response`, `secure` and `vci_establish` share the link state.
+Select `PivApplication.TWIC` for a TWIC application. TWIC validation policy is a separate
+choice, made with `validate_card_certificate` and a `CardProfile`. A card status other than
+success raises `PivCardStatusError` with the status word. A retry floor that stops a PIN from
+being sent raises `PivRefusedError`. An exception raised by `transmit` reaches the caller
+unchanged.
+
+```python
+from tiny_crypto import PivApplication, PivCardStatusError
+
+APT = bytes.fromhex("612A4F0BA00000030800001000010079074F05A000000308500A49442D4F6E6520504956"
+                    "AC068001270601007F6608020203F802027FFF9000")
+
+def read_chuid(crypto):
+    def card(command, capacity):
+        # A stand-in for a PC/SC transmit call.
+        return APT if command[1] == 0xA4 else bytes.fromhex("53030102039000")
+
+    with crypto.piv_link(card, exchanges=8) as link:
+        link.select(PivApplication.PIV)
+        try:
+            return link.get_data(bytes.fromhex("5fc102"))
+        except PivCardStatusError as error:
+            print(f"card status {error.status_word:04x}")
+            return None
+```
+
+Authenticate every object before using it. `validate_card_certificate`, the CHUID methods and
+the `piv_` report methods check signed card data.
+
+## TWIC cancellation lists
+
+A packed list holds sorted 25-byte FASC-Ns. `twic_ccl_index` owns one image. `twic_ccl_store`
+publishes replacements while earlier readers stay valid. Check the download time and the
+publication time with `twic_ccl_is_fresh` before publishing. A missing entry means absent from
+that list, and says nothing about certificate revocation.
+
+```python
+def cancellation_lookup(crypto):
+    listed, absent = bytes(24) + b"\x01", bytes(24) + b"\x02"
+    with crypto.twic_ccl_store(2, 16) as store:
+        with store.prepare(0, listed, published_at=100, received_at=101) as update:
+            update.publish(0)
+        with store.acquire() as reader:
+            return reader.contains(listed, 8), reader.contains(absent, 8)
+```
+
+A replaced list raises `StaleCclError` from a reader that still holds the older publication.
+Release it and acquire again.
+
+## Trust stores
+
+`Crypto.x509_store` holds trust records in fixed storage. Stage a `Trust` with `prepare`,
+publish it against the revision you read, and validate with the records a reader returns.
+Publishing against an older revision raises `StaleRevisionError`.
+
+```python
+from tiny_crypto import Trust
+
+def publish_trust(crypto):
+    anchor = bytes.fromhex("3000")  # Supply your DER root certificate.
+    store = crypto.x509_store(2, 4096)
+    with store.prepare(Trust(anchors=[anchor])) as update:
+        update.publish(0)
+    with store.acquire() as reader:
+        return reader.revision, len(reader.trust.anchors)
+```
+
+## Buffers and errors
+
+Methods whose results refer back to the input require `bytes`. Other inputs accept `bytes`,
+`bytearray` and `memoryview`, and methods ending in `_into` write secrets into a `bytearray`
+you can wipe. A failed `_into` call leaves the buffer unchanged.
+
+| Exception             | Meaning                                                            |
+| --------------------- | ------------------------------------------------------------------ |
+| `TypeError`           | An argument has the wrong type.                                    |
+| `ValueError`          | An argument is out of range, or data failed to parse or verify.    |
+| `OverflowError`       | A work, size or capacity limit was reached.                        |
+| `NotImplementedError` | The library build lacks the operation.                             |
+| `RuntimeError`        | The object is closed or busy, or a native or callback step failed. |
+
+The channel classes raise `Scp03Error`, `Scp11Error`, `ScpTdeaError` and `OsdpError`. A
+failure caused by an argument also derives from `ValueError`, `OverflowError` or
+`NotImplementedError`, so either form of handler catches it. An exception raised inside your
+callback reaches the caller unchanged.

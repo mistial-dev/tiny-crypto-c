@@ -155,6 +155,44 @@ Certificate validation applies every default check. `PathExceptions` flags on
 defaults reject, so set only what your certificates need. See
 [Exceptions](../../docs/x509-path.md#exceptions).
 
+### Card link, random bits and stores
+
+`PivLink` drives a card through a `PivTransmit` callback that writes response data followed by SW1
+and SW2. Select `PivApplication.Twic` for a TWIC application. `Validation.ValidateCardCertificate`
+takes the TWIC policy as a separate choice. A card status other than success raises
+`PivCardStatusException`. A retry floor that stops a PIN from being sent raises
+`PivRefusedException`.
+
+`Drbg` is an SP 800-90A generator seeded by the system random source or your `DrbgEntropy` callback.
+`X509TrustStore` and `TwicCclStore` hold trust records and TWIC cancellation lists in fixed storage.
+Stage an update with `Prepare`, publish it against the revision you read, and take a `Reader` for
+each decision.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+using var rng = new Drbg();
+byte[] token = new byte[32];
+rng.Fill(token);
+
+using var cancelled = new TwicCclStore(slots: 2, recordsPerSlot: 16);
+byte[] listed = new byte[25];
+listed[24] = 1;
+using (var update = cancelled.Prepare(0, listed, publishedAt: 100, receivedAt: 101))
+    update.Publish(0);
+using var reader = cancelled.Acquire();
+Console.WriteLine(reader!.Contains(listed, maxReads: 8));
+```
+
+### Errors and callbacks
+
+Argument mistakes raise `ArgumentException`, exhausted work or capacity `OverflowException`, and
+operations the native build lacks `NotSupportedException`. Rejected RSA keys and failed OAEP
+checks raise `CryptographicException`. Channel classes raise `Scp03Exception`, `Scp11Exception`,
+`ScpTdeaException` or an OSDP exception for protocol failures. An exception thrown inside your
+transport, entropy or authorization callback reaches the caller unchanged.
+
 ## Comparison
 
 | Library                                                                                                                | Typical uses                                                                    | Deployment footprint                                                                                            |
