@@ -138,17 +138,29 @@ For SCP03, the C host passes the card's INITIALIZE UPDATE cryptogram to
 `TC_SCP03_host_begin`. The card gets its cryptogram from
 `TC_SCP03_card_begin`. Both use `TC_SCP03_configuration` for the
 implementation byte and static keys. The calls finish using the challenge
-bytes before returning. For SCP01 and SCP02 the host expects an eight-byte card cryptogram.
-If the length is wrong, `TC_SCP01_session_authenticate_peer` and
-`TC_SCP02_session_authenticate_peer` return `TC_SCP_ARGUMENT` and keep the
-session initialized. Retry with the complete cryptogram from that exchange
-or abort the session. If an eight-byte cryptogram fails verification, the
-host returns `TC_SCP_INVALID`, wipes the session keys and ends the exchange.
-Start a new session before trying again.
+bytes before returning.
 
 The host builds EXTERNAL AUTHENTICATE and checks
 the response status. The card verifies the command and starts protected
 messaging with `TC_SCP03_card_external_accept`.
+
+A protocol step on a session in the wrong role or phase returns
+`TC_SCP_INVALID`. A missing or overlapping argument returns
+`TC_SCP_ARGUMENT`.
+
+### Response chaining
+
+Response unprotection works on one complete protected response. When the card
+answers `61XX`, send GET RESPONSE until the chain ends, concatenate the data of
+every answer and pass it with the final status word to the unprotect call.
+`TC_APDU_transceive` does this for an interindustry CLA such as `0C`.
+`TC_APDU_transceive_proprietary`, used for a CLA such as `84`, returns the
+`61XX` answer to the caller, which sends the GET RESPONSE commands itself.
+
+SCP02 treats a `61XX` status word passed to its response calls like a warning:
+the status is part of the R-MAC and may carry data. SCP03 and SCP11 protect the
+`9000`, `62XX` and `63XX` responses. They treat every other status, `61XX`
+included, as an unprotected answer that must carry no data.
 
 In C, set the curve, key version and card identifiers in a reusable
 `TC_SCP11_configuration`. Pass it with the per-exchange
