@@ -45,3 +45,28 @@ TEST_CASE("KMAC256 members do not throw")
   CHECK(noexcept(ctx.clear()));
   CHECK(noexcept(tiny_crypto::KMAC256::digest(data, data, data, buffer{out, sizeof(out)})));
 }
+
+TEST_CASE("KMAC256 short tags follow the explicit short-tag policy")
+{
+  using tiny_crypto::KMAC256;
+  uint8_t key[32];
+  for (size_t i = 0; i < sizeof key; ++i)
+    key[i] = static_cast<uint8_t>(0x40 + i);
+  const uint8_t data[] = {'a', 'b', 'c'}, custom[] = {'t', 'a', 'g'};
+  /* openssl mac -macopt size:7 -macopt custom:tag KMAC256 */
+  const uint8_t expected[7] = {0xbb, 0x20, 0xda, 0xbe, 0xca, 0xa3, 0x7c};
+  const bytes k{key, sizeof key}, d{data, sizeof data}, c{custom, sizeof custom};
+  uint8_t tag[7] = {};
+  CHECK(KMAC256::digest(k, d, c, {tag, sizeof tag}) == TC_ERROR);
+  REQUIRE(KMAC256::digest_short_tag(k, d, c, {tag, sizeof tag}) == TC_OK);
+  CHECK(std::memcmp(tag, expected, sizeof tag) == 0);
+  CHECK(KMAC256::verify(k, d, c, {tag, sizeof tag}) == TC_ERROR);
+  CHECK(KMAC256::verify_short_tag(k, d, c, {tag, sizeof tag}) == TC_OK);
+  tag[0] ^= 1;
+  CHECK(KMAC256::verify_short_tag(k, d, c, {tag, sizeof tag}) == TC_MISMATCH);
+  KMAC256 ctx;
+  REQUIRE(ctx.init(k, c) == TC_OK);
+  REQUIRE(ctx.update(d) == TC_OK);
+  REQUIRE(ctx.finish_short_tag({tag, sizeof tag}) == TC_OK);
+  CHECK(std::memcmp(tag, expected, sizeof tag) == 0);
+}

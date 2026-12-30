@@ -411,3 +411,11 @@ TEST_CASE("RSA raw operation wrappers round trip")
   for (uint8_t byte : recovered)
     CHECK(byte == 0x5a);
 }
+
+#if TC_RSA_VALIDATE_KEY_MASK
+TEST_CASE("RSA validation work matches the C accounting")
+{
+  CHECK(tiny_crypto::rsa_validation_work(1024, 64) == TC_RSA_validation_work(1024, 64));
+  CHECK(tiny_crypto::rsa_validation_work(1000, 64) == 0);
+}
+#endif

@@ -653,3 +653,28 @@ TEST_CASE("DES CFB1 rejects a bit count past the buffer")
   CHECK(data[1] == 0xa5);
 }
 #endif
+
+#if TC_DES_ENABLE_CBC_ENCRYPT_INVERSE && TC_DES_ENABLE_CBC_DECRYPT_INVERSE &&                      \
+    TC_DES_ENABLE_ECB_DECRYPT
+TEST_CASE("DES CBC with the inverse cipher")
+{
+  tiny_crypto::DES des;
+  const uint8_t key[TC_DES_KEYLEN] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
+  const uint8_t iv[TC_DES_BLOCKLEN] = {0};
+  uint8_t data[16] = {'N', 'o', 'w', ' ', 'i', 's', ' ', 't',
+                      'h', 'e', ' ', 't', 'i', 'm', 'e', ' '};
+  uint8_t original[16], first[TC_DES_BLOCKLEN];
+  std::memcpy(original, data, sizeof data);
+  std::memcpy(first, data, sizeof first);
+  REQUIRE(des.init(key, iv) == TC_OK);
+  /* With a zero IV the first block is the inverse cipher of the plaintext. */
+  REQUIRE(des.decrypt_ecb(first) == TC_OK);
+  CHECK(des.encrypt_cbc_inverse({data, sizeof data - 1}) == TC_ERROR);
+  REQUIRE(des.encrypt_cbc_inverse(data) == TC_OK);
+  CHECK(std::memcmp(data, first, sizeof first) == 0);
+  REQUIRE(des.set_iv(iv) == TC_OK);
+  CHECK(des.decrypt_cbc_inverse({data, sizeof data - 1}) == TC_ERROR);
+  REQUIRE(des.decrypt_cbc_inverse(data) == TC_OK);
+  CHECK(std::memcmp(data, original, sizeof data) == 0);
+}
+#endif

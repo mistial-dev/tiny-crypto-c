@@ -120,6 +120,216 @@ template tiny_crypto::ec_result tiny_crypto::ecdsa_sign_digest_external_random<6
     uint8_t (&)[64], tiny_crypto::ecdsa_workspace&, tiny_crypto::ec_execution&) noexcept;
 #endif
 
+/* Profiles that reduce a hash or HMAC typedef use these shapes. */
+#if TC_ENABLE_SHA256
+template class tiny_crypto::detail::tc_hash_stream_only<tiny_crypto::detail::tc_sha256_traits>;
+template class tiny_crypto::detail::tc_hash_oneshot_only<tiny_crypto::detail::tc_sha256_traits>;
+#if TC_ENABLE_HMAC
+template struct tiny_crypto::detail::tc_hmac_oneshot<tiny_crypto::detail::tc_hmac_sha256_mac,
+                                                     tiny_crypto::detail::tc_hmac_sha256_verifier>;
+#endif
+#endif
+
+/* The session and snapshot classes inherit their members from templates.
+ * Explicit instantiation compiles every one of them. */
+#if TC_SCP_ENABLE_01
+template class tiny_crypto::detail::TDEASessionKeys<tiny_crypto::detail::SCP01>;
+#if TC_SCP01_ENABLE_HOST
+template class tiny_crypto::detail::TDEASession<tiny_crypto::detail::SCP01, TC_SCP_ROLE_HOST>;
+template class tiny_crypto::detail::TDEAHost<tiny_crypto::detail::SCP01>;
+#endif
+#if TC_SCP01_ENABLE_CARD
+template class tiny_crypto::detail::TDEASession<tiny_crypto::detail::SCP01, TC_SCP_ROLE_CARD>;
+template class tiny_crypto::detail::TDEACard<tiny_crypto::detail::SCP01>;
+#endif
+#endif
+#if TC_SCP_ENABLE_02
+template class tiny_crypto::detail::TDEASessionKeys<tiny_crypto::detail::SCP02>;
+#if TC_SCP02_ENABLE_HOST
+template class tiny_crypto::detail::TDEASession<tiny_crypto::detail::SCP02, TC_SCP_ROLE_HOST>;
+template class tiny_crypto::detail::TDEAHost<tiny_crypto::detail::SCP02>;
+#endif
+#if TC_SCP02_ENABLE_CARD
+template class tiny_crypto::detail::TDEASession<tiny_crypto::detail::SCP02, TC_SCP_ROLE_CARD>;
+template class tiny_crypto::detail::TDEACard<tiny_crypto::detail::SCP02>;
+#endif
+#endif
+#if TC_SCP_ENABLE_03
+template class tiny_crypto::detail::SCPSessionStorage<tiny_crypto::detail::SCP03>;
+#if TC_SCP03_ENABLE_HOST
+template class tiny_crypto::detail::SCPHostMessaging<tiny_crypto::detail::SCP03>;
+#endif
+#if TC_SCP03_ENABLE_CARD
+template class tiny_crypto::detail::SCPCardMessaging<tiny_crypto::detail::SCP03>;
+#endif
+#endif
+#if TC_SCP_ENABLE_11
+template class tiny_crypto::detail::SCPSessionStorage<tiny_crypto::detail::SCP11>;
+#if TC_SCP11_ENABLE_HOST
+template class tiny_crypto::detail::SCPHostMessaging<tiny_crypto::detail::SCP11>;
+#endif
+#if TC_SCP11_ENABLE_CARD
+template class tiny_crypto::detail::SCPCardMessaging<tiny_crypto::detail::SCP11>;
+#endif
+#endif
+#if TC_X509_NEEDS_STORE_SNAPSHOT
+template class tiny_crypto::detail::SnapshotSlot<tiny_crypto::x509::detail::X509Snapshots>;
+template class tiny_crypto::detail::SnapshotReader<tiny_crypto::x509::detail::X509Snapshots>;
+template class tiny_crypto::detail::SnapshotStore<tiny_crypto::x509::detail::X509Snapshots>;
+#endif
+#if TC_CCL_SELECTED(SNAPSHOT)
+template class tiny_crypto::detail::SnapshotSlot<tiny_crypto::detail::CCLSnapshots>;
+template class tiny_crypto::detail::SnapshotReader<tiny_crypto::detail::CCLSnapshots>;
+template class tiny_crypto::detail::SnapshotStore<tiny_crypto::detail::CCLSnapshots>;
+#endif
+#if TC_ENABLE_BLAKE2
+template class tiny_crypto::detail::blake2_stream<
+    TC_BLAKE2B_ctx, TC_BLAKE2B_init, TC_BLAKE2B_update, TC_BLAKE2B_final, TC_BLAKE2B_ctx_clear>;
+template class tiny_crypto::detail::blake2_stream<
+    TC_BLAKE2S_ctx, TC_BLAKE2S_init, TC_BLAKE2S_update, TC_BLAKE2S_final, TC_BLAKE2S_ctx_clear>;
+#endif
+#if TC_ENABLE_CHACHA20
+template class tiny_crypto::detail::stream_cipher<TC_ChaCha20_ctx, uint32_t, TC_ChaCha20_init,
+                                                  TC_ChaCha20_xor, TC_ChaCha20_ctx_clear>;
+#endif
+#if TC_ENABLE_SALSA20
+template class tiny_crypto::detail::stream_cipher<TC_Salsa20_ctx, uint64_t, TC_Salsa20_init,
+                                                  TC_Salsa20_xor, TC_Salsa20_ctx_clear>;
+#endif
+
+/* Declare every wrapper class and call every array-deduced template that the
+ * main function does not reach. The object is compiled and never run. */
+int tiny_crypto_cpp_template_compile(uint8_t* data, size_t length, TC_work_budget& budget,
+                                     size_t& work);
+int tiny_crypto_cpp_template_compile(uint8_t* data, size_t length, TC_work_budget& budget,
+                                     size_t& work)
+{
+  namespace tc = tiny_crypto;
+  const tc::bytes in = {data, length};
+  uint8_t block[16] = {0};
+  uint8_t wide[133] = {0};
+  const tc::bytes parts[2] = {in, in};
+  tc::bytes slots[2] = {in, in};
+  size_t count = 0;
+  int failures = 0;
+#if TC_ENABLE_BLOWFISH
+  tc::Blowfish blowfish;
+  failures += blowfish.init(in) != TC_OK;
+#endif
+#if TC_ENABLE_LRP
+  tc::LRP lrp;
+  failures += lrp.init(in, 0) != TC_OK;
+#endif
+  tc::AESBlockKey block_key;
+  failures += block_key.init(block) != TC_OK;
+  tc::AES aes;
+  failures += aes.encrypt_ecb(block) != TC_OK;
+  failures += aes.decrypt_ecb(block) != TC_OK;
+  tc::GCM gcm;
+  failures += gcm.aad_update(block) != TC_OK;
+  tc::AESCMAC cmac;
+  failures += cmac.set_iv(block) != TC_OK;
+  tc::AESDynamic dynamic;
+  failures += dynamic.cbc_encrypt(block, block) != TC_OK;
+  failures += dynamic.cbc_decrypt(block, block) != TC_OK;
+  uint8_t des_block[8] = {0};
+  tc::DES des;
+  failures += des.encrypt_ecb(des_block) != TC_OK;
+  failures += des.decrypt_ecb(des_block) != TC_OK;
+  failures += des.encrypt_cbc(des_block) != TC_OK;
+  failures += des.decrypt_cbc(des_block) != TC_OK;
+  failures += des.encrypt_cbc_inverse(des_block) != TC_OK;
+  failures += des.decrypt_cbc_inverse(des_block) != TC_OK;
+  failures += des.encrypt_cfb64(des_block) != TC_OK;
+  failures += des.decrypt_cfb64(des_block) != TC_OK;
+  failures += des.encrypt_cfb8(des_block) != TC_OK;
+  failures += des.decrypt_cfb8(des_block) != TC_OK;
+  failures += des.xcrypt_ctr(des_block) != TC_OK;
+  failures += des.xcrypt_ofb(des_block) != TC_OK;
+  tc::DESCMAC des_cmac;
+  failures += des_cmac.set_iv(des_block) != TC_OK;
+  tc::HMAC_SHA256 hmac;
+  failures += hmac.init(block) != TC_OK;
+  failures += hmac.update(block) != TC_OK;
+  tc::GZIPDecoder gzip;
+  failures += gzip.decode(block, work, wide, count) != TC_GZIP_OK;
+  const tc::apdu_command command = {{data, 0}, 0, 0x00, 0xa4, 0x04, 0x00};
+  tc::apdu_response response = {};
+  tc::APDUChannel channel;
+  failures +=
+      tc::apdu_proprietary_command_encode(command, TC_APDU_SHORT, block, count) != TC_APDU_OK;
+  failures += channel.transceive(command, wide, response) != TC_APDU_OK;
+  failures += channel.transceive_proprietary(command, wide, response) != TC_APDU_OK;
+  tc::APDUExchange exchange;
+  tc::apdu_transmission send = {};
+  failures += exchange.begin(channel, command, {data, length}, send) != TC_APDU_OK;
+  static tc::ec_workspace points;
+  failures += tc::ec_point_add(TC_EC_P256, in, in, wide, points, budget) != TC_RESULT_OK;
+  failures += tc::ec_point_multiply(TC_EC_P256, in, in, wide, points, budget) != TC_RESULT_OK;
+  TC_TLV_frame frames[4];
+  const TC_TLV_limits limits = {length, length, 32, 4};
+  const TC_TLV_frames frame_span = {frames, 4};
+  tc::TLVReader tlv_reader;
+  failures += tlv_reader.init(block, TC_TLV_DER, limits) != TC_TLV_OK;
+  const TC_LDS_security_object security = {};
+  int matched = 0;
+  failures +=
+      tc::lds::check_hash(security, 1, parts, limits, frame_span, work, matched) != TC_TLV_OK;
+  {
+    const TC_PIV_inventory inventory = {};
+    static TC_PIV_crl_target_workspace target_scratch;
+    TC_X509_crl_target targets[2];
+    failures += tc::piv_card_crl_targets(inventory, limits, target_scratch, work, targets, count) !=
+                TC_PIV_OK;
+  }
+  failures += tc::scp11::read_certificate_chain(in, slots, count) != TC_TLV_OK;
+  namespace x509 = tc::x509;
+  const x509::limits bounds{length, length, 32, 4};
+  tc::bytes oids[4];
+  const auto scratch = x509::make_workspace(frames, oids);
+  x509::PolicyReader policies;
+  failures += policies.init(in, bounds, slots) != TC_TLV_OK;
+  failures += x509::read_extended_key_usage(in, bounds, slots, count) != TC_TLV_OK;
+  x509::crl_record records[2];
+  x509::crl_index index{};
+  failures += x509::index_crls(parts, bounds, scratch, work, records, index) != TC_TLV_OK;
+  x509::StoreSlot store_slot;
+  x509::StoreReader store_reader;
+  x509::Store store;
+  failures += store.publish(store.revision(), store_slot) != TC_TLV_OK;
+  failures += store.acquire(store_reader) != TC_TLV_OK;
+  failures += store_reader.release() != TC_TLV_OK;
+  failures += store_slot.discard() != TC_TLV_OK;
+  {
+    x509::CrlPreparation preparation;
+    const TC_source source = {};
+    const x509::crl_target targets[1] = {};
+    const x509::crl_prepare_options options = {};
+    const x509::crl_prepare_workspace crl_scratch = {};
+    x509::crl_record record{};
+    failures += preparation.begin(source, targets, options, crl_scratch, work) != TC_TLV_OK;
+    failures += preparation.prepare(in, targets, options, crl_scratch, work, record) != TC_TLV_OK;
+  }
+  const x509::revocation_options revocation = {};
+  const x509::revocation_workspace revocation_scratch = {};
+  x509::revocation_report revocation_report{};
+  failures += x509::check_revocation(parts, revocation, revocation_scratch, work,
+                                     revocation_report) != TC_TLV_OK;
+  x509::ocsp_response ocsp{};
+  failures += x509::read_ocsp_response(in, bounds, frames, 1, work, ocsp) != TC_TLV_OK;
+  const x509::store_anchor anchor = {};
+  const x509::path_options path = {};
+  const x509::path_workspace path_scratch = {};
+  x509::path_report path_report{};
+  failures += x509::validate_path(parts, anchor, path, path_scratch, path_report) != TC_TLV_OK;
+  const TC_DER_algorithm algorithm = {};
+  const x509::public_key key = {};
+  const x509::signature_provider provider = {};
+  failures +=
+      x509::verify_message(parts, algorithm, in, key, provider, work) != TC_X509_SIGNATURE_VALID;
+  return failures;
+}
+
 /* Instantiate every wrapper class and the array-deduced member templates.
  * The object is compiled and never run, so each result is only returned. */
 int tiny_crypto_cpp_header_compile(uint8_t* data, size_t length)
@@ -452,11 +662,11 @@ int tiny_crypto_cpp_header_compile(uint8_t* data, size_t length)
 #if TC_ENABLE_PIV_CARD_CHECK
   {
     static tiny_crypto::piv_card_report report;
-    static tiny_crypto::piv_card_check_workspace workspace;
+    static tiny_crypto::piv_card_check_workspace check_workspace;
     const tiny_crypto::piv_card_check_request request{};
     const tiny_crypto::piv_check_requirement required[] = {{TC_PIV_CHECK_CHUID, 0, 0}};
     size_t work = 0;
-    if (tiny_crypto::piv_card_check(request, workspace, work, report) != TC_PIV_ARGUMENT ||
+    if (tiny_crypto::piv_card_check(request, check_workspace, work, report) != TC_PIV_ARGUMENT ||
         tiny_crypto::piv_card_report_accepts(report, required))
       ++failures;
   }

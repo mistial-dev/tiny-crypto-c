@@ -2764,7 +2764,19 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_PIV_SM_APDU=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1 TC_ENABLE_PIV_OIDS=1 TC_ENABLE_CMS=1
     TC_ENABLE_AAMVA=1 TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_VCI=1
     TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_KEY_CHALLENGE=1 TC_ENABLE_PIV_KEY_PROOF=1 TC_ENABLE_TWIC_CCL=1
-    TC_ENABLE_X509_CRL_READ=1 TC_ENABLE_X509_CRL_EXTENSIONS=1 TC_ENABLE_X509_CRL_INDEX=1)
+    TC_ENABLE_X509_CRL_READ=1 TC_ENABLE_X509_CRL_EXTENSIONS=1 TC_ENABLE_X509_CRL_INDEX=1
+    TC_ENABLE_BLOWFISH=1 TC_ENABLE_LRP=1 TC_ENABLE_KDF=1 TC_AES_DYNAMIC_CMAC=1
+    TC_EC_ENABLE_POINT_OPS=1
+    TC_TLV_ENCODE_PROFILES=TC_TLV_PROFILES_ALL_ENABLED
+    TC_ENABLE_PIV_CERTIFICATE_IDENTITY=1 TC_ENABLE_TWIC_NEXGEN_KEY_PROOF=1
+    TC_ENABLE_TWIC_TPK=1 TC_ENABLE_TWIC_OBJECT_CRYPTO=1
+    TC_ENABLE_X509_PATH=1 TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_X509_OCSP=1
+    TC_ENABLE_TRUST_ANCHOR_FORMAT=1 TC_ENABLE_CMS_VALIDATION=1 TC_ENABLE_CREDENTIAL=1
+    TC_ENABLE_PIV_CARD_CHECK=1 TC_ENABLE_X509_CRL_PREPARE_MEMORY=1
+    TC_ENABLE_X509_CRL_VERIFY_PREPARED=1 TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=7)
+  # Runtime S-box tables declare the initializer wrapper.
+  list(FILTER tc_cpp_header_definitions EXCLUDE REGEX "^TC_AES_SBOX_MODE=")
+  list(APPEND tc_cpp_header_definitions TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_RUNTIME)
   add_library(test_cpp_headers_cxx17 OBJECT tests/cpp/header_compile.cpp)
   target_include_directories(test_cpp_headers_cxx17 PRIVATE src)
   set_property(TARGET test_cpp_headers_cxx17 PROPERTY CXX_STANDARD 17)
@@ -2779,11 +2791,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   foreach(language c cpp)
     add_library(test_${language}_const_descriptors OBJECT tests/headers/const_descriptors.${language})
     target_include_directories(test_${language}_const_descriptors PRIVATE src)
-    # The probe calls the path, revocation, trust-anchor, CMS validation,
-    # credential and OCSP entries, so their features are on.
-    target_compile_definitions(test_${language}_const_descriptors PRIVATE ${tc_cpp_header_definitions}
-      TC_ENABLE_X509_PATH=1 TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_TRUST_ANCHOR_FORMAT=1
-      TC_ENABLE_CMS_VALIDATION=1 TC_ENABLE_CREDENTIAL=1 TC_ENABLE_X509_OCSP=1)
+    target_compile_definitions(test_${language}_const_descriptors PRIVATE ${tc_cpp_header_definitions})
     tc_warnings(test_${language}_const_descriptors)
     if(language STREQUAL "c")
       set(compiler_id ${CMAKE_C_COMPILER_ID})
