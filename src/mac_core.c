@@ -141,7 +141,8 @@ TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
   const TC_status status = tc_mac_cbc_block(cipher, mac, block);
   if (status == TC_OK)
     memcpy(tag, mac, width);
-  TC_secure_zero(k2, sizeof k2);
+  if (used != width)
+    TC_secure_zero(k2, sizeof k2);
   return status;
 }
 

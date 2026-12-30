@@ -188,6 +188,8 @@ static int tc_aes_gcm_packet_length_ok(const struct TC_AES_GCM_ctx* ctx, uint64_
 
 static void tc_aes_gcm_invalidate(struct TC_AES_GCM_ctx* ctx)
 {
+  if (ctx == NULL)
+    return;
   gcm_clear(ctx);
   ctx->phase = TC_AES_GCM_PHASE_FINAL;
 }
@@ -393,7 +395,8 @@ static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
   if (status != TC_OK) {
     if (plaintext.length != 0)
       TC_secure_zero(ciphertext.data, plaintext.length);
-    gcm_clear(&ctx);
+    if (ctx.phase != TC_AES_GCM_PHASE_FINAL)
+      gcm_clear(&ctx);
   }
   return status;
 }
