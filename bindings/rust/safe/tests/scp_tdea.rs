@@ -332,7 +332,7 @@ fn scp02_implicit_and_response_mac() {
             ended.unwrap();
         } else {
             assert_eq!(ended, Err(Error::Invalid));
-            assert_eq!(host.protect(&end, &mut wire), Err(Error::Argument));
+            assert_eq!(host.protect(&end, &mut wire), Err(Error::Invalid));
         }
     }
 }
