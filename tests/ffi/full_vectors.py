@@ -85,9 +85,9 @@ def packets(crypto):
                             *args, ciphertext, tag, short_tag=short) != text:
                         raise AssertionError(label)
                 elif case["result"] == "invalid":
-                    malformed = wycheproof.AEAD_SIZE_ERRORS.intersection(case["flags"])
-                    rejected(label, RuntimeError if malformed else ValueError, crypto.open,
-                             *args, ciphertext, tag, short_tag=short)
+                    # A rejected size and a wrong tag are both ValueError.
+                    rejected(label, ValueError, crypto.open, *args, ciphertext, tag,
+                             short_tag=short)
                 else:
                     raise AssertionError(f"{label}: unexpected verdict")
                 counts[case["result"]] += 1
