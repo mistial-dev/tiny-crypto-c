@@ -6,6 +6,14 @@
 #include "hash_dispatch_internal.h"
 #include "pki_tree_internal.h"
 
+/* A missing member of a required SEQUENCE or SET is malformed input. */
+#define TC_CMS_TRY(call)                                                                           \
+  do {                                                                                             \
+    const TC_TLV_result cms_try_result = (call);                                                   \
+    if (cms_try_result != TC_TLV_OK)                                                               \
+      return cms_try_result == TC_TLV_END ? TC_TLV_INVALID : cms_try_result;                       \
+  } while (0)
+
 static inline int tc_cms_rsa_parameters_valid(TC_CMS_rsa_parameters policy)
 {
   return policy == TC_CMS_RSA_PARAMETERS_NULL || policy == TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;

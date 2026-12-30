@@ -1097,74 +1097,63 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   TC_TLV_element element;
   TC_TLV_reader fields, identifier;
   size_t octets;
-  TC_TLV_result result;
   if (!limits || !work || !out || (profile != TC_TLV_DER && profile != TC_TLV_BER))
     return TC_TLV_ARGUMENT;
   parsed.encoded = encoded;
-#define CMS_TRY(call)                                                                              \
-  do {                                                                                             \
-    result = (call);                                                                               \
-    if (result != TC_TLV_OK)                                                                       \
-      return result == TC_TLV_END ? TC_TLV_INVALID : result;                                       \
-  } while (0)
-  CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, &workspace, &fields));
-  CMS_TRY(tc_pki_tree_field(&fields, 2, &workspace, &element));
-  CMS_TRY(tc_der_uint32_contents(element.value, &parsed.version));
-  CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
+  TC_CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, &workspace, &fields));
+  TC_CMS_TRY(tc_pki_tree_field(&fields, 2, &workspace, &element));
+  TC_CMS_TRY(tc_der_uint32_contents(element.value, &parsed.version));
+  TC_CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   if (tc_tlv_tag_is(&element, 0x80) || tc_tlv_tag_is(&element, 0xa0)) {
     if (parsed.version != 3)
       return TC_TLV_INVALID;
     octets = 0;
-    CMS_TRY(tc_pki_octets_implicit(element.encoded, 0x80, profile, limits,
-                                   &(tc_pki_tree_workspace){frames.data, frames.capacity, work},
-                                   cms_octet_count, &octets));
+    TC_CMS_TRY(tc_pki_octets_implicit(element.encoded, 0x80, profile, limits, &workspace,
+                                      cms_octet_count, &octets));
     if (!octets)
       return TC_TLV_INVALID;
     parsed.subject_key_id = element.encoded;
   } else if (tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE)) {
     if (parsed.version != 1)
       return TC_TLV_INVALID;
-    CMS_TRY(tc_tlv_reader_init(&identifier, element.value, profile, limits));
-    CMS_TRY(tc_pki_tree_field(&identifier, TC_ASN1_SEQUENCE, &workspace, &element));
+    TC_CMS_TRY(tc_tlv_reader_init(&identifier, element.value, profile, limits));
+    TC_CMS_TRY(tc_pki_tree_field(&identifier, TC_ASN1_SEQUENCE, &workspace, &element));
     parsed.issuer = element.encoded;
-    CMS_TRY(tc_pki_tree_name(parsed.issuer, profile, limits, &workspace));
-    CMS_TRY(tc_pki_tree_field(&identifier, 2, &workspace, &element));
+    TC_CMS_TRY(tc_pki_tree_name(parsed.issuer, profile, limits, &workspace));
+    TC_CMS_TRY(tc_pki_tree_field(&identifier, 2, &workspace, &element));
     if (!tc_pki_end(&identifier))
       return TC_TLV_INVALID;
-    CMS_TRY(tc_der_integer_contents(element.value));
+    TC_CMS_TRY(tc_der_integer_contents(element.value));
     parsed.serial = element.value;
     parsed.serial_negative = (element.value.data[0] & 0x80) != 0;
   } else
     return TC_TLV_INVALID;
-  CMS_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, &workspace, &element));
-  CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, &workspace,
-                                &parsed.digest_algorithm));
-  CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
+  TC_CMS_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, &workspace, &element));
+  TC_CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, &workspace,
+                                   &parsed.digest_algorithm));
+  TC_CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   if (tc_tlv_tag_is(&element, 0xa0)) {
     if (!element.value.length)
       return TC_TLV_INVALID;
     parsed.signed_attributes = element.encoded;
-    CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
+    TC_CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   }
   if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE))
     return TC_TLV_INVALID;
-  CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, &workspace,
-                                &parsed.signature_algorithm));
-  CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
+  TC_CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, &workspace,
+                                   &parsed.signature_algorithm));
+  TC_CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   octets = 0;
-  CMS_TRY(tc_pki_octets(element.encoded, profile, limits,
-                        &(tc_pki_tree_workspace){frames.data, frames.capacity, work},
-                        cms_octet_count, &octets));
+  TC_CMS_TRY(tc_pki_octets(element.encoded, profile, limits, &workspace, cms_octet_count, &octets));
   if (!octets)
     return TC_TLV_INVALID;
   parsed.signature = element.encoded;
   if (!tc_pki_end(&fields)) {
-    CMS_TRY(tc_pki_tree_field(&fields, 0xa1, &workspace, &element));
+    TC_CMS_TRY(tc_pki_tree_field(&fields, 0xa1, &workspace, &element));
     if (!element.value.length || !tc_pki_end(&fields))
       return TC_TLV_INVALID;
     parsed.unsigned_attributes = element.encoded;
   }
-#undef CMS_TRY
   *out = parsed;
   return TC_TLV_OK;
 }
@@ -1279,7 +1268,11 @@ typedef struct {
 } cms_attribute_reader;
 
 /* INVALID when an attribute before stop in the SET value has type oid. The
- * earlier members were parsed already, so their framing is valid. */
+ * earlier members were parsed already, so their framing is valid.
+ * Re-scanning keeps stack/RAM usage constant (no OID table is available in
+ * TC_CMS_signed_attributes_read and BER attributes may be unsorted), at O(k^2)
+ * time and work-budget cost over skipped attributes; limits->max_elements and
+ * the caller's work budget bound the scan. */
 static TC_TLV_result cms_attribute_repeated(const cms_attribute_reader* reader, const uint8_t* stop,
                                             TC_bytes oid)
 {
