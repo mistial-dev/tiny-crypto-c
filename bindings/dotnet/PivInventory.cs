@@ -138,10 +138,10 @@ public sealed unsafe partial class PivLink
                 {
                     fixed (byte* output = pool)
                     fixed (nuint* layout = row)
-                        FfiStatus.Check(NativeCrypto.TC_FFI_piv_inventory_read(&job,
+                        FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_inventory_read(&job,
                             includePairingCode ? (uint)NativeConstants.PivInventoryPairingCode : 0u,
                             maxObjectBytes, work, new() { Data = output, Capacity = (nuint)poolBytes },
-                            layout, (nuint)row.Length), "PIV inventory");
+                            layout, (nuint)row.Length), "PIV inventory"), "PIV inventory");
                 }
                 finally { Exit(); }
             }

@@ -120,9 +120,9 @@ public sealed unsafe partial class PivLink
             {
                 fixed (byte* input = certificate)
                 fixed (uint* settings = policy.Fields())
-                    return FfiStatus.TryResult(NativeCrypto.TC_FFI_piv_key_prove(&job,
+                    return FfiStatus.TryResult(CardOutcome(&job, NativeCrypto.TC_FFI_piv_key_prove(&job,
                         new(input, certificate.Length), settings, key, limits.Native, &descriptor,
-                        &work), "PIV key proof");
+                        &work), "PIV key proof"), "PIV key proof");
             }
             finally { Exit(); }
         }
@@ -149,9 +149,9 @@ public sealed unsafe partial class PivLink
             try
             {
                 fixed (byte* input = certificate)
-                    return FfiStatus.TryResult(NativeCrypto.TC_FFI_twic_nexgen_key_prove(&job,
+                    return FfiStatus.TryResult(CardOutcome(&job, NativeCrypto.TC_FFI_twic_nexgen_key_prove(&job,
                         new(input, certificate.Length), route, algorithm, limits.Native, &descriptor,
-                        &work), "TWIC NEXGEN key proof");
+                        &work), "TWIC NEXGEN key proof"), "TWIC NEXGEN key proof");
             }
             finally { Exit(); }
         }

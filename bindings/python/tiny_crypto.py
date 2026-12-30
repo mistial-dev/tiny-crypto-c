@@ -4761,6 +4761,27 @@ class PivLinkInfo(NamedTuple):
     status: int
 
 
+class PivCardStatusError(RuntimeError):
+    """The card answered an operation with a status word other than success.
+
+    status_word holds SW1 and SW2. A wrong PIN reports 0x63CX, where X is the
+    remaining retry count, and a blocked reference reports 0x6983.
+    """
+
+    def __init__(self, operation: str, status_word: int):
+        super().__init__(f"{operation} failed with card status {status_word:04X}")
+        self.status_word = status_word
+
+    @property
+    def retries(self) -> Optional[int]:
+        """Remaining attempts from a 0x63CX status, or None for any other status."""
+        return self.status_word & 0xF if self.status_word & 0xFFF0 == 0x63C0 else None
+
+
+class PivRefusedError(RuntimeError):
+    """The link declined to send the command: retry floor, interface policy or link state."""
+
+
 class PivReference(NamedTuple):
     """Verification outcome. Check submitted before interpreting retries as a result of this
     attempt.
@@ -4812,10 +4833,13 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
             self._release()
             raise
 
-    @staticmethod
-    def _error(operation, status):
+    def _error(self, operation, status):
         if status == Status.INVALID:
             return ValueError("invalid PIV response")
+        if status == Status.CARD_STATUS:
+            return PivCardStatusError(operation, self.info.status)
+        if status == Status.REFUSED:
+            return PivRefusedError(f"{operation} refused by the retry floor or the link state")
         return _native_error(status, operation)
 
     @property
@@ -4858,7 +4882,12 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         return self._reference(reference, False, b"", 0)
 
     def verify_pin(self, reference: int, pin: _BytesLike, *, minimum_retries: int) -> PivReference:
-        """Request one verification subject to the native retry floor."""
+        """Request one verification subject to the native retry floor.
+
+        Raises:
+            PivCardStatusError: The card rejected the PIN or the reference.
+            PivRefusedError: The retries are below minimum_retries, and no PIN was sent.
+        """
         return self._reference(reference, True, pin, minimum_retries)
 
 

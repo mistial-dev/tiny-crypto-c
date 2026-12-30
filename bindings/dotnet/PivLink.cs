@@ -32,6 +32,27 @@ public readonly record struct PivLinkInfo(bool Contactless, PivApplication Appli
 /// <param name="Retries">Attempts remaining, or null when unavailable.</param>
 public readonly record struct PivReference(bool Verified, bool Submitted, int? Retries);
 
+/// <summary>The card answered an operation with a status word other than success. A wrong PIN
+/// reports 0x63CX, where X is the remaining retry count, and a blocked reference reports 0x6983.
+/// </summary>
+/// <param name="operation">The failed operation.</param>
+/// <param name="statusWord">SW1 and SW2 from the card.</param>
+public sealed class PivCardStatusException(string operation, ushort statusWord)
+    : InvalidOperationException($"{operation} failed with card status {statusWord:X4}.")
+{
+    /// <summary>SW1 and SW2 from the card.</summary>
+    public ushort StatusWord { get; } = statusWord;
+
+    /// <summary>Remaining attempts from a 0x63CX status, or null for any other status.</summary>
+    public int? Retries => (StatusWord & 0xfff0) == 0x63c0 ? StatusWord & 0xf : null;
+}
+
+/// <summary>The link declined to send the command because of the retry floor, the interface policy
+/// or the link state.</summary>
+/// <param name="operation">The refused operation.</param>
+public sealed class PivRefusedException(string operation)
+    : InvalidOperationException($"{operation} refused by the retry floor or the link state.");
+
 /// <summary>One synchronous PIV or TWIC transport. Dispose before releasing the reader.</summary>
 public sealed unsafe partial class PivLink : IDisposable
 {
@@ -120,6 +141,16 @@ public sealed unsafe partial class PivLink : IDisposable
         transmit.Guard.ThrowPending();
     }
 
+    // Raise the card and policy outcomes as their own types. Call while the workspace is borrowed.
+    private static int CardOutcome(NativeWorkspace* job, int status, string operation)
+    {
+        if (status == FfiStatus.Refused) throw new PivRefusedException(operation);
+        if (status != FfiStatus.CardStatus) return status;
+        var row = stackalloc nuint[9];
+        FfiStatus.Check(NativeCrypto.TC_FFI_piv_link_info(job, row, 9), "PIV state");
+        throw new PivCardStatusException(operation, (ushort)row[8]);
+    }
+
     /// <summary>Read the current state without contacting the card.</summary>
     public PivLinkInfo Info
     {
@@ -161,9 +192,9 @@ public sealed unsafe partial class PivLink : IDisposable
                 var row = new nuint[HostConstants.PivApplicationEntries];
                 fixed (byte* data = response)
                 fixed (nuint* p = row)
-                    FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_piv_select(&job, application,
+                    FfiStatus.CheckEncoding(CardOutcome(&job, NativeCrypto.TC_FFI_piv_select(&job, application,
                         allowTwicSubversion ? 1u : 0u, new() { Data = data, Capacity = (nuint)response.Length },
-                        p, (nuint)row.Length), "PIV selection");
+                        p, (nuint)row.Length), "PIV selection"), "PIV selection");
                 return new PivApplicationInfo(response, row);
             }
             finally { Exit(); }
@@ -183,8 +214,9 @@ public sealed unsafe partial class PivLink : IDisposable
             {
                 nuint length;
                 fixed (byte* id = tag, data = response)
-                    FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_piv_get_data(&job, new(id, tag.Length),
-                        new() { Data = data, Capacity = (nuint)response.Length }, &length), "PIV object");
+                    FfiStatus.CheckEncoding(CardOutcome(&job, NativeCrypto.TC_FFI_piv_get_data(&job,
+                        new(id, tag.Length), new() { Data = data, Capacity = (nuint)response.Length },
+                        &length), "PIV object"), "PIV object");
                 return checked((int)length);
             }
             finally { Exit(); }
@@ -201,6 +233,8 @@ public sealed unsafe partial class PivLink : IDisposable
     /// <param name="pin">Caller-owned verification bytes. Clear after use.</param>
     /// <param name="minimumRetries">Retry threshold checked before submission.</param>
     /// <returns>Verification outcome and the remaining attempts reported by the card.</returns>
+    /// <exception cref="PivCardStatusException">The card rejected the PIN or the reference.</exception>
+    /// <exception cref="PivRefusedException">The retries are below the floor. No PIN was sent.</exception>
     public PivReference VerifyPin(byte reference, ReadOnlySpan<byte> pin, uint minimumRetries)
         => Reference(reference, true, pin, minimumRetries);
 
@@ -214,8 +248,9 @@ public sealed unsafe partial class PivLink : IDisposable
                 var row = new nuint[4];
                 fixed (byte* input = pin)
                 fixed (nuint* p = row)
-                    FfiStatus.Check(NativeCrypto.TC_FFI_piv_reference(&job, reference, submit ? 1u : 0u,
-                        new(input, pin.Length), minimum, p, 4), "PIV reference");
+                    FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_reference(&job, reference,
+                        submit ? 1u : 0u, new(input, pin.Length), minimum, p, 4), "PIV reference"),
+                        "PIV reference");
                 return new(row[0] != 0, row[1] != 0, row[2] != 0 ? (int)row[3] : null);
             }
             finally { Exit(); }

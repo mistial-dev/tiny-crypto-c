@@ -2451,6 +2451,38 @@ def check_python_guide(library):
             sys.argv = saved
 
 
+def check_piv_pin_outcomes(crypto):
+    """Success, wrong PIN, retry floor and blocked reference are distinct results."""
+    from tiny_crypto import ApduFormat, PivApplication, PivCardStatusError, PivRefusedError
+
+    template = bytes.fromhex("61154f0ba00000030800001000010079064f04a0000003" "9000")
+
+    def card(*answers):
+        responses = iter((template, *map(bytes.fromhex, answers)))
+        link = crypto.piv_link(lambda command, capacity: next(responses), exchanges=10,
+                               format=ApduFormat.SHORT)
+        link.select(PivApplication.PIV)
+        return link
+
+    def verify(link):
+        return link.verify_pin(0x80, b"123456", minimum_retries=3)
+
+    with card("63c5", "9000") as link:
+        result = verify(link)
+        expect("PIN accepted", (result.verified, result.submitted), (True, True))
+    for answers, status_word, retries in ((("63c5", "63c4"), 0x63C4, 4),
+                                          (("6983",), 0x6983, None)):
+        with card(*answers) as link:
+            try:
+                verify(link)
+            except PivCardStatusError as error:
+                expect("card status", (error.status_word, error.retries), (status_word, retries))
+            else:
+                raise AssertionError("card failure reported success")
+    with card("63c2") as link:
+        rejects(PivRefusedError, verify, link)
+
+
 def check_callback_errors(crypto):
     """An exception raised in any callback reaches the caller unchanged."""
     from tiny_crypto import ApduFormat, PivApplication, TlvProfile, ParseLimits
@@ -6423,6 +6455,7 @@ def main():
             check_message_signatures(Crypto(path))
             check_buffer_inputs(Crypto(path))
             check_callback_errors(Crypto(path))
+            check_piv_pin_outcomes(Crypto(path))
             check_python_guide(str(path))
         check_scp11_python(path, enabled)
     if args.python_only:

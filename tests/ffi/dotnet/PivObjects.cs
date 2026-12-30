@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
+using System.Collections.Generic;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -105,6 +106,53 @@ internal static unsafe partial class Program
             PivStatus.NotFound, "TWIC status");
         Require(PivPairingCode.Read(pairing).SequenceEqual(pairing.AsSpan(4, 8)), "Pairing field");
         RequireArgumentError(() => PivPairingCode.Read(pairing.AsSpan(1)));
+        CheckPivPinOutcomes();
+    }
+
+    private static void CheckPivPinOutcomes()
+    {
+        byte[] template = Convert.FromHexString("61154F0BA00000030800001000010079064F04A00000039000");
+        ReadOnlySpan<byte> pin = "123456"u8;
+
+        PivLink Card(params string[] answers)
+        {
+            var responses = new Queue<byte[]>([template, .. Array.ConvertAll(answers, Convert.FromHexString)]);
+            var link = new PivLink((_, output) =>
+            {
+                var answer = responses.Dequeue();
+                answer.CopyTo(output);
+                return answer.Length;
+            }, 10);
+            link.Select(PivApplication.Piv, new byte[512]);
+            return link;
+        }
+
+        using (var link = Card("63C5", "9000"))
+        {
+            var result = link.VerifyPin(0x80, pin, 3);
+            Require(result.Verified && result.Submitted, "PIN accepted");
+        }
+        using (var link = Card("63C5", "63C4"))
+        {
+            try
+            {
+                link.VerifyPin(0x80, pin, 3);
+                throw new InvalidOperationException("Wrong PIN accepted.");
+            }
+            catch (PivCardStatusException error)
+            {
+                Require(error.StatusWord == 0x63c4 && error.Retries == 4, "Wrong PIN status");
+            }
+        }
+        using (var link = Card("63C2"))
+        {
+            try
+            {
+                link.VerifyPin(0x80, pin, 3);
+                throw new InvalidOperationException("Retry floor ignored.");
+            }
+            catch (PivRefusedException) { }
+        }
     }
 
     private static void CheckPivIdentifiers(byte[] card, ReadOnlySpan<byte> fascn, ReadOnlySpan<byte> guid)
