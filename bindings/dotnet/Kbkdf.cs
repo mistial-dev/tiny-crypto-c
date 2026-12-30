@@ -50,7 +50,8 @@ public enum KbkdfCounterLocation : uint
 /// Each derivation fills a nonempty output span disjoint from all inputs. The key must
 /// be nonempty and have a supported length for the selected MAC. Empty keys or destinations,
 /// invalid counter options and invalid fixed input arguments raise ArgumentException.
-/// A failed derivation, including counter exhaustion or overlap, raises InvalidOperationException.
+/// Counter exhaustion raises OverflowException and overlapping buffers raise ArgumentException.
+/// Any other failed derivation raises InvalidOperationException.
 /// Discard output on failure.
 /// Unavailable operations raise NotSupportedException. When using CMAC,
 /// review the key control mitigations in SP 800-108r1 section 6.7 and Appendix B.
