@@ -961,6 +961,17 @@ TC_TEST(report_limit)
   request.plain_copy_count = TC_PIV_CARD_CHECKS_MAX;
   munit_assert_int(check_run(&request), ==, TC_PIV_LIMIT);
   munit_assert_true(tc_test_all_zero(&report, sizeof report));
+  /* Key proofs without room for every entry send nothing. */
+  request.plain_copy_count = 0;
+  munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+  report.count = TC_PIV_CARD_CHECKS_MAX - 1;
+  static TC_PIV_card_report before;
+  memcpy(&before, &report, sizeof report);
+  munit_assert_int(
+      card2_prove(TC_PIV_CARD_PROVE_PIV_AUTHENTICATION | TC_PIV_CARD_PROVE_CARD_AUTHENTICATION), ==,
+      TC_PIV_LIMIT);
+  munit_assert_size(entropy.calls, ==, 0);
+  munit_assert_memory_equal(sizeof report, &before, &report);
   TC_PIV_inventory_clear(&inventory);
   TC_PIV_link_clear(&link);
   return MUNIT_OK;

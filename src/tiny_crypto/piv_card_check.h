@@ -98,7 +98,9 @@ typedef enum {
  * RESTRICTED     the access rule was unmet, so nothing was read or sent,
  *                or the link was not secured for an SM_CVC check.
  * DENIED         the card refused the read.
- * NO_EVIDENCE    no current OCSP or CRL evidence covers a path member.
+ * NO_EVIDENCE    no current OCSP or CRL evidence covers a path member, or the
+ *                authenticated Security Object has no digest for an unsigned
+ *                object.
  * UNSUPPORTED    an algorithm, format or object this build cannot check.
  * DEPENDENCY     a prerequisite check did not pass.
  * NOT_REQUESTED  the input was not supplied or the inventory skipped it.
@@ -552,7 +554,8 @@ typedef struct {
  *                  with a report of the TWIC application, a policy profile
  *                  other than the report's, or the report, request or work
  *                  overlapping each other or the workspace. Nothing changes.
- * TC_PIV_LIMIT     the report is full. The report is wiped.
+ * TC_PIV_LIMIT     the report has no room for one entry per requested key.
+ *                  Nothing is sent and the report is unchanged.
  * TC_PIV_ERROR     a proof returned ERROR, or ARGUMENT for inputs that
  *                  TC_PIV_key_prove rejects, such as report certificates
  *                  inside the link storage. The report is wiped.

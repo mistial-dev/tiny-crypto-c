@@ -192,6 +192,15 @@ TC_PIV_result TC_PIV_card_prove_keys(TC_PIV_link* link, const TC_PIV_card_proof_
   memset(&run, 0, sizeof run);
   run.report = report;
   run.result = TC_PIV_OK;
+  /* A proof spends card authorization, so every entry needs room before the
+   * first command. */
+  size_t entries = 0;
+  for (size_t i = 0; i < sizeof proofs / sizeof *proofs; ++i)
+    entries += (request->keys & proofs[i].bit) != 0;
+  if (entries > TC_PIV_CARD_CHECKS_MAX - report->count) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return TC_PIV_LIMIT;
+  }
   for (size_t i = 0; i < sizeof proofs / sizeof *proofs && run.result == TC_PIV_OK; ++i) {
     if (!(request->keys & proofs[i].bit))
       continue;

@@ -82,6 +82,28 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned gro
   tc_piv_check_add(run, &check);
 }
 
+/* The CCC and the Printed Information object are unsigned, so only the
+ * Security Object protects them (SP 800-73-5 Part 1 section 3.1.7). One that
+ * the card returned and the authenticated map omits has no evidence. */
+static void unmapped_checks(tc_piv_check_run* run, const TC_PIV_security_object* map)
+{
+  static const uint16_t unsigned_containers[] = {0xdb00 /* CCC */, 0x3001 /* printed */};
+  const TC_PIV_inventory* inventory = run->request->inventory;
+  const TC_PIV_link_info* link = &inventory->link;
+  for (size_t i = 0; i < sizeof unsigned_containers / sizeof *unsigned_containers; ++i) {
+    const uint16_t container = unsigned_containers[i];
+    const TC_PIV_object* object = TC_PIV_inventory_find(inventory, container);
+    unsigned group = 0;
+    if (run->result != TC_PIV_OK || !object || object->state != TC_PIV_OBJECT_PRESENT ||
+        !tc_piv_catalog_digest_target(link->application, link->profile, container) ||
+        tc_piv_security_group_find(map, container, &group) != TC_TLV_END)
+      continue;
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_SECURITY_DIGEST, container, 0);
+    tc_piv_check_not_checkable(&check, TC_PIV_REASON_NO_EVIDENCE);
+    tc_piv_check_add(run, &check);
+  }
+}
+
 /* Report one SECURITY_DIGEST per mapping record in card order, including a
  * mapped CHUID. The live Rust workflow checks the CHUID digest before issuing
  * additional mapped-object reads. An unauthenticated map yields dependency
@@ -102,13 +124,15 @@ static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, in
     tc_piv_security_mapping_entry entry;
     const TC_TLV_result read = tc_piv_security_mapping_at(map->mapping, i, &entry);
     if (read == TC_TLV_END)
-      return;
+      break;
     if (read != TC_TLV_OK) {
       run->result = TC_PIV_INVALID;
       return;
     }
     digest_check(run, entry.container, entry.group, authenticated);
   }
+  if (authenticated)
+    unmapped_checks(run, map);
 }
 
 void tc_piv_check_security(tc_piv_check_run* run)

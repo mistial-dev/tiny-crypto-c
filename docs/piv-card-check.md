@@ -197,7 +197,8 @@ entry per key in the order `9C`, `9A`, `9E`. The PIN Always key `9C` runs first,
 the caller's PIN submission. A proof needs `certificate_valid` for its slot, or the entry is
 `NOT_CHECKABLE/DEPENDENCY` and nothing is sent. `TC_PIV_REFUSED` becomes `RESTRICTED`, and
 `TC_PIV_CARD_STATUS` becomes `CARD_STATUS` with the card's answer. The TWIC application proves
-`9E` only. Keep the workspace certificate buffer and the inventory pool separate from the link
+`9E` only. A report without room for one entry per requested key returns `TC_PIV_LIMIT` before
+anything is sent. Keep the workspace certificate buffer and the inventory pool separate from the link
 buffers.
 
 ## Retained certificates
