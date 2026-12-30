@@ -248,8 +248,8 @@ TC_SCP_result TC_SCP01_command_protect(TC_SCP01_session* session, TC_SCP_command
                                        TC_buffer output, size_t* written);
 #endif
 #if TC_SCP01_ENABLE_CARD
-/** Process the incoming command at the negotiated security level. Use the recovered data only
- * on success. */
+/** Process the incoming command at the negotiated security level. protected_command is the
+ * received short APDU, with or without its Le byte. Use the recovered data only on success. */
 TC_SCP_result TC_SCP01_command_unprotect(TC_SCP01_session* session, TC_bytes protected_command,
                                          TC_buffer clear_data, TC_SCP_command* command);
 #endif
@@ -1029,8 +1029,8 @@ TC_SCP_result TC_SCP02_command_protect(TC_SCP02_session* session, TC_SCP_command
                                        TC_buffer output, size_t* written);
 #endif
 #if TC_SCP02_ENABLE_CARD
-/** Process the incoming command at the negotiated security level. Use the recovered data only
- * on success. */
+/** Process the incoming command at the negotiated security level. protected_command is the
+ * received short APDU, with or without its Le byte. Use the recovered data only on success. */
 TC_SCP_result TC_SCP02_command_unprotect(TC_SCP02_session* session, TC_bytes protected_command,
                                          TC_buffer clear_data, TC_SCP_command* command);
 /** Protect the outgoing response at the negotiated security level. Keep the resulting session

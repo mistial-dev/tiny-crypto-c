@@ -771,7 +771,8 @@ impl<'a> Card<'a> {
         State::implicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_CARD).map(Self)
     }
 
-    /// Authenticate the received short APDU and return its header and borrowed data.
+    /// Authenticate the received short APDU, with or without its Le byte, and return
+    /// its header and borrowed data.
     pub fn unprotect<'out>(
         &mut self,
         apdu: &[u8],

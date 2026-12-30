@@ -572,12 +572,15 @@ TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp_tdea_session* s, TC_byt
     return TC_SCP_ARGUMENT;
   if (!(*s->security_level & TC_SCP_SECURITY_C_MAC))
     return TC_SCP_UNSUPPORTED;
-  if (input.length < 13 || input.data[4] != input.length - 5 ||
+  /* Lc counts the data field and the C-MAC. One Le byte may follow, which the
+   * C-MAC leaves out (GPCS 2.3.1 D.3.3 and E.4.4). */
+  const size_t lc = input.length >= 13 ? input.data[4] : 0;
+  if (lc < 8 || (input.length != 5 + lc && input.length != 6 + lc) ||
       input.data[0] != tc_scp_wire_cla(input.data[0])) {
     s->abort(s->session);
     return TC_SCP_INVALID;
   }
-  const size_t wire_length = input.length - 13;
+  const size_t wire_length = lc - 8;
   const int encrypted =
       wire_length != 0 && (*s->security_level & TC_SCP_SECURITY_C_ENCRYPTION) != 0;
   if (encrypted && wire_length % 8) {
@@ -609,7 +612,7 @@ TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp_tdea_session* s, TC_byt
   result = session_command_mac(s, candidate, encrypted ? wire_length : 0, tag);
   if (result == TC_SCP_OK) {
     const int mac_valid =
-        tc_scp_compare(tag, (TC_bytes){input.data + input.length - 8, 8}) == TC_SCP_OK;
+        tc_scp_compare(tag, (TC_bytes){input.data + 5 + wire_length, 8}) == TC_SCP_OK;
     if (!(padding_valid & mac_valid))
       result = TC_SCP_INVALID;
   }

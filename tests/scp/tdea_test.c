@@ -779,7 +779,22 @@ TC_TEST(scp02_implicit_known_transcript)
                      ==, TC_SCP_OK);
     munit_assert_size(written, ==, transcript[i].length);
     munit_assert_memory_equal(written, transcript[i].data, wire);
-    munit_assert_int(TC_SCP02_command_unprotect(&card_session, transcript[i],
+    /* A received command may carry Le after the C-MAC, which leaves it out. */
+    uint8_t with_le[sizeof wire + 2] = {0};
+    memcpy(with_le, transcript[i].data, transcript[i].length);
+    TC_SCP02_session rejected = card_session;
+    munit_assert_int(TC_SCP02_command_unprotect(&rejected,
+                                                (TC_bytes){with_le, transcript[i].length + 2},
+                                                (TC_buffer){clear, sizeof clear}, &decoded),
+                     ==, TC_SCP_INVALID);
+    rejected = card_session;
+    with_le[4] = 7;
+    munit_assert_int(TC_SCP02_command_unprotect(&rejected, (TC_bytes){with_le, 13},
+                                                (TC_buffer){clear, sizeof clear}, &decoded),
+                     ==, TC_SCP_INVALID);
+    with_le[4] = transcript[i].data[4];
+    munit_assert_int(TC_SCP02_command_unprotect(&card_session,
+                                                (TC_bytes){with_le, transcript[i].length + 1},
                                                 (TC_buffer){clear, sizeof clear}, &decoded),
                      ==, TC_SCP_OK);
     if (i != 1)

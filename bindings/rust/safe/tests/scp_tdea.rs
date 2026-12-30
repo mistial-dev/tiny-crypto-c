@@ -263,7 +263,7 @@ fn check_exchange(fixture: fn() -> Explicit<'static>, proof: [u8; 8], auth: [u8;
     assert_eq!(plaintext, [0xa5; 32]);
 }
 
-/// The case 3 bytes a transport sends for a protected command without Le.
+/// The bytes a transport sends for a protected command, including any Le.
 #[cfg(any(
     all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
     all(tc_capability = "scp02-host", tc_capability = "scp02-card")
