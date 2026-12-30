@@ -210,6 +210,25 @@ macro_rules! algorithm {
                 status(unsafe { sys::$final(&mut self.0, tag.as_mut_ptr()) })?;
                 Ok(tag)
             }
+
+            /// Finish the stream and compare a full or truncated tag in constant time.
+            ///
+            /// Returns [Error::Invalid] for a mismatch and [Error::Argument] for a
+            /// length outside the regular range of this algorithm.
+            pub fn finalize_verify(self, tag: &[u8]) -> Result<(), Error> {
+                let mut computed = self.finalize()?;
+                super::finish_verify(&mut computed, tag, $name::MIN_TAG_BYTES..=$bytes)
+            }
+
+            /// Finish the stream and compare a tag below the regular minimum.
+            pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
+                let mut computed = self.finalize()?;
+                super::finish_verify(
+                    &mut computed,
+                    tag,
+                    SHORT_TAG_MIN_BYTES..=$name::MIN_TAG_BYTES - 1,
+                )
+            }
         }
 
         #[cfg(tc_capability = $streaming)]

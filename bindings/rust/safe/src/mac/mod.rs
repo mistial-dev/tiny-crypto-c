@@ -31,6 +31,38 @@ pub mod iso9797;
 ))]
 pub mod kmac256;
 
+/// Compare a received tag with the leading bytes of a computed tag in constant
+/// time, then wipe the computed tag.
+#[cfg(any(
+    tc_aes_cmac_generate_stream,
+    tc_des_cmac_generate_stream,
+    tc_iso9797_generate_stream,
+    tc_hmac,
+    tc_capability = "kmac256-generate-stream",
+    tc_aes_dynamic_cmac_generate
+))]
+pub(crate) fn finish_verify(
+    computed: &mut [u8],
+    tag: &[u8],
+    lengths: core::ops::RangeInclusive<usize>,
+) -> Result<(), crate::Error> {
+    let result = match computed.get(..tag.len()) {
+        Some(prefix) if lengths.contains(&tag.len()) => {
+            if crate::constant_time_eq(prefix, tag) {
+                Ok(())
+            } else {
+                Err(crate::Error::Invalid)
+            }
+        }
+        _ => Err(crate::Error::Argument),
+    };
+    // SAFETY: The computed tag is exclusively borrowed.
+    unsafe {
+        tiny_crypto_c_sys::TC_secure_zero(computed.as_mut_ptr().cast(), computed.len());
+    }
+    result
+}
+
 #[cfg(any(
     tc_aes_cmac_generate_oneshot,
     tc_aes_cmac_verify,

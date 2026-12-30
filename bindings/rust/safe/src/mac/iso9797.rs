@@ -114,6 +114,19 @@ impl Authenticator {
         status(unsafe { sys::TC_DES_ISO9797_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
+
+    /// Finish the stream and compare the full tag in constant time. A mismatch
+    /// returns `Error::Invalid`.
+    pub fn finalize_verify(self, tag: &Tag) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, 8..=8)
+    }
+
+    /// Finish the stream and compare the protocol's four- to seven-byte tag.
+    pub fn finalize_verify_short(self, tag: &[u8]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, 4..=7)
+    }
 }
 
 #[cfg(tc_iso9797_generate_stream)]

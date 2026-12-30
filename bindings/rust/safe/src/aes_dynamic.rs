@@ -274,6 +274,13 @@ impl Cmac {
         status(unsafe { sys::TC_AES_dynamic_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
+
+    /// Finish the stream and compare the full tag in constant time. A mismatch
+    /// returns [`Error::Invalid`].
+    pub fn finalize_verify(self, tag: &[u8; 16]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        crate::mac::finish_verify(&mut computed, tag, 16..=16)
+    }
 }
 
 #[cfg(tc_aes_dynamic_cmac_generate)]

@@ -163,6 +163,21 @@ impl Authenticator {
         status(unsafe { sys::TC_AES_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
     }
+
+    /// Finish the stream and compare a full or truncated tag in constant time.
+    ///
+    /// Returns [Error::Invalid] for a mismatch and [Error::Argument] for a
+    /// length outside `MIN_TAG_BYTES` to the full tag.
+    pub fn finalize_verify(self, tag: &[u8]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, MIN_TAG_BYTES..=16)
+    }
+
+    /// Finish the stream and compare a legacy tag shorter than `MIN_TAG_BYTES`.
+    pub fn finalize_verify_short(self, tag: &[u8]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, 1..=MIN_TAG_BYTES - 1)
+    }
 }
 
 #[cfg(tc_aes_cmac_generate_stream)]

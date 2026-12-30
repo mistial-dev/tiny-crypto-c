@@ -708,7 +708,8 @@ pub mod keywrap;
     tc_hmac,
     tc_capability = "kmac256-generate-oneshot",
     tc_capability = "kmac256-generate-stream",
-    tc_capability = "kmac256-verify"
+    tc_capability = "kmac256-verify",
+    tc_aes_dynamic_cmac_generate
 ))]
 pub mod mac;
 #[cfg(tc_aes_iv_modes)]
