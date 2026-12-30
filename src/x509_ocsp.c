@@ -582,9 +582,10 @@ typedef struct {
   TC_X509_ocsp_report result;
   ocsp_cert_status status;
   int responder_by_key, matched, nonce_present;
-  /* Entries for the target disagree without a revocation, and an entry with
-   * the target's serial uses an unsupported CertID hash. */
-  int conflict, unsupported_id;
+  /* Entries for the target disagree without a revocation, an entry with the
+   * target's serial uses an unsupported CertID hash, and such an entry says
+   * something other than good. */
+  int conflict, unsupported_id, unsupported_not_good;
 } ocsp_response;
 
 /* CertID needs only these spans of the target DER. The full certificate
@@ -781,7 +782,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   TC_bytes cert_id, ext_value;
   ocsp_single_times result = {0};
   ocsp_cert_status cert_status;
-  int matched, has_extensions;
+  int matched, has_extensions, skipped_id = 0;
   TC_TLV_result status = open_single_response(encoded, request->parsing, &reader, &cert_id);
   if (status != TC_TLV_OK)
     return status;
@@ -789,6 +790,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   if (status == TC_TLV_UNSUPPORTED) {
     /* Another entry can name the target under a supported hash. */
     parsed->unsupported_id = 1;
+    skipped_id = 1;
     matched = 0;
   } else if (status != TC_TLV_OK)
     return status;
@@ -804,6 +806,8 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
     if (status != TC_TLV_OK)
       return status;
   }
+  if (skipped_id && cert_status != OCSP_GOOD)
+    parsed->unsupported_not_good = 1;
   return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
@@ -1159,6 +1163,9 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return status;
   /* Entries that disagree without a revocation give no decision. */
   if (parsed.conflict && parsed.status != OCSP_REVOKED)
+    return TC_TLV_UNSUPPORTED;
+  /* A skipped entry may name the target, so it can withhold good. */
+  if (parsed.unsupported_not_good && parsed.status == OCSP_GOOD)
     return TC_TLV_UNSUPPORTED;
   parsed.result.status = parsed.status == OCSP_REVOKED   ? TC_X509_REVOCATION_REVOKED
                          : parsed.status == OCSP_UNKNOWN ? TC_X509_REVOCATION_UNKNOWN

@@ -766,16 +766,28 @@ TC_TEST(matching_entries)
       munit_assert_int64(next - updated, ==, DAY + 3600);
     }
   /* An entry with an unsupported CertID hash is skipped beside a supported
-   * one, and alone leaves the response unsupported. */
-  for (int first = 0; first < 2; ++first) {
-    response_spec spec = response_by(pki.ca, pki.ca_key);
-    spec.flags = OCSP_NOCERTS;
-    spec.extra[0] = (extra_entry){EVP_sha384(), REVOKED, FRESH, 0, 0};
-    spec.extra_count = 1;
-    spec.extra_first = first;
-    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
-    munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
-  }
+   * one. Revoked or unknown in it withholds good, and keeps a revocation. */
+  static const struct {
+    int status, skipped;
+    TC_TLV_result expected;
+  } skipped_cases[] = {{GOOD, GOOD, TC_TLV_OK},
+                       {GOOD, REVOKED, TC_TLV_UNSUPPORTED},
+                       {GOOD, UNKNOWN, TC_TLV_UNSUPPORTED},
+                       {REVOKED, GOOD, TC_TLV_OK}};
+  for (unsigned i = 0; i < sizeof skipped_cases / sizeof *skipped_cases; ++i)
+    for (int first = 0; first < 2; ++first) {
+      response_spec spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = skipped_cases[i].status;
+      spec.extra[0] = (extra_entry){EVP_sha384(), skipped_cases[i].skipped, FRESH, 0, 0};
+      spec.extra_count = 1;
+      spec.extra_first = first;
+      munit_assert_int(verify(&spec, NULL, &result), ==, skipped_cases[i].expected);
+      if (skipped_cases[i].expected == TC_TLV_OK)
+        munit_assert_int(result.status, ==,
+                         skipped_cases[i].status == REVOKED ? TC_X509_REVOCATION_REVOKED
+                                                            : TC_X509_REVOCATION_GOOD);
+    }
   hierarchy_free();
   return MUNIT_OK;
 }

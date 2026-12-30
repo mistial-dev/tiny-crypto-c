@@ -166,7 +166,8 @@ against `max_responses`. A responder can send more than one, such as a SHA-1 and
 - Entries still alike report the earlier nextUpdate, then a reason over none, with certificateHold
   after the other reasons, then the lower reason code.
 - An entry with the serial number and an unsupported CertID hash is skipped when another entry
-  matches.
+  matches. A skipped entry that says revoked or unknown turns a good result into
+  `TC_TLV_UNSUPPORTED`.
 
 Other certificates may appear in the same response
 ([RFC 6960 section 4.2.1](https://www.rfc-editor.org/rfc/rfc6960#section-4.2.1)).

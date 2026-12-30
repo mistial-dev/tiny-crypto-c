@@ -179,7 +179,8 @@ typedef struct {
  * them wins. Otherwise entries that disagree give no decision. Among entries
  * with one status, a current one is used before a stale one, and the freshness
  * rule applies to the entry used. An entry with the serial number and an
- * unsupported CertID hash is skipped when another entry matches.
+ * unsupported CertID hash is skipped when another entry matches. A skipped
+ * entry that says revoked or unknown turns a good result into UNSUPPORTED.
  * UNSUPPORTED: entries that disagree without a revocation, an unsuccessful
  *   responseStatus other than malformedRequest (internalError, tryLater,
  *   sigRequired, unauthorized), or an unknown response type, CertID hash,
