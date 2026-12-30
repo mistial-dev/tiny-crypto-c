@@ -486,10 +486,18 @@ enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 30, TC_FFI_CMS_MAX_DIGEST = 64 };
 
 /** Check the selected digest OID contents and optional encoded parameters
  * against the original digestAlgorithms SET. Only OK writes a TC_FFI_SHA*
- * identifier. Hash availability is checked by the hashing operation. */
+ * identifier. Hash availability is checked by the hashing operation. BER
+ * framing is accepted where the build has it, so callers that read the
+ * SignedData as DER use TC_FFI_cms_digest_algorithms_check_envelope. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(
     TC_FFI_bytes algorithms, TC_FFI_bytes oid, TC_FFI_bytes parameters, TC_FFI_limits limits,
     size_t* work, uint32_t* algorithm);
+/** TC_FFI_cms_digest_algorithms_check under the envelope framing that read the
+ * SignedData. profile is TC_FFI_TLV_DER or TC_FFI_TLV_BER. A build without BER
+ * returns UNSUPPORTED for BER. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check_envelope(
+    TC_FFI_bytes algorithms, uint32_t profile, TC_FFI_bytes oid, TC_FFI_bytes parameters,
+    TC_FFI_limits limits, size_t* work, uint32_t* algorithm);
 
 /** Read a complete [0] signedAttrs encoding. On OK the layout contains
  * has_signing_time, year, month, day, hour, minute, second, SET tag, then

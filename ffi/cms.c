@@ -172,20 +172,20 @@ static int cms_scalar_outputs(const TC_bytes* inputs, size_t count, size_t* work
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(TC_FFI_bytes algorithms, TC_FFI_bytes oid,
-                                                       TC_FFI_bytes parameters,
-                                                       TC_FFI_limits limits, size_t* work,
-                                                       uint32_t* algorithm)
+int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check_envelope(TC_FFI_bytes algorithms,
+                                                                uint32_t profile, TC_FFI_bytes oid,
+                                                                TC_FFI_bytes parameters,
+                                                                TC_FFI_limits limits, size_t* work,
+                                                                uint32_t* algorithm)
 {
 #if TC_CMS_EXPOSE_DIGEST_ALGORITHMS
   const TC_bytes inputs[] = {ffi_bytes(algorithms), ffi_bytes(oid), ffi_bytes(parameters)};
-  if (!cms_scalar_outputs(inputs, 3, work, algorithm))
+  if (!cms_scalar_outputs(inputs, 3, work, algorithm) ||
+      (profile != TC_FFI_TLV_DER && profile != TC_FFI_TLV_BER))
     return TC_FFI_ARGUMENT;
-  /* The host entry takes no envelope selector and keeps BER where the build has
-   * it. */
   const TC_CMS_signed_data data = {.digest_algorithms = inputs[0],
-                                   .envelope = TC_TLV_ENABLE_BER ? TC_CMS_ENVELOPE_BER
-                                                                 : TC_CMS_ENVELOPE_DER};
+                                   .envelope = profile == TC_FFI_TLV_DER ? TC_CMS_ENVELOPE_DER
+                                                                         : TC_CMS_ENVELOPE_BER};
   const TC_DER_algorithm selected = {.oid = inputs[1], .parameters = inputs[2]};
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];
   const TC_TLV_limits bounds = ffi_limits(limits);
@@ -197,6 +197,7 @@ int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(TC_FFI_bytes algorithms, 
   return ffi_result(result);
 #else
   (void)algorithms;
+  (void)profile;
   (void)oid;
   (void)parameters;
   (void)limits;
@@ -204,6 +205,17 @@ int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(TC_FFI_bytes algorithms, 
   (void)algorithm;
   return TC_FFI_UNSUPPORTED;
 #endif
+}
+
+int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(TC_FFI_bytes algorithms, TC_FFI_bytes oid,
+                                                       TC_FFI_bytes parameters,
+                                                       TC_FFI_limits limits, size_t* work,
+                                                       uint32_t* algorithm)
+{
+  /* This entry has no envelope selector and accepts BER where the build has it. */
+  return TC_FFI_cms_digest_algorithms_check_envelope(
+      algorithms, TC_TLV_ENABLE_BER ? TC_FFI_TLV_BER : TC_FFI_TLV_DER, oid, parameters, limits,
+      work, algorithm);
 }
 
 #if TC_CMS_EXPOSE_ATTRIBUTES || TC_PIV_NEEDS_CMS

@@ -89,7 +89,35 @@ TC_TEST(tdea_without_exchange)
   return MUNIT_OK;
 }
 
+/* The selector decides whether a long-form BER length is accepted. */
+static MunitResult digest_set_envelope(const MunitParameter params[], void* data)
+{
+  (void)params;
+  (void)data;
+  static const uint8_t ber[] = {0x31, 0x81, 0x0d, 0x30, 0x0b, 0x06, 0x09, 0x60,
+                                0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01};
+  const TC_FFI_bytes set = {ber, sizeof ber}, oid = {ber + 7, 9}, none = {NULL, 0};
+  const TC_FFI_limits limits = {64, 64, 16, 8};
+  size_t work = 1000;
+  uint32_t algorithm = UINT32_MAX;
+  munit_assert_int(TC_FFI_cms_digest_algorithms_check_envelope(set, TC_FFI_TLV_DER, oid, none,
+                                                               limits, &work, &algorithm),
+                   !=, TC_FFI_OK);
+  munit_assert_uint32(algorithm, ==, UINT32_MAX);
+  work = 1000;
+  munit_assert_int(TC_FFI_cms_digest_algorithms_check_envelope(set, TC_FFI_TLV_BER, oid, none,
+                                                               limits, &work, &algorithm),
+                   ==, TC_FFI_OK);
+  munit_assert_uint32(algorithm, ==, TC_FFI_SHA256);
+  work = 1000;
+  munit_assert_int(
+      TC_FFI_cms_digest_algorithms_check_envelope(set, 2, oid, none, limits, &work, &algorithm), ==,
+      TC_FFI_ARGUMENT);
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
+    {"/digest_set_envelope", digest_set_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/cleared_cipher", cleared_cipher, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/drbg", drbg_state_and_entropy, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/kbkdf_capacity", kbkdf_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

@@ -47,6 +47,7 @@ fn check_exports() {
     std::hint::black_box(TC_FFI_der_read as *const ());
     std::hint::black_box(TC_FFI_rsa_pkcs8_check as *const ());
     std::hint::black_box(TC_FFI_cms_digest_algorithms_check as *const ());
+    std::hint::black_box(TC_FFI_cms_digest_algorithms_check_envelope as *const ());
     std::hint::black_box(TC_FFI_cms_signed_attributes_read as *const ());
     std::hint::black_box(TC_FFI_piv_cms_read as *const ());
     std::hint::black_box(TC_FFI_cms_content_digest as *const ());

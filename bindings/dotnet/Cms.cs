@@ -538,6 +538,12 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_cms_digest_algorithms_check_envelope(NativeBytes algorithms,
+        TlvProfile profile, NativeBytes oid, NativeBytes parameters, Limits limits, nuint* work,
+        uint* algorithm);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_cms_read(NativeBytes encoded, PivCmsKind kind,
         TlvProfile profile, CmsAttributeEncoding encoding, CmsAttributeOids oids, CmsOtherAttributes other,
         NativeBytes fascn, NativeBytes guid, Limits limits, nuint* work, nuint* layout, nuint capacity);
