@@ -3,6 +3,8 @@
 //! Borrowed views of Extended Access Control card-verifiable certificates.
 //! These readers check the encoding. Signature verification, date checks
 //! and authorization under a trusted issuer remain separate decisions.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::{Error, ParseLimits};
 use super::{

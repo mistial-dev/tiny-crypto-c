@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Compare X.509 names and check a certificate's validity interval.
 //!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//!
 //! Each check returns `Ok(false)` for a completed comparison that failed.
 //! Propagate errors separately, including malformed DER and exhausted work.
 //! Limits apply to each structure. Calls share the remaining `limits.work`,
@@ -23,7 +26,7 @@
 
 use super::{
     ffi,
-    parse::{check, narrow, span, wipe, workspace, Storage, BAD_LAYOUT},
+    parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
 pub use super::{
     parse::{Error, ParseLimits},
@@ -169,31 +172,6 @@ impl Drop for NameWorkspace {
 }
 
 impl UtcTime {
-    pub(crate) fn from_fields(fields: &[usize]) -> Result<Self, Error> {
-        let &[year, month, day, hour, minute, second] = fields else {
-            return Err(BAD_LAYOUT);
-        };
-        Ok(Self {
-            year: narrow(year)?,
-            month: narrow(month)?,
-            day: narrow(day)?,
-            hour: narrow(hour)?,
-            minute: narrow(minute)?,
-            second: narrow(second)?,
-        })
-    }
-
-    pub(crate) fn fields(self) -> [u32; ffi::TC_FFI_X509_TIME_FIELDS as usize] {
-        [
-            self.year.into(),
-            self.month.into(),
-            self.day.into(),
-            self.hour.into(),
-            self.minute.into(),
-            self.second.into(),
-        ]
-    }
-
     /// Check both UTC calendar dates and return their chronological order.
     pub fn compare(self, other: Self) -> Result<Ordering, Error> {
         let left = self.fields();

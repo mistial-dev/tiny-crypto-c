@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! SCP11 certificate stores and rules. Authenticate the issuer independently
 //! before accepting a peer. Apply revocation policy to each authorized leaf.
+//!
+//! Host modules: `ffi`, `parse`, `hashing`, `scp11`, `scp_aes`, `scp_tdea`.
 
 use super::{
     ffi::{self, constants},

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Inspect RFC 5914 TrustAnchorList records and their normalized path controls.
 //! The application authorizes each proposed anchor independently before use.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 
 pub use super::parse::{Error, ParseLimits};
 use super::{

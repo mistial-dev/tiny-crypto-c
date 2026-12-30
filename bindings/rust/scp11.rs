@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! SCP11 authentication and transcript operations. Declare this module alongside
-//! `ffi`, `parse` and `scp_aes`. Authorize the peer's static key before starting.
+//! SCP11 authentication and transcript operations.
+//! Authorize the peer's static key before starting.
 //! Generate fresh ephemeral keys for each handshake and clear private bytes
 //! after use. Keep the exact command bytes until the receipt has been checked.
+//!
+//! Host modules: `ffi`, `parse`, `scp_aes`, `scp_tdea`.
 //!
 //! ```
 //! use tiny_crypto_host::scp11::{Error, HostKeys, Settings, Transcript};

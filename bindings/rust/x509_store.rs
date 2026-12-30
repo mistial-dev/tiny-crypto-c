@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Publish bounded copies of certificate, anchor and CRL lists.
 //!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//!
 //! Authorize and persist a replacement before publishing it. Each reader
 //! keeps one immutable revision available until it drops. The store and its
 //! leases stay on one thread, and lifecycle calls never invoke user callbacks.

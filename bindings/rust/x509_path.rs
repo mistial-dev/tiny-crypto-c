@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Build or validate one certificate path. Check revocation separately.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 use super::{
     ffi,
     parse::{borrowed, check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},

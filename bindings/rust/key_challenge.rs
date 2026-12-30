@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! One-use proofs under an already validated DER SubjectPublicKeyInfo.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 use super::{
     drbg::entropy_source,
     ffi,

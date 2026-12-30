@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Authenticated encryption with detached tags. Declare beside `ffi` and `parse`.
+//! Authenticated encryption with detached tags.
 //! Protect the header as associated data and use a unique nonce per message
 //! under a given key. For C12.22 EAX-prime, pass the header as the nonce, empty
 //! associated data and a four-byte tag with [`Aead::with_short_tag`].
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::aead::{Aead, Error, Mode};

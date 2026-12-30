@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! SCP03 authentication and SCP03/SCP11 messaging over the installed host ABI.
-//! Declare this module alongside `ffi`, `parse`, `scp_tdea` and `scp11`. Verify
-//! [ffi::layouts_match] when you load the library.
+//!
+//! Host modules: `ffi`, `parse`, `scp11`, `scp_tdea`.
+//!
+//! Verify [ffi::layouts_match] when you load the library.
 //!
 //! The application transports the messages. After checking the card proof,
 //! send the exact EXTERNAL AUTHENTICATE body with the selected class and

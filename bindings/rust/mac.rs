@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Message authentication with the installed host library. Declare this module beside
-//! `ffi` and `parse`. Keep the key and expected tag length under application control.
+//! Message authentication with the installed host library.
+//! Keep the key and expected tag length under application control.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! For a complete message, call `generate` or `verify`. For a message split into
 //! packets, start one stream and supply each packet in order. The tag covers their

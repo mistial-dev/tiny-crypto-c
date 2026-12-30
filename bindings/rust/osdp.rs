@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! OSDP Secure Channel on the installed host library. Declare beside `ffi` and `parse`.
+//! OSDP Secure Channel on the installed host library.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! The access control unit (ACU) sends a challenge. The peripheral device (PD)
 //! returns its own challenge and a proof. Each step takes ownership of the previous

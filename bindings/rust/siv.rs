@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! RFC 5297 AES-SIV on the installed host ABI. Declare this module beside `ffi` and `parse`.
+//! RFC 5297 AES-SIV on the installed host ABI.
 //! Pass the combined CMAC and CTR key and an ordered slice of associated-data
 //! components. An empty component counts. A protocol nonce belongs last.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Bounds for parsing borrowed data, algorithm identifiers and host errors.
+//!
+//! Host modules: `ffi`.
 
 use super::ffi;
 

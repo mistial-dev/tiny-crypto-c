@@ -4,6 +4,9 @@
 //! Catalogs describe the application's object definitions. A catalog lookup
 //! does not establish presence on a particular card or authenticate the data.
 //!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//!
 //! ```
 //! use tiny_crypto_host::piv_objects::{CardProfile, Catalog, Error, PivApplication};
 //! # fn main() -> Result<(), Error> {

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrow subfiles and fields from a decoded ANSI AAMVA barcode.
-//! Declare beside the ffi and parse modules.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

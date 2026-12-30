@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrow DER fields without copying key material. Validate key mathematics and signatures separately.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::{Algorithm, Error};
 use super::{

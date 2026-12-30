@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! In-place block modes on the host ABI. Declare beside `ffi` and `parse`.
+//! In-place block modes on the host ABI.
 //! These modes provide confidentiality alone. Follow your protocol's separate
 //! authentication rules. For a new packet format, consider authenticated encryption.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::cipher::{Cipher, Direction, Error, Mode};

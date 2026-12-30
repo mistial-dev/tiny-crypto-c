@@ -4,6 +4,9 @@
 //! Both readers borrow input and charge the same remaining work budget,
 //! including on failure. The host supplies 32 frames and 128 extension OID slots.
 //! Verify the signature, issuer, scope and freshness before applying a CRL.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 
 pub use super::parse::{Error, ParseLimits};
 use super::{

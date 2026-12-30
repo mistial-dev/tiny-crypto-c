@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! FASC-N, TWIC UUID, privacy key and CHUID operations. Declare beside ffi and parse.
+//! FASC-N, TWIC UUID, privacy key and CHUID operations.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

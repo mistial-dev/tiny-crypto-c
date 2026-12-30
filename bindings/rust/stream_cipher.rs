@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Unauthenticated stream ciphers on the installed host ABI. Declare beside `ffi` and `parse`.
+//! Unauthenticated stream ciphers on the installed host ABI.
 //! Use a unique nonce for each message under a key. Authenticate data separately.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

@@ -3,6 +3,8 @@
 //! PIV secure messaging with application-owned framing, SP 800-73-5 Part 2 §4.
 //! Authenticate the peer certificate independently before confirming keys.
 //! Keep one session per exchange and clear it if delivery is uncertain.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 
 pub use super::parse::Error;
 use super::{

@@ -3,6 +3,9 @@
 //! Encode a single-certificate OCSP request and inspect the responder's reply.
 //! A parsed BasicOCSPResponse still requires authentication, freshness checks
 //! and a match against the requested issuer, serial number and nonce.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 
 pub use super::parse::{Error, ParseLimits};
 use super::{

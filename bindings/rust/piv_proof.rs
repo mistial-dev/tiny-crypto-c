@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Policy for proofs under validated card credentials.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 use super::{
     ffi,
     validation::{CardProfile, UtcTime},

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Frame APDUs or drive a bounded channel. Declare this module beside ffi and parse.
+//! Frame APDUs or drive a bounded channel.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

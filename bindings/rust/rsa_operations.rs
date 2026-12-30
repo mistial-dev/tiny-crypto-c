@@ -3,6 +3,8 @@
 //! Bounded RSA operations over borrowed, unsigned big-endian components.
 //! Use n,e for encryption, n,e,d for raw arithmetic and n,e,d,p,q for
 //! validation or signing. Append validated dP,dQ,qInv to select CRT.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 
 use super::{
     drbg::entropy_source,

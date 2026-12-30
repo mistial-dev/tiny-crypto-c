@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Scan a stable CRL once for selected certificates. Check the signature,
 //! issuer authorization, scope and freshness before using the matches.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_extensions`.
 use super::{
     ffi,
     parse::{

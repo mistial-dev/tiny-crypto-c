@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! LDS data-group hashes. Declare beside the ffi and parse modules.
+//! LDS data-group hashes.
 //! Authenticate the CMS and identify each protocol input independently.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

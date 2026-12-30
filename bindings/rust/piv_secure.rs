@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Key confirmation and protected PIV discovery on an application-selected link.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `piv_sm`, `validation`, `x509_crl_prepare`,
+//! `x509_extensions`.
 use super::{
     drbg::entropy_source,
     ffi::{self, constants},

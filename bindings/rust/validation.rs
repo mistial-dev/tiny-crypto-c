@@ -1,10 +1,16 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Host X.509 and CMS validation with an explicit UTC evaluation time.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `x509_crl_prepare`, `x509_extensions`.
 use super::{
     cms, ffi,
     identity::ChuidProfile,
-    parse::{borrowed, check, span, spans, workspace, Error, Layout, ParseLimits, Storage},
+    parse::{
+        borrowed, check, narrow, span, spans, workspace, Error, Layout, ParseLimits, Storage,
+        BAD_LAYOUT,
+    },
     piv_objects::{biometric::Format, PivApplication},
 };
 
@@ -114,6 +120,33 @@ pub struct UtcTime {
     pub minute: u8,
     /// Seconds past the minute.
     pub second: u8,
+}
+
+impl UtcTime {
+    pub(crate) fn from_fields(fields: &[usize]) -> Result<Self, Error> {
+        let &[year, month, day, hour, minute, second] = fields else {
+            return Err(BAD_LAYOUT);
+        };
+        Ok(Self {
+            year: narrow(year)?,
+            month: narrow(month)?,
+            day: narrow(day)?,
+            hour: narrow(hour)?,
+            minute: narrow(minute)?,
+            second: narrow(second)?,
+        })
+    }
+
+    pub(crate) fn fields(self) -> [u32; ffi::TC_FFI_X509_TIME_FIELDS as usize] {
+        [
+            self.year.into(),
+            self.month.into(),
+            self.day.into(),
+            self.hour.into(),
+            self.minute.into(),
+            self.second.into(),
+        ]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

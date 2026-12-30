@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Elliptic-curve keys, full points, ECDH and signature checks using the installed host ABI.
-//! Declare beside `ffi`, `parse`, `drbg` and `hashing`. The verifier checks a signature
+//! The verifier checks a signature
 //! over the digest you provide. Establish trust in the public key separately.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 //!
 //! ```
 //! use tiny_crypto_host::asymmetric::{Curve, Error};

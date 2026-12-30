@@ -3,6 +3,8 @@
 //! Generate random bytes using the installed library and a fallible entropy provider.
 //! Keep the generator local to one process. Create a new one after a fork.
 //!
+//! Host modules: `ffi`, `parse`, `hashing`.
+//!
 //! ```no_run
 //! use tiny_crypto_host::drbg::{Config, Generator};
 //! use std::io::Read;

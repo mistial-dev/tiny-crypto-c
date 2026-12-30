@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Hash a complete message or supply it a piece at a time. Declare this module
-//! alongside `ffi` and `parse`. The installed library selects the one-shot and
+//! Hash a complete message or supply it a piece at a time.
+//! The installed library selects the one-shot and
 //! streaming algorithms independently.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! With both SHA-256 operations enabled, splitting the message gives the same digest.
 //!

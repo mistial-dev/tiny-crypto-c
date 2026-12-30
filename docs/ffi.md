@@ -411,8 +411,7 @@ In Python, call `Crypto.gzip_decode_into(encoded, output, work)` with a
 `bytearray` and a `GzipBudget`. In .NET, use
 `Gzip.Decode(encoded, output, ref remaining)` with a `Span<byte>` and a
 `nuint`. Both return byte counts.
-The [Rust host adapter](../bindings/rust/gzip.rs) uses the generated
-`ffi` and shared `parse` modules and returns the decoded slice.
+The [Rust host adapter](../bindings/rust/gzip.rs) returns the decoded slice.
 
 ### AN10922 key diversification
 
@@ -513,7 +512,7 @@ In Python, use `with crypto.stream_cipher(algorithm, key, nonce, counter) as cip
 and call `cipher.update(data)` or `cipher.update_in_place(buffer)`.
 In .NET, use `using var cipher = new StreamCipher(algorithm, key, nonce, counter);`
 and `cipher.Update(buffer)`. Both clients select a `StreamCipherAlgorithm`.
-In Rust, declare `bindings/rust/stream_cipher.rs` beside `ffi.rs` and use
+In Rust, use
 `stream_cipher::StreamCipher::new` with a `stream_cipher::Algorithm`, then
 `apply_keystream(&mut data)`. Dropping the stream clears its storage.
 
@@ -727,7 +726,7 @@ and application mapping separately.
   `bytes(lds.encoded)` for digest operations. Missing groups yield `None`.
 - .NET provides `LdsSecurityObject.Read` and `ReadContent`. `FindHash` returns
   an empty span for an absent group. `CheckHash` returns a nullable Boolean.
-- Rust uses `parse.rs` and `lds.rs` beside `ffi.rs`. Use `lds::read` or
+- Rust uses the `lds` module. Use `lds::read` or
   `lds::read_content`, then `hash` or `check`. Both digest queries return
   `Ok(None)` for an absent group.
 
@@ -752,8 +751,8 @@ Invalid framing returns `TC_FFI_INVALID`. Version 00 and disabled operations
 return `TC_FFI_UNSUPPORTED`.
 
 Python exposes `Crypto.aamva_find_subfile` and `Crypto.aamva_find_field`.
-.NET uses `Aamva.TryFindSubfile` and `Aamva.TryFindField`. In Rust declare
-[aamva.rs](../bindings/rust/aamva.rs) beside `ffi.rs` and `parse.rs` and use
+.NET uses `Aamva.TryFindSubfile` and `Aamva.TryFindField`. In Rust use
+[aamva.rs](../bindings/rust/aamva.rs) through
 `aamva::find_subfile` and `aamva::find_field`. Keep the source bytes unchanged
 while using a borrowed result.
 
@@ -790,8 +789,8 @@ using any identifier or key map for access decisions.
 Python exposes `crypto.fascn_read`, `crypto.fascn_write` and
 `crypto.chuid(data, ChuidProfile.PIV)`. In .NET use `Fascn.Read`, `Fascn.Write`
 and `Chuid.Read(data, ChuidProfile.Piv)`. Both clients default to wrapped input.
-In Rust place [identity.rs](../bindings/rust/identity.rs) beside `ffi.rs`
-and `parse.rs`. Declare all three modules. Use `Fascn::read`, `Fascn::encode` and
+In Rust, the
+[identity module](../bindings/rust/identity.rs) provides `Fascn::read`, `Fascn::encode` and
 `ChuidProfile::Piv.read(data, Encoding::Container)`.
 
 ### TWIC privacy keys and objects
@@ -1186,8 +1185,8 @@ number for a 16-bit container ID. An absent ID yields `TC_FFI_END`.
 
 Python offers `crypto.piv_security(data)` and `crypto.piv_security_group(data, 0x3000)`.
 .NET exposes `PivSecurity.Read(data)` and `PivSecurity.FindGroup(data, 0x3000)`.
-Both accept a `wrapped` flag that defaults to true. In Rust, declare
-`piv_security.rs` beside `ffi.rs` and call `read` or `find_group` on
+Both accept a `wrapped` flag that defaults to true. In Rust, use
+the `piv_security` module and call `read` or `find_group` on
 `Encoding::Container` or `Encoding::Contents`. The clients represent an
 absent container by Python or Rust `None` and .NET `null`.
 
@@ -1278,7 +1277,7 @@ zero. The native readers charge the supplied work counter and use up to
   `CmsSigners.Read(cms.Signers, limits, maxSigners: 4)`. The collection
   supports indexing and `foreach`. Check `HasContent` before passing
   `Content` to `LdsSecurityObject.ReadContent`.
-- In Rust, declare `cms.rs` and `parse.rs` beside `ffi.rs`. Use
+- In Rust, use the `cms` module. Use
   `cms::Encoding::Der` or `Ber` with `read_signed_data`, `read_signer_info`
   and `read_signers`. Supply a mutable slice of `cms::SignerSlot::EMPTY`
   values for the iterator. Each item checks the returned offsets. For an
@@ -1771,7 +1770,7 @@ consumes the stream. Call `TC_FFI_gcm_clear` on every exit.
 
 Use Python's `with crypto.gcm_sealer(key, nonce) as sealer:`, a .NET
 `using` declaration for `GcmSealer`, or the Rust
-[`GcmSealer`](../bindings/rust/gcm.rs) beside `mod ffi;`. For decryption,
+[`GcmSealer`](../bindings/rust/gcm.rs). For decryption,
 use `TC_FFI_aead_open` to authenticate the complete message.
 
 ### AES-SIV
@@ -2220,25 +2219,34 @@ exercises the handshake, short-buffer retry, and authentication failure using sa
 ## Rust host ABI
 
 [Raw Rust declarations](../bindings/rust/ffi.rs) cover every function and constant in
-the standalone C header. Copy the module beside your Rust source, declare `mod ffi;`,
-and link the installed shared library with `-L native=<library-directory>` and
-`-l dylib=tiny-crypto-c-ffi`. The [Rust smoke client](../tests/ffi/smoke.rs) shows
-the version and workspace checks. Calls are unsafe. Keep buffers and callback
-contexts alive for the documented lifetime, and prevent unwinding across the ABI.
-For a safe API that builds its own native archive, use [tiny-crypto-rust](rust.md).
+the standalone C header. The `tiny-crypto-host` crate packages them with safe wrappers.
+Add it from your source checkout and name the directory holding the installed shared
+library in `TINY_CRYPTO_LIB_DIR`. The crate links `tiny-crypto-c-ffi` from there.
 
-To load all the wrappers, keep the Rust files in one directory. From
-the source root, build the [host module](../bindings/rust/host.rs) with
-the directory containing the installed shared library in `LIBDIR`.
-
-```sh
-rustc --edition=2021 --crate-name tiny_crypto_host --crate-type rlib \
-  -L "native=$LIBDIR" -l dylib=tiny-crypto-c-ffi bindings/rust/host.rs
+```toml
+[dependencies]
+tiny-crypto-host = { path = "../tiny-crypto-c/bindings/rust/host" }
 ```
 
-Pass `--extern tiny_crypto_host=libtiny_crypto_host.rlib` and
-`-L "native=$LIBDIR"` when compiling your application.
-Use [the module reference](https://tiny-crypto.mistial.dev/rustdoc/tiny_crypto_host/)
+```sh
+TINY_CRYPTO_LIB_DIR="$LIBDIR" cargo build
+```
+
+Call `ffi::layouts_match` before using the library. Raw calls are unsafe. Keep buffers
+and callback contexts alive for the documented lifetime, and prevent unwinding across
+the ABI. For a safe API that builds its own native archive, use
+[tiny-crypto-rust](rust.md).
+
+The examples handle errors and clear their key:
+[seal_message.rs](../bindings/rust/host/examples/seal_message.rs) hashes, seals and
+opens a message, and
+[verify_certificate.rs](../bindings/rust/host/examples/verify_certificate.rs)
+validates a certificate under an anchor and CRL.
+
+To copy single modules into an application instead, take the files named in the
+"Host modules" paragraph of each module header and declare them as sibling modules.
+`python3 tests/rust/check_host_modules.py` compiles each of those sets and the
+examples. Use [the module reference](https://tiny-crypto.mistial.dev/rustdoc/tiny_crypto_host/)
 to choose a wrapper. The [installed-client tests](../tests/ffi/smoke.rs)
 show the imports and run against all four library profiles.
 
@@ -2256,14 +2264,13 @@ show the imports and run against all four library profiles.
 - Use `osdp` for the controller and peripheral handshake. The result
   of each step owns the state needed for the next step.
 
-For [SCP11 transcripts](../bindings/rust/scp11.rs), include `scp11` and
-`scp_aes` alongside `ffi` and `parse`.
-Use `scp11::Transcript::new(curve, key_version, command)` to borrow the sent bytes.
+For [SCP11 transcripts](../bindings/rust/scp11.rs),
+use `scp11::Transcript::new(curve, key_version, command)` to borrow the sent bytes.
 `curve.parse_response(body)` returns borrowed fields.
 `scp11::x963_sha256` writes directly to a mutable slice. Transcript verification
 returns `Ok(false)` for invalid framing or a mismatch.
 
-Include `scp11_certificates` for `Implementation::parse` and
+Use `scp11_certificates` for `Implementation::parse` and
 `CertificateStore::parse`. Call `chain()` to inspect the encoded certificates.
 For a GP chain, pass the trusted `GpAnchor`, expected subject, current date
 and work budget to `authorize_gp`. `GpCertificate::verify_signature` checks
@@ -2274,20 +2281,19 @@ authenticated certificate. Apply `check_aid`, `check_privileges`,
 `check_memory` and `check_store_data` as required by the command.
 Use `None` for a missing grant and `Some(0)` for an explicit zero-byte grant.
 
-For [AES-SIV](../bindings/rust/siv.rs), declare `mod siv;` beside `mod ffi;` and `mod parse;`.
-Pass the combined key and an ordered `&[&[u8]]` to `siv::seal` and `siv::open`.
+For [AES-SIV](../bindings/rust/siv.rs),
+pass the combined key and an ordered `&[&[u8]]` to `siv::seal` and `siv::open`.
 Sealing returns a 16-byte `siv::Tag`. Opening returns only the authenticated
 output slice. Use `seal_in_place` or `open_in_place` for a single text buffer.
 
-For [TLV encoding](../bindings/rust/tlv.rs), declare `mod tlv;` beside `mod ffi;`.
-Choose a profile such as `tlv::Profile::Iso7816` and call
+For [TLV encoding](../bindings/rust/tlv.rs),
+choose a profile such as `tlv::Profile::Iso7816` and call
 `profile.encoded_size(tag, value.len())` followed by
 `profile.encode(tag, value, &mut output)`. Success returns a slice of the written
 prefix. Errors preserve the ABI status in `tlv::Error`.
 
-For [TWIC list checks](../bindings/rust/twic_ccl.rs), copy `parse.rs` and `twic_ccl.rs` beside
-`ffi.rs` and declare all three modules, or import `host.rs`. After verifying the ABI
-version, call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
+For [TWIC list checks](../bindings/rust/twic_ccl.rs), verify the ABI
+version and call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
 and a `&[u8; 25]` identifier. Use `FreshnessPolicy::is_fresh` with trusted
 `Metadata`. Both return `Result<bool, twic_ccl::Error>` and preserve native
 error codes. A stale publication returns `Ok(false)`.

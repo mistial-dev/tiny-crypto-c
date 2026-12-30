@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! AES-GCM streaming encryption on the installed host ABI. Declare beside `ffi` and `parse`.
+//! AES-GCM streaming encryption on the installed host ABI.
 //! Use a fresh nonce under the key for every message (SP 800-38D section 8).
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

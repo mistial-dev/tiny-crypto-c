@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Wrap key bytes with a separate key-encryption key. Declare beside `ffi` and `parse`.
+//! Wrap key bytes with a separate key-encryption key.
 //! Choose the format specified by the protocol. KWP encodes the original
 //! length even when the plaintext already fills whole eight-byte blocks.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::wrap::{Error, Mode};

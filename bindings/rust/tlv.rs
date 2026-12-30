@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! TLV framing and definite-length encoding with the installed host ABI.
-//! Declare this module beside `ffi` and `parse`. The readers use the byte,
+//! The readers use the byte,
 //! element and depth limits in [`ParseLimits`]. They charge no work units.
 //! Use typed DER readers to check the content of an ASN.1 value.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! Collect the value of an octet string arriving in two chunks. Only
 //! accept the result after the decoder confirms the field is complete.

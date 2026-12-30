@@ -223,6 +223,9 @@ jobs:
         run: |
           rustup component add clippy --toolchain stable
           cargo +stable clippy --locked --workspace --all-features --all-targets -- -D warnings
+      - name: Compile the documented Rust host module sets and examples
+        if: runner.os == 'Linux'
+        run: python3 tests/rust/check_host_modules.py
       - name: Verify both crate packages offline
         if: runner.os == 'Linux'
         run: |

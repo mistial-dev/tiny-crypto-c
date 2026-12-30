@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! GlobalPlatform SCP01 and SCP02 using the installed host library.
-//! Declare this module beside `ffi` and `parse`.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! For an explicit exchange, verify the card proof before sending EXTERNAL
 //! AUTHENTICATE. Pass the status word returned by the card to

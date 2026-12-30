@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Derive keys with the installed host library. Declare this module alongside
-//! `ffi`, `parse`, `hashing` and `mac`. The output slice sets the requested key
+//! Derive keys with the installed host library.
+//! The output slice sets the requested key
 //! length for expand and derive calls. Clear the output after its last use.
+//!
+//! Host modules: `ffi`, `parse`, `hashing`, `mac`.
 //!
 //! HKDF can derive keys for different purposes from a shared secret. Use the
 //! salt and distinct context labels agreed by both parties.

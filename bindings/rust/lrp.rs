@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! NXP AN12304 operations through the installed host library.
+//!
+//! Host modules: `ffi`, `parse`, `cipher`.
 use super::{
     cipher::Direction,
     ffi,

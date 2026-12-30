@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! TWIC canceled card list checks for the installed host ABI.
-//! Use the host module with the generated `ffi` and shared `parse` modules.
+//!
+//! Host modules: `ffi`, `parse`.
 
 pub use super::parse::Error;
 use super::{

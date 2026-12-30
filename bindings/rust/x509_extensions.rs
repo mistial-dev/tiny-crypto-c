@@ -4,6 +4,8 @@
 //! These readers check the encoding. Use certificate path validation to
 //! decide whether to trust a certificate for a particular purpose.
 //!
+//! Host modules: `ffi`, `parse`.
+//!
 //! ```
 //! use tiny_crypto_host::x509_extensions::{basic_constraints, Error, ParseLimits};
 //! # fn main() -> Result<(), Error> {
