@@ -192,7 +192,7 @@ public readonly ref struct DerEcdsaSignature
 /// </remarks>
 public static class Der
 {
-    internal const int LayoutEntries = 17;
+    internal const int LayoutEntries = HostConstants.DerLayoutEntries;
 
     [InlineArray(LayoutEntries)]
     private struct Layout

@@ -13,10 +13,10 @@ namespace OpenPhysical.TinyCryptoNet;
 public static unsafe class AesSiv
 {
     /// <summary>The exact detached synthetic IV length in bytes.</summary>
-    public const int TagSize = 16;
+    public const int TagSize = HostConstants.SivTagLength;
 
     /// <summary>The maximum number of associated-data components per message.</summary>
-    public const int MaxAssociatedData = 126;
+    public const int MaxAssociatedData = HostConstants.SivMaxAd;
 
     /// <summary>Check encryption support for a combined key length in bytes.</summary>
     /// <param name="keyLength">Total bytes in the combined authentication and encryption keys.</param>

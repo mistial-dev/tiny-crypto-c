@@ -397,7 +397,7 @@ public readonly unsafe ref struct CmsSignedAttributes
 public static unsafe class CmsContent
 {
     /// <summary>Output capacity in bytes sufficient for every supported SHA digest.</summary>
-    public const int MaxDigest = 64;
+    public const int MaxDigest = HostConstants.CmsMaxDigest;
 
     /// <summary>Hash the value bytes of the complete encoded OCTET STRING, excluding BER framing.</summary>
     /// <param name="encoded">Complete OCTET STRING, including the tag and length.</param>
@@ -495,8 +495,8 @@ public readonly unsafe ref struct PivCms
 
 internal static class CmsLayout
 {
-    internal const int SignedDataEntries = 14;
-    internal const int SignerEntries = 24;
+    internal const int SignedDataEntries = HostConstants.CmsSignedDataEntries;
+    internal const int SignerEntries = HostConstants.CmsSignerEntries;
 
     internal static void Check(int status) =>
         FfiStatus.CheckEncoding(status, "CMS");

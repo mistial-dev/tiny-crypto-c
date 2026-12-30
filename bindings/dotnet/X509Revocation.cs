@@ -77,7 +77,7 @@ public static unsafe partial class Validation
         ReadOnlySpan<ReadOnlyMemory<byte>> responses = default, nuint maxResponses = 0,
         nuint maxCertificates = 0, DeltaPolicy delta = DeltaPolicy.CompleteOnly, uint skewSeconds = 0,
         uint maxAgeSeconds = 0, ReadOnlySpan<byte> signerPurpose = default,
-        CertificateKeyUsage signerKeyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage signerKeyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool requireNoRevAvailEvidence = false)
     {

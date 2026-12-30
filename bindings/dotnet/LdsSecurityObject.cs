@@ -11,9 +11,9 @@ namespace OpenPhysical.TinyCryptoNet;
 /// </summary>
 public readonly unsafe ref struct LdsSecurityObject
 {
-    private const int LayoutEntries = 10;
+    private const int LayoutEntries = HostConstants.LdsLayout;
     /// <summary>Maximum number of ordered input descriptors.</summary>
-    public const int MaxParts = 128;
+    public const int MaxParts = HostConstants.LdsMaxParts;
 
     /// <summary>Complete DER encoding.</summary>
     public ReadOnlySpan<byte> Encoded { get; }

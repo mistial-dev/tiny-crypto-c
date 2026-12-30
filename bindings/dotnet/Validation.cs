@@ -112,10 +112,10 @@ public enum CertificateKeyUsage : ushort
 /// are copied. Keep their underlying bytes unchanged for the lifetime of the store. Use a with /// expression to set the validation options of a trust copied from a store.</summary>
 public sealed record ValidationTrust
 {
-    internal const int MaxAnchors = 32;
-    internal const int MaxCandidates = 128;
-    internal const int MaxCrls = 128;
-    internal const int MaxParts = 128;
+    internal const int MaxAnchors = HostConstants.ValidationMaxAnchors;
+    internal const int MaxCandidates = HostConstants.ValidationMaxCandidates;
+    internal const int MaxCrls = HostConstants.ValidationMaxCrls;
+    internal const int MaxParts = HostConstants.ValidationMaxParts;
     internal readonly ReadOnlyMemory<byte>[] Anchors, Candidates, Crls;
 
     /// <summary>Certificate checks to skip in every path validated with these records, CRL signers
@@ -288,7 +288,7 @@ public static unsafe partial class Validation
     public static ValidationReport ValidateCertificate(ReadOnlySpan<byte> encoded,
         ValidationTrust trust, DateTimeOffset at, RevocationPolicy revocation = RevocationPolicy.Required,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
-        nuint work = 200_000_000,
+        nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict) =>
         WithTrust(encoded, trust, at, revocation, purpose, keyUsage, work, compatibility,
             static (bytes, sources, budget, workspace) =>
@@ -330,7 +330,7 @@ public static unsafe partial class Validation
         ReadOnlySpan<byte> cardGuid = default, bool twicReaderPolicy = false,
         ReadOnlySpan<byte> ocsp = default, nuint maxResponses = 0, nuint maxCertificates = 0,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
-        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict)
     {
         var row = new nuint[8];
@@ -420,7 +420,7 @@ public static unsafe partial class Validation
         ReadOnlyMemory<byte>? security = null,
         (ushort Container, ReadOnlyMemory<byte> Value)[] objects = null,
         bool singleDigest = false, bool unsignedChuid = false,
-        RevocationPolicy revocation = RevocationPolicy.Required, nuint work = 200_000_000,
+        RevocationPolicy revocation = RevocationPolicy.Required, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowUncheckedSigningCertificate = false)
     {
@@ -497,7 +497,7 @@ public static unsafe partial class Validation
         CmsAttributeOids attributeOids = CmsAttributeOids.Cms,
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
-        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
         => WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
@@ -550,7 +550,7 @@ public static unsafe partial class Validation
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         ReadOnlySpan<byte> digest = default, ReadOnlySpan<byte> certificates = default,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
-        nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        nuint work = ValidationDefaults.Work, ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
     {
         fixed (byte* hash = digest, extra = certificates)
@@ -640,7 +640,7 @@ public static unsafe partial class Validation
     public static ValidationReport ValidateContentSigner(ReadOnlySpan<byte> signer,
         ValidationTrust trust, DateTimeOffset at, CardProfile profile,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
-        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict) =>
         WithTrust(signer, trust, at, revocation, purpose, keyUsage, work, compatibility,
             (bytes, sources, budget, workspace) =>
@@ -682,7 +682,7 @@ public static unsafe partial class Validation
         EcCurve curve, ValidationTrust trust, DateTimeOffset at, CardProfile profile, out nuint remaining,
         scoped ReadOnlySpan<byte> intermediate = default, scoped ReadOnlySpan<byte> expectedUuid = default,
         RevocationPolicy revocation = RevocationPolicy.Required, scoped ReadOnlySpan<byte> purpose = default,
-        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict)
     {
         var layout = new nuint[PivCvc.LayoutEntries];

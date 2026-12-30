@@ -124,7 +124,7 @@ public sealed unsafe partial class PivLink
     /// The inventory pool must have positive capacity.
     /// </exception>
     public PivInventory ReadInventory(int poolBytes = NativeConstants.PivInventoryPoolBytes,
-        nuint maxObjectBytes = 0, bool includePairingCode = false, nuint work = 200_000_000)
+        nuint maxObjectBytes = 0, bool includePairingCode = false, nuint work = ValidationDefaults.Work)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(poolBytes);
         var pool = GC.AllocateArray<byte>(poolBytes, pinned: true);
@@ -178,7 +178,7 @@ public sealed unsafe partial class PivLink
     public PivCardReport ProveKeys(PivProofKeys keys, PivKeyPolicy policy,
         ReadOnlySpan<PivRequirementCheck> required, ValidationTrust trust, bool pivLegacy = false,
         int poolBytes = NativeConstants.PivInventoryPoolBytes, RevocationPolicy revocation = RevocationPolicy.Required,
-        nuint work = 200_000_000, uint proofWork = uint.MaxValue, DrbgEntropy? entropy = null,
+        nuint work = ValidationDefaults.Work, uint proofWork = uint.MaxValue, DrbgEntropy? entropy = null,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowUncheckedSigningCertificate = false)
     {

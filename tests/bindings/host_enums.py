@@ -11,10 +11,7 @@ from null_guard import generate
 def dotnet_enums(source):
     source = re.sub(r"//[^\n]*", "", source)
     enums = {}
-    constants = {}
-    for group, body in re.findall(r"class (NativeConstants|HostConstants)\s*{([^}]*)}", source):
-        for key, value in re.findall(r"public const int (\w+) = (\d+);", body):
-            constants[group + "." + key] = int(value)
+    constants = generated_constants(source)
     for name, body in re.findall(r"(?:public|internal)\s+enum\s+(\w+)\s*:\s*(?:uint|byte|ushort)\s*{([^}]*)}", source):
         entries = {}
         value = -1
@@ -30,6 +27,18 @@ def dotnet_enums(source):
             entries[member.strip()] = value
         enums[name] = entries
     return enums
+
+
+def dotnet_sizes(source, constants):
+    """Return integer constants of a .NET source, following generated constant references."""
+    return {key: constants[value] if value in constants else int(value)
+            for key, value in re.findall(r"const u?int (\w+) = ([\w.]+);", source)}
+
+
+def generated_constants(source):
+    return {f"{group}.{key}": int(value)
+            for group, body in re.findall(r"class (NativeConstants|HostConstants)\s*{([^}]*)}", source)
+            for key, value in re.findall(r"public const int (\w+) = (\d+);", body)}
 
 
 def normalized(name):
@@ -130,14 +139,14 @@ def check_values(test, bindings):
 
     # Status is an int32_t result, separate from unsigned selector parameters.
     status_source = (bindings / "dotnet/FfiStatus.cs").read_text()
-    managed["FfiStatus"] = {key: int(value) for key, value in
-                            re.findall(r"internal const int (\w+) = (\d+);", status_source)}
+    constants = generated_constants((bindings / "dotnet/Constants.cs").read_text())
+    managed["FfiStatus"] = dotnet_sizes(status_source, constants)
     compare(crypto.DrbgMechanism, "DrbgMechanism", "DRBG_HASH", "DRBG_")
     compare(crypto.Status, "FfiStatus", "OK")
     version = groups["EXPECTED_ABI"]["EXPECTED_ABI"]
     test.assertEqual(session.ABI_VERSION, version)
     channel = (bindings / "dotnet/SecureChannel.cs").read_text()
-    test.assertEqual(int(re.search(r"const uint AbiVersion = (\d+);", channel).group(1)), version)
+    test.assertEqual(dotnet_sizes(channel, constants)["AbiVersion"], version)
 
     compare(crypto.PathExceptions, "PathExceptions", "PATH_NONE", "PATH_",
             aliases={name: f"ALLOW_{name}" for name in
@@ -227,8 +236,10 @@ def check_values(test, bindings):
     test.assertEqual(crypto.LDS_MAX_PARTS, lds["LDS_MAX_PARTS"])
     def managed_sizes(filename):
         source = (bindings / "dotnet" / filename).read_text()
-        return {key: int(value) for key, value in
-                re.findall(r"const int (\w+) = (\d+);", source)}
+        if filename == "Constants.cs":
+            return {key.split(".")[1]: value for key, value in constants.items()
+                    if key.startswith("HostConstants.")}
+        return dotnet_sizes(source, constants)
 
     kdf_limit = groups["KDF_MAX_PARTS"]["KDF_MAX_PARTS"]
     test.assertEqual(crypto.KDF_MAX_PARTS, kdf_limit)

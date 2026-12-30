@@ -195,7 +195,7 @@ public static unsafe partial class Validation
     public static PivCardReport CheckPivCard(PivApplication application, CardProfile profile,
         ReadOnlySpan<PivResponse> records, ReadOnlySpan<PivRequirementCheck> required,
         ValidationTrust trust, DateTimeOffset at, bool contactless = false, bool pivLegacy = false,
-        RevocationPolicy revocation = RevocationPolicy.Required, nuint work = 200_000_000,
+        RevocationPolicy revocation = RevocationPolicy.Required, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowUncheckedSigningCertificate = false)
     {

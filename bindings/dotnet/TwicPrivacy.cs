@@ -25,7 +25,7 @@ public enum TwicKeyEncoding : uint
 public static unsafe class TwicPrivacy
 {
     /// <summary>Length of a TWIC AES-128 privacy key in bytes.</summary>
-    public const int KeySize = 16;
+    public const int KeySize = HostConstants.TwicTpkBytes;
 
     /// <summary>Write the decoded key to a disjoint destination and return the byte count.</summary>
     /// <param name="encoding">Format used to store the privacy key.</param>

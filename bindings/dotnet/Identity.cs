@@ -20,8 +20,8 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
     byte Series, byte Issue, ulong Person, byte Category, ushort Organization, byte Association)
 {
     /// <summary>Size of the complete PACS encoding in bytes.</summary>
-    public const int EncodedSize = 25;
-    private const int FieldCount = 9;
+    public const int EncodedSize = HostConstants.FascnBytes;
+    private const int FieldCount = HostConstants.FascnFields;
 
     /// <summary>Decode one FASC-N and check delimiters, digits, parity and LRC.</summary>
     /// <param name="encoded">Complete 25-byte binary FASC-N.</param>
@@ -73,7 +73,7 @@ public enum ChuidProfile : uint
 /// <summary>Unverified CHUID fields. Keep the input unchanged while using these spans.</summary>
 public readonly unsafe ref struct Chuid
 {
-    private const int LayoutEntries = 16;
+    private const int LayoutEntries = HostConstants.ChuidLayoutEntries;
 
     /// <summary>Encoded FASC-N. Decode separately to check its integrity.</summary>
     public ReadOnlySpan<byte> Fascn { get; }

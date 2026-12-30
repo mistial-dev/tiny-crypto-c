@@ -26,8 +26,12 @@ def public_modules(sources):
 class ConsumerTests(unittest.TestCase):
     def test_dotnet_stack_buffers_have_fixed_sizes(self):
         dotnet = Path(__file__).resolve().parents[1] / "bindings/dotnet"
+        generated = dict(re.findall(r"\bconst int (\w+) = (\d+);",
+                                    (dotnet / "Constants.cs").read_text().split("class HostConstants")[1]))
         for path in dotnet.glob("*.cs"):
-            constants = dict(re.findall(r"\bconst int (\w+) = (\d+);", path.read_text()))
+            constants = {name: generated.get(value.removeprefix("HostConstants."), value)
+                         for name, value in re.findall(r"\bconst int (\w+) = ([\w.]+);",
+                                                       path.read_text())}
             for size in re.findall(r"\bstackalloc\s+\w+\s*\[([^]]*)\]", path.read_text()):
                 with self.subTest(file=path.name, size=size):
                     count = constants.get(size.removeprefix("CmsLayout."), size)
