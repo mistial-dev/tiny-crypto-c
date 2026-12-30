@@ -406,8 +406,8 @@ static int names_reader_storage_valid(const void* reader, size_t reader_size, TC
 }
 
 #if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
-    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) || TC_X509_NAME_SELECTED(SUBTREE_READ) ||         \
-    TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
+    TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) ||         \
+    TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, TC_bytes contents,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
@@ -448,7 +448,7 @@ TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, T
 #endif
 
 #if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
-    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
+    TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames)
