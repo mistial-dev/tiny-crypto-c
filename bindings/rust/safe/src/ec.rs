@@ -277,7 +277,12 @@ macro_rules! curve {
                       tc_capability = $points, tc_capability = $verify,
                       tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                       tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
-            use crate::{span, status};
+            use crate::span;
+            #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
+                      tc_capability = $points, tc_capability = $verify,
+                      tc_capability = $sha1, tc_capability = $sha224, tc_capability = $sha256,
+                      tc_capability = $sha384, tc_capability = $sha512))]
+            use crate::status;
             const CURVE: sys::TC_EC_curve = sys::$curve;
             /// Bytes in one big-endian coordinate or private scalar.
             pub const COORDINATE_BYTES: usize = $scalar;

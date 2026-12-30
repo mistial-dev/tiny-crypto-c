@@ -752,12 +752,16 @@ fn main() {
         "tc_hmac",
         "tc_hmac_generate_oneshot",
         "tc_hmac_check_length",
+        "tc_hmac_generate_stream",
     ] {
         declare_cfg(condition);
     }
     let hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
     if hmac.clone().next().is_some() {
         println!("cargo:rustc-cfg=tc_hmac");
+    }
+    if hmac.clone().any(|name| name.ends_with("-generate-stream")) {
+        println!("cargo:rustc-cfg=tc_hmac_generate_stream");
     }
     let oneshot = hmac.clone().any(|name| name.ends_with("-generate-oneshot"));
     if oneshot {
@@ -838,6 +842,8 @@ fn main() {
                     | "ml-dsa-87"
                     | "cms-verify-ber"
                     | "x509-baseline-requirements"
+                    | "raw-aes-modes"
+                    | "raw-des-modes"
             )
                 // SCP11 choices that act through a host or card role.
                 && !(name.starts_with("scp11-") && name.ends_with("-core"))

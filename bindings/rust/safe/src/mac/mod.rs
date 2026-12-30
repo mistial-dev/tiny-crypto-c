@@ -37,7 +37,7 @@ pub mod kmac256;
     tc_aes_cmac_generate_stream,
     tc_des_cmac_generate_stream,
     tc_iso9797_generate_stream,
-    tc_hmac,
+    tc_hmac_generate_stream,
     tc_capability = "kmac256-generate-stream",
     tc_aes_dynamic_cmac_generate
 ))]
