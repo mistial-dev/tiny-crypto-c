@@ -124,6 +124,11 @@ snapshot and their storage unchanged until the decision ends. `ExampleCredential
 holds views into them. Its `biometrics` array holds one `TC_PIV_biometric_report` per supplied
 biometric, in request order, with the authenticated record for a matcher.
 
+The workflow requires CRL evidence for the card certificate and every signed object. A report with
+`revocation_checked` 0 returns `EXAMPLE_CREDENTIAL_UNAVAILABLE`, including under
+`TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`. Set `accept_unchecked_revocation` to accept missing
+evidence.
+
 The typed verdict separates invalid credentials, revocation, cancellation, stale data, unavailable
 evidence, unsupported algorithms, exhausted limits and failed key possession.
 `EXAMPLE_CREDENTIAL_VALID` is authentication evidence. Site authorization, live biometric matching

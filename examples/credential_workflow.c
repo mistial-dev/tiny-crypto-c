@@ -34,6 +34,16 @@ static ExampleCredentialVerdict tlv_verdict(TC_TLV_result status)
   return status == TC_TLV_ARGUMENT ? EXAMPLE_CREDENTIAL_ERROR : EXAMPLE_CREDENTIAL_INVALID;
 }
 
+/* UNAVAILABLE for a report without CRL evidence, unless the request accepts
+ * that. */
+static ExampleCredentialVerdict evidence_verdict(const ExampleCredentialValidationRequest* request,
+                                                 uint8_t revocation_checked)
+{
+  return revocation_checked || request->accept_unchecked_revocation
+             ? EXAMPLE_CREDENTIAL_VALID
+             : EXAMPLE_CREDENTIAL_UNAVAILABLE;
+}
+
 static int bytes_equal(TC_bytes first, TC_bytes second)
 {
   return first.length == second.length &&
@@ -156,6 +166,7 @@ example_credential_validate(const ExampleCredentialValidationRequest* request,
       (request->card_key != EXAMPLE_CREDENTIAL_CARD_AUTHENTICATION &&
        request->card_key != EXAMPLE_CREDENTIAL_PIV_AUTHENTICATION) ||
       (request->twic_reader_policy != 0 && request->twic_reader_policy != 1) ||
+      (request->accept_unchecked_revocation != 0 && request->accept_unchecked_revocation != 1) ||
       (request->card_key == EXAMPLE_CREDENTIAL_PIV_AUTHENTICATION && !piv) ||
       (request->twic_reader_policy && request->card_key != EXAMPLE_CREDENTIAL_PIV_AUTHENTICATION) ||
       (request->profile == TC_PIV_CARD
@@ -196,6 +207,8 @@ example_credential_validate(const ExampleCredentialValidationRequest* request,
   TC_credential_status status =
       TC_PIV_card_certificate_validate(&card, card_context, work, &validated);
   ExampleCredentialVerdict verdict = credential_verdict(status);
+  if (verdict == EXAMPLE_CREDENTIAL_VALID)
+    verdict = evidence_verdict(request, validated.certificate.revocation_checked);
   if (verdict != EXAMPLE_CREDENTIAL_VALID)
     return verdict;
   accepted.card = validated.certificate;
@@ -237,6 +250,8 @@ example_credential_validate(const ExampleCredentialValidationRequest* request,
                                                  &accepted.card.certificate.not_after};
   status = TC_PIV_CHUID_validate(&chuid, content_context, work, &accepted.chuid);
   verdict = credential_verdict(status);
+  if (verdict == EXAMPLE_CREDENTIAL_VALID)
+    verdict = evidence_verdict(request, accepted.chuid.revocation_checked);
   if (verdict != EXAMPLE_CREDENTIAL_VALID)
     return verdict;
 
@@ -250,6 +265,8 @@ example_credential_validate(const ExampleCredentialValidationRequest* request,
     status =
         TC_PIV_security_validate(&security, content_context, &workspace, work, &accepted.security);
     verdict = credential_verdict(status);
+    if (verdict == EXAMPLE_CREDENTIAL_VALID)
+      verdict = evidence_verdict(request, accepted.security.revocation_checked);
     if (verdict != EXAMPLE_CREDENTIAL_VALID)
       return verdict;
     accepted.has_security = 1;
@@ -295,6 +312,8 @@ example_credential_validate(const ExampleCredentialValidationRequest* request,
         input->require_current};
     status = TC_PIV_biometric_validate(&biometric, content_context, work, &accepted.biometrics[i]);
     verdict = credential_verdict(status);
+    if (verdict == EXAMPLE_CREDENTIAL_VALID)
+      verdict = evidence_verdict(request, accepted.biometrics[i].revocation_checked);
     if (verdict != EXAMPLE_CREDENTIAL_VALID)
       return verdict;
     accepted.biometric_count = i + 1;

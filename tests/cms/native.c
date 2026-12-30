@@ -1273,6 +1273,25 @@ static void credential_public_workflow(const credential_issuers* issuers,
                          ==, EXAMPLE_CREDENTIAL_UNAVAILABLE);
         request.required_objects &= ~EXAMPLE_CREDENTIAL_REQUIRE_IRIS;
         munit_assert_uint(proof.calls, ==, calls);
+        /* A lenient context accepts the card without a CRL. The workflow
+         * still requires evidence unless the request accepts its absence. */
+        TC_validation_options lenient = *card_context.options;
+        lenient.revocation = TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
+        TC_validation_context uncovered = card_context;
+        uncovered.options = &lenient;
+        uncovered.trust.crls = &no_crls;
+        ExampleCredentialValidationResult lenient_result;
+        work = WORK;
+        munit_assert_int(
+            example_credential_validate(&request, &uncovered, &content_context, &work, &unchanged),
+            ==, EXAMPLE_CREDENTIAL_UNAVAILABLE);
+        request.accept_unchecked_revocation = 1;
+        work = WORK;
+        munit_assert_int(example_credential_validate(&request, &uncovered, &content_context, &work,
+                                                     &lenient_result),
+                         ==, EXAMPLE_CREDENTIAL_VALID);
+        munit_assert_uint(lenient_result.card.revocation_checked, ==, 0);
+        request.accept_unchecked_revocation = 0;
         if (profile != TC_PIV_CARD) {
           request.profile = TC_TWIC_LEGACY_CARD;
           work = WORK;
