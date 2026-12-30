@@ -2810,9 +2810,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
 
   # Discarding a wrapper status must draw a compiler warning.
-  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|MSVC")
+    set(tc_cpp_nodiscard_msvc OFF)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+      set(tc_cpp_nodiscard_msvc ON)
+    endif()
     add_test(NAME test_cpp_nodiscard COMMAND ${CMAKE_COMMAND}
       -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -DMSVC_COMPILER=${tc_cpp_nodiscard_msvc}
       -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cpp_nodiscard.cmake)
   endif()

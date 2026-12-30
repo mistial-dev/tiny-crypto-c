@@ -5,6 +5,7 @@
 # [[nodiscard]], so both standards are checked. GCC reports unused results
 # during code generation, so the check compiles an object in place of
 # -fsyntax-only. EXTRA_FLAGS adds target flags, for example for avr-g++.
+# MSVC is checked as C++17, where it reports C4834 or C4858.
 set(source "${SOURCE_DIR}/tests/cpp/nodiscard_compile.cpp")
 file(STRINGS "${source}" source_lines)
 set(expected "")
@@ -21,19 +22,33 @@ if(expected_count EQUAL 0)
 endif()
 
 file(MAKE_DIRECTORY "${BINARY_DIR}")
-foreach(standard 11 17)
-  execute_process(
-    COMMAND "${CXX_COMPILER}" ${EXTRA_FLAGS} -std=c++${standard} -c -o "${BINARY_DIR}/nodiscard_compile_${standard}.o"
-      -Wunused-result -fno-diagnostics-color -I "${SOURCE_DIR}/src" "${source}"
+if(MSVC_COMPILER)
+  set(standards 17)
+else()
+  set(standards 11 17)
+endif()
+foreach(standard IN LISTS standards)
+  if(MSVC_COMPILER)
+    set(command "${CXX_COMPILER}" ${EXTRA_FLAGS} /nologo /std:c++${standard} /W3 /c
+      "/Fo${BINARY_DIR}/nodiscard_compile_${standard}.obj" /I "${SOURCE_DIR}/src" "${source}")
+    set(pattern "nodiscard_compile\\.cpp\\([0-9]+[,0-9]*\\) *: warning C48(34|58)")
+  else()
+    set(command "${CXX_COMPILER}" ${EXTRA_FLAGS} -std=c++${standard} -c
+      -o "${BINARY_DIR}/nodiscard_compile_${standard}.o"
+      -Wunused-result -fno-diagnostics-color -I "${SOURCE_DIR}/src" "${source}")
+    set(pattern "nodiscard_compile\\.cpp:[0-9]+:[0-9]+: warning: [^\n]*\\[-Wunused-result\\]")
+  endif()
+  execute_process(COMMAND ${command}
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
   if(result)
     message(FATAL_ERROR "C++${standard} compile failed:\n${output}${errors}")
   endif()
-  string(REGEX MATCHALL "nodiscard_compile\\.cpp:[0-9]+:[0-9]+: warning: [^\n]*\\[-Wunused-result\\]"
-    diagnostics "${errors}")
+  # MSVC writes diagnostics to standard output.
+  string(APPEND errors "${output}")
+  string(REGEX MATCHALL "${pattern}" diagnostics "${errors}")
   set(warned "")
   foreach(diagnostic IN LISTS diagnostics)
-    string(REGEX REPLACE "^nodiscard_compile\\.cpp:([0-9]+):.*" "\\1" warned_line "${diagnostic}")
+    string(REGEX REPLACE "^nodiscard_compile\\.cpp[:(]([0-9]+).*" "\\1" warned_line "${diagnostic}")
     list(APPEND warned ${warned_line})
   endforeach()
   list(REMOVE_DUPLICATES warned)

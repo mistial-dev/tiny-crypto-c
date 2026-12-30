@@ -14,7 +14,14 @@
 
 #include <tiny_crypto/common.h>
 
-#if __cplusplus >= 201703L
+/* MSVC reports __cplusplus as 199711L without /Zc:__cplusplus. */
+#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+#define TC_CPP17 1
+#else
+#define TC_CPP17 0
+#endif
+
+#if TC_CPP17
 #define TC_CPP_NODISCARD [[nodiscard]]
 #elif defined(__GNUC__) || defined(__clang__)
 #define TC_CPP_NODISCARD __attribute__((warn_unused_result))
