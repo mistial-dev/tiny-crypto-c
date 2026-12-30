@@ -140,7 +140,7 @@ if(NOT C_COMPILER MATCHES "(^|[/\\\\])cl(\\.exe)?$")
 endif()
 # Copy the consumer so relative includes cannot reach the source tree.
 file(COPY "${SOURCE_DIR}/tests/cmake/consumer/" DESTINATION "${BINARY_DIR}/consumer-source")
-file(COPY "${SOURCE_DIR}/examples/x509_client.c" "${SOURCE_DIR}/examples/x509_client.h"
+file(COPY "${SOURCE_DIR}/examples/pki_shared.h" "${SOURCE_DIR}/examples/x509_client.c" "${SOURCE_DIR}/examples/x509_client.h"
   "${SOURCE_DIR}/examples/x509_workspace.h"
   "${SOURCE_DIR}/examples/x509_revocation.c" "${SOURCE_DIR}/examples/x509_revocation.h"
   "${SOURCE_DIR}/examples/cms_reader.c" "${SOURCE_DIR}/examples/cms_reader.h"
@@ -205,6 +205,7 @@ if(have_pcsc)
   file(COPY "${SOURCE_DIR}/examples/credential_check.c"
     "${SOURCE_DIR}/examples/twic_authenticate.c"
     "${SOURCE_DIR}/examples/credential_object.c" "${SOURCE_DIR}/examples/credential_object.h"
+    "${SOURCE_DIR}/examples/pki_shared.h" "${SOURCE_DIR}/examples/crl_prepare.h"
     "${SOURCE_DIR}/examples/cms_reader.c" "${SOURCE_DIR}/examples/cms_reader.h"
     "${SOURCE_DIR}/examples/cms_validate.c" "${SOURCE_DIR}/examples/cms_validate.h"
     "${SOURCE_DIR}/examples/credential_system.c" "${SOURCE_DIR}/examples/credential_system.h"
