@@ -410,10 +410,6 @@ DEVIATIONS = {
         ("limit", DEPTH),
     "openssl/verify/reject-critical-unknown-extension":
         ("unsupported", CRITICAL_EXTENSION),
-    "openssl/verify/reject-md5-intermediate-at-auth-level-1":
-        ("invalid", MD5),
-    "openssl/verify/reject-md5-leaf-at-auth-level-1":
-        ("invalid", MD5),
     "openssl/verify/reject-rollover-chain-when-only-transition-cert-is-trusted":
         ("valid", ANCHOR_NEED_NOT_BE_ROOT),
     "openssl/verify/too-many-names-and-constraints-to-check-1":

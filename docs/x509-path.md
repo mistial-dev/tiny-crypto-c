@@ -311,7 +311,7 @@ and SHA-1 signatures (Table 8). They apply to:
 
 DSA is deprecated here. FIPS 186-5 section 4 no longer approves it for generating signatures, and no
 build verifies a DSA signature. A certificate, CRL or OCSP response signed with DSA returns
-`UNSUPPORTED`. Key parsing still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a
+`UNSUPPORTED`. DSA with SHA-1 is `INVALID` unless `TC_X509_PATH_ALLOW_SHA1` is set. Key parsing still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a
 diagnostic. A DSA key below the strength limit gives `INVALID` by default.
 
 A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
