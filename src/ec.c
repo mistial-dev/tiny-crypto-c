@@ -33,8 +33,8 @@ enum { EC_POINT_VALIDATION_WORK = 1, P521_BITS = 521, P521_BYTES = (P521_BITS + 
 
 static size_t operation_bytes(TC_EC_curve curve, unsigned mask)
 {
-  const ec_curve_info* info = curve_info(curve);
-  return info && (mask & info->bit) ? info->bytes : 0;
+  ec_curve_info info;
+  return curve_info(curve, &info) && (mask & info.bit) ? info.bytes : 0;
 }
 
 #if TC_SCP_ENABLE_11
@@ -47,19 +47,19 @@ size_t tc_ec_scp11_coordinate_bytes(TC_EC_curve curve)
 #if TC_EC_PUBLIC_OPERATIONS
 size_t TC_EC_coordinate_bytes(TC_EC_curve curve)
 {
-  const ec_curve_info* info = curve_info(curve);
-  return info ? info->bytes : 0;
+  ec_curve_info info;
+  return curve_info(curve, &info) ? info.bytes : 0;
 }
 
 /* Work units per operation. A scalar multiplication or an inversion costs one
  * unit per curve bit. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
 {
-  const ec_curve_info* info = curve_info(curve);
-  if (!info)
+  ec_curve_info info;
+  if (!curve_info(curve, &info))
     return 0;
-  const uint32_t bits = (uint32_t)info->bits;
-  const unsigned bit = info->bit;
+  const uint32_t bits = (uint32_t)info.bits;
+  const unsigned bit = info.bit;
   switch (operation) {
   case TC_EC_OPERATION_PUBLIC_KEY:
     return bit & TC_EC_PUBLIC_MASK ? 2 * bits : 0; /* multiplication and affine conversion */

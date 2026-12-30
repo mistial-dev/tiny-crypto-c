@@ -834,6 +834,13 @@ jobs:
             -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DTINY_CRYPTO_TARGET=full \
             -DTINY_CRYPTO_BUILD_TESTS=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           cmake --build build-avr-full --parallel 4 --target tiny-crypto-c
+          # Tables of these units stay in flash (.progmem), so they hold no
+          # .rodata, which AVR copies into SRAM.
+          avr-size -A build-avr-full/libtiny-crypto-c.a |
+            awk '/\(ex /{unit=$1}
+                 /^\.rodata/ && $2 > 0 && unit ~ /^(crc|hash_info|drbg_ctr|ec)\.c\./ {
+                   print unit, $1, $2; bad=1 }
+                 END{exit bad}'
       - name: Checkout pinned Pico SDK
         if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

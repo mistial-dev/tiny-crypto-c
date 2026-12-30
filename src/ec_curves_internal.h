@@ -101,7 +101,9 @@ typedef struct {
   int a_minus_3;
 } ec_curve_info;
 
-static const ec_curve_info* curve_info(TC_EC_curve curve){static const ec_curve_info curves[] = {
+/* 1 and a copy of the curve record in info, or 0 for a curve this build lacks. */
+static int curve_info(TC_EC_curve curve,
+                      ec_curve_info* info){static const ec_curve_info curves[] TC_FLASH_STORAGE = {
 #if TC_EC_ENABLE_P192
   {TC_EC_P192, TC_EC_CURVE_P192_BIT, 192, 24, &params_192[0][0],
 #if EC_ORDER_MASK & TC_EC_CURVE_P192_BIT
@@ -181,10 +183,12 @@ static const ec_curve_info* curve_info(TC_EC_curve curve){static const ec_curve_
 #endif
 #endif
 };
-for (size_t i = 0; i < sizeof curves / sizeof curves[0]; ++i)
-  if (curves[i].curve == curve)
-    return &curves[i];
-return NULL;
+for (size_t i = 0; i < sizeof curves / sizeof curves[0]; ++i) {
+  TC_FLASH_COPY(info, &curves[i], sizeof *info);
+  if (info->curve == curve)
+    return 1;
+}
+return 0;
 }
 
 #endif /* TC_EC_CURVES_INTERNAL_H_ */

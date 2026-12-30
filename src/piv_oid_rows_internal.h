@@ -4,6 +4,7 @@
 #define TC_PIV_OID_ROWS_INTERNAL_H
 #include <tiny_crypto/piv_oid.h>
 #include <string.h>
+#include "progmem_internal.h"
 
 typedef struct {
   uint8_t id;
@@ -30,12 +31,16 @@ typedef struct {
 #define TC_OID_CARD_POLICY_ROW(policy) {TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 4, {policy(17, 13)}}
 /* clang-format on */
 
+/* rows is a table in TC_FLASH_STORAGE. */
 static inline TC_PIV_oid tc_piv_match_rows(const uint8_t* suffix, size_t suffix_len,
                                            const oid_row* rows, size_t count)
 {
-  for (size_t i = 0; i < count; ++i)
-    if (suffix_len == rows[i].length && !memcmp(suffix, rows[i].suffix, suffix_len))
-      return (TC_PIV_oid)rows[i].id;
+  for (size_t i = 0; i < count; ++i) {
+    oid_row row;
+    TC_FLASH_COPY(&row, &rows[i], sizeof row);
+    if (suffix_len == row.length && !memcmp(suffix, row.suffix, suffix_len))
+      return (TC_PIV_oid)row.id;
+  }
   return TC_PIV_OID_UNKNOWN;
 }
 
@@ -45,7 +50,7 @@ static inline TC_PIV_oid tc_piv_match_rows(const uint8_t* suffix, size_t suffix_
 static inline int tc_piv_oid_is_fascn(const uint8_t* oid, size_t length)
 {
   static const uint8_t piv_root[] = {TC_OID_PIV_ROOT}, twic_root[] = {TC_OID_TWIC_ROOT};
-  static const oid_row fascn = TC_OID_FASCN_ROW;
+  static const oid_row fascn TC_FLASH_STORAGE = TC_OID_FASCN_ROW;
   if (length > sizeof piv_root && !memcmp(oid, piv_root, sizeof piv_root))
     return tc_piv_match_rows(oid + sizeof piv_root, length - sizeof piv_root, &fascn, 1) ==
            TC_PIV_OID_FASCN;

@@ -286,16 +286,18 @@ static void import_value(ec_state* s, word* out, const uint8_t* bytes)
 
 static void initialize(ec_state* s, TC_EC_workspace* workspace, TC_EC_curve curve)
 {
-  const ec_curve_info* info = curve_info(curve);
-  const uint8_t* params = info->parameters;
+  ec_curve_info info;
+  /* Every caller has already accepted the curve. */
+  (void)curve_info(curve, &info);
+  const uint8_t* params = info.parameters;
   unsigned i;
   s->w = workspace;
-  s->bytes = info->bytes;
-  s->bits = info->bits;
-  s->words = (info->bits + TC_EC_WORD_BITS - 1) / TC_EC_WORD_BITS;
+  s->bytes = info.bytes;
+  s->bits = info.bits;
+  s->words = (info.bits + TC_EC_WORD_BITS - 1) / TC_EC_WORD_BITS;
   s->storage_bytes = s->words * sizeof(word);
 #if TC_EC_GENERAL_A_SLOTS
-  s->a_minus_3 = info->a_minus_3;
+  s->a_minus_3 = info.a_minus_3;
 #endif
   memset(workspace, 0, sizeof *workspace);
 #if EC_VERIFY_MASK && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
@@ -305,9 +307,9 @@ static void initialize(ec_state* s, TC_EC_workspace* workspace, TC_EC_curve curv
     import_parameter(s, EC_FIELD(s, EC_P + i), params + i * s->bytes);
 #if EC_ORDER_MASK
 #if EC_ORDER_MASK != TC_EC_ENABLED_CURVES
-  if (info->order_r2) {
+  if (info.order_r2) {
 #endif
-    import_parameter(s, EC_FIELD(s, EC_SCALAR), info->order_r2);
+    import_parameter(s, EC_FIELD(s, EC_SCALAR), info.order_r2);
     s->order_factor = tc_mp_montgomery_factor(EC_FIELD(s, EC_N)[0]);
 #if EC_ORDER_MASK != TC_EC_ENABLED_CURVES
   }
