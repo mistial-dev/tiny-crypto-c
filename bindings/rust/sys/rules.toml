@@ -299,3 +299,39 @@ requires = [
     ["piv-biometric-authenticate-fingerprint", "piv-biometric-authenticate-face-twic"],
 ]
 message = "live embedded NEXGEN biometric signers require biometric trust, TWIC decryption, ISO 7816 read and a NEXGEN biometric operation"
+
+[[rule]]
+# The safe API builds the SCP roles from APDU types. Fail in the sys build with
+# the missing selectors instead of in the dependent crate.
+when = ["scp03-host-core"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+    ["apdu-channel"],
+]
+message = "scp03-host-core requires apdu-command, apdu-response and apdu-channel"
+
+[[rule]]
+when = ["scp11-host-core"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+    ["apdu-channel"],
+]
+message = "scp11-host-core requires apdu-command, apdu-response and apdu-channel"
+
+[[rule]]
+when = ["scp03-card-core"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+]
+message = "scp03-card-core requires apdu-command and apdu-response"
+
+[[rule]]
+when = ["scp11-card-core"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+]
+message = "scp11-card-core requires apdu-command and apdu-response"

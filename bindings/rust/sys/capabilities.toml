@@ -807,7 +807,7 @@ switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_HOST"]
 
 [capabilities.scp03-card]
 cargo = false
-includes = ["scp03-card-core", "apdu-command"]
+includes = ["scp03-card-core", "apdu-command", "apdu-response"]
 
 [capabilities.scp03-card-core]
 cargo = false
@@ -933,7 +933,8 @@ switches = ["TC_SCP11_ENABLE_HOST"]
 
 [capabilities.scp11-card]
 cargo = false
-includes = ["scp11-core", "scp11-card-core", "sha256-stream", "apdu-command"]
+includes = ["scp11-core", "scp11-card-core", "sha256-stream",
+            "apdu-command", "apdu-response"]
 
 [capabilities.scp11-card-core]
 cargo = false
