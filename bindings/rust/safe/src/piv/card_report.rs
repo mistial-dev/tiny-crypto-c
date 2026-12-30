@@ -258,7 +258,8 @@ mod tests {
     use super::*;
 
     fn report() -> sys::TC_PIV_card_report {
-        // The native report starts with zeroed storage. Its views stay empty.
+        // SAFETY: The native report holds integers and pointers, so all zeros is a
+        // value of it. Its views stay empty.
         let mut native: sys::TC_PIV_card_report = unsafe { core::mem::zeroed() };
         native.count = 3;
         native.checks[0] = sys::TC_PIV_check {

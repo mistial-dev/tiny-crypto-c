@@ -825,7 +825,9 @@ fn main() {
     }
     if !selected.is_empty() {
         let mut operations = selected.split(',').filter(|&name| {
-            !matches!(
+            // SCP11 choices act through a host or card role.
+            let scp11_choice = name.starts_with("scp11-") && name.ends_with("-core");
+            let no_status = matches!(
                 name,
                 "apdu-status"
                     | "piv-status"
@@ -844,9 +846,8 @@ fn main() {
                     | "x509-baseline-requirements"
                     | "raw-aes-modes"
                     | "raw-des-modes"
-            )
-                // SCP11 choices that act through a host or card role.
-                && !(name.starts_with("scp11-") && name.ends_with("-core"))
+            );
+            !(scp11_choice || no_status)
         });
         if operations.any(|name| name != "osdp-sc" && !is_catalog(name)) {
             println!("cargo:rustc-cfg=tc_has_status_result");

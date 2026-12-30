@@ -62,11 +62,11 @@ fn seal(
     } else {
         sys::TC_AES_GCM_encrypt
     };
-    // SAFETY: Callers below supply disjoint slices or one exact in-place range. The
-    // detached tag occupies its own storage in either case.
     // Rust slices satisfy the pointer checks, which leaves the SP 800-38D
     // length bounds as the cause of a generic error.
     crate::caused(
+        // SAFETY: Callers below supply disjoint slices or one exact in-place range.
+        // The detached tag occupies its own storage in either case.
         status(unsafe { operation(span(key), span(nonce.0), span(aad), input, output, tag_out) }),
         Error::Limit,
     )?;
@@ -132,8 +132,8 @@ impl Sealer {
         } else {
             sys::TC_AES_GCM_init
         };
-        // SAFETY: The nonce and key stay readable and separate from the stream.
         crate::caused(
+            // SAFETY: The nonce and key stay readable and separate from the stream.
             status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) }),
             Error::Limit,
         )?;

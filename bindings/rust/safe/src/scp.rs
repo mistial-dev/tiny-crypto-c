@@ -371,27 +371,6 @@ pub(crate) fn exchange<'out, S: HostStage>(
     S::unprotect(pending, response, output).map_err(|error| error.into_error().into())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{session_layout, session_words};
-
-    #[test]
-    fn session_storage_requires_a_usable_native_layout() {
-        let alignment = core::mem::align_of::<u64>();
-        assert!(session_layout(0, alignment).is_none());
-        assert!(session_layout(1, 0).is_none());
-        assert!(session_layout(1, 3).is_none());
-        assert_eq!(
-            session_layout(9, alignment).and_then(session_words),
-            Some(2)
-        );
-        assert_eq!(
-            session_layout(9, alignment * 2).and_then(session_words),
-            None
-        );
-    }
-}
-
 /// Keep the stage when a read-only preflight query fails.
 #[cfg(any(
     tc_capability = "scp03-host-core",
@@ -423,5 +402,26 @@ fn response_bound(
         wire.min((protected_ne as usize).saturating_sub(mac_bytes))
     } else {
         wire
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{session_layout, session_words};
+
+    #[test]
+    fn session_storage_requires_a_usable_native_layout() {
+        let alignment = core::mem::align_of::<u64>();
+        assert!(session_layout(0, alignment).is_none());
+        assert!(session_layout(1, 0).is_none());
+        assert!(session_layout(1, 3).is_none());
+        assert_eq!(
+            session_layout(9, alignment).and_then(session_words),
+            Some(2)
+        );
+        assert_eq!(
+            session_layout(9, alignment * 2).and_then(session_words),
+            None
+        );
     }
 }

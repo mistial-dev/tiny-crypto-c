@@ -53,9 +53,10 @@ macro_rules! blake2 {
 
             fn start(digest_length: usize, key: &[u8]) -> Result<Self, Error> {
                 let mut state = MaybeUninit::zeroed();
-                // SAFETY: key is borrowed for this call. Only its length and
-                // the requested digest length can fail native initialization.
+                // Only the key length and the requested digest length can fail
+                // native initialization.
                 let result =
+                    // SAFETY: key is borrowed for this call.
                     status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) });
                 crate::caused(result, Error::Argument)?;
                 // SAFETY: successful initialization writes the whole context.

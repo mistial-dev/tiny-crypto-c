@@ -140,9 +140,9 @@ impl<'a, T: Transport> Channel<'a, T> {
     ) -> Result<Response<'out>, Error> {
         let mut exchange = Exchange::new();
         let mut send = MaybeUninit::uninit();
-        // SAFETY: All descriptors and the borrowed input and buffers are disjoint.
         // A failed transport or a stopped channel reports a generic error.
         caused(
+            // SAFETY: All descriptors and the borrowed input and buffers are disjoint.
             status(unsafe {
                 sys::TC_APDU_exchange_begin(
                     self.native.as_mut_ptr(),

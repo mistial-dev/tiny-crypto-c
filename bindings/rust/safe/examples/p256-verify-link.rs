@@ -31,7 +31,7 @@ fn known_answer() -> bool {
         return false;
     };
     let mut workspace = VerificationWorkspace::new();
-    let mut budget = WorkBudget::new(work as usize);
+    let mut budget = WorkBudget::new(work);
     p256::verify_prehashed(&key, &DIGEST, &SIGNATURE, &mut workspace, &mut budget).is_ok()
         && budget.remaining() == 0
 }
@@ -59,7 +59,7 @@ fn verify_sample_payload() {
             &digest,
             &SIGNATURE,
             &mut workspace,
-            &mut WorkBudget::new(work as usize),
+            &mut WorkBudget::new(work),
         )
     };
 
