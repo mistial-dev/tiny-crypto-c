@@ -2,6 +2,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "scp_tdea_internal.h"
+#if !TC_SCP_TDEA_SESSION_SHARED
+#include "scp_tdea_session_internal.h"
+#endif
 
 #if TC_SCP_ENABLE_01
 TC_SCP_result TC_SCP01_implementation_check(uint8_t implementation)
@@ -80,7 +83,7 @@ static void abort_callback(void* session)
 }
 
 /* The fields the shared TDEA session core works on. */
-static tc_scp_tdea_session session_view(TC_SCP01_session* session)
+TC_SCP_TDEA_VIEW_API tc_scp_tdea_session session_view(TC_SCP01_session* session)
 {
   return (tc_scp_tdea_session){.session = session,
                                .session_size = sizeof *session,

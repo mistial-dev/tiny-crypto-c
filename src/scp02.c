@@ -4,6 +4,9 @@
 #include "mac_core_internal.h"
 #include "iso9797_internal.h"
 #include "scp_tdea_internal.h"
+#if !TC_SCP_TDEA_SESSION_SHARED
+#include "scp_tdea_session_internal.h"
+#endif
 
 #if TC_SCP_ENABLE_02
 TC_SCP_result TC_SCP02_implementation_check(uint8_t i)
@@ -172,7 +175,7 @@ static void abort_callback(void* session)
 }
 
 /* The fields the shared TDEA session core works on. */
-static tc_scp_tdea_session session_view(TC_SCP02_session* session)
+TC_SCP_TDEA_VIEW_API tc_scp_tdea_session session_view(TC_SCP02_session* session)
 {
   return (tc_scp_tdea_session){.session = session,
                                .session_size = sizeof *session,

@@ -23,8 +23,10 @@
  * before the caller goes deeper, so its scratch adds nothing to the peak. */
 #if defined(__GNUC__)
 #define TC_NOINLINE __attribute__((noinline))
+#define TC_ALWAYS_INLINE __attribute__((always_inline))
 #else
 #define TC_NOINLINE
+#define TC_ALWAYS_INLINE
 #endif
 
 /* Keep mask selection as arithmetic. Otherwise an optimizer may replace it

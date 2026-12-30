@@ -107,6 +107,14 @@ typedef struct {
   void (*abort)(void* session);
 } tc_scp_tdea_session;
 
+/* A build with both protocols links one copy of the session core from
+ * scp_tdea.c. A build with one protocol compiles scp_tdea_session_internal.h
+ * into that protocol's file, where the view's fields are constants and the
+ * other protocol's branches fold away. */
+#define TC_SCP_TDEA_SESSION_SHARED (TC_SCP_ENABLE_01 && TC_SCP_ENABLE_02)
+#if TC_SCP_TDEA_SESSION_SHARED
+#define TC_SCP_TDEA_SESSION_API
+#define TC_SCP_TDEA_VIEW_API static
 #if TC_SCP01_ENABLE_HOST || TC_SCP02_ENABLE_HOST
 TC_SCP_result tc_scp_tdea_external_finish(const tc_scp_tdea_session* s, uint16_t status_word);
 TC_SCP_result tc_scp_tdea_authenticate_peer(const tc_scp_tdea_session* s, TC_bytes received);
@@ -121,6 +129,11 @@ TC_SCP_result tc_scp_tdea_session_cryptogram(const tc_scp_tdea_session* s, TC_bu
 TC_SCP_result tc_scp_tdea_external_accept(const tc_scp_tdea_session* s, TC_SCP_command command);
 TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp_tdea_session* s, TC_bytes input,
                                             TC_buffer clear, TC_SCP_command* command);
+#endif
+#else
+#define TC_SCP_TDEA_SESSION_API static inline
+/* Inlining the view lets the compiler see its constant fields. */
+#define TC_SCP_TDEA_VIEW_API static inline TC_ALWAYS_INLINE
 #endif
 
 #endif
