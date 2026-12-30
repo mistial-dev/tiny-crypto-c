@@ -13,6 +13,7 @@ use super::{
 const UNSUPPORTED: Error = Error(ffi::TC_FFI_UNSUPPORTED);
 const LIMIT: Error = Error(ffi::TC_FFI_LIMIT);
 const ARGUMENT: Error = Error(ffi::TC_FFI_ARGUMENT);
+const STATE: Error = Error(ffi::TC_FFI_STATE);
 
 pub fn check(mode: &str) {
     let full = mode == "full";
@@ -53,11 +54,11 @@ pub fn check(mode: &str) {
         }
         assert_eq!(state.finish(&mut [0u8; 64]).unwrap(), expected);
         assert_eq!(output[size], 0xa5);
-        assert_eq!(state.update(b""), Err(ARGUMENT));
+        assert_eq!(state.update(b""), Err(STATE));
         state.clear().unwrap();
         let mut abandoned = algorithm.start().unwrap();
         abandoned.clear().unwrap();
-        assert_eq!(abandoned.finish(&mut output), Err(ARGUMENT));
+        assert_eq!(abandoned.finish(&mut output), Err(STATE));
     }
 
     for (variant, expected) in [

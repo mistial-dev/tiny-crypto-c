@@ -381,7 +381,7 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(
             TC_FFI_hash_final(
@@ -391,7 +391,7 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
                     capacity: len
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(&digest[..len], expected);
 
@@ -421,7 +421,7 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(storage[0], 0xa5);
         assert_eq!(storage[capacity + 1], 0xa5);
@@ -1518,7 +1518,7 @@ fn check_mac_stream(
                 TC_FFI_ARGUMENT
             );
             assert!(storage[1..=size].iter().all(|&b| b == 0));
-            assert_eq!(update(null(), 0), TC_FFI_ARGUMENT);
+            assert_eq!(update(null(), 0), TC_FFI_STATE);
         }
         assert_eq!(init(&scratch), TC_FFI_OK);
         assert_eq!(update(null(), 0), TC_FFI_OK);
@@ -1593,7 +1593,7 @@ fn check_mac_stream(
             assert_eq!(kmac_final(policy, output.as_mut_ptr(), len), TC_FFI_OK);
             assert_eq!(
                 kmac_final(policy, output.as_mut_ptr(), len),
-                TC_FFI_ARGUMENT
+                TC_FFI_STATE
             );
         } else {
             assert_eq!(
@@ -1614,7 +1614,7 @@ fn check_mac_stream(
         assert!(output[len..].iter().all(|&b| b == 0xa5));
         assert!(storage[1..=size].iter().all(|&b| b == 0));
         assert!(storage[size + 1..].iter().all(|&b| b == 0xa5));
-        assert_eq!(finish(output.as_mut_ptr(), len), TC_FFI_ARGUMENT);
+        assert_eq!(finish(output.as_mut_ptr(), len), TC_FFI_STATE);
 
         scratch.capacity = storage.len() - 2;
         assert_eq!(init(&scratch), TC_FFI_OK);
@@ -1639,7 +1639,7 @@ fn check_mac_stream(
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(storage[0], 0xa5);
         assert_eq!(storage[scratch.capacity + 1], 0xa5);
@@ -1972,7 +1972,7 @@ fn check_iso9797_padding_error(size: usize, key: &[u8], message: &[u8]) {
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
     }
 }
@@ -5739,7 +5739,7 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
         if full {
             assert_eq!(kdf, [0x22, 0xcf, 0x22, 0xac, 0x85, 0xb4, 0x0a, 0x62]);
             let mut oversized = [0xa5; 255 * 32 + 1];
-            assert_eq!(derive(8, b"key", &mut oversized), TC_FFI_ERROR);
+            assert_eq!(derive(8, b"key", &mut oversized), TC_FFI_LIMIT);
             assert_eq!(oversized, [0xa5; 255 * 32 + 1]);
         }
         assert_eq!(
