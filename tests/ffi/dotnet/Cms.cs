@@ -104,12 +104,7 @@ internal static unsafe partial class Program
         RequireArgumentError(() => CmsSignedAttributes.Read(encoded, limits, der, cms, reject)
             .CheckContentDigest("x"u8, sha, output.AsSpan(0, 31), limits.Work));
         RequireArgumentError(() => CmsContent.ComputeDigest("abc"u8, sha, limits, output));
-        try
-        {
-            CmsContent.ComputeDigest(chunks, sha, limits, output.AsSpan(0, 31));
-            throw new InvalidOperationException("Accepted short CMS digest output.");
-        }
-        catch (OverflowException) { }
+        RequireArgumentError(() => CmsContent.ComputeDigest(chunks, sha, limits, output.AsSpan(0, 31)));
         Require(output[0] == (0xba ^ 1), "CMS short output preserved");
         byte[] shared = new byte[CmsContent.MaxDigest];
         chunks.CopyTo(shared, 0);

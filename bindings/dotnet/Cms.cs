@@ -409,6 +409,7 @@ public static unsafe class CmsContent
     public static int ComputeDigest(ReadOnlySpan<byte> encoded, DigestAlgorithm algorithm,
                                     ParseLimits limits, Span<byte> destination)
     {
+        FfiStatus.RequireRoom(destination.Length, Digest.GetSize(algorithm), nameof(destination));
         NativeAbi.CheckAbi();
         nuint work = limits.Work, written;
         fixed (byte* data = encoded)

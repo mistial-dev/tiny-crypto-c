@@ -24,7 +24,9 @@ public static unsafe partial class EcPoint
     public static void GenerateKeyPair(EcCurve curve, Span<byte> privateKey, Span<byte> publicKey,
         ref uint remaining, nuint attempts = 64, DrbgEntropy? entropy = null)
     {
-        NativeAbi.CheckAbi();
+        int pointBytes = GetSize(curve);
+        FfiStatus.RequireRoom(privateKey.Length, pointBytes / 2, nameof(privateKey));
+        FfiStatus.RequireRoom(publicKey.Length, pointBytes, nameof(publicKey));
         using var source = new Drbg.Source(entropy);
         Entropy descriptor = source.Descriptor;
         fixed (byte* secret = privateKey, point = publicKey)
@@ -52,6 +54,7 @@ public static unsafe partial class Ecdsa
         ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> digest, Span<byte> signature,
         ref uint remaining, nuint attempts = 64)
     {
+        FfiStatus.RequireRoom(signature.Length, EcPoint.GetSize(curve) / 2 * 2, nameof(signature));
         NativeAbi.CheckAbi();
         fixed (byte* secret = privateKey, point = publicKey, input = digest, output = signature)
         fixed (uint* work = &remaining)
@@ -77,6 +80,7 @@ public static unsafe partial class Ecdsa
         ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> digest, Span<byte> signature,
         ref uint remaining, nuint attempts = 64, DrbgEntropy? entropy = null)
     {
+        FfiStatus.RequireRoom(signature.Length, EcPoint.GetSize(curve) / 2 * 2, nameof(signature));
         NativeAbi.CheckAbi();
         using var source = new Drbg.Source(entropy);
         Entropy descriptor = source.Descriptor;

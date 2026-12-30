@@ -177,13 +177,14 @@ public static unsafe partial class Tlv
     /// <param name="value">Element contents without tag or length.</param>
     /// <param name="destination">Separate output sized by GetEncodedSize.</param>
     /// <returns>Number of bytes written.</returns>
-    /// <exception cref="ArgumentException">Invalid input or overlap.</exception>
-    /// <exception cref="OverflowException">Profile limit exceeded or destination too short.</exception>
+    /// <exception cref="ArgumentException">Invalid input, overlap or a short destination.</exception>
+    /// <exception cref="OverflowException">Profile limit exceeded.</exception>
     /// <exception cref="NotSupportedException">The selected encoder is unavailable.</exception>
     public static int Encode(TlvProfile profile, ReadOnlySpan<byte> tag, ReadOnlySpan<byte> value,
                              Span<byte> destination)
     {
-        NativeAbi.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, GetEncodedSize(profile, tag, value.Length),
+            nameof(destination));
         fixed (byte* tagBytes = tag)
         fixed (byte* data = value)
         fixed (byte* output = destination)

@@ -62,6 +62,16 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
         return cost;
     }
 
+    // The first key component is the modulus.
+    private int OutputBytes(int modulus) => Operation switch
+    {
+        RsaOperation.SignV15 or RsaOperation.SignPss or RsaOperation.Private or RsaOperation.Encrypt => modulus,
+        RsaOperation.DeriveCrt => 3 * (modulus / 2),
+        // OAEP decryption takes room for the longest message of the modulus and hash.
+        RsaOperation.Decrypt => Math.Max(0, modulus - 2 * Digest.GetSize(Hash) - 2),
+        _ => 0
+    };
+
     /// <summary>Return bytes written. Supply n,e for encryption, n,e,d for raw arithmetic,
     /// and n,e,d,p,q for validation and signing. Append validated dP,dQ,qInv to use CRT.
     /// Validation takes empty input and output. Work is debited on failure too.</summary>
@@ -81,6 +91,7 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
     {
         NativeAbi.CheckAbi();
         if (key.Length > 8) throw new ArgumentOutOfRangeException(nameof(key));
+        FfiStatus.RequireRoom(output.Length, OutputBytes(key.IsEmpty ? 0 : key[0].Length), nameof(output));
         using var pins = new PinnedParts(key);
         using var source = new Drbg.Source(entropy);
         Entropy descriptor = source.Descriptor;

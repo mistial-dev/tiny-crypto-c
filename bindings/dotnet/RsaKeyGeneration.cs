@@ -16,6 +16,9 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
     /// <summary>Work allowance sufficient to advance any pending phase.</summary>
     public uint StepWork { get; }
 
+    /// <summary>Bytes Step needs for the five key components.</summary>
+    public int OutputSize { get; }
+
     /// <summary>Limit prime candidates and random requests across the entire job.</summary>
     /// <param name="bits">Requested modulus width in bits.</param>
     /// <param name="candidates">Maximum candidate primes across all steps.</param>
@@ -29,6 +32,7 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
         nuint size = NativeCrypto.TC_FFI_rsa_keygen_size((nuint)bits);
         if (size == 0) throw new NotSupportedException("Unsupported RSA key generation width.");
         StepWork = NativeCrypto.TC_FFI_rsa_keygen_step_work((nuint)bits);
+        OutputSize = 3 * (bits / 8) + 3;
         storage = new NativeWorkspaceStorage(size, 1);
         try
         {
@@ -66,6 +70,7 @@ public sealed unsafe class RsaKeyGeneration : IDisposable
         {
             if (busy) throw new InvalidOperationException("RSA generation already in progress.");
             ObjectDisposedException.ThrowIf(storage.IsClosed, this);
+            FfiStatus.RequireRoom(output.Length, OutputSize, nameof(output));
             var job = storage.View();
             using var source = new Drbg.Source(entropy);
             Entropy descriptor = source.Descriptor;

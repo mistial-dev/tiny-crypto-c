@@ -40,6 +40,13 @@ internal static class FfiStatus
         _ => new InvalidOperationException($"{operation} failed with native status {status}.")
     };
 
+    // Reject a short destination here, so OverflowException keeps meaning an exhausted limit.
+    internal static void RequireRoom(int available, int required, string parameter)
+    {
+        if (available < required)
+            throw new ArgumentException($"The destination needs {required} bytes.", parameter);
+    }
+
     internal static void Check(int status, string operation, bool outputLimit = false)
     {
         if (status != Ok)

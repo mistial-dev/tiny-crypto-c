@@ -239,6 +239,16 @@ internal static unsafe partial class Program
             using var job = new RsaKeyGeneration(2048, 10, 10);
             uint work = 0;
             Require(job.StepWork > 0 && !job.Step(new byte[771], ref work), "RSA job pending");
+            RequireArgumentError(() =>
+            {
+                uint budget = uint.MaxValue;
+                job.Step(new byte[job.OutputSize - 1], ref budget);
+            });
+            RequireArgumentError(() =>
+            {
+                uint budget = uint.MaxValue;
+                oaep.Execute([modulus, exponent], "test"u8, new byte[modulus.Length - 1], ref budget);
+            });
             work = oaep.Cost([modulus, exponent]);
             Require(oaep.Execute([modulus, exponent], "test"u8, encoded, ref work) == modulus.Length,
                 "RSA OAEP ciphertext width");

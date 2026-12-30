@@ -111,7 +111,7 @@ internal static unsafe partial class Program
         RequireArgumentError(() => Tlv.GetEncodedSize((TlvProfile)uint.MaxValue, tag, 0));
         RequireOverflow(() => Tlv.GetEncodedSize(iso, tag, 1 << 24));
         RequireArgumentError(() => Tlv.Encode(iso, default, default, output));
-        RequireOverflow(() => Tlv.Encode(iso, tag, "abc"u8, output));
+        RequireArgumentError(() => Tlv.Encode(iso, tag, "abc"u8, output));
         RequireArgumentError(() => Tlv.Encode(iso, tag, output.AsSpan(0, 1), output));
         Require(output.AsSpan().SequenceEqual("....."u8), "Failed TLV wrote output.");
         Require(Tlv.Encode(iso, tag, "x"u8, output) == 4 &&
