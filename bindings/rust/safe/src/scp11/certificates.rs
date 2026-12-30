@@ -53,6 +53,14 @@ impl<'a> GpCertificate<'a> {
             ))?;
             parsed.assume_init()
         };
+        Self::from_native(encoded, &parsed)
+    }
+
+    /// Bind the native descriptor's spans to the certificate they came from.
+    fn from_native(
+        encoded: &'a [u8],
+        parsed: &sys::TC_SCP11_gp_certificate,
+    ) -> Result<Self, Error> {
         let usage = match parsed.usage {
             sys::TC_SCP11_gp_usage_TC_SCP11_GP_KEY_AGREEMENT => GpUsage::KeyAgreement,
             sys::TC_SCP11_gp_usage_TC_SCP11_GP_SIGNATURE_VERIFICATION => {
@@ -288,10 +296,7 @@ impl<'a> CertificateStore<'a> {
             leaf.assume_init()
         };
         Ok(AuthorizedGpPeer {
-            public_key: borrowed_span(self.leaf, leaf.point)?,
-            subject: borrowed_span(self.leaf, leaf.subject)?,
-            serial: borrowed_span(self.leaf, leaf.serial)?,
-            authorizations: optional_borrowed_span(self.leaf, leaf.authorizations)?.unwrap_or(&[]),
+            certificate: GpCertificate::from_native(self.leaf, &leaf)?,
         })
     }
 }
@@ -311,36 +316,46 @@ pub struct GpAnchor<'a> {
 /// The key-agreement leaf of a validated GlobalPlatform chain.
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
 pub struct AuthorizedGpPeer<'a> {
-    public_key: &'a [u8],
-    subject: &'a [u8],
-    serial: &'a [u8],
-    authorizations: &'a [u8],
+    certificate: GpCertificate<'a>,
 }
 
 #[cfg(tc_capability = "scp11-gp-certificates-core")]
 impl<'a> AuthorizedGpPeer<'a> {
+    /// Every field of the authorized leaf certificate.
+    pub const fn certificate(&self) -> &GpCertificate<'a> {
+        &self.certificate
+    }
+
     /// SEC 1 point for the SCP11 handshake, subject to deployment revocation policy.
     pub const fn public_key(&self) -> &'a [u8] {
-        self.public_key
+        self.certificate.public_key
     }
 
     /// Certificate subject identifier.
     pub const fn subject(&self) -> &'a [u8] {
-        self.subject
+        self.certificate.subject
     }
 
     /// Certificate serial number as encoded by the issuer.
     pub const fn serial(&self) -> &'a [u8] {
-        self.serial
+        self.certificate.serial
     }
 
-    /// Decode the leaf's BF20 restrictions for use in a card policy.
-    pub fn authorization_rules(&self) -> Result<super::authorization::Authorizations<'a>, Error> {
-        super::authorization::Authorizations::parse(self.authorizations)
+    /// Decode the leaf's BF20 restrictions for use in a card policy. `None`
+    /// means the certificate carries no BF20. A present and empty BF20 decodes
+    /// to rules that grant nothing.
+    pub fn authorization_rules(
+        &self,
+    ) -> Result<Option<super::authorization::Authorizations<'a>>, Error> {
+        self.certificate
+            .authorizations
+            .map(super::authorization::Authorizations::parse)
+            .transpose()
     }
 
-    /// BF20 contents to apply when evaluating command authorization.
-    pub const fn authorizations(&self) -> &'a [u8] {
-        self.authorizations
+    /// BF20 contents to apply when evaluating command authorization, or `None`
+    /// when the certificate carries no BF20.
+    pub const fn authorizations(&self) -> Option<&'a [u8]> {
+        self.certificate.authorizations
     }
 }

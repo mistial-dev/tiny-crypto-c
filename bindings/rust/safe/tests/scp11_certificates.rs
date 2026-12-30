@@ -118,6 +118,13 @@ fn authorize_gp_leaf_and_borrow_its_public_key() {
     assert_eq!(leaf.public_key(), issuer);
     assert_eq!(leaf.subject(), [3]);
     assert_eq!(leaf.serial(), [1]);
+    // An absent BF20 stays distinct from an empty one.
+    assert_eq!(leaf.authorizations(), None);
+    assert!(leaf.authorization_rules().unwrap().is_none());
+    assert_eq!(leaf.certificate().issuer(), [2]);
+    assert_eq!(leaf.certificate().usage(), GpUsage::KeyAgreement);
+    assert_eq!(leaf.certificate().effective_date(), None);
+    assert_eq!(leaf.certificate().key_parameter_reference(), &[0]);
     assert!(matches!(
         store.authorize_gp(anchor, &[3], 20320101, &mut workspace, &mut work),
         Err(Error::Invalid)
