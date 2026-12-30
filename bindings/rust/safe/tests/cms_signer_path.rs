@@ -158,6 +158,7 @@ fn discovers_a_real_signed_chuid_from_external_and_embedded_certificates() {
                     certificate_checks += 1;
                     provider.verify_message(message, key, budget)
                 }
+                _ => Err(tiny_crypto_rust::Error::Invalid),
             },
         )?;
         assert_eq!(path.anchor_index, 0);

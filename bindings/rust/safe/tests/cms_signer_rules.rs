@@ -125,6 +125,7 @@ fn validate(file: &str, verification: VerificationPolicy) -> Result<(), Error> {
             SignerPathSignature::Certificate(message) => {
                 provider.verify_message(message, key, budget)
             }
+            _ => Err(tiny_crypto_rust::Error::Invalid),
         },
     )?;
     Ok(())

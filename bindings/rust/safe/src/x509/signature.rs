@@ -192,20 +192,25 @@ unsafe fn lend_signed_der(
     // SAFETY: The provider owns the work counter until it returns to C.
     with_signature_budget(unsafe { &mut *work }, |budget| {
         // CMS passes signed attributes as the SET tag and the received
-        // contents. Every other signed input is one part.
-        if !(1..=2).contains(&count) {
+        // contents, and detached content in the caller's segments.
+        if message.is_null() || count == 0 || count > isize::MAX as usize / 16 {
             return Err(Error::NativeFailure);
         }
         let call = ();
         // SAFETY: All descriptor spans remain readable until this callback returns.
         let bytes = |part| unsafe { lend(part, &call) };
-        let mut parts = [MessagePart::new(&[]), MessagePart::new(&[])];
-        for (index, part) in parts.iter_mut().take(count).enumerate() {
-            // SAFETY: C lends count initialized message descriptors.
-            *part = MessagePart::new(bytes(unsafe { message.add(index).read() })?);
+        // SAFETY: C lends count initialized message descriptors.
+        for part in unsafe { slice::from_raw_parts(message, count) } {
+            bytes(sys::TC_bytes {
+                data: part.data,
+                length: part.length,
+            })?;
         }
+        // SAFETY: MessagePart is transparent over TC_bytes and every span was
+        // checked above.
+        let parts = unsafe { slice::from_raw_parts(message.cast::<MessagePart<'_>>(), count) };
         let signed = SignedMessage {
-            parts: &parts[..count],
+            parts,
             // SAFETY: The callback receives an initialized DER algorithm descriptor.
             algorithm: AlgorithmIdentifier::from_native_spans(unsafe { algorithm.read() }, bytes)?,
             signature: bytes(signature)?,
@@ -340,11 +345,15 @@ where
 
 /// The input to one signature check in a CMS signer path.
 #[cfg(tc_cms_signer_path)]
+#[non_exhaustive]
 pub enum SignerPathSignature<'a> {
     /// The resolved CMS signature digest, under the candidate signer key.
     Cms(&'a SignedDigest<'a>),
     /// A certificate's original TBS encoding, under its issuer key.
     Certificate(&'a SignedMessage<'a>),
+    /// The signed attributes or content of a signer whose scheme signs a
+    /// message (EdDSA and ML-DSA), under the candidate signer key.
+    CmsMessage(&'a SignedMessage<'a>),
 }
 
 #[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]

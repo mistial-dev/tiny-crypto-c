@@ -164,6 +164,7 @@ fn authenticates_attached_and_detached_content() {
                     certificate_checks += 1;
                     provider.verify_message(message, key, budget)
                 }
+                _ => Err(tiny_crypto_rust::Error::Invalid),
             },
         )?;
         assert_eq!(path.anchor_index, 0);
