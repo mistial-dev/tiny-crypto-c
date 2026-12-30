@@ -181,12 +181,13 @@ typedef struct {
  * Miller-Rabin setup, TC_RSA_VALIDATION_ROUNDS rounds and every request for
  * each half-width factor. */
 #define TC_RSA_VALIDATE_WORK(bits, attempts)                                                       \
-  (48u * ((bits) / 8u) + 2u +                                                                      \
-   2u * ((24u * ((bits) / 16u) + 3u) + TC_RSA_VALIDATION_ROUNDS * (24u * ((bits) / 16u) + 1u) +    \
-         (attempts)))
+  (UINT32_C(48) * ((uint32_t)(bits) / 8u) + 2u +                                                   \
+   UINT32_C(2) * ((UINT32_C(24) * ((uint32_t)(bits) / 16u) + 3u) +                                 \
+                  TC_RSA_VALIDATION_ROUNDS * (UINT32_C(24) * ((uint32_t)(bits) / 16u) + 1u) +      \
+                  (uint32_t)(attempts)))
 #define TC_RSA_KEYGEN_PUBLIC_EXPONENT 65537u
 #define TC_RSA_KEYGEN_WORKSPACE_WORDS(bits) (7u * ((bits) / TC_RSA_WORD_BITS) + 2u)
-#define TC_RSA_KEYGEN_STEP_WORK(bits) (24u * ((bits) / 16u) + 3u)
+#define TC_RSA_KEYGEN_STEP_WORK(bits) (UINT32_C(24) * ((uint32_t)(bits) / 16u) + 3u)
 
 #ifdef __cplusplus
 extern "C" {
