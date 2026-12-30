@@ -561,6 +561,13 @@ pub mod osdp_sc;
     tc_capability = "scp11-card-core"
 ))]
 mod scp;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_scp01,
+    tc_scp02
+))]
+mod scp_level;
 #[cfg(any(tc_capability = "chacha20", tc_capability = "salsa20"))]
 pub mod stream;
 #[cfg(any(

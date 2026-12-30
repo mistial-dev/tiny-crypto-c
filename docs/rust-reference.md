@@ -695,14 +695,18 @@ cleared storage. `SessionStorage::clear` wipes storage outside a session.
 For explicit authentication, start `CardAuthentication` to obtain the card
 cryptogram and pass it to `HostAuthentication::begin`. The host sends the
 command from `external_authenticate`. The card verifies it with `accept`,
-and the host calls `finish` with the received status. Implicit SCP02 starts
+and the host calls `finish` with the received response. Implicit SCP02 starts
 directly in `Host::implicit` or `Card::implicit` with a sequence counter and AID.
 
-`Host::protect` and `Card::unprotect` exchange short APDUs through their data
-fields. Append Le through the transport. A 260-byte destination can hold any
-supported protected command. The SCP02 roles also support protected responses
-and R-MAC. The host checks the status word and MAC from END R-MAC before
-applying the final transition. [Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
+Commands and responses use `apdu::Command` and `apdu::Response`, and the
+level is a `SecurityLevel`. The SCP01 and SCP02 selectors include the APDU
+types. `HostAuthentication::activate_over` and `Host::exchange` run over an
+`apdu::Channel`. When the application owns the transport, `Host::protect`
+returns the protected command and `Card::unprotect` takes its encoded bytes.
+A 260-byte destination can hold any supported protected command. The SCP02
+roles also support protected responses and R-MAC. The host checks the status
+word and MAC from END R-MAC before applying the final transition.
+[Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
 
 For standalone explicit initiation, choose `scp_tdea::scp01` or `scp_tdea::scp02`.
 Use `check_implementation` to check the provisioned option byte. Create a

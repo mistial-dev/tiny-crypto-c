@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(any(tc_scp01, tc_scp02))]
 
+#[cfg(tc_scp_tdea_card)]
+use tiny_crypto_rust::apdu::Command;
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+use tiny_crypto_rust::apdu::LengthFormat;
+use tiny_crypto_rust::apdu::{Response, StatusWord};
 #[cfg(tc_scp01)]
 use tiny_crypto_rust::scp_tdea::scp01;
 #[cfg(tc_scp02)]
 use tiny_crypto_rust::scp_tdea::scp02;
 #[cfg(tc_scp_tdea_card)]
 use tiny_crypto_rust::scp_tdea::CardAuthentication;
-#[cfg(tc_scp_tdea_card)]
-use tiny_crypto_rust::scp_tdea::Command;
 #[cfg(tc_scp_tdea_host)]
 use tiny_crypto_rust::scp_tdea::HostAuthentication;
+use tiny_crypto_rust::scp_tdea::SecurityLevel;
 #[cfg(all(tc_capability = "scp02-host", tc_capability = "scp02-card"))]
 use tiny_crypto_rust::scp_tdea::{Card, Host, Implicit};
 use tiny_crypto_rust::scp_tdea::{Explicit, Keys, SessionStorage, Workspace};
@@ -190,12 +197,18 @@ fn scp02_proofs_and_session_keys() {
     storage.clear();
 }
 
+fn accepted() -> Response<'static> {
+    Response::from_parts(&[], StatusWord::from_bytes([0x90, 0]))
+}
+
 #[cfg(tc_scp_tdea_host)]
 fn check_host_abort(fixture: fn() -> Explicit<'static>, proof: &[u8; 8]) {
     let mut storage = SessionStorage::new();
     let host = HostAuthentication::begin(&mut storage, fixture(), proof).unwrap();
-    let (pending, _) = host.external_authenticate(0x84, 3).unwrap();
-    pending.finish(0x9000).unwrap().abort();
+    let (pending, _) = host
+        .external_authenticate(0x84, SecurityLevel::CommandEncryption)
+        .unwrap();
+    pending.finish(accepted()).unwrap().abort();
     let host = HostAuthentication::begin(&mut storage, fixture(), proof).unwrap();
     core::mem::forget(host);
     let mut relocated = Box::new(storage);
@@ -207,12 +220,9 @@ fn check_host_abort(fixture: fn() -> Explicit<'static>, proof: &[u8; 8]) {
 fn check_card_abort(fixture: fn() -> Explicit<'static>, auth: &[u8; 16]) {
     let mut storage = SessionStorage::new();
     let (card, _) = CardAuthentication::begin(&mut storage, fixture()).unwrap();
-    card.accept(Command {
-        header: [0x84, 0x82, 3, 0],
-        data: auth,
-    })
-    .unwrap()
-    .abort();
+    card.accept(Command::new(0x84, 0x82, [3, 0]).with_data(auth))
+        .unwrap()
+        .abort();
     CardAuthentication::begin(&mut storage, fixture()).unwrap();
 }
 
@@ -226,28 +236,41 @@ fn check_exchange(fixture: fn() -> Explicit<'static>, proof: [u8; 8], auth: [u8;
     let (card, card_proof) = CardAuthentication::begin(&mut b, fixture()).unwrap();
     assert_eq!(card_proof, proof);
     let host = HostAuthentication::begin(&mut a, fixture(), &card_proof).unwrap();
-    let (host, external) = host.external_authenticate(0x84, 3).unwrap();
-    assert_eq!(external.command().data, auth);
+    let (host, external) = host
+        .external_authenticate(0x84, SecurityLevel::CommandEncryption)
+        .unwrap();
+    assert_eq!(external.command().data(), auth);
     let mut card = card.accept(external.command()).unwrap();
-    let mut host = host.finish(0x9000).unwrap();
+    let mut host = host.finish(accepted()).unwrap();
 
-    let command = Command {
-        header: [0x80, 0xca, 0, 0],
-        data: b"card data",
-    };
+    let command = Command::new(0x80, 0xca, [0, 0]).with_data(b"card data");
     let mut wire = [0; 64];
+    let mut encoded = [0; 64];
     let mut plaintext = [0xa5; 32];
-    assert_eq!(host.protect(command, &mut wire[..5]), Err(Error::Limit));
-    let secured = host.protect(command, &mut wire).unwrap();
-    assert_eq!(card.unprotect(secured, &mut plaintext).unwrap(), command);
-    let length = host.protect(command, &mut wire).unwrap().len();
-    wire[length - 1] ^= 1;
+    assert_eq!(host.protect(&command, &mut wire[..5]), Err(Error::Limit));
+    let length = encode(&host.protect(&command, &mut wire).unwrap(), &mut encoded);
+    let decoded = card.unprotect(&encoded[..length], &mut plaintext).unwrap();
+    assert_eq!(decoded, command);
+    let length = encode(&host.protect(&command, &mut wire).unwrap(), &mut encoded);
+    encoded[length - 1] ^= 1;
     plaintext.fill(0xa5);
     assert_eq!(
-        card.unprotect(&wire[..length], &mut plaintext),
+        card.unprotect(&encoded[..length], &mut plaintext),
         Err(Error::Invalid)
     );
     assert_eq!(plaintext, [0xa5; 32]);
+}
+
+/// The case 3 bytes a transport sends for a protected command without Le.
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+fn encode(command: &Command<'_>, output: &mut [u8]) -> usize {
+    command
+        .encode_proprietary(LengthFormat::Short, output)
+        .unwrap()
+        .len()
 }
 
 #[cfg(all(tc_capability = "scp02-host", tc_capability = "scp02-card"))]
@@ -268,45 +291,46 @@ fn scp02_implicit_and_response_mac() {
         let mut card = Card::implicit(&mut b, implicit()).unwrap();
         let mut wire = [0; 64];
         let mut plaintext = [0; 32];
-        let begin = Command {
-            header: [0x80, 0x7a, 0x10, 1],
-            data: &[0],
-        };
-        let protected = host.protect(begin, &mut wire).unwrap();
-        let decoded = card.unprotect(protected, &mut plaintext).unwrap();
+        let mut encoded = [0; 64];
+        let begin = Command::new(0x80, 0x7a, [0x10, 1]).with_data(&[0]);
+        let length = encode(&host.protect(&begin, &mut wire).unwrap(), &mut encoded);
+        let decoded = card.unprotect(&encoded[..length], &mut plaintext).unwrap();
         host.begin_response_mac(begin).unwrap();
         card.begin_response_mac(decoded).unwrap();
-        let query = Command {
-            header: [0x80, 0xca, 0, 0x42],
-            data: &[],
-        };
+        let query = Command::new(0x80, 0xca, [0, 0x42]);
         let mut reply = [0; 32];
         let protected = card
-            .protect_response(query, 0x9000, b"reply", &mut reply)
+            .protect_response(
+                &query,
+                Response::from_parts(b"reply", StatusWord::from_bytes([0x90, 0])),
+                &mut reply,
+            )
             .unwrap();
+        let mut clear = [0; 32];
         let reply = host
-            .unprotect_response(query, protected, &mut plaintext)
+            .unprotect_response(&query, protected, &mut clear)
             .unwrap();
-        assert_eq!(reply.status_word, 0x9000);
-        assert_eq!(reply.data, b"reply");
+        assert_eq!(reply.status().to_bytes(), [0x90, 0]);
+        assert_eq!(reply.data(), b"reply");
 
-        let end = Command {
-            header: [0x80, 0x78, 0, 3],
-            data: &[],
-        };
-        let protected = host.protect(end, &mut wire).unwrap();
-        let decoded = card.unprotect(protected, &mut plaintext).unwrap();
+        let end = Command::new(0x80, 0x78, [0, 3]);
+        let length = encode(&host.protect(&end, &mut wire).unwrap(), &mut encoded);
+        let decoded = card.unprotect(&encoded[..length], &mut plaintext).unwrap();
         let mut mac = card.end_response_mac(decoded).unwrap();
         if corrupt {
             mac[0] ^= 1;
         }
         let received = if status_word == 0x9000 { &mac[..] } else { &[] };
-        let ended = host.finish_response_mac(end, status_word, received);
+        let response = Response::from_parts(
+            received,
+            StatusWord::from_bytes(u16::to_be_bytes(status_word)),
+        );
+        let ended = host.finish_response_mac(&end, response);
         if status_word == 0x9000 && !corrupt {
             ended.unwrap();
         } else {
             assert_eq!(ended, Err(Error::Invalid));
-            assert_eq!(host.protect(end, &mut wire), Err(Error::Argument));
+            assert_eq!(host.protect(&end, &mut wire), Err(Error::Argument));
         }
     }
 }

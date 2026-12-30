@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! GlobalPlatform SCP01 and SCP02 for short APDUs.
 //!
-//! The caller transports the authentication and secured commands. The native
-//! channel manages keys, chaining and authentication. Keep Le separate.
-use crate::{buffer, span, status, Error};
+//! The native session manages keys, chaining and authentication. Commands and
+//! responses use the APDU types. A host either exchanges them over a
+//! [Channel] or transports the protected bytes itself.
+#[cfg(tc_scp_tdea_card)]
+use crate::apdu::command_from_scp;
+#[cfg(all(tc_capability = "scp02-card", not(tc_scp_tdea_host)))]
+use crate::apdu::Response;
+#[cfg(tc_scp_tdea_host)]
+use crate::apdu::{Channel, Response, SecureExchangeScratch, Transport};
+use crate::{
+    apdu::{scp_command_parts, Command},
+    buffer, span, status, Error,
+};
 use tiny_crypto_c_sys as sys;
+
+pub use crate::scp_level::SecurityLevel;
 
 /// Scratch for standalone derivation and cryptograms. Each native operation
 /// wipes the scratch it used before returning. Reuse it across both protocols.
@@ -106,38 +118,6 @@ macro_rules! cryptograms {
 pub mod scp01;
 #[cfg(tc_scp02)]
 pub mod scp02;
-
-/// A short command's header and data, with Le handled by the transport.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Command<'a> {
-    /// Class, instruction, P1, and P2.
-    pub header: [u8; 4],
-    /// Command data, excluding Le.
-    pub data: &'a [u8],
-}
-
-impl Command<'_> {
-    fn native(self) -> sys::TC_SCP_command {
-        let [cla, ins, p1, p2] = self.header;
-        sys::TC_SCP_command {
-            cla,
-            ins,
-            p1,
-            p2,
-            data: span(self.data),
-        }
-    }
-}
-
-#[cfg(tc_capability = "scp02-host")]
-/// A response authenticated by SCP02 when response MAC protection is enabled.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Response<'a> {
-    /// Unprotected response data.
-    pub data: &'a [u8],
-    /// The received status word.
-    pub status_word: u16,
-}
 
 /// Implementation option and static two-key TDEA keys.
 pub struct Keys<'a> {
@@ -281,10 +261,25 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    fn abort(self) {
+    /// The native session with its scratch pointer set from the current
+    /// borrow. C stores that pointer, and Rust may move the storage between
+    /// calls.
+    fn session(&mut self) -> &mut Native {
+        let SessionStorage { session, scratch } = &mut *self.storage;
+        match session {
+            #[cfg(tc_scp01)]
+            Native::Scp01(raw) => raw.workspace = &mut scratch.0,
+            #[cfg(tc_scp02)]
+            Native::Scp02(raw) => raw.workspace = &mut scratch.0,
+            Native::Empty => {}
+        }
+        session
+    }
+
+    fn abort(mut self) {
         // SAFETY: The stage still exclusively borrows both the session and its scratch.
         unsafe {
-            match &mut self.storage.session {
+            match self.session() {
                 #[cfg(tc_scp01)]
                 Native::Scp01(raw) => sys::TC_SCP01_session_abort(raw),
                 #[cfg(tc_scp02)]
@@ -402,7 +397,7 @@ impl Drop for State<'_> {
 // Bind each operation only for the native protocol and role that implements it.
 macro_rules! dispatch {
     ($state:expr, $one:literal => $f1:ident, $two:literal => $f2:ident $(, $arg:expr)+) => {
-        match &mut $state.storage.session {
+        match $state.session() {
             #[cfg(tc_scp01)]
             Native::Scp01(raw) => {
                 #[cfg(tc_capability = $one)]
@@ -439,10 +434,8 @@ pub struct ExternalAuthenticate {
 impl ExternalAuthenticate {
     /// Views the command for transport to the card.
     pub fn command(&self) -> Command<'_> {
-        Command {
-            header: self.header,
-            data: &self.data,
-        }
+        let [class, instruction, p1, p2] = self.header;
+        Command::new(class, instruction, [p1, p2]).with_data(&self.data)
     }
 }
 
@@ -454,7 +447,7 @@ impl<'a> HostAuthentication<'a> {
         input: Explicit<'_>,
         cryptogram: &[u8; 8],
     ) -> Result<Self, Error> {
-        let state = State::explicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_HOST)?;
+        let mut state = State::explicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_HOST)?;
         dispatch!(state, "scp01-host" => TC_SCP01_session_authenticate_peer,
                   "scp02-host" => TC_SCP02_session_authenticate_peer, span(cryptogram))?;
         Ok(Self(state))
@@ -463,15 +456,15 @@ impl<'a> HostAuthentication<'a> {
     /// Build EXTERNAL AUTHENTICATE with the secure messaging CLA and level byte.
     /// Send the returned command before using the confirmation stage.
     pub fn external_authenticate(
-        self,
+        mut self,
         cla: u8,
-        security_level: u8,
+        security: SecurityLevel,
     ) -> Result<(HostConfirmation<'a>, ExternalAuthenticate), Error> {
         let mut data = [0; 16];
         let mut native = core::mem::MaybeUninit::<sys::TC_SCP_command>::uninit();
         dispatch!(self.0, "scp01-host" => TC_SCP01_host_external_command,
                   "scp02-host" => TC_SCP02_host_external_command,
-                  cla, security_level, buffer(&mut data), native.as_mut_ptr())?;
+                  cla, security as u8, buffer(&mut data), native.as_mut_ptr())?;
         // SAFETY: On success the native function initializes the command descriptor.
         let native = unsafe { native.assume_init() };
         let command = ExternalAuthenticate {
@@ -479,6 +472,20 @@ impl<'a> HostAuthentication<'a> {
             data,
         };
         Ok((HostConfirmation(self.0), command))
+    }
+
+    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A failed
+    /// authentication or ambiguous transmission clears the session.
+    pub fn activate_over(
+        self,
+        channel: &mut Channel<'_, impl Transport>,
+        cla: u8,
+        security: SecurityLevel,
+    ) -> Result<Host<'a>, Error> {
+        let (pending, command) = self.external_authenticate(cla, security)?;
+        let mut answer = [0; 2];
+        let response = channel.exchange_proprietary(&command.command(), &mut answer)?;
+        pending.finish(response)
     }
 }
 
@@ -489,7 +496,11 @@ pub struct HostConfirmation<'a>(State<'a>);
 #[cfg(tc_scp_tdea_host)]
 impl<'a> HostConfirmation<'a> {
     /// Confirm that the card accepted authentication and activate the host.
-    pub fn finish(self, status_word: u16) -> Result<Host<'a>, Error> {
+    pub fn finish(mut self, response: Response<'_>) -> Result<Host<'a>, Error> {
+        if !response.data().is_empty() {
+            return Err(Error::Invalid);
+        }
+        let status_word = u16::from_be_bytes(response.status().to_bytes());
         dispatch!(self.0, "scp01-host" => TC_SCP01_host_external_finish,
                   "scp02-host" => TC_SCP02_host_external_finish, status_word)?;
         Ok(Host(self.0))
@@ -507,7 +518,7 @@ impl<'a> CardAuthentication<'a> {
         storage: &'a mut SessionStorage,
         input: Explicit<'_>,
     ) -> Result<(Self, [u8; 8]), Error> {
-        let state = State::explicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_CARD)?;
+        let mut state = State::explicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_CARD)?;
         let mut data = [0; 8];
         dispatch!(state, "scp01-card" => TC_SCP01_card_session_cryptogram,
                   "scp02-card" => TC_SCP02_card_session_cryptogram, buffer(&mut data))?;
@@ -515,9 +526,9 @@ impl<'a> CardAuthentication<'a> {
     }
 
     /// Verify the complete EXTERNAL AUTHENTICATE command and activate the card.
-    pub fn accept(self, command: Command<'_>) -> Result<Card<'a>, Error> {
+    pub fn accept(mut self, command: Command<'_>) -> Result<Card<'a>, Error> {
         dispatch!(self.0, "scp01-card" => TC_SCP01_card_external_accept,
-                  "scp02-card" => TC_SCP02_card_external_accept, command.native())?;
+                  "scp02-card" => TC_SCP02_card_external_accept, scp_command_parts(&command).0)?;
         Ok(Card(self.0))
     }
 }
@@ -539,18 +550,85 @@ impl<'a> Host<'a> {
         State::implicit(storage, input, sys::TC_SCP_role_TC_SCP_ROLE_HOST).map(Self)
     }
 
-    /// Protect a short command APDU through its data field. Append Le in the transport.
+    /// Protect a short command. The returned command borrows `output` and
+    /// keeps the requested response length, widened for a response MAC.
     /// A 260-byte buffer holds any supported protected command.
     pub fn protect<'out>(
         &mut self,
-        command: Command<'_>,
+        command: &Command<'_>,
         output: &'out mut [u8],
-    ) -> Result<&'out [u8], Error> {
+    ) -> Result<Command<'out>, Error> {
+        let (native, clear_ne) = scp_command_parts(command);
+        let mac = self.response_mac_bytes();
         let mut written = 0;
         dispatch!(self.0, "scp01-host" => TC_SCP01_command_protect,
                   "scp02-host" => TC_SCP02_command_protect,
-                  command.native(), buffer(output), &mut written)?;
-        output.get(..written).ok_or(Error::NativeFailure)
+                  native, buffer(output), &mut written)?;
+        let encoded = output.get(..written).ok_or(Error::NativeFailure)?;
+        let [class, instruction, p1, p2, _, data @ ..] = encoded else {
+            return Err(Error::NativeFailure);
+        };
+        let protected = Command::new(*class, *instruction, [*p1, *p2]).with_data(data);
+        let expected = match mac {
+            0 => clear_ne,
+            _ => clear_ne.saturating_add(mac as u32).min(256),
+        };
+        Ok(match core::num::NonZeroU32::new(expected) {
+            Some(expected) => protected.expecting(expected),
+            None => protected,
+        })
+    }
+
+    fn response_mac_bytes(&mut self) -> usize {
+        match self.0.session() {
+            #[cfg(tc_scp02)]
+            Native::Scp02(raw) if raw.rmac_active != 0 => 8,
+            _ => 0,
+        }
+    }
+
+    /// Protect, send and verify one command. `output` must hold the largest
+    /// response the command requests, which is checked before anything is
+    /// sent. A failure after transmission clears the session.
+    pub fn exchange<'out>(
+        &mut self,
+        channel: &mut Channel<'_, impl Transport>,
+        command: &Command<'_>,
+        scratch: &mut SecureExchangeScratch<'_>,
+        output: &'out mut [u8],
+    ) -> Result<Response<'out>, Error> {
+        let mac = self.response_mac_bytes();
+        let wire = scratch.response.len().saturating_sub(2 + mac);
+        let required = (scp_command_parts(command).1 as usize).min(wire);
+        if output.len() < required {
+            return Err(Error::Limit);
+        }
+        let protected = self.protect(command, scratch.command)?;
+        let result = channel
+            .exchange_proprietary(&protected, scratch.response)
+            .map(|response| (response.data().len(), response.status()));
+        let result = result.and_then(|(length, status_word)| {
+            #[cfg(tc_capability = "scp02-host")]
+            if mac != 0 {
+                // C verifies the MAC over data and status as one span.
+                let end = length.checked_add(2).ok_or(Error::NativeFailure)?;
+                scratch
+                    .response
+                    .get_mut(length..end)
+                    .ok_or(Error::Limit)?
+                    .copy_from_slice(&status_word.to_bytes());
+                let response = scratch.response.get(..end).ok_or(Error::NativeFailure)?;
+                return self.unprotect_response(command, response, output);
+            }
+            let data = scratch.response.get(..length).ok_or(Error::NativeFailure)?;
+            let clear = output.get_mut(..length).ok_or(Error::Limit)?;
+            clear.copy_from_slice(data);
+            Ok(Response::from_parts(clear, status_word))
+        });
+        if result.is_err() {
+            self.0.storage.clear();
+        }
+        result
     }
 
     /// Verify the received SCP02 response and extract its data and status word.
@@ -558,11 +636,11 @@ impl<'a> Host<'a> {
     #[cfg(tc_capability = "scp02-host")]
     pub fn unprotect_response<'out>(
         &mut self,
-        command: Command<'_>,
+        command: &Command<'_>,
         response: &[u8],
         output: &'out mut [u8],
     ) -> Result<Response<'out>, Error> {
-        let Native::Scp02(raw) = &mut self.0.storage.session else {
+        let Native::Scp02(raw) = self.0.session() else {
             return Err(Error::Unsupported);
         };
         let mut written = 0;
@@ -571,17 +649,17 @@ impl<'a> Host<'a> {
         status(unsafe {
             sys::TC_SCP02_response_unprotect(
                 raw,
-                command.native(),
+                scp_command_parts(command).0,
                 span(response),
                 buffer(output),
                 &mut written,
                 &mut status_word,
             )
         })?;
-        Ok(Response {
-            data: output.get(..written).ok_or(Error::NativeFailure)?,
-            status_word,
-        })
+        Ok(Response::from_parts(
+            output.get(..written).ok_or(Error::NativeFailure)?,
+            crate::apdu::StatusWord::from_bytes(status_word.to_be_bytes()),
+        ))
     }
 
     /// Enable SCP02 R-MAC once the BEGIN R-MAC command has completed with `9000`.
@@ -598,16 +676,22 @@ impl<'a> Host<'a> {
     #[cfg(tc_capability = "scp02-host")]
     pub fn finish_response_mac(
         &mut self,
-        command: Command<'_>,
-        status_word: u16,
-        received: &[u8],
+        command: &Command<'_>,
+        response: Response<'_>,
     ) -> Result<(), Error> {
-        let Native::Scp02(raw) = &mut self.0.storage.session else {
+        let status_word = u16::from_be_bytes(response.status().to_bytes());
+        let received = response.data();
+        let Native::Scp02(raw) = self.0.session() else {
             return Err(Error::Unsupported);
         };
         // SAFETY: C reads the original command and response MAC during this call only.
         status(unsafe {
-            sys::TC_SCP02_host_end_rmac(raw, command.native(), status_word, span(received))
+            sys::TC_SCP02_host_end_rmac(
+                raw,
+                scp_command_parts(command).0,
+                status_word,
+                span(received),
+            )
         })
     }
 }
@@ -641,12 +725,7 @@ impl<'a> Card<'a> {
                   span(apdu), buffer(plaintext), decoded.as_mut_ptr())?;
         // SAFETY: The native command borrows a prefix of the caller's plaintext buffer.
         let decoded = unsafe { decoded.assume_init() };
-        Ok(Command {
-            header: [decoded.cla, decoded.ins, decoded.p1, decoded.p2],
-            data: plaintext
-                .get(..decoded.data.length)
-                .ok_or(Error::NativeFailure)?,
-        })
+        command_from_scp(decoded, 0, plaintext)
     }
 
     /// Protect an SCP02 response, including its status word.
@@ -654,12 +733,13 @@ impl<'a> Card<'a> {
     #[cfg(tc_capability = "scp02-card")]
     pub fn protect_response<'out>(
         &mut self,
-        command: Command<'_>,
-        status_word: u16,
-        data: &[u8],
+        command: &Command<'_>,
+        response: Response<'_>,
         output: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
-        let Native::Scp02(raw) = &mut self.0.storage.session else {
+        let status_word = u16::from_be_bytes(response.status().to_bytes());
+        let data = response.data();
+        let Native::Scp02(raw) = self.0.session() else {
             return Err(Error::Unsupported);
         };
         let mut written = 0;
@@ -667,7 +747,7 @@ impl<'a> Card<'a> {
         status(unsafe {
             sys::TC_SCP02_response_protect(
                 raw,
-                command.native(),
+                scp_command_parts(command).0,
                 span(data),
                 status_word,
                 buffer(output),
@@ -687,12 +767,14 @@ impl<'a> Card<'a> {
     /// Return the current response MAC and apply the card's END R-MAC transition.
     #[cfg(tc_capability = "scp02-card")]
     pub fn end_response_mac(&mut self, command: Command<'_>) -> Result<[u8; 8], Error> {
-        let Native::Scp02(raw) = &mut self.0.storage.session else {
+        let Native::Scp02(raw) = self.0.session() else {
             return Err(Error::Unsupported);
         };
         let mut value = [0; 8];
         // SAFETY: The session exclusively borrows scratch and the output holds a full MAC.
-        status(unsafe { sys::TC_SCP02_card_end_rmac(raw, command.native(), buffer(&mut value)) })?;
+        status(unsafe {
+            sys::TC_SCP02_card_end_rmac(raw, scp_command_parts(&command).0, buffer(&mut value))
+        })?;
         Ok(value)
     }
 }
@@ -700,10 +782,10 @@ impl<'a> Card<'a> {
 #[cfg(tc_scp02)]
 impl State<'_> {
     fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
-        let Native::Scp02(raw) = &mut self.storage.session else {
+        let Native::Scp02(raw) = self.session() else {
             return Err(Error::Unsupported);
         };
         // SAFETY: The command spans remain live while C updates the owned session.
-        status(unsafe { sys::TC_SCP02_begin_rmac(raw, command.native()) })
+        status(unsafe { sys::TC_SCP02_begin_rmac(raw, scp_command_parts(&command).0) })
     }
 }

@@ -18,6 +18,7 @@ use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::scp::KeyWidth;
+pub use crate::scp_level::SecurityLevel;
 
 /// The host role.
 pub enum Host {}
@@ -54,24 +55,6 @@ pub struct PendingHostResponse<'a> {
 /// A card ready to protect a response.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct PendingCardResponse<'a>(Storage<'a>);
-
-/// The secure messaging requested in EXTERNAL AUTHENTICATE.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
-pub enum SecurityLevel {
-    /// No command or response protection requested.
-    None = 0x00,
-    /// Authenticate commands.
-    CommandMac = 0x01,
-    /// Authenticate and encrypt commands.
-    CommandEncryption = 0x03,
-    /// Authenticate both commands and responses.
-    CommandAndResponseMac = 0x11,
-    /// Encrypt commands and authenticate both directions.
-    CommandEncryptionAndResponseMac = 0x13,
-    /// Authenticate and encrypt both directions.
-    CommandAndResponseEncryption = 0x33,
-}
 
 /// Protection added to responses for an SCP03 R-MAC session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

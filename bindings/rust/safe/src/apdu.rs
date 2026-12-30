@@ -182,7 +182,9 @@ impl<'a> Command<'a> {
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp01,
+    tc_scp02
 ))]
 pub(crate) fn scp_command_parts(command: &Command<'_>) -> (sys::TC_SCP_command, u32) {
     let command = command.native();
@@ -202,7 +204,8 @@ pub(crate) fn scp_command_parts(command: &Command<'_>) -> (sys::TC_SCP_command, 
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_card
 ))]
 pub(crate) fn command_from_scp(
     native: sys::TC_SCP_command,
@@ -343,7 +346,11 @@ impl<'a> Response<'a> {
 /// 16 bytes of output. On success, the returned response borrows the clear
 /// prefix. Rejection of a verified response exceeding the requested clear
 /// length wipes the entire output buffer.
-#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp11-host-core",
+    tc_scp_tdea_host
+))]
 pub struct SecureExchangeScratch<'a> {
     /// Protected command data, before APDU encoding.
     pub command: &'a mut [u8],

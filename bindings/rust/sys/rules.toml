@@ -335,3 +335,37 @@ requires = [
     ["apdu-response"],
 ]
 message = "scp11-card-core requires apdu-command and apdu-response"
+
+[[rule]]
+when = ["scp01-host"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+    ["apdu-channel"],
+]
+message = "scp01-host requires apdu-command, apdu-response and apdu-channel"
+
+[[rule]]
+when = ["scp02-host"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+    ["apdu-channel"],
+]
+message = "scp02-host requires apdu-command, apdu-response and apdu-channel"
+
+[[rule]]
+when = ["scp01-card"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+]
+message = "scp01-card requires apdu-command and apdu-response"
+
+[[rule]]
+when = ["scp02-card"]
+requires = [
+    ["apdu-command"],
+    ["apdu-response"],
+]
+message = "scp02-card requires apdu-command and apdu-response"

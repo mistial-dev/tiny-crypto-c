@@ -748,7 +748,8 @@ switches = ["TC_PIV_SM_ENABLE_RAW_CS7", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"
 switches = ["TC_ENABLE_OSDP_SC", "TC_ENABLE_AES"]
 
 [capabilities.scp01]
-includes = ["scp01-host", "scp01-card"]
+includes = ["scp01-host", "scp01-card",
+            "apdu-command", "apdu-response", "apdu-channel"]
 
 [capabilities.scp01-host]
 cargo = false
@@ -759,7 +760,8 @@ cargo = false
 switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_01", "TC_SCP01_ENABLE_CARD"]
 
 [capabilities.scp02]
-includes = ["scp02-host", "scp02-card"]
+includes = ["scp02-host", "scp02-card",
+            "apdu-command", "apdu-response", "apdu-channel"]
 
 [capabilities.scp02-host]
 cargo = false
