@@ -5,8 +5,8 @@
 use super::{
     ffi,
     parse::{
-        callback_status, check, flag, narrow, span, workspace, Algorithm, Error, Layout,
-        ParseLimits, Storage,
+        borrowed_mut, callback_status, check, flag, narrow, span, workspace, Algorithm, Error,
+        Layout, ParseLimits, Storage,
     },
     validation::UtcTime,
 };
@@ -198,13 +198,9 @@ unsafe extern "C" fn read<F: FnMut(u64, &mut [u8]) -> std::io::Result<()>>(
         || {
             // SAFETY: Each synchronous call supplies a fresh exclusive reader borrow
             // and the native job provides a writable window in initialized storage.
-            let (reader, output) = unsafe {
-                (
-                    &mut *context.cast::<F>(),
-                    std::slice::from_raw_parts_mut(destination, length),
-                )
-            };
-            reader(offset, output).is_ok()
+            let (reader, output) =
+                unsafe { (&mut *context.cast::<F>(), borrowed_mut(destination, length)) };
+            output.is_ok_and(|output| reader(offset, output).is_ok())
         },
         ffi::TC_FFI_IO,
     )

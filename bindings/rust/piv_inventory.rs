@@ -3,7 +3,7 @@
 //! Read a catalog through a caller-provided transport. Drop the inventory
 //! when finished to wipe its pool, including any restricted objects.
 use super::super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     parse::{flag, wipe, workspace, Storage},
     piv_link::Link,
     piv_proof::KeyPolicy,
@@ -227,10 +227,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             .ok_or(Error(ffi::TC_FFI_LIMIT))?;
         let mut scratch = Storage::new(total, align)?;
         let (rules, mut row) = Report::buffers(plan.requirements)?;
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<E>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         trust.with_native(|inputs, validation| {
             // SAFETY: Both callbacks are synchronously borrowed. All outputs and
             // workspaces are exclusive for the whole inventory and proof operation.

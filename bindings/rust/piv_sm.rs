@@ -6,7 +6,7 @@
 
 pub use super::parse::Error;
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
@@ -132,10 +132,7 @@ impl Session {
         entropy: &mut F,
         public_key: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         // SAFETY: The callback's exclusive borrow lasts through begin. The
         // native call retains no pointers and both outputs are disjoint.
         check(unsafe {

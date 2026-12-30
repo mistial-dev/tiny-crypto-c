@@ -3,7 +3,7 @@
 //! Build or validate one certificate path. Check revocation separately.
 use super::{
     ffi,
-    parse::{check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
     validation::{set_max_depth, PathExceptions, Records, UtcTime},
 };
 
@@ -255,11 +255,11 @@ impl Workspace {
         let selected = row[4..].get(..row[3]).ok_or(BAD_LAYOUT)?;
         let mut policies = Vec::new();
         for oid in accepted.get(..row[2]).ok_or(BAD_LAYOUT)? {
-            if oid.data.is_null() || oid.length == 0 || oid.length > isize::MAX as usize {
+            if oid.length == 0 {
                 return Err(BAD_LAYOUT);
             }
             // SAFETY: Each accepted OID borrows an input DER slice or static storage.
-            policies.push(unsafe { std::slice::from_raw_parts(oid.data, oid.length) }.to_vec());
+            policies.push(unsafe { borrowed(oid.data, oid.length) }?.to_vec());
         }
         Ok(Report {
             anchor_index: row[1],
@@ -443,11 +443,8 @@ impl Workspace {
         let responder = if delegate.length == 0 {
             None
         } else {
-            if delegate.data.is_null() || delegate.length > isize::MAX as usize {
-                return Err(BAD_LAYOUT);
-            }
             // SAFETY: This nonempty certificate borrows the response or a candidate.
-            Some(unsafe { std::slice::from_raw_parts(delegate.data, delegate.length) }.to_vec())
+            Some(unsafe { borrowed(delegate.data, delegate.length) }?.to_vec())
         };
         Ok(VerifiedOcsp {
             status,

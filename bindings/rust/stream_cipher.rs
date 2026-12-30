@@ -27,6 +27,7 @@ pub struct StreamCipher {
 impl StreamCipher {
     /// Check whether this cipher is available in the installed library.
     pub fn is_available(algorithm: Algorithm) -> bool {
+        // SAFETY: Scalar size query.
         unsafe { ffi::TC_FFI_stream_cipher_workspace_size(algorithm as u32) != 0 }
     }
 
@@ -38,6 +39,7 @@ impl StreamCipher {
         counter: u64,
     ) -> Result<Self, Error> {
         let id = algorithm as u32;
+        // SAFETY: Scalar size query.
         let size = unsafe { ffi::TC_FFI_stream_cipher_workspace_size(id) };
         if size == 0 {
             return Err(Error(ffi::TC_FFI_UNSUPPORTED));
@@ -45,7 +47,7 @@ impl StreamCipher {
         let mut stream = Self {
             storage: vec![0; size],
         };
-        // Both inputs remain borrowed and disjoint from the private storage.
+        // SAFETY: Both inputs remain borrowed and disjoint from the private storage.
         check(unsafe {
             ffi::TC_FFI_stream_cipher_init(
                 id,
@@ -60,7 +62,7 @@ impl StreamCipher {
 
     /// XOR in place. Counter exhaustion returns LIMIT before processing any bytes.
     pub fn apply_keystream(&mut self, data: &mut [u8]) -> Result<(), Error> {
-        // The private workspace and input are exclusively borrowed for this call.
+        // SAFETY: The private workspace and input are exclusively borrowed for this call.
         check(unsafe {
             ffi::TC_FFI_cipher_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
         })
@@ -69,7 +71,7 @@ impl StreamCipher {
 
 impl Drop for StreamCipher {
     fn drop(&mut self) {
-        // The allocation remains live and exclusive until this call returns.
+        // SAFETY: The allocation remains live and exclusive until this call returns.
         unsafe { ffi::TC_FFI_cipher_clear(&workspace(&mut self.storage)) };
     }
 }

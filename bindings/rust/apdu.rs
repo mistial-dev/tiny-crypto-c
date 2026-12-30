@@ -323,11 +323,13 @@ impl Channel {
         check(unsafe { ffi::TC_FFI_apdu_exchange_abort(&self.native) })
     }
 
-    /// Drive an exchange. The transport returns one complete response per command.
+    /// Drive an exchange. The transport writes one complete response, including
+    /// SW1 and SW2, and returns its length, or None on failure. This is the
+    /// transport shape of `piv_link::Link`.
     pub fn transceive(
         &mut self,
         command: Command<'_>,
-        mut transmit: impl FnMut(&[u8], usize) -> Result<Vec<u8>, Error>,
+        mut transmit: impl FnMut(&[u8], &mut [u8]) -> Option<usize>,
     ) -> Result<Response<'_>, Error> {
         let mut frame = self.start(command)?;
         // A transport error or panic must stop a pending exchange before unwinding.
@@ -347,9 +349,12 @@ impl Channel {
                 channel: self,
                 complete: false,
             };
+            let mut response = Vec::new();
             while let Step::Send { command, capacity } = frame.view(pending.channel)? {
-                let answer = transmit(command, capacity)?;
-                frame = pending.channel.advance(&answer)?;
+                response.resize(capacity, 0);
+                let length = transmit(command, &mut response).ok_or(Error(ffi::TC_FFI_IO))?;
+                let answer = response.get(..length).ok_or(Error(ffi::TC_FFI_LIMIT))?;
+                frame = pending.channel.advance(answer)?;
             }
             pending.complete = true;
         }

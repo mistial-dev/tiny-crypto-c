@@ -15,11 +15,13 @@ pub type Tag = [u8; ffi::TC_FFI_SIV_TAG_LENGTH as usize];
 
 /// Check combined key length in bytes for encryption.
 pub fn can_seal(key_length: usize) -> bool {
+    // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_seal(key_length) != 0 }
 }
 
 /// Check combined key length in bytes for decryption.
 pub fn can_open(key_length: usize) -> bool {
+    // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_open(key_length) != 0 }
 }
 
@@ -41,7 +43,7 @@ fn seal_to(
     let parts = components(ad)?;
     let mut tag = Tag::default();
     let (src, length, dest, capacity) = buffers(input, output);
-    // Text is disjoint or exactly in place. The local tag and descriptors are separate.
+    // SAFETY: Text is disjoint or exactly in place. The local tag and descriptors are separate.
     let status = unsafe {
         ffi::TC_FFI_siv_seal(
             key.as_ptr(),
@@ -83,7 +85,7 @@ fn open_to<'a>(
 ) -> Result<&'a [u8], Error> {
     let parts = components(ad)?;
     let (src, length, dest, capacity) = buffers(input, output);
-    // Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.
+    // SAFETY: Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.
     let status = unsafe {
         ffi::TC_FFI_siv_open(
             key.as_ptr(),

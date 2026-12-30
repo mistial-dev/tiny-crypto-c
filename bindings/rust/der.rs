@@ -14,7 +14,7 @@ fn read<'a, T>(
     decode: impl FnOnce(Layout<'a, '_>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let mut row = [0; ffi::TC_FFI_DER_LAYOUT_ENTRIES as usize];
-    // The stack row is disjoint from the input. Only checked input slices escape.
+    // SAFETY: The stack row is disjoint from the input. Only checked input slices escape.
     check(unsafe { ffi::TC_FFI_der_read(operation, span(input), row.as_mut_ptr(), row.len()) })?;
     decode(Layout { input, row: &row })
 }

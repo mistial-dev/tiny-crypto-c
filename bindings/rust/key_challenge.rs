@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! One-use proofs under an already validated DER SubjectPublicKeyInfo.
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     hashing::Algorithm,
     parse::{check, span, workspace, Error, Storage, BAD_LAYOUT},
@@ -56,10 +56,7 @@ impl Challenge {
             native,
             range: 0..0,
         };
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: std::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         let (kind, mgf, salt) = match scheme {
             Scheme::Ecdsa => (ffi::constants::SIGNATURE_ECDSA, 0, 0),
             Scheme::RsaV15 => (ffi::constants::SIGNATURE_RSA_V15, 0, 0),

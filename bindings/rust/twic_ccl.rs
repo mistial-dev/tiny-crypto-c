@@ -192,6 +192,7 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
                     // SAFETY: Each synchronous visit borrows the stack pair
                     // exclusively and copies the native record before returning.
                     let (sink, count) = unsafe { &mut *context.cast::<(&mut F, &mut usize)>() };
+                    // SAFETY: The row points to a packed record that lives for this visit.
                     let record = unsafe { &*bytes.cast::<Packed>() };
                     if sink(Record::from(record)).is_err() {
                         return false;
@@ -293,6 +294,7 @@ impl Index {
                     let Ok(value) = source(position) else {
                         return false;
                     };
+                    // SAFETY: The native search lends one writable key slot for this read.
                     unsafe { key.cast::<Fascn>().write(value) };
                     true
                 },
@@ -372,11 +374,11 @@ impl Store {
         })
     }
 
-    /// Borrow the active revision. Returns TC_FFI_UNAVAILABLE before publication.
-    pub fn acquire(&self) -> Result<Reader<'_>, Error> {
+    /// Borrow the active revision. None means no revision has been published.
+    pub fn acquire(&self) -> Result<Option<Reader<'_>>, Error> {
         let (mut slot, mut revision, mut published_at, mut received_at) = (0, 0, 0, 0);
         // SAFETY: Outputs are separate. Only success creates a release obligation.
-        check(unsafe {
+        let status = unsafe {
             ffi::TC_FFI_twic_ccl_store_acquire(
                 &self.0.native,
                 &mut slot,
@@ -384,8 +386,12 @@ impl Store {
                 &mut published_at,
                 &mut received_at,
             )
-        })?;
-        Ok(Reader {
+        };
+        if status == ffi::TC_FFI_UNAVAILABLE {
+            return Ok(None);
+        }
+        check(status)?;
+        Ok(Some(Reader {
             store: self,
             slot,
             revision,
@@ -393,7 +399,7 @@ impl Store {
                 published_at,
                 received_at,
             },
-        })
+        }))
     }
 }
 
@@ -405,8 +411,9 @@ pub struct Prepared<'a> {
 }
 
 impl Prepared<'_> {
-    /// Start with revision zero. A failed publication discards the candidate.
-    pub fn publish(mut self, expected_revision: usize) -> Result<(), Error> {
+    /// Publish against the revision that was approved, initially zero. A failed
+    /// publication leaves the candidate staged. Success ends the lease.
+    pub fn publish(&mut self, expected_revision: usize) -> Result<(), Error> {
         let slot = self.slot.ok_or(Error(ffi::TC_FFI_ARGUMENT))?;
         // SAFETY: This handle owns the only lease on the prepared slot.
         check(unsafe {

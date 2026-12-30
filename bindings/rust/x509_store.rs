@@ -8,7 +8,7 @@
 
 use super::{
     ffi,
-    parse::{check, workspace, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, workspace, Storage, BAD_LAYOUT},
     validation::{Trust, UtcTime},
 };
 pub use super::{parse::Error, validation::Records};
@@ -231,11 +231,8 @@ unsafe fn borrow_list<'a>(
     records
         .iter()
         .map(|record| {
-            if record.data.is_null() || record.length > isize::MAX as usize {
-                return Err(BAD_LAYOUT);
-            }
             // SAFETY: The native store owns these immutable bytes until release.
-            Ok(unsafe { std::slice::from_raw_parts(record.data, record.length) })
+            unsafe { borrowed(record.data, record.length) }
         })
         .collect()
 }

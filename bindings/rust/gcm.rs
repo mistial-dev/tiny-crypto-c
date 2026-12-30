@@ -18,6 +18,7 @@ pub struct GcmSealer {
 impl GcmSealer {
     /// Check streaming encryption support for a key width in bytes.
     pub fn is_available(key_length: usize) -> bool {
+        // SAFETY: Scalar size query.
         unsafe { ffi::TC_FFI_gcm_workspace_size(key_length) != 0 }
     }
 
@@ -33,6 +34,7 @@ impl GcmSealer {
     }
 
     fn start(policy: u32, key: &[u8], nonce: &[u8], tag_length: usize) -> Result<Self, Error> {
+        // SAFETY: Scalar size query.
         let size = unsafe { ffi::TC_FFI_gcm_workspace_size(key.len()) };
         if size == 0 {
             return Err(Error(ffi::TC_FFI_UNSUPPORTED));
@@ -41,7 +43,7 @@ impl GcmSealer {
             storage: vec![0; size],
             tag_length,
         };
-        // The key and nonce remain borrowed only during initialization.
+        // SAFETY: The key and nonce remain borrowed only during initialization.
         check(unsafe {
             ffi::TC_FFI_gcm_init(
                 policy,
@@ -56,6 +58,7 @@ impl GcmSealer {
 
     /// Supply associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
+        // SAFETY: The stream is exclusively borrowed and the input stays live for the call.
         check(unsafe {
             ffi::TC_FFI_gcm_aad_update(&workspace(&mut self.storage), aad.as_ptr(), aad.len())
         })
@@ -63,6 +66,7 @@ impl GcmSealer {
 
     /// Encrypt in place. Even an empty update ends the associated data phase.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
+        // SAFETY: The stream and the text are exclusively borrowed for the call.
         check(unsafe {
             ffi::TC_FFI_gcm_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
         })
@@ -72,6 +76,7 @@ impl GcmSealer {
     pub fn finish(mut self) -> Result<Vec<u8>, Error> {
         // Initialization checked the tag length against the selected policy.
         let mut tag = vec![0; self.tag_length];
+        // SAFETY: The tag buffer has the checked length and is separate from the stream.
         check(unsafe {
             ffi::TC_FFI_gcm_finish(&workspace(&mut self.storage), tag.as_mut_ptr(), tag.len())
         })?;
@@ -81,7 +86,7 @@ impl GcmSealer {
 
 impl Drop for GcmSealer {
     fn drop(&mut self) {
-        // The allocation stays live and exclusively borrowed for this call.
+        // SAFETY: The allocation stays live and exclusively borrowed for this call.
         unsafe { ffi::TC_FFI_gcm_clear(&workspace(&mut self.storage)) };
     }
 }

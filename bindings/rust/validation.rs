@@ -4,7 +4,7 @@
 use super::{
     cms, ffi,
     identity::ChuidProfile,
-    parse::{check, span, spans, workspace, Error, Layout, ParseLimits, Storage},
+    parse::{borrowed, check, span, spans, workspace, Error, Layout, ParseLimits, Storage},
     piv_objects::{biometric::Format, PivApplication},
 };
 
@@ -656,7 +656,7 @@ impl<'a> Trust<'a> {
         for member in members.iter().take_while(|m| m.length != 0) {
             // SAFETY: A successful call returns DER views into the still-borrowed
             // signer, encoded message, certificates or trust records.
-            chain.push(unsafe { core::slice::from_raw_parts(member.data, member.length) }.to_vec());
+            chain.push(unsafe { borrowed(member.data, member.length) }?.to_vec());
         }
         Ok(CmsPath {
             certificates: chain,

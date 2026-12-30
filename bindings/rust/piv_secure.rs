@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Key confirmation and protected PIV discovery on an application-selected link.
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi::{self, constants},
     parse::{check, span, workspace, Error, ParseLimits, BAD_LAYOUT},
     piv_link::Link,
@@ -42,10 +42,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         entropy: &mut E,
         output: &'a mut [u8; ffi::TC_FFI_PIV_PEER_BYTES as usize],
     ) -> Result<PeerResponse<'a>, Error> {
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<E>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         let mut written = 0;
         // SAFETY: Both callbacks and all disjoint buffers live through the call.
         check(unsafe {

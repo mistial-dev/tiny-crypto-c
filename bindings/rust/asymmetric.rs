@@ -14,30 +14,13 @@
 
 pub use super::parse::Error;
 use super::{
+    drbg::entropy_source,
     ffi,
     hashing::Algorithm,
     parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-/// Named curve selecting the field size and encoded point length.
-pub enum Curve {
-    /// NIST P-192, with 24-byte coordinates.
-    P192 = ffi::TC_FFI_P192,
-    /// NIST P-256, with 32-byte coordinates.
-    P256 = ffi::TC_FFI_P256,
-    /// NIST P-384, with 48-byte coordinates.
-    P384 = ffi::TC_FFI_P384,
-    /// NIST P-521, with 66-byte coordinates.
-    P521 = ffi::TC_FFI_P521,
-    /// Brainpool P256r1, with 32-byte coordinates.
-    BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
-    /// Brainpool P384r1, with 48-byte coordinates.
-    BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
-    /// Brainpool P512r1 with 64-byte coordinates.
-    BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
-}
+pub use super::parse::Curve;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -115,13 +98,6 @@ impl SigningKey<'_> {
                 work,
             )
         })
-    }
-}
-
-fn entropy_source<F: FnMut(&mut [u8]) -> bool>(entropy: &mut F) -> ffi::TC_FFI_entropy {
-    ffi::TC_FFI_entropy {
-        fill: Some(super::drbg::fill_entropy::<F>),
-        context: core::ptr::from_mut(entropy).cast(),
     }
 }
 

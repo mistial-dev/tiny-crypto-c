@@ -33,7 +33,7 @@
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi,
-    parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
 
 use core::{ffi::c_void, iter::FusedIterator};
@@ -360,13 +360,9 @@ impl<F: FnMut(Event<'_>) -> Result<(), SinkError>> Visitor<F> {
         // No reference to the visitor or event can escape the invocation.
         let visitor = unsafe { &mut *context.cast::<Self>() };
         let result = catch_unwind(AssertUnwindSafe(|| {
-            let bytes = if length == 0 {
-                &[]
-            } else {
-                // SAFETY: The ABI lends a contiguous chunk or buffered header
-                // until this callback returns.
-                unsafe { core::slice::from_raw_parts(data, length) }
-            };
+            // SAFETY: The ABI lends a contiguous chunk or buffered header
+            // until this callback returns.
+            let bytes = unsafe { borrowed(data, length) }.map_err(|_| SinkError)?;
             let event_kind = match kind {
                 ffi::TC_FFI_TLV_BEGIN => {
                     // SAFETY: BEGIN supplies an aligned, complete header layout.

@@ -346,6 +346,8 @@ returns one complete reply. The channel handles command fragments, GET
 RESPONSE and length correction. Each transmission consumes one unit of the
 budget. A proprietary command returns the first reply, including a 61xx or
 6Cxx status. Check the final status word before using the payload.
+In Rust the function writes the reply into the slice it receives and returns
+the length, or `None` on failure. `piv_link::Link` takes the same function.
 
 For asynchronous transport, call `begin` and send its command once. Pass
 the reply to `resume`. For example, a reply of `AA 61 01` asks for one more

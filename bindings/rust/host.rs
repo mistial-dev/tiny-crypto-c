@@ -6,6 +6,8 @@
 //! determines which operations are available. Keep the raw declarations and
 //! the shared library at the same revision.
 
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 pub mod aamva;
 pub mod aead;
 pub mod apdu;
@@ -16,6 +18,7 @@ pub mod der;
 pub mod drbg;
 pub mod eac_cvc;
 #[rustfmt::skip]
+#[allow(clippy::undocumented_unsafe_blocks)] // Generated layout probe.
 pub mod ffi;
 pub mod gcm;
 pub mod gzip;

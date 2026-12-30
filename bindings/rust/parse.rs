@@ -4,7 +4,9 @@
 
 use super::ffi;
 
-/// Inclusive input and value bytes, element count, nesting depth and work per call.
+/// Inclusive input and value bytes, element count, nesting depth and work.
+/// Operations taking `&mut ParseLimits` charge the work they use. Operations
+/// taking a value allow the full work budget on every call.
 #[derive(Debug, Clone, Copy)]
 pub struct ParseLimits {
     /// Maximum input size in bytes.
@@ -71,6 +73,27 @@ impl core::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Named curve selecting the field size and encoded point length. Each module
+/// reports the curves its installed operations accept.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Curve {
+    /// NIST P-192, with 24-byte coordinates.
+    P192 = ffi::TC_FFI_P192,
+    /// NIST P-256, with 32-byte coordinates.
+    P256 = ffi::TC_FFI_P256,
+    /// NIST P-384, with 48-byte coordinates.
+    P384 = ffi::TC_FFI_P384,
+    /// NIST P-521, with 66-byte coordinates.
+    P521 = ffi::TC_FFI_P521,
+    /// Brainpool P256r1, with 32-byte coordinates.
+    BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
+    /// Brainpool P384r1, with 48-byte coordinates.
+    BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
+    /// Brainpool P512r1 with 64-byte coordinates.
+    BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
+}
 
 /// OID contents and optional encoded parameters.
 #[derive(Debug, Eq, PartialEq)]
@@ -157,6 +180,37 @@ pub(crate) fn buffers(
         Some(bytes) => (bytes.as_ptr(), bytes.len(), dest, capacity),
         None => (dest.cast_const(), capacity, dest, capacity),
     }
+}
+
+/// Borrow bytes described by a native pointer and length. A zero length gives an
+/// empty slice. A null pointer with a length or an oversized length is a layout error.
+///
+/// # Safety
+/// A non-null `data` must address `length` initialized bytes that stay unchanged for `'a`.
+pub(crate) unsafe fn borrowed<'a>(data: *const u8, length: usize) -> Result<&'a [u8], Error> {
+    if length == 0 {
+        return Ok(&[]);
+    }
+    if data.is_null() || length > isize::MAX as usize {
+        return Err(BAD_LAYOUT);
+    }
+    // SAFETY: The checks above and the caller's contract cover the slice requirements.
+    Ok(unsafe { core::slice::from_raw_parts(data, length) })
+}
+
+/// Borrow a writable native window, with the checks of [borrowed].
+///
+/// # Safety
+/// A non-null `data` must address `length` initialized bytes exclusively lent for `'a`.
+pub(crate) unsafe fn borrowed_mut<'a>(data: *mut u8, length: usize) -> Result<&'a mut [u8], Error> {
+    if length == 0 {
+        return Ok(&mut []);
+    }
+    if data.is_null() || length > isize::MAX as usize {
+        return Err(BAD_LAYOUT);
+    }
+    // SAFETY: The checks above and the caller's contract cover the slice requirements.
+    Ok(unsafe { core::slice::from_raw_parts_mut(data, length) })
 }
 
 /// A fixed, aligned window into owned storage. Moving the owner keeps its address stable.

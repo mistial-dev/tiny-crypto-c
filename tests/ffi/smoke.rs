@@ -2639,7 +2639,10 @@ fn check_apdu(full: bool) {
         ..command
     };
     let reply = channel
-        .transceive(proprietary, |_, _| Ok(vec![0x61, 1]))
+        .transceive(proprietary, |_, response| {
+            response[..2].copy_from_slice(&[0x61, 1]);
+            Some(2)
+        })
         .unwrap();
     assert_eq!(reply.status_word, 0x6101);
     let mut aborted = Channel::new(LengthFormat::Short, 2, 255, 258).unwrap();
@@ -4482,15 +4485,15 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         let digest = content_digest(octets, algorithm, limits, &mut output).unwrap();
         assert_eq!(digest, decode_hex(SHA256_ABC));
         assert_eq!(
-            attrs.check_content_digest(envelope.content_type, algorithm, digest, limits.work),
+            attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut { limits.work }),
             Ok(true)
         );
         assert_eq!(
-            attrs.check_content_digest(&[42, 3], algorithm, digest, limits.work),
+            attrs.check_content_digest(&[42, 3], algorithm, digest, &mut { limits.work }),
             Ok(false)
         );
         assert_eq!(
-            attrs.check_content_digest(envelope.content_type, algorithm, digest, 0),
+            attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut 0),
             Err(limit)
         );
         assert_eq!(
@@ -4498,12 +4501,12 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
                 envelope.content_type,
                 algorithm,
                 &digest[..31],
-                limits.work
+                &mut { limits.work }
             ),
             Err(Error(TC_FFI_ARGUMENT))
         );
         assert_eq!(
-            attrs.check_content_digest(envelope.content_type, algorithm, &[0; 32], limits.work),
+            attrs.check_content_digest(envelope.content_type, algorithm, &[0; 32], &mut { limits.work }),
             Ok(false)
         );
         assert!(output[32..].iter().all(|&byte| byte == 0xa5));
@@ -4860,7 +4863,7 @@ fn check_ccl_import(full: bool) {
         published_at: 110,
         received_at: 111,
     };
-    assert!(matches!(store.acquire(), Err(Error(TC_FFI_UNAVAILABLE))));
+    assert!(matches!(store.acquire(), Ok(None)));
     image.copy_from_slice(&[first, second].concat());
     store
         .prepare(0, &image, initial)
@@ -4868,8 +4871,8 @@ fn check_ccl_import(full: bool) {
         .publish(0)
         .unwrap();
     image.fill(0);
-    let old = store.acquire().unwrap();
-    let other = store.acquire().unwrap();
+    let old = store.acquire().unwrap().unwrap();
+    let other = store.acquire().unwrap().unwrap();
     assert_eq!(old.slot(), 0);
     assert_eq!(other.slot(), old.slot());
     assert_eq!(old.revision(), 1);
@@ -4901,7 +4904,7 @@ fn check_ccl_import(full: bool) {
         store.prepare(0, &first, initial).unwrap().publish(2),
         Err(Error(TC_FFI_STALE))
     );
-    let current = store.acquire().unwrap();
+    let current = store.acquire().unwrap().unwrap();
     assert_eq!(current.slot(), 1);
     assert_eq!(current.revision(), 2);
     assert_eq!(current.metadata(), update);
@@ -5260,4 +5263,20 @@ fn check_drbg(full: bool) {
         Err(parse::Error(TC_FFI_ENTROPY))
     );
     assert_eq!(out, [0; 32]);
+}
+
+#[test]
+fn errors_are_standard_errors() {
+    fn boxed(status: i32) -> Result<(), Box<dyn std::error::Error>> {
+        Err(parse::Error(status))?;
+        Ok(())
+    }
+    let limit = boxed(ffi::TC_FFI_LIMIT).unwrap_err();
+    assert_eq!(limit.to_string(), "resource limit reached (status 2)");
+    let unknown = boxed(-7).unwrap_err();
+    assert_eq!(unknown.to_string(), "native operation failed (status -7)");
+    let same: gcm::Error = siv::Error(ffi::TC_FFI_LIMIT);
+    assert_eq!(lds::Error(ffi::TC_FFI_LIMIT), same);
+    let callback: Box<dyn std::error::Error> = Box::new(tlv::SinkError);
+    assert_eq!(callback.to_string(), "the event sink rejected the message");
 }

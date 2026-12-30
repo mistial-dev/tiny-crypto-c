@@ -20,7 +20,7 @@ pub use super::parse::Error;
 use super::{
     ffi,
     hashing::Algorithm,
-    parse::{check, span, workspace, Storage},
+    parse::{borrowed_mut, check, span, workspace, Storage},
 };
 
 /// Hash and HMAC accept SHA-1 and SHA-2. CTR uses a 16, 24 or 32 byte AES key.
@@ -69,20 +69,26 @@ pub struct Generator<F> {
     entropy: F,
 }
 
-pub(crate) unsafe extern "C" fn fill_entropy<F: FnMut(&mut [u8]) -> bool>(
+unsafe extern "C" fn fill_entropy<F: FnMut(&mut [u8]) -> bool>(
     context: *mut core::ffi::c_void,
     bytes: *mut u8,
     len: usize,
 ) -> i32 {
     // SAFETY: The native call borrows F exclusively and supplies a fresh
     // writable scratch slice for each request.
-    let (source, output) = unsafe {
-        (
-            &mut *context.cast::<F>(),
-            core::slice::from_raw_parts_mut(bytes, len),
-        )
+    let (source, output) = unsafe { (&mut *context.cast::<F>(), borrowed_mut(bytes, len)) };
+    let Ok(output) = output else {
+        return ffi::TC_FFI_ENTROPY;
     };
     super::parse::callback_status(|| source(output), ffi::TC_FFI_ENTROPY)
+}
+
+/// Describe an exclusively borrowed random source for one native call.
+pub(crate) fn entropy_source<F: FnMut(&mut [u8]) -> bool>(source: &mut F) -> ffi::TC_FFI_entropy {
+    ffi::TC_FFI_entropy {
+        fill: Some(fill_entropy::<F>),
+        context: core::ptr::from_mut(source).cast(),
+    }
 }
 
 impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
@@ -130,10 +136,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
     fn parts(&mut self) -> (ffi::TC_FFI_workspace, ffi::TC_FFI_entropy) {
         (
             workspace(self.storage.as_mut_slice()),
-            ffi::TC_FFI_entropy {
-                fill: Some(fill_entropy::<F>),
-                context: core::ptr::from_mut(&mut self.entropy).cast(),
-            },
+            entropy_source(&mut self.entropy),
         )
     }
 

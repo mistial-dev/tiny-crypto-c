@@ -5,7 +5,7 @@
 //! validation or signing. Append validated dP,dQ,qInv to select CRT.
 
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     hashing::Algorithm,
     parse::{check, span, workspace, Error},
@@ -110,10 +110,7 @@ impl<'a> Options<'a> {
     ) -> Result<usize, Error> {
         let descriptors = parts(key)?;
         let mut written = 0;
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         // SAFETY: the callback and input borrows last for the synchronous call.
         // Rust keeps all three write targets exclusive.
         check(unsafe {
@@ -175,10 +172,7 @@ impl Generation {
         work: &mut u32,
     ) -> Result<bool, Error> {
         let job = workspace(self.storage.as_mut_slice());
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         // SAFETY: the job, entropy source, output and budget are borrowed exclusively.
         let status = unsafe { ffi::TC_FFI_rsa_keygen_step(&job, &source, workspace(output), work) };
         if status == ffi::TC_FFI_IN_PROGRESS {

@@ -21,7 +21,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, span, workspace as buffer, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, workspace as buffer, Storage, BAD_LAYOUT},
     scp_aes::{Mode, Protocol, Session},
 };
 use ffi::constants;
@@ -139,23 +139,8 @@ impl<'a> Authorizations<'a> {
 /// The full SCP11 receipt.
 pub type Receipt = [u8; 16];
 
-/// Supported SCP11 point encodings, subject to the installed curve selection.
-#[derive(Clone, Copy, Debug)]
-#[repr(u32)]
-pub enum Curve {
-    /// NIST P-256, with 32-byte coordinates.
-    P256 = ffi::TC_FFI_P256,
-    /// NIST P-384, with 48-byte coordinates.
-    P384 = ffi::TC_FFI_P384,
-    /// NIST P-521, with 66-byte coordinates.
-    P521 = ffi::TC_FFI_P521,
-    /// Brainpool P256r1, with 32-byte coordinates.
-    BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
-    /// Brainpool P384r1, with 48-byte coordinates.
-    BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
-    /// Brainpool P512r1 with 64-byte coordinates.
-    BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
-}
+/// SCP11 accepts every curve except P-192, subject to the installed curve selection.
+pub use super::parse::Curve;
 
 /// Unverified fields borrowing the original response without status bytes.
 pub struct Response<'a> {
@@ -168,6 +153,7 @@ pub struct Response<'a> {
 impl Curve {
     /// Required response body length in bytes, or zero if unavailable.
     pub fn response_size(self) -> usize {
+        // SAFETY: The selector is passed by value.
         unsafe { ffi::TC_FFI_scp11_auth_response_size(self as u32) }
     }
 
@@ -179,6 +165,7 @@ impl Curve {
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
         let mut written = 0;
+        // SAFETY: The inputs stay live and the output is exclusively borrowed.
         check(unsafe {
             ffi::TC_FFI_scp11_auth_response(
                 self as u32,
@@ -194,6 +181,7 @@ impl Curve {
     /// Parse framing only. Returned fields borrow the input.
     pub fn parse_response(self, input: &[u8]) -> Result<Response<'_>, Error> {
         let (mut offset, mut length, mut receipt) = (0, 0, 0);
+        // SAFETY: The input stays live and the three outputs are separate locals.
         check(unsafe {
             ffi::TC_FFI_scp11_auth_response_parse(
                 self as u32,
@@ -216,6 +204,7 @@ impl Curve {
 
 /// Fill disjoint key storage. Clear the secret and derived bytes after use.
 pub fn x963_sha256(secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), Error> {
+    // SAFETY: The inputs stay live and the output is exclusively borrowed.
     check(unsafe { ffi::TC_FFI_scp11_x963_sha256(span(secret), span(info), buffer(output)) })
 }
 
@@ -293,6 +282,7 @@ impl<'a> Transcript<'a> {
         output: ffi::TC_FFI_workspace,
     ) -> Result<usize, Error> {
         let mut written = 0;
+        // SAFETY: The borrowed fields stay live and the output window is exclusively lent.
         check(unsafe {
             ffi::TC_FFI_scp11_shared_info(
                 self.curve as u32,
@@ -333,6 +323,7 @@ impl<'a> Transcript<'a> {
     /// Compute the full receipt using the negotiated key width and the card point.
     pub fn receipt(&self, key: &[u8], point: &[u8]) -> Result<Receipt, Error> {
         let mut tag = Receipt::default();
+        // SAFETY: The inputs stay live and the tag is a separate local.
         check(unsafe {
             ffi::TC_FFI_scp11_receipt(
                 self.curve as u32,
@@ -348,6 +339,7 @@ impl<'a> Transcript<'a> {
 
     /// Return false for an invalid transcript or mismatched receipt.
     pub fn verify_receipt(&self, key: &[u8], response: &[u8]) -> Result<bool, Error> {
+        // SAFETY: All inputs stay live and the call writes nothing through them.
         let status = unsafe {
             ffi::TC_FFI_scp11_receipt_verify(
                 self.curve as u32,
@@ -528,17 +520,15 @@ unsafe extern "C" fn authorize(
     data: *const u8,
     length: usize,
 ) -> i32 {
-    if context.is_null() || (length != 0 && data.is_null()) || length > isize::MAX as usize {
+    if context.is_null() {
         return ffi::TC_FFI_INVALID;
     }
     // SAFETY: Policy owns this context through native session cleanup.
     // The C callback borrows authenticated bytes only during this call.
     let cell = unsafe { &*context.cast::<RefCell<Authorize<'_>>>() };
-    let body = if length == 0 {
-        &[][..]
-    } else {
-        // SAFETY: Native command data lies within the live plaintext output.
-        unsafe { core::slice::from_raw_parts(data, length) }
+    // SAFETY: Native command data lies within the live plaintext output.
+    let Ok(body) = (unsafe { borrowed(data, length) }) else {
+        return ffi::TC_FFI_INVALID;
     };
     let Ok(mut callback) = cell.try_borrow_mut() else {
         return ffi::TC_FFI_INVALID;

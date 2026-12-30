@@ -184,7 +184,7 @@ impl Encoding {
     ) -> Result<SignedData<'_>, Error> {
         let mut work = limits.work;
         let mut row = [0; ffi::TC_FFI_CMS_SIGNED_DATA_ENTRIES as usize];
-        // The input is immutable and the two writable regions are disjoint.
+        // SAFETY: The input is immutable and the two writable regions are disjoint.
         check(unsafe {
             ffi::TC_FFI_cms_signed_data_read(
                 input.as_ptr(),
@@ -220,7 +220,7 @@ impl Encoding {
     ) -> Result<SignerInfo<'_>, Error> {
         let mut work = limits.work;
         let mut row = [0; WIDTH];
-        // All pointers remain valid for this call. Only offsets survive it.
+        // SAFETY: All pointers remain valid for this call. Only offsets survive it.
         check(unsafe {
             ffi::TC_FFI_cms_signer_info_read(
                 input.as_ptr(),
@@ -245,7 +245,7 @@ impl Encoding {
     ) -> Result<impl ExactSizeIterator<Item = Result<SignerInfo<'a>, Error>> + 's, Error> {
         let mut work = limits.work;
         let mut count = 0;
-        // SignerSlot is transparent over a contiguous array of WIDTH size_t entries.
+        // SAFETY: SignerSlot is transparent over a contiguous array of WIDTH size_t entries.
         check(unsafe {
             ffi::TC_FFI_cms_signers_read(
                 input.as_ptr(),
@@ -400,7 +400,7 @@ impl SignedData<'_> {
         });
         let mut work = limits.work;
         let mut id = 0;
-        // Inputs stay borrowed and both writable regions are separate.
+        // SAFETY: Inputs stay borrowed and both writable regions are separate.
         check(unsafe {
             ffi::TC_FFI_cms_digest_algorithms_check(
                 span(self.digest_algorithms),
@@ -430,7 +430,7 @@ pub fn read_signed_attributes(
 ) -> Result<SignedAttributes<'_>, Error> {
     let mut work = limits.work;
     let mut row = [0; ffi::TC_FFI_CMS_ATTRIBUTE_ENTRIES as usize];
-    // The native reader returns offsets into the unchanged input.
+    // SAFETY: The native reader returns offsets into the unchanged input.
     check(unsafe {
         ffi::TC_FFI_cms_signed_attributes_read(
             span(encoded),
@@ -497,7 +497,7 @@ pub fn content_digest<'out>(
 ) -> Result<&'out [u8], Error> {
     let mut work = limits.work;
     let mut written = 0;
-    // The caller lends exclusive output storage for this synchronous call.
+    // SAFETY: The caller lends exclusive output storage for this synchronous call.
     check(unsafe {
         ffi::TC_FFI_cms_content_digest(
             span(encoded),
@@ -520,10 +520,10 @@ impl SignedAttributes<'_> {
         expected_type: &[u8],
         algorithm: DigestAlgorithm,
         digest: &[u8],
-        mut work: usize,
+        work: &mut usize,
     ) -> Result<bool, Error> {
         let mut matched = 0;
-        // All borrowed slices stay valid and the scalar outputs are disjoint.
+        // SAFETY: All borrowed slices stay valid and the scalar outputs are disjoint.
         check(unsafe {
             ffi::TC_FFI_cms_content_digest_check(
                 span(self.content_type),
@@ -531,7 +531,7 @@ impl SignedAttributes<'_> {
                 span(expected_type),
                 algorithm as u32,
                 span(digest),
-                &mut work,
+                work,
                 &mut matched,
             )
         })?;

@@ -46,7 +46,7 @@ impl KeyPolicy {
 }
 
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     hashing::Algorithm,
     key_challenge::Scheme,
     parse::{check, span, Error, ParseLimits, BAD_LAYOUT},
@@ -139,10 +139,7 @@ fn proof<E: FnMut(&mut [u8]) -> bool>(
     limits: &mut ParseLimits,
     invoke: impl FnOnce(&ffi::TC_FFI_entropy, ffi::TC_FFI_limits, &mut u32) -> i32,
 ) -> Result<(), Error> {
-    let source = ffi::TC_FFI_entropy {
-        fill: Some(fill_entropy::<E>),
-        context: std::ptr::from_mut(entropy).cast(),
-    };
+    let source = entropy_source(entropy);
     let mut work = u32::try_from(limits.work).map_err(|_| Error(ffi::TC_FFI_LIMIT))?;
     let result = invoke(&source, limits.native(), &mut work);
     limits.work = work as usize;

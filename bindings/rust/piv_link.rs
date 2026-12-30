@@ -4,7 +4,7 @@
 use super::{
     apdu::LengthFormat,
     ffi,
-    parse::{check, span, workspace, Error, Storage, BAD_LAYOUT},
+    parse::{borrowed, borrowed_mut, check, narrow, span, workspace, Error, Storage, BAD_LAYOUT},
     piv_objects::{ApplicationInfo, CardProfile, PivApplication},
 };
 use std::{
@@ -96,11 +96,10 @@ unsafe extern "C" fn transmit<F: FnMut(&[u8], &mut [u8]) -> Option<usize>>(
         // SAFETY: the link owns the RefCell at a stable address. The native transport
         // provides separate command and response buffers for one synchronous call.
         let (callback, input, output) = unsafe {
-            let callback = &*context.cast::<RefCell<F>>();
             (
-                callback,
-                core::slice::from_raw_parts(command, length),
-                core::slice::from_raw_parts_mut(response, capacity),
+                &*context.cast::<RefCell<F>>(),
+                borrowed(command, length).ok()?,
+                borrowed_mut(response, capacity).ok()?,
             )
         };
         let mut send = callback.try_borrow_mut().ok()?;
@@ -166,7 +165,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             2 => PivApplication::Twic,
             _ => return Err(BAD_LAYOUT),
         };
-        let profile = match row[2] as u32 {
+        let profile = match narrow::<u32>(row[2])? {
             ffi::TC_FFI_CARD_PIV => CardProfile::Piv,
             ffi::TC_FFI_CARD_TWIC_LEGACY => CardProfile::TwicLegacy,
             ffi::TC_FFI_CARD_TWIC_NEXGEN => CardProfile::TwicNexgen,
@@ -180,8 +179,8 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             lost: row[4] != 0,
             vci: row[5] != 0,
             pin_verified: row[6] != 0,
-            suite: row[7] as u8,
-            status: row[8] as u16,
+            suite: narrow(row[7])?,
+            status: narrow(row[8])?,
         })
     }
 
@@ -234,7 +233,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         Ok(Reference {
             verified: row[0] != 0,
             submitted: row[1] != 0,
-            retries: (row[2] != 0).then_some(row[3] as u8),
+            retries: (row[2] != 0).then(|| narrow(row[3])).transpose()?,
         })
     }
 

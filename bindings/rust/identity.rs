@@ -39,7 +39,7 @@ impl Fascn {
     /// Decode the complete FASC-N and check delimiters, parity, digits and LRC.
     pub fn read(encoded: &[u8]) -> Result<Self, Error> {
         let mut fields = [0u64; ffi::TC_FFI_FASCN_FIELDS as usize];
-        // The input slice and separate output array stay live for this call.
+        // SAFETY: The input slice and separate output array stay live for this call.
         check(unsafe {
             ffi::TC_FFI_fascn_read(
                 encoded.as_ptr(),
@@ -75,7 +75,7 @@ impl Fascn {
             self.association.into(),
         ];
         let mut bytes = [0; ffi::TC_FFI_FASCN_BYTES as usize];
-        // Both arrays are local and disjoint.
+        // SAFETY: Both arrays are local and disjoint.
         check(unsafe {
             ffi::TC_FFI_fascn_write(
                 fields.as_ptr(),
@@ -256,7 +256,7 @@ impl ChuidProfile {
     /// Check the selected schema and return slices of the original input.
     pub fn read(self, encoded: &[u8], encoding: Encoding) -> Result<Chuid<'_>, Error> {
         let mut layout = [0usize; ffi::TC_FFI_CHUID_LAYOUT_ENTRIES as usize];
-        // The native parser writes offset/length pairs into a separate array.
+        // SAFETY: The native parser writes offset/length pairs into a separate array.
         check(unsafe {
             ffi::TC_FFI_piv_chuid_read(
                 encoded.as_ptr(),
