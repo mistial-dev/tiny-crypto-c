@@ -5,6 +5,7 @@
 #include "hash_core_internal.h"
 
 #include "progmem_internal.h"
+#include "little_endian_internal.h"
 
 /* RFC 1321 section 3.4: floor(2^32 * abs(sin(i + 1))). */
 static const uint32_t constants[64] TC_FLASH_STORAGE = {
@@ -18,12 +19,6 @@ static const uint32_t constants[64] TC_FLASH_STORAGE = {
     0x432aff97u, 0xab9423a7u, 0xfc93a039u, 0x655b59c3u, 0x8f0ccc92u, 0xffeff47du, 0x85845dd1u,
     0x6fa87e4fu, 0xfe2ce6e0u, 0xa3014314u, 0x4e0811a1u, 0xf7537e82u, 0xbd3af235u, 0x2ad7d2bbu,
     0xeb86d391u};
-
-static uint32_t load_word(const uint8_t* data)
-{
-  return (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 |
-         (uint32_t)data[3] << 24;
-}
 
 static void compress(void* chaining, const uint8_t* block)
 {
@@ -48,7 +43,8 @@ static void compress(void* chaining, const uint8_t* block)
       word = (7 * round) % 16;
     }
     /* Read each message word directly from the shared block. */
-    sum = a + function + TC_FLASH_DWORD(&constants[round]) + load_word(block + 4 * word);
+    sum =
+        a + function + TC_FLASH_DWORD(&constants[round]) + tc_internal_load_le32(block + 4 * word);
     a = d;
     d = c;
     c = b;

@@ -255,18 +255,8 @@ TC_status TC_SHA512_digest(TC_bytes data, uint8_t digest[TC_SHA512_DIGESTLEN])
 {
   struct TC_SHA512_ctx ctx;
   uint8_t result[TC_SHA512_DIGESTLEN];
-  TC_status status;
-  if (!digest || !tc_internal_span_valid(data.data, data.length))
-    return TC_ERROR;
-  status = TC_crypto_hal_sha512_digest(data, result);
-  if (status == TC_RESULT_UNSUPPORTED)
-    status = tc_hash_core_digest(&tc_sha512_info, &ctx, data, result);
-  else if (status != TC_OK)
-    status = TC_ERROR;
-  if (status == TC_OK)
-    memcpy(digest, result, sizeof result);
-  TC_secure_zero(result, sizeof result);
-  return status;
+  return tc_hash_core_offload_digest(TC_crypto_hal_sha512_digest, &tc_sha512_info, &ctx, data,
+                                     result, digest);
 }
 #else
 TC_HASH_DEFINE_ONESHOT(SHA512, sha512)

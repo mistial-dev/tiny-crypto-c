@@ -10,6 +10,7 @@
 #if TC_HASH_CORE_ENABLED
 #include <string.h>
 #include "internal.h"
+#include "little_endian_internal.h"
 #if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
 #include <tiny_crypto/crypto_hal.h>
 #endif
@@ -105,10 +106,9 @@ void tc_hash_store_be64_words(uint8_t* digest, const void* state, size_t words)
 void tc_hash_store_le32_words(uint8_t* digest, const void* state, size_t words)
 {
   const uint32_t* value = (const uint32_t*)state;
-  size_t i, byte;
+  size_t i;
   for (i = 0; i < words; ++i)
-    for (byte = 0; byte < 4; ++byte)
-      digest[4u * i + byte] = (uint8_t)(value[i] >> (8u * byte));
+    tc_internal_store_le32(digest + 4u * i, value[i]);
 }
 #endif
 
@@ -248,6 +248,29 @@ TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* worksp
   TC_secure_zero(view.context, view.size);
   return status;
 }
+
+#if TC_SHA256_HARDWARE_DIGEST || TC_SHA512_HARDWARE_DIGEST
+TC_status tc_hash_core_offload_digest(TC_status (*offload)(TC_bytes data, uint8_t* digest),
+                                      const tc_hash_algorithm_info* stored, void* workspace,
+                                      TC_bytes data, uint8_t* staging, uint8_t* digest)
+{
+  tc_hash_algorithm_info local;
+  const tc_hash_algorithm_info* info = load_info(stored, &local);
+  if (!digest || !tc_internal_span_valid(data.data, data.length) ||
+      (uint64_t)data.length > info->max_message_bytes)
+    return TC_ERROR;
+  const size_t length = info->digest_bytes;
+  TC_status status = offload(data, staging);
+  if (status == TC_RESULT_UNSUPPORTED)
+    status = tc_hash_core_digest(stored, workspace, data, staging);
+  else if (status != TC_OK)
+    status = TC_ERROR;
+  if (status == TC_OK)
+    memcpy(digest, staging, length);
+  TC_secure_zero(staging, length);
+  return status;
+}
+#endif
 
 #endif
 

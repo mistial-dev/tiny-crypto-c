@@ -130,6 +130,15 @@ const tc_hash_algorithm_info* tc_hash_core_lookup(TC_hash_algorithm algorithm);
 /* Sizes read from a stored descriptor. */
 size_t tc_hash_core_digest_bytes(const tc_hash_algorithm_info* info);
 
+#if TC_SHA256_HARDWARE_DIGEST || TC_SHA512_HARDWARE_DIGEST
+/* One-shot digest through a hardware adapter, with the software core when the
+ * adapter returns UNSUPPORTED. staging holds digest_bytes bytes, receives the
+ * result first and is wiped, so digest changes only on success. */
+TC_status tc_hash_core_offload_digest(TC_status (*offload)(TC_bytes data, uint8_t* digest),
+                                      const tc_hash_algorithm_info* info, void* workspace,
+                                      TC_bytes data, uint8_t* staging, uint8_t* digest);
+#endif
+
 /* Plain hashes. info points at a TC_HASH_INFO_STORAGE descriptor and context
  * at the matching public context type.
  *
