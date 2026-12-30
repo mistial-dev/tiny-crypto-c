@@ -255,6 +255,9 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   if (fields->version.length) {
     uint32_t version;
     result = tc_der_uint32(fields->version, &version);
+    /* A version past 32 bits is as undefined as any other value. */
+    if (result == TC_TLV_LIMIT)
+      return TC_TLV_INVALID;
     if (result != TC_TLV_OK)
       return result;
     if (version != 1)

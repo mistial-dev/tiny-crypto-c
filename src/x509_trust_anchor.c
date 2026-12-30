@@ -201,6 +201,9 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
   if (tc_tlv_tag_is(&element, 2)) {
     uint32_t version;
     result = tc_der_uint32(element.encoded, &version);
+    /* A later version, however large, is a newer syntax. */
+    if (result == TC_TLV_LIMIT)
+      return TC_TLV_UNSUPPORTED;
     if (result != TC_TLV_OK)
       return result;
     if (version == 1)

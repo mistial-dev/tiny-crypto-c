@@ -36,9 +36,13 @@ static size_t make_info(uint8_t* out, const uint8_t* flags, size_t flag_length, 
   uint8_t controls[64], controls_tlv[66], info[128], info_tlv[130], choice[132];
   size_t n = 0, m = 0;
   if (explicit_version) {
+    /* 1 writes the DEFAULT value, 2 a version past 32 bits. */
     static const uint8_t version[] = {2, 1, 1};
-    memcpy(info + m, version, sizeof version);
-    m += sizeof version;
+    static const uint8_t huge[] = {2, 5, 1, 0, 0, 0, 0};
+    const uint8_t* bytes = explicit_version == 2 ? huge : version;
+    const size_t size = explicit_version == 2 ? sizeof huge : sizeof version;
+    memcpy(info + m, bytes, size);
+    m += size;
   }
   memcpy(info + m, spki, sizeof spki);
   m += sizeof spki;
@@ -129,6 +133,11 @@ TC_TEST(malformed)
       TC_X509_trust_anchor_list_init(&reader, (TC_bytes){encoded, length}, &limits, &workspace), ==,
       TC_TLV_OK);
   munit_assert_int(TC_X509_trust_anchor_next(&reader, &anchor), ==, TC_TLV_INVALID);
+  length = make_info(encoded, NULL, 0, 0, 0, 2, 0);
+  munit_assert_int(
+      TC_X509_trust_anchor_list_init(&reader, (TC_bytes){encoded, length}, &limits, &workspace), ==,
+      TC_TLV_OK);
+  munit_assert_int(TC_X509_trust_anchor_next(&reader, &anchor), ==, TC_TLV_UNSUPPORTED);
   length = make_info(encoded, NULL, 0, 0, 0, 0, 0);
   munit_assert_int(
       TC_X509_trust_anchor_list_init(&reader, (TC_bytes){encoded, length - 1}, &limits, &workspace),
