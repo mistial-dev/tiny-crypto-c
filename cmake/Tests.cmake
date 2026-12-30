@@ -1586,6 +1586,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_register_munit(test_example_piv_inspect test_piv_inspect_replay
     /piv/inspect/card2-without-pin /piv/inspect/card2-tampered
     /piv/inspect/card2-unrequired-failure /piv/inspect/card2-key-establishment-refused
+    /piv/inspect/card2-twic-select-failure
     /piv/inspect/arguments /piv/inspect/status-labels)
   foreach(case IN ITEMS card2_contactless card2_contact card4_contactless card2_wrong_pin
       card2_guarded card2_guard_identity)

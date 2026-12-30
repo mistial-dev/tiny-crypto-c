@@ -298,9 +298,11 @@ code supplied, and these requirements pass:
 | secure messaging suite | `SM_SIGNER`, `SM_CVC`, `COPY_MATCH`                                |
 | PIN verified           | `9A` key proof, every `SECURITY_DIGEST`, `BIOMETRIC` 6010 and 6030 |
 
-On a NEXGEN TWIC card the TWIC application report must also have no `FAILED` entry and pass the
-`9E` path, `REVOCATION` of `0500`, the `9E` key proof and the CHUID (TWIC Part 2 v5 sections 4.6
-and 5.3). A card that offers a secure messaging suite must complete key establishment.
+The TWIC application is absent only when SELECT answers `6A82`. Every other SELECT failure fails
+the run. A selected TWIC application needs a complete inventory and a report without `FAILED`
+entries. On a NEXGEN card that report must also pass the `9E` path, `REVOCATION` of `0500`, the
+`9E` key proof and the CHUID (TWIC Part 2 v5 sections 4.6 and 5.3). A card that offers a secure
+messaging suite must complete key establishment.
 
 The run returns 0 for an accepted card, 1 for a rejected card or a failed step and 2 for invalid
 options. It never prints or dumps objects flagged `TC_PIV_OBJECT_SECRET`, and the inventory skips
