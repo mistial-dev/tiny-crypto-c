@@ -1184,7 +1184,11 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                      {NO_MATCH, TC_TLV_INVALID},     {STALE, TC_TLV_END},
                      {RETRY_UNSUPPORTED, TC_TLV_OK}, {RETRY_ERROR, TC_TLV_ARGUMENT}};
         static const uint8_t malformed[] = {0x31, 0};
-        const TC_bytes bad_records[] = {{malformed, sizeof malformed}};
+        /* Each unreadable candidate is passed over, so all four are read. */
+        const TC_bytes bad_records[] = {{malformed, sizeof malformed},
+                                        {malformed, sizeof malformed},
+                                        {malformed, sizeof malformed},
+                                        {malformed, sizeof malformed}};
         const TC_bytes denied_records[] = {{denied_der, denied_length},
                                            {denied_der, denied_length},
                                            {denied_der, denied_length},
@@ -1306,7 +1310,6 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
             break;
           case MALFORMED:
             candidates.records = bad_records;
-            candidates.count = 1;
             break;
           case INCREASE_WORK:
             candidates.increase_work = 1;
@@ -1345,8 +1348,9 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
             munit_assert_int(status, ==,
                              revoked ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD);
           }
-          if (cases[i].kind == SOURCE_ERROR || cases[i].kind == MALFORMED ||
-              cases[i].kind == INCREASE_WORK)
+          if (cases[i].kind == MALFORMED)
+            munit_assert_size(candidates.calls, ==, 4);
+          if (cases[i].kind == SOURCE_ERROR || cases[i].kind == INCREASE_WORK)
             munit_assert_size(candidates.calls, ==, 1);
           /* Freshness waits for delta selection, which follows the signer
              * path. The signer is the third record. */
