@@ -35,7 +35,7 @@ public:
    * @param key 1 to 56 bytes, borrowed for this call. Use 16 or more for new data.
    * @return TC_OK, or TC_RESULT_ARGUMENT. A failure wipes the previous key,
    *         except for a key inside this object. */
-  TC_result init(bytes key) noexcept
+  TC_CPP_NODISCARD TC_result init(bytes key) noexcept
   {
     return TC_Blowfish_init(&ctx_, key);
   }
@@ -43,7 +43,7 @@ public:
    * @param block Exactly 8 bytes, outside this object.
    * @return TC_OK, or TC_RESULT_ARGUMENT before init, for another length or for overlap.
    *         A rejected call leaves block unchanged. */
-  TC_result encrypt(buffer block) const noexcept
+  TC_CPP_NODISCARD TC_result encrypt(buffer block) const noexcept
   {
     return TC_Blowfish_encrypt(&ctx_, block);
   }
@@ -51,7 +51,7 @@ public:
    * @param block Exactly 8 bytes, outside this object.
    * @return TC_OK, or TC_RESULT_ARGUMENT before init, for another length or for overlap.
    *         A rejected call leaves block unchanged. */
-  TC_result decrypt(buffer block) const noexcept
+  TC_CPP_NODISCARD TC_result decrypt(buffer block) const noexcept
   {
     return TC_Blowfish_decrypt(&ctx_, block);
   }
@@ -60,7 +60,7 @@ public:
    * @param data A multiple of 8 bytes of ciphertext, replaced by plaintext.
    * @return TC_OK, or TC_RESULT_ARGUMENT before init, for a wrong length or for overlap.
    *         A rejected call changes neither iv nor data. */
-  TC_result cbc_decrypt(buffer iv, buffer data) const noexcept
+  TC_CPP_NODISCARD TC_result cbc_decrypt(buffer iv, buffer data) const noexcept
   {
     return TC_Blowfish_CBC_decrypt(&ctx_, iv, data);
   }

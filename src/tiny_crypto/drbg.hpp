@@ -49,7 +49,6 @@ public:
   {
     return ::TC_DRBG_reseed(&state_, additional);
   }
-  // Fill all output.capacity bytes of output.
   /** Fill output.capacity bytes (section 9.3), at most TC_DRBG_MAX_REQUEST_BYTES. output.data
    * may be NULL only when capacity is 0. */
   TC_CPP_NODISCARD TC_DRBG_result generate(buffer output, bool prediction_resistance = false,
@@ -68,10 +67,9 @@ public:
   {
     return ::TC_DRBG_random(&state_, output.data, output.capacity);
   }
-  // A TC_random_source for the C APIs. This object must outlive it.
   /** A TC_random_source over TC_DRBG_random for RSA key generation, EC, key challenges and
    * PIV secure messaging. The source borrows drbg, which must outlive it. */
-  TC_random_source random_source() noexcept
+  TC_CPP_NODISCARD TC_random_source random_source() noexcept
   {
     return ::TC_DRBG_random_source(&state_);
   }

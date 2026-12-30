@@ -6,6 +6,8 @@
  * other line may. The file is never linked or run. */
 
 #define TC_ENABLE_AES 1
+#define TC_ENABLE_BLOWFISH 1
+#define TC_ENABLE_LRP 1
 #define TC_AES_ENABLE_CBC 1
 #define TC_AES_ENABLE_ECB 1
 #define TC_AES_ENABLE_CTR 1
@@ -70,6 +72,8 @@
 
 #include <tiny_crypto/aes.hpp>
 #include <tiny_crypto/apdu.hpp>
+#include <tiny_crypto/blowfish.hpp>
+#include <tiny_crypto/lrp.hpp>
 #include <tiny_crypto/aes_dynamic.hpp>
 #include <tiny_crypto/aes_kw.hpp>
 #include <tiny_crypto/des.hpp>
@@ -222,6 +226,17 @@ void tiny_crypto_nodiscard_compile(uint8_t* data, size_t length)
   DRBG generator;
   generator.generate(out);       /* DISCARDED */
   generator.generate(out, true); /* DISCARDED */
+  generator.random_source();     /* DISCARDED */
+  Blowfish blowfish;
+  blowfish.init(in);                                /* DISCARDED */
+  blowfish.encrypt({block, TC_BLOWFISH_BLOCKLEN});  /* DISCARDED */
+  blowfish.decrypt({block, TC_BLOWFISH_BLOCKLEN});  /* DISCARDED */
+  blowfish.cbc_decrypt({block, 8}, {data, length}); /* DISCARDED */
+  LRP lrp;
+  lrp.init(in, 0);                     /* DISCARDED */
+  lrp.eval(in, 0, true, out);          /* DISCARDED */
+  lrp.crypt(0, false, {data, length}); /* DISCARDED */
+  lrp.cmac(in, out);                   /* DISCARDED */
   PIVSM session;
   piv_sm_workspace sm_workspace = {};
   const piv_sm_unprotect_request sm_response = {};
@@ -316,6 +331,8 @@ void tiny_crypto_nodiscard_compile(uint8_t* data, size_t length)
   kmac.clear();
   dynamic.clear();
   generator.uninstantiate();
+  blowfish.clear();
+  lrp.clear();
   session.clear();
   piv_link_unsecure(link);
   link.clear();

@@ -36,7 +36,7 @@ public:
    * @param index Updated key index, 0 to 3, chosen by the protocol.
    * @return TC_OK, TC_RESULT_ARGUMENT for another length or index, or TC_ERROR if AES
    *         fails. A failure wipes the previous key, except for a key inside this object. */
-  TC_result init(bytes key, unsigned index) noexcept
+  TC_CPP_NODISCARD TC_result init(bytes key, unsigned index) noexcept
   {
     return TC_LRP_init(&ctx_, key, index);
   }
@@ -47,7 +47,8 @@ public:
    * @param output Exactly 16 bytes, disjoint from input and this object.
    * @return TC_OK, TC_RESULT_ARGUMENT, or TC_ERROR if AES fails. A failure leaves output
    *         unchanged. */
-  TC_result eval(bytes input, size_t nibbles, bool finalize, buffer output) const noexcept
+  TC_CPP_NODISCARD TC_result eval(bytes input, size_t nibbles, bool finalize,
+                                  buffer output) const noexcept
   {
     return TC_LRP_eval(&ctx_, input, nibbles, finalize, output);
   }
@@ -58,7 +59,7 @@ public:
    * @return TC_OK, TC_RESULT_ARGUMENT, or TC_RESULT_LIMIT when a block would need a counter
    *         above 2^32 - 1. Both leave payload unchanged. TC_ERROR if AES fails, with
    *         payload wiped. */
-  TC_result crypt(uint32_t counter, bool decrypt, buffer payload) const noexcept
+  TC_CPP_NODISCARD TC_result crypt(uint32_t counter, bool decrypt, buffer payload) const noexcept
   {
     return TC_LRP_LRICB_crypt(&ctx_, counter, decrypt, payload);
   }
@@ -67,7 +68,7 @@ public:
    * @param output Exactly 16 bytes, disjoint from message and this object.
    * @return TC_OK, TC_RESULT_ARGUMENT, or TC_ERROR if AES fails. A failure leaves output
    *         unchanged. */
-  TC_result cmac(bytes message, buffer output) const noexcept
+  TC_CPP_NODISCARD TC_result cmac(bytes message, buffer output) const noexcept
   {
     return TC_LRP_CMAC(&ctx_, message, output);
   }
