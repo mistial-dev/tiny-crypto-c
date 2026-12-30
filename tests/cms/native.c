@@ -1618,8 +1618,8 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           const size_t chuid_work = work;
           /* The CHUID accepted in this evaluation, as TC_PIV_CHUID_validate
            * reports it. Dependent objects take identifiers and the signer from it. */
-          TC_PIV_CHUID_report bound_chuid = {chuid, object.certificate, object_options.at,
-                                             object_request.profile, 1};
+          TC_PIV_CHUID_report bound_chuid = {
+              chuid, object.certificate, object_options.at, object_request.profile, 1, 0};
           TC_PIV_biometric_report biometric_result;
           {
             uint8_t security[OBJECT_BYTES];
@@ -1653,6 +1653,19 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             const uint8_t* cleared = (const uint8_t*)&security_storage;
             for (size_t i = 0; i < sizeof security_storage; ++i)
               munit_assert_uint(cleared[i], ==, 0);
+            /* A CHUID accepted under the TWIC reader policy binds only a PIV
+             * card profile. */
+            TC_PIV_CHUID_report reader_chuid = bound_chuid;
+            reader_chuid.twic_reader_policy = 1;
+            security_request.chuid = &reader_chuid;
+            work = TRUST_WORK;
+            munit_assert_int(example_validate_security(&security_request, held, &options,
+                                                       &revocation, &work, &security_storage),
+                             ==,
+                             TC_ENABLE_TWIC && object_request.profile == TC_PIV_CARD
+                                 ? TC_CREDENTIAL_VALID
+                                 : TC_CREDENTIAL_ERROR);
+            security_request.chuid = &bound_chuid;
             if (object_request.profile == TC_TWIC_NEXGEN_CARD) {
               static const uint8_t printed[] = {
                   0x01, 0x04, 'T', 'E', 'S', 'T', 0x02, 0x00, 0x04, 0x09, '0',

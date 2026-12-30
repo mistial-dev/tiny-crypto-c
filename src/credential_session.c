@@ -95,14 +95,24 @@ int tc_credential_result_current(TC_PIV_card_profile result_profile, const TC_X5
          tc_x509_time_compare(&context->options->at, result_at, &order) == TC_TLV_OK && !order;
 }
 
-int tc_credential_chuid_bound(const TC_PIV_CHUID_report* chuid, TC_PIV_card_profile profile,
-                              const TC_validation_context* context)
+int tc_credential_session_chuid(tc_credential_session* session, const TC_PIV_CHUID_report* chuid,
+                                TC_PIV_card_profile profile, const TC_validation_context* context)
 {
   enum { FASCN_BYTES = 25, GUID_BYTES = 16 };
-  return chuid && chuid->object.fascn.data && chuid->object.fascn.length == FASCN_BYTES &&
-         chuid->object.card_uuid.data && chuid->object.card_uuid.length == GUID_BYTES &&
-         chuid->signer.data && chuid->signer.length &&
-         tc_credential_result_current(chuid->profile, &chuid->at, profile, context);
+  if (!chuid || !chuid->object.fascn.data || chuid->object.fascn.length != FASCN_BYTES ||
+      !chuid->object.card_uuid.data || chuid->object.card_uuid.length != GUID_BYTES ||
+      !chuid->signer.data || !chuid->signer.length ||
+      !tc_credential_result_current(chuid->profile, &chuid->at, profile, context) ||
+      (chuid->twic_reader_policy != 0 && chuid->twic_reader_policy != TC_ENABLE_TWIC) ||
+      (chuid->twic_reader_policy && profile != TC_PIV_CARD))
+    return 0;
+#if TC_ENABLE_TWIC
+  if (chuid->twic_reader_policy)
+    session->oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
+#else
+  (void)session;
+#endif
+  return 1;
 }
 
 #endif

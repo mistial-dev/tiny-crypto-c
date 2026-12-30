@@ -117,7 +117,7 @@ TC_credential_status TC_PIV_security_authenticate(
   tc_credential_session session;
   if (!security_request_valid(request, workspace) || !work || !out ||
       !tc_credential_session_open(&session, context, request->profile) ||
-      !tc_credential_chuid_bound(request->chuid, request->profile, context))
+      !tc_credential_session_chuid(&session, request->chuid, request->profile, context))
     return TC_CREDENTIAL_ERROR;
   return security_authenticate(&session, request, context, workspace, NULL, work, out);
 }
@@ -201,7 +201,7 @@ TC_credential_status TC_PIV_security_validate(const TC_PIV_security_validation_r
   tc_credential_session session;
   if (!security_request_valid(&signature, workspace) || !work ||
       !tc_credential_session_open(&session, context, request->profile) ||
-      !tc_credential_chuid_bound(request->chuid, request->profile, context))
+      !tc_credential_session_chuid(&session, request->chuid, request->profile, context))
     return TC_CREDENTIAL_ERROR;
   if (request->count < 2)
     return TC_CREDENTIAL_INVALID;

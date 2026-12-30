@@ -47,13 +47,17 @@ typedef struct {
  * validation that produced the result. Dependent validators take the FASC-N,
  * GUID and signer from it and reject a result from another profile or time.
  * revocation_checked is 1 when CRL evidence covered the signer path and 0
- * when TC_VALIDATION_REVOCATION_WHEN_AVAILABLE accepted it without. */
+ * when TC_VALIDATION_REVOCATION_WHEN_AVAILABLE accepted it without.
+ * twic_reader_policy records the request's policy. The biometric and security
+ * validators then accept the same registered TWIC aliases. 1 needs profile
+ * TC_PIV_CARD and TC_ENABLE_TWIC, and other values are rejected. */
 typedef struct {
   TC_PIV_CHUID object;
   TC_bytes signer;
   TC_X509_time at;
   TC_PIV_card_profile profile;
   uint8_t revocation_checked;
+  uint8_t twic_reader_policy;
 } TC_PIV_CHUID_report;
 
 #if TC_ENABLE_CREDENTIAL

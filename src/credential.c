@@ -121,7 +121,8 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
                                  .signer = object.certificate,
                                  .at = context->options->at,
                                  .profile = request->profile,
-                                 .revocation_checked = session.revocation_checked};
+                                 .revocation_checked = session.revocation_checked,
+                                 .twic_reader_policy = (uint8_t)request->twic_reader_policy};
   }
   return status;
 }
@@ -179,7 +180,7 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
        request->format != TC_PIV_CBEFF_FACE_IMAGE && request->format != TC_PIV_CBEFF_IRIS_IMAGE) ||
       !request->card_expiration || !work || !out ||
       !tc_credential_session_open(&session, context, request->profile) ||
-      !tc_credential_chuid_bound(request->chuid, request->profile, context))
+      !tc_credential_session_chuid(&session, request->chuid, request->profile, context))
     return TC_CREDENTIAL_ERROR;
   if (request->format == TC_PIV_CBEFF_IRIS_IMAGE)
     return TC_CREDENTIAL_UNSUPPORTED;
