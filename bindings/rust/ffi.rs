@@ -822,7 +822,7 @@ pub mod constants {
     /// Maximum number of spans authenticated together in PIV secure messaging.
     pub const PIV_SM_AUTHENTICATED_SPANS_MAX: i32 = 8;
     /// Maximum card-verifiable certificate length in bytes during secure messaging setup.
-    pub const PIV_SM_CARD_CVC_MAX_BYTES: usize = 275;
+    pub const PIV_SM_CARD_CVC_MAX_BYTES: usize = 276;
     /// Select PIV secure messaging suite CS2 with P-256 and AES-128.
     pub const PIV_SM_CS2: i32 = 39;
     /// Select PIV secure messaging suite CS7 with P-384 and AES-256.
@@ -832,7 +832,7 @@ pub mod constants {
     /// No secure messaging session is established.
     pub const PIV_SM_IDLE: i32 = 0;
     /// Response buffer size in bytes for PIV secure messaging key establishment.
-    pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 326;
+    pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 327;
     /// Maximum plaintext command bytes before secure messaging overhead.
     pub const PIV_SM_MAX_PLAIN_NC: i32 = 65503;
     /// Process the response to the outstanding protected command before sending another.
