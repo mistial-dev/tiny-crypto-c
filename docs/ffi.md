@@ -2067,27 +2067,8 @@ Use the handshake calls above to establish protected messaging.
 
 ## .NET
 
-Build the managed assembly from the repository root with the .NET 8 SDK or newer.
-
-```sh
-dotnet build bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release
-```
-
-Reference the project from a .NET 8 console application and deploy the matching
-native library beside the executable. This example prints the SHA-256 digest of
-`abc`. An unavailable digest returns a size of zero.
-
-```csharp
-using System;
-using OpenPhysical.TinyCryptoNet;
-
-int size = Digest.GetSize(DigestAlgorithm.Sha256);
-if (size == 0)
-    throw new NotSupportedException("Enable SHA-256 in the native build.");
-byte[] digest = new byte[size];
-int written = Digest.Compute(DigestAlgorithm.Sha256, "abc"u8, digest);
-Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
-```
+The [.NET package guide](../bindings/dotnet/README.md#quick-start) builds the native library and
+the managed assembly and runs a first program.
 
 The full-profile CI artifact for your OS and process architecture includes
 `OpenPhysical.TinyCryptoNet.dll`, its XML documentation and the native shared

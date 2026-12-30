@@ -24,12 +24,16 @@ All four use the same native code. The [build instructions](building.md) and
   and [SCP03](cpp-scp03.md).
 - [Safe Rust](rust.md) includes the [operation reference](rust-reference.md)
   and [SCP03](rust-scp03.md).
-- The [host ABI](ffi.md) serves [Python](python.md), [.NET](ffi.md#net)
+- The [host ABI](ffi.md) serves [Python](python.md), [.NET](../bindings/dotnet/README.md)
   and [Rust FFI](ffi.md#rust-host-abi).
 - [Flipper](flipper.md), [Flipper resources](flipper-resources.md) and
   [ESP-IDF](esp32-p4.md) cover firmware integration. [RP2350](rp2350.md),
   [nRF52840](nrf52840.md) and [hardware acceleration](hardware-acceleration.md) cover adapter selection,
   fallback and consumer responsibilities.
+
+## Checksums
+
+[MD5 download checksums](md5.md) cover legacy published digests such as the TWIC CCL one.
 
 ## Selecting code
 

@@ -685,11 +685,14 @@ Some card protocols send data this way. The IV, chaining, length and failure rul
 Both are off by default. `TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds `<tiny_crypto/blowfish.h>` for
 reading existing data: single blocks and unpadded CBC decryption with a 1 to 56 byte key. Its
 `struct TC_Blowfish_ctx` takes about 4 KiB. S-box lookups depend on secret data, so run time can
-leak it through a data cache.
+leak it through a data cache. Padding stays in the CBC output. Check a MAC over the ciphertext
+before you use the plaintext. The 64-bit block limits how much data one key can protect, so use AES
+for new data.
 
 `TINY_CRYPTO_ENABLE_LRP=ON` (with AES) adds `<tiny_crypto/lrp.h>`, the NXP AN12304 primitives of
 NTAG 424 DNA and DESFire EV3: evaluation, LRICB over whole blocks and a 16-byte CMAC. The caller
-allocates counters, pads and truncates tags. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
+supplies counters, padding, message framing and tag truncation. Never reuse a counter value
+under one key. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
 a counter passes 2^32 - 1.
 
 Wipe each context with `TC_Blowfish_clear` or `TC_LRP_clear`. The headers give each failure state.
@@ -787,22 +790,6 @@ int main(void)
     return 0;
 }
 ```
-
-## Blowfish
-
-Enable `TINY_CRYPTO_ENABLE_BLOWFISH=ON` and include `<tiny_crypto/blowfish.h>` to read existing
-data. Set the key with `TC_Blowfish_init`, decrypt whole blocks with `TC_Blowfish_CBC_decrypt`, then
-wipe the context with `TC_Blowfish_clear`. Padding stays in the output. Check a MAC over the
-ciphertext before you use the plaintext. The S-box lookups can leak key data through a cache, and
-the 64-bit block limits how much data one key can protect. Use AES for new data.
-
-## NXP LRP
-
-Enable `TINY_CRYPTO_ENABLE_LRP=ON` and include `<tiny_crypto/lrp.h>` for NTAG 424 DNA and DESFire
-EV3 secure messaging. `TC_LRP_init` selects an updated key, `TC_LRP_LRICB_crypt` encrypts or
-decrypts whole blocks and `TC_LRP_CMAC` computes the full 16-byte tag. The caller supplies padding,
-message framing, tag truncation and the counter. Never reuse a counter value under one key. Wipe
-the context with `TC_LRP_clear` when you finish.
 
 ## Complete workflows
 

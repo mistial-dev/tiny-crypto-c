@@ -17,33 +17,8 @@ To load a shared host library instead, use the [Rust host ABI](ffi.md#rust-host-
 
 ## Quick start
 
-Install Rust 1.85 or newer, CMake 3.24 or newer, a C compiler, and libclang.
-Cargo builds the C archive and runs bindgen. Set `LIBCLANG_PATH` if bindgen
-cannot find the shared library. [Bindgen setup](https://rust-lang.github.io/rust-bindgen/requirements.html)
-
-In a Cargo application beside your `tiny-crypto-c` checkout, add the safe crate
-with SHA-256 enabled.
-
-```sh
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features sha256
-```
-
-Save this as `src/main.rs` and run `cargo run`.
-
-```rust
-use tiny_crypto_rust::{hash::Sha256, Error};
-
-fn main() -> Result<(), Error> {
-    let digest = Sha256::digest(b"abc")?;
-    for byte in digest {
-        print!("{byte:02x}");
-    }
-    println!();
-    Ok(())
-}
-```
-
-Expected output is `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
+Follow the [safe crate quick start](../bindings/rust/README.md#quick-start). It covers the toolchain,
+`cargo add` and a SHA-256 program.
 
 ## Find the operation you need
 
