@@ -171,7 +171,7 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
       result = tc_der_uint32_contents(element.value, &length);
       if (result != TC_TLV_OK)
         return result;
-      out->path_len = length;
+      out->path_len = tc_x509_anchor_path_len(length);
       out->has_path_len = 1;
       out->replaced_controls |= TC_X509_ANCHOR_REPLACED_PATH_LEN;
       break;
