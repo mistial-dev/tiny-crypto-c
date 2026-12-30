@@ -445,26 +445,52 @@ static TC_TLV_result read_envelope(TC_bytes encoded, const TC_TLV_limits* limits
   return TC_TLV_OK;
 }
 
+static TC_TLV_result open_single_response(TC_bytes encoded, const TC_TLV_limits* limits,
+                                          TC_TLV_reader* reader, TC_bytes* cert_id)
+{
+  TC_TLV_element field;
+  if (sequence(encoded, limits, reader) != TC_TLV_OK ||
+      tc_pki_field(reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  *cert_id = field.encoded;
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result read_optional_extensions(TC_TLV_reader* reader, int* has_extensions,
+                                              TC_bytes* ext_value)
+{
+  *has_extensions = 0;
+  *ext_value = (TC_bytes){NULL, 0};
+  if (tc_pki_end(reader))
+    return TC_TLV_OK;
+  TC_TLV_element field;
+  if (tc_pki_field(reader, 0xa1, &field) != TC_TLV_OK || !tc_pki_end(reader))
+    return TC_TLV_INVALID;
+  *has_extensions = 1;
+  *ext_value = field.value;
+  return TC_TLV_OK;
+}
+
 #if TC_ENABLE_X509_OCSP_READ
 static TC_TLV_result read_single_syntax(TC_bytes encoded, const TC_TLV_limits* limits)
 {
   TC_TLV_reader reader;
-  TC_TLV_element field;
+  TC_bytes cert_id, ext_value;
   ocsp_cert_id id;
   ocsp_cert_status cert_status;
   ocsp_single_times times;
-  if (sequence(encoded, limits, &reader) != TC_TLV_OK ||
-      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK ||
-      read_cert_id(field.encoded, limits, &id) != TC_TLV_OK)
+  int has_extensions;
+  if (open_single_response(encoded, limits, &reader, &cert_id) != TC_TLV_OK ||
+      read_cert_id(cert_id, limits, &id) != TC_TLV_OK)
     return TC_TLV_INVALID;
   TC_TLV_result status = read_single_status(&reader, limits, &times, &cert_status);
   if (status != TC_TLV_OK)
     return status;
-  if (!tc_pki_end(&reader)) {
+  if (read_optional_extensions(&reader, &has_extensions, &ext_value) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  if (has_extensions) {
     TC_TLV_element extensions;
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK ||
-        read_extensions(field.value, limits, &extensions) != TC_TLV_OK ||
-        !extensions.value.length || !tc_pki_end(&reader))
+    if (read_extensions(ext_value, limits, &extensions) != TC_TLV_OK || !extensions.value.length)
       return TC_TLV_INVALID;
   }
   return TC_TLV_OK;
@@ -498,11 +524,13 @@ static TC_TLV_result read_basic_syntax(TC_bytes encoded, const TC_TLV_limits* li
     return status;
   if (!out->response_count)
     return TC_TLV_INVALID;
-  if (!tc_pki_end(&data)) {
+  int has_extensions;
+  TC_bytes ext_value;
+  if (read_optional_extensions(&data, &has_extensions, &ext_value) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  if (has_extensions) {
     TC_TLV_element extensions;
-    if (tc_pki_field(&data, 0xa1, &field) != TC_TLV_OK ||
-        read_extensions(field.value, limits, &extensions) != TC_TLV_OK ||
-        !extensions.value.length || !tc_pki_end(&data))
+    if (read_extensions(ext_value, limits, &extensions) != TC_TLV_OK || !extensions.value.length)
       return TC_TLV_INVALID;
     out->extensions = extensions.encoded;
   }
@@ -729,14 +757,14 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
                                      ocsp_response* parsed)
 {
   TC_TLV_reader reader;
-  TC_TLV_element field;
+  TC_bytes cert_id, ext_value;
   ocsp_single_times result = {0};
   ocsp_cert_status cert_status;
-  int matched;
-  TC_TLV_result status = sequence(encoded, request->parsing, &reader);
-  if (status != TC_TLV_OK || tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
-    return TC_TLV_INVALID;
-  status = cert_id_matches(field.encoded, target, request, work, &matched);
+  int matched, has_extensions;
+  TC_TLV_result status = open_single_response(encoded, request->parsing, &reader, &cert_id);
+  if (status != TC_TLV_OK)
+    return status;
+  status = cert_id_matches(cert_id, target, request, work, &matched);
   if (status == TC_TLV_UNSUPPORTED) {
     /* Another entry can name the target under a supported hash. */
     parsed->unsupported_id = 1;
@@ -746,16 +774,15 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   status = read_single_status(&reader, request->parsing, &result, &cert_status);
   if (status != TC_TLV_OK)
     return status;
-  if (!tc_pki_end(&reader)) {
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+  status = read_optional_extensions(&reader, &has_extensions, &ext_value);
+  if (status != TC_TLV_OK)
+    return status;
+  if (has_extensions) {
     ocsp_extensions single = {request->parsing, 0, 0, {NULL, 0}};
-    status = extensions(field.value, request, workspace, work, &single);
+    status = extensions(ext_value, request, workspace, work, &single);
     if (status != TC_TLV_OK)
       return status;
   }
-  if (!tc_pki_end(&reader))
-    return TC_TLV_INVALID;
   return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
@@ -788,17 +815,20 @@ static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_targ
     return TC_TLV_INVALID;
   if (!parsed->matched)
     return parsed->unsupported_id ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
-  if (!tc_pki_end(&reader)) {
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+  int has_extensions;
+  TC_bytes ext_value;
+  status = read_optional_extensions(&reader, &has_extensions, &ext_value);
+  if (status != TC_TLV_OK)
+    return status;
+  if (has_extensions) {
     ocsp_extensions response = {request->parsing, 1, 0, {NULL, 0}};
-    status = extensions(field.value, request, workspace, work, &response);
+    status = extensions(ext_value, request, workspace, work, &response);
     if (status != TC_TLV_OK)
       return status;
     parsed->nonce = response.nonce;
     parsed->nonce_present = response.nonce_present;
   }
-  return tc_pki_end(&reader) ? TC_TLV_OK : TC_TLV_INVALID;
+  return TC_TLV_OK;
 }
 
 static TC_TLV_result basic_response(TC_bytes encoded, const ocsp_target* target,
