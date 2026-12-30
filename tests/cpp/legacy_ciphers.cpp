@@ -79,8 +79,11 @@ TEST_CASE("LRP AN12304 eval and LRICB known answers")
   std::memcpy(output, plaintext, sizeof output);
   REQUIRE(lrp.crypt(0x9036ffffu, false, {output, sizeof output}) == TC_OK);
   CHECK(std::memcmp(output, ciphertext, sizeof output) == 0);
-  CHECK(lrp.crypt(UINT32_MAX, true, {output, sizeof output}) == TC_RESULT_LIMIT);
-  CHECK(std::memcmp(output, ciphertext, sizeof output) == 0);
+  /* The second block would need a counter above 2^32 - 1. */
+  uint8_t blocks[32] = {};
+  const uint8_t unchanged[32] = {};
+  CHECK(lrp.crypt(UINT32_MAX, true, {blocks, sizeof blocks}) == TC_RESULT_LIMIT);
+  CHECK(std::memcmp(blocks, unchanged, sizeof blocks) == 0);
   REQUIRE(lrp.crypt(0x9036ffffu, true, {output, sizeof output}) == TC_OK);
   CHECK(std::memcmp(output, plaintext, sizeof output) == 0);
 }
