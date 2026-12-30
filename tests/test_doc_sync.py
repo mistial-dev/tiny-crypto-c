@@ -320,6 +320,7 @@ def configuration_option_rows():
 # Only the relevant migration guide can name each retired identifier.
 RETIRED_IDENTIFIERS = {
     "migration-2.0.md": {"TC_PIV_CMS_BIOMETRIC_LEGACY", "TC_CHUID_PROFILE_LEGACY_KEY_MAP"},
+    "migration-4.1.md": {"TC_PIV_catalog_at", "TC_PIV_catalog_find"},
 }
 
 

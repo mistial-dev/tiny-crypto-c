@@ -158,14 +158,14 @@ aes_block = true
 sha256 = true
 ```
 
-| Key                              | Provider macro                                             |
-| -------------------------------- | ---------------------------------------------------------- |
+| Key                              | Provider macro                                                     |
+| -------------------------------- | ------------------------------------------------------------------ |
 | `aes_block`, `aes_decrypt_block` | `define_aes_block_provider!`, `define_aes_decrypt_block_provider!` |
 | `aes_cbc_encrypt`, `aes_cbc_mac` | `define_aes_cbc_encrypt_provider!`, `define_aes_cbc_mac_provider!` |
-| `aes_ccm`                        | `define_aes_ccm_provider!`                                 |
-| `sha256`, `sha512`               | `define_sha256_provider!`, `define_sha512_provider!`       |
-| `hmac_sha256`, `hmac_sha512`     | `define_hmac_sha256_provider!`, `define_hmac_sha512_provider!` |
-| `ecdh`, `ecdsa_verify`           | `define_ecdh_provider!`, `define_ecdsa_verify_provider!`   |
+| `aes_ccm`                        | `define_aes_ccm_provider!`                                         |
+| `sha256`, `sha512`               | `define_sha256_provider!`, `define_sha512_provider!`               |
+| `hmac_sha256`, `hmac_sha512`     | `define_hmac_sha256_provider!`, `define_hmac_sha512_provider!`     |
+| `ecdh`, `ecdsa_verify`           | `define_ecdh_provider!`, `define_ecdsa_verify_provider!`           |
 
 Both `tiny_crypto_rust` and `tiny_crypto_c_sys` export the macros. The function
 signatures are in their reference documentation, and the
@@ -1206,7 +1206,8 @@ applicable revocation policy before relying on the certificate.
 
 With `x509-certificate-read`, add only the checks you use.
 
-- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive and the answer is a `Verdict`.
+- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive and the answer
+  is a `Verdict`.
 - `x509-name-equal` and `x509-signature-certificate` enable `x509::check_issuer`.
   Pass the issuer's complete DER Name, public key and a verifier closure. The
   name comparison and signature share a `SignatureBudget`. A name mismatch

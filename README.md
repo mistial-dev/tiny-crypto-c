@@ -143,7 +143,8 @@ Python package and .NET assembly share one release version. The host ABI has its
 which the shared library name carries.
 
 Version 4.1.0 is in development. The [changelog](CHANGELOG.md) lists each change that can affect
-your code. [Migrating to 4.0](docs/migration-4.0.md) covers the move from 3.x. For 2.x upgrades,
+your code. [Migrating to 4.1](docs/migration-4.1.md) covers the move from 4.0, and
+[Migrating to 4.0](docs/migration-4.0.md) the move from 3.x. For 2.x upgrades,
 [rebuild consumers](docs/migration-3.0.md) and review
 [CMS envelope defaults](docs/migration-3.0.md#update-cms-envelope-settings) and
 [DES performance](docs/migration-3.0.md#check-des-and-triple-des-performance).
