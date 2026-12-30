@@ -152,7 +152,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
     let request = job.ocsp_request(
         &card,
         &issuer,
-        policy.limits,
+        &mut policy.limits,
         super::host::hashing::Algorithm::Sha256,
         &[],
     );

@@ -3379,7 +3379,7 @@ fn check_identity(full: bool) {
 
 fn check_lds(full: bool) {
     use parse::ParseLimits;
-    let limits = ParseLimits {
+    let mut limits = ParseLimits {
         max_input: 512,
         max_value: 512,
         max_elements: 100,
@@ -3389,34 +3389,47 @@ fn check_lds(full: bool) {
     let der = decode_hex("3060020100300b0609608648016503040201304e30250201010420ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad30250201100420e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     if !full {
         assert_eq!(
-            lds::read(&der, limits).unwrap_err(),
+            lds::read(&der, &mut limits).unwrap_err(),
             lds::Error(TC_FFI_UNSUPPORTED)
         );
         return;
     }
-    let parsed = lds::read(&der, limits).unwrap();
+    // One budget bounds a series of calls.
+    let mut budget = limits;
+    let before = budget.work;
+    lds::read(&der, &mut budget).unwrap();
+    let cost = before - budget.work;
+    assert!(cost > 0);
+    budget.work = cost;
+    lds::read(&der, &mut budget).unwrap();
+    assert_eq!(budget.work, 0);
+    assert_eq!(
+        lds::read(&der, &mut budget).unwrap_err(),
+        lds::Error(TC_FFI_LIMIT)
+    );
+    let parsed = lds::read(&der, &mut limits).unwrap();
     assert_eq!(parsed.version, 0);
     assert_eq!(parsed.lds_version, None);
     assert_eq!(parsed.unicode_version, None);
     let mut version_one = vec![0x30, 0x70, 2, 1, 1];
     version_one.extend_from_slice(&der[5..]);
     version_one.extend_from_slice(b"0\x0e\x13\x040108\x13\x06040000");
-    let metadata = lds::read(&version_one, limits).unwrap();
+    let metadata = lds::read(&version_one, &mut limits).unwrap();
     assert_eq!(metadata.version, 1);
     assert_eq!(metadata.lds_version, Some(&b"0108"[..]));
     assert_eq!(metadata.unicode_version, Some(&b"040000"[..]));
     assert_eq!(parsed.algorithm, TC_FFI_SHA256);
     assert_eq!(parsed.groups, 0x8001);
     assert_eq!(parsed.hashes, &der[18..]);
-    assert_eq!(lds::hash(&der, 1, limits), Ok(Some(&der[27..59])));
-    assert_eq!(lds::check(&der, 1, &[b"abc"], limits), Ok(Some(true)));
-    assert_eq!(parsed.hash(1, limits), Ok(Some(&der[27..59])));
-    assert_eq!(parsed.hash(2, limits), Ok(None));
-    assert_eq!(parsed.check(1, &[b"a", b"bc"], limits), Ok(Some(true)));
-    assert_eq!(parsed.check(1, &[b"bc", b"a"], limits), Ok(Some(false)));
-    assert_eq!(parsed.check(16, &[], limits), Ok(Some(true)));
-    assert_eq!(parsed.check(2, &[], limits), Ok(None));
-    assert_eq!(parsed.hash(17, limits), Err(lds::Error(TC_FFI_ARGUMENT)));
+    assert_eq!(lds::hash(&der, 1, &mut limits), Ok(Some(&der[27..59])));
+    assert_eq!(lds::check(&der, 1, &[b"abc"], &mut limits), Ok(Some(true)));
+    assert_eq!(parsed.hash(1, &mut limits), Ok(Some(&der[27..59])));
+    assert_eq!(parsed.hash(2, &mut limits), Ok(None));
+    assert_eq!(parsed.check(1, &[b"a", b"bc"], &mut limits), Ok(Some(true)));
+    assert_eq!(parsed.check(1, &[b"bc", b"a"], &mut limits), Ok(Some(false)));
+    assert_eq!(parsed.check(16, &[], &mut limits), Ok(Some(true)));
+    assert_eq!(parsed.check(2, &[], &mut limits), Ok(None));
+    assert_eq!(parsed.hash(17, &mut limits), Err(lds::Error(TC_FFI_ARGUMENT)));
     // Check raw ABI failure atomicity beyond the safe wrappers.
     let mut remaining = 10000usize;
     let mut range = [usize::MAX; 2];
@@ -3469,11 +3482,11 @@ fn check_lds(full: bool) {
     .concat();
     let mut buf = [0; 98];
     assert_eq!(
-        lds::read_content(&octets, &mut buf[..97], limits).unwrap_err(),
+        lds::read_content(&octets, &mut buf[..97], &mut limits).unwrap_err(),
         lds::Error(TC_FFI_LIMIT)
     );
     assert_eq!(
-        lds::read_content(&octets, &mut buf, limits)
+        lds::read_content(&octets, &mut buf, &mut limits)
             .unwrap()
             .encoded,
         der
@@ -3885,7 +3898,7 @@ fn check_cms_signer_rules(base: &Path) {
         .validate_cms(&read("algorithm-mismatch.p7s"), &request)
         .is_err());
 
-    let limits = parse::ParseLimits {
+    let mut limits = parse::ParseLimits {
         max_input: 8192,
         max_value: 8192,
         max_elements: 256,
@@ -3894,11 +3907,11 @@ fn check_cms_signer_rules(base: &Path) {
     };
     let encoded = read("bound.signer");
     let signer = cms::Encoding::Der
-        .read_signer_info(&encoded, limits)
+        .read_signer_info(&encoded, &mut limits)
         .unwrap();
     let signing_certificate = read("signing.cer");
     let other = read("key-agreement.cer");
-    let verify = |certificate, unchecked| {
+    let mut verify = |certificate, unchecked| {
         signer.verify(
             &read("signer.spki"),
             cms::Input::Raw(b"signer rules"),
@@ -3910,7 +3923,7 @@ fn check_cms_signer_rules(base: &Path) {
                 signer_certificate: certificate,
                 allow_unchecked_signing_certificate: unchecked,
             },
-            limits,
+            &mut limits,
         )
     };
     assert!(verify(Some(&signing_certificate[..]), false).is_ok());
@@ -4258,14 +4271,14 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             responses: &responses,
         };
         let mut out = [0; 1024];
-        let limits = parse::ParseLimits {
+        let mut limits = parse::ParseLimits {
             max_input: 65536,
             max_value: 65536,
             max_depth: 32,
             max_elements: 1024,
             work: 1_000_000,
         };
-        let targets = inventory.crl_targets(limits, false, &mut out).unwrap();
+        let targets = inventory.crl_targets(&mut limits, false, &mut out).unwrap();
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].serial, &[1]);
         let required = [Requirement {
@@ -4345,7 +4358,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
     }
     check_piv_inventory(base, &trust);
     let signed = chuid.signature.unwrap();
-    let cms_limits = parse::ParseLimits {
+    let mut cms_limits = parse::ParseLimits {
         max_input: 65536,
         max_value: 65536,
         max_elements: 1024,
@@ -4366,7 +4379,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
                 chuid.fascn.try_into().unwrap(),
                 chuid.card_uuid.try_into().unwrap(),
             )),
-            cms_limits,
+            &mut cms_limits,
         )
         .unwrap();
     let selected = cms::Encoding::Der
@@ -4375,7 +4388,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             cms::PivCmsKind::Security,
             policy,
             None,
-            cms_limits,
+            &mut cms_limits,
         )
         .unwrap();
     let verification = cms::Verification {
@@ -4388,7 +4401,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
     };
     let spki = &signer[143..437];
     let digest = selected.attributes.message_digest;
-    let limits = parse::ParseLimits {
+    let mut limits = parse::ParseLimits {
         work: 200_000_000,
         ..cms_limits
     };
@@ -4398,17 +4411,17 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             spki,
             cms::Input::Octets(selected.envelope.content.unwrap()),
             &verification,
-            limits,
+            &mut limits,
         )
         .unwrap();
     selected
         .signer
-        .verify(spki, cms::Input::Digest(digest), &verification, limits)
+        .verify(spki, cms::Input::Digest(digest), &verification, &mut limits)
         .unwrap();
     assert_eq!(
         selected
             .signer
-            .verify(spki, cms::Input::Raw(b"bad"), &verification, limits),
+            .verify(spki, cms::Input::Raw(b"bad"), &verification, &mut limits),
         Err(parse::Error(TC_FFI_INVALID))
     );
     let envelope = trust
@@ -4437,7 +4450,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         &object.signer.signed_attributes.unwrap()[1..]
     );
     assert!(cms::Encoding::Der
-        .read_piv(signed, cms::PivCmsKind::Security, policy, None, cms_limits)
+        .read_piv(signed, cms::PivCmsKind::Security, policy, None, &mut cms_limits)
         .is_err());
     assert!(
         trust
@@ -4653,7 +4666,7 @@ fn check_cms(full: bool) {
         Encoding::{Ber, Der},
         Error, SignerSlot,
     };
-    let limits = parse::ParseLimits {
+    let mut limits = parse::ParseLimits {
         max_input: 256,
         max_value: 256,
         max_elements: 64,
@@ -4669,20 +4682,20 @@ fn check_cms(full: bool) {
     let mut slots = [SignerSlot::EMPTY; 2];
     if !full {
         assert_eq!(
-            Der.read_signed_data(&data, limits).err(),
+            Der.read_signed_data(&data, &mut limits).err(),
             Some(Error(TC_FFI_UNSUPPORTED))
         );
         assert_eq!(
-            Der.read_signer_info(&data, limits).err(),
+            Der.read_signer_info(&data, &mut limits).err(),
             Some(Error(TC_FFI_UNSUPPORTED))
         );
         assert_eq!(
-            Der.read_signers(&data, limits, &mut slots).err(),
+            Der.read_signers(&data, &mut limits, &mut slots).err(),
             Some(Error(TC_FFI_UNSUPPORTED))
         );
         return;
     }
-    let envelope = Der.read_signed_data(&data, limits).unwrap();
+    let envelope = Der.read_signed_data(&data, &mut limits).unwrap();
     assert_eq!(envelope.version, 3);
     assert!(std::ptr::eq(envelope.content.unwrap(), &data[43..48]));
     assert_eq!(envelope.content.unwrap(), b"\x04\x03abc");
@@ -4690,19 +4703,19 @@ fn check_cms(full: bool) {
     assert_eq!(envelope.digest_algorithms, &data[20..28]);
     assert!(envelope.certificates.is_none() && envelope.revocations.is_none());
     let mut all = Ber
-        .read_signers(envelope.signers, limits, &mut slots)
+        .read_signers(envelope.signers, &mut limits, &mut slots)
         .unwrap();
     assert_eq!(all.len(), 2);
     let first = all.next().unwrap().unwrap();
     assert_eq!(first.subject_key_id, Some(&[128, 1, 1][..]));
     assert_eq!(first.digest_algorithm.oid, &[42, 3]);
     assert_eq!(first.signature_algorithm.parameters, None);
-    assert_eq!(first, Der.read_signer_info(first.encoded, limits).unwrap());
+    assert_eq!(first, Der.read_signer_info(first.encoded, &mut limits).unwrap());
     assert_eq!(all.next().unwrap().unwrap().signature, &[4, 1, 2]);
     assert!(all.next().is_none());
     drop(all);
     assert_eq!(
-        Der.read_signers(envelope.signers, limits, &mut slots[..1])
+        Der.read_signers(envelope.signers, &mut limits, &mut slots[..1])
             .err(),
         Some(Error(TC_FFI_LIMIT))
     );
@@ -4778,7 +4791,7 @@ fn check_cms(full: bool) {
     }
 }
 
-fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
+fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
     use cms::{
         content_digest, read_signed_attributes, AttributeEncoding, AttributeOids, AttributePolicy,
         DigestAlgorithm::Sha256, Error, OtherAttributes, SigningTime,
@@ -4809,27 +4822,27 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
     check_cms_raw(full, limits);
     if !full {
         assert_eq!(
-            read_signed_attributes(&data, policy, limits),
+            read_signed_attributes(&data, policy, &mut limits),
             Err(Error(TC_FFI_UNSUPPORTED))
         );
         assert_eq!(
-            content_digest(encoded, Sha256, limits, &mut output),
+            content_digest(encoded, Sha256, &mut limits, &mut output),
             Err(Error(TC_FFI_UNSUPPORTED))
         );
         assert_eq!(output, [0xa5; TC_FFI_CMS_MAX_DIGEST as usize]);
         return;
     }
 
-    let envelope = cms::Encoding::Der.read_signed_data(&data, limits).unwrap();
+    let envelope = cms::Encoding::Der.read_signed_data(&data, &mut limits).unwrap();
     let mut slots = [cms::SignerSlot::EMPTY];
     let signer = cms::Encoding::Der
-        .read_signers(envelope.signers, limits, &mut slots)
+        .read_signers(envelope.signers, &mut limits, &mut slots)
         .unwrap()
         .next()
         .unwrap()
         .unwrap();
     let algorithm = envelope
-        .check_digest_algorithm(&signer.digest_algorithm, limits)
+        .check_digest_algorithm(&signer.digest_algorithm, &mut limits)
         .unwrap();
     assert_eq!(algorithm, Sha256);
     let absent = cms::Algorithm {
@@ -4837,11 +4850,11 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         parameters: None,
     };
     assert_eq!(
-        envelope.check_digest_algorithm(&absent, limits),
+        envelope.check_digest_algorithm(&absent, &mut limits),
         Err(Error(TC_FFI_INVALID))
     );
     let original = signer.signed_attributes.unwrap();
-    let attrs = read_signed_attributes(original, policy, limits).unwrap();
+    let attrs = read_signed_attributes(original, policy, &mut limits).unwrap();
     assert_eq!(
         attrs.signing_time,
         Some(SigningTime {
@@ -4860,23 +4873,23 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
     assert!(attrs.smime_capabilities.is_none() && attrs.signer_name.is_none());
     assert!(attrs.entry_uuid_octets.is_none() && attrs.fascn.is_none());
 
-    let short = parse::ParseLimits { work: 0, ..limits };
+    let mut short = parse::ParseLimits { work: 0, ..limits };
     let limit = Error(TC_FFI_LIMIT);
     assert_eq!(
-        envelope.check_digest_algorithm(&signer.digest_algorithm, short),
+        envelope.check_digest_algorithm(&signer.digest_algorithm, &mut short),
         Err(limit)
     );
-    assert_eq!(read_signed_attributes(original, policy, short), Err(limit));
+    assert_eq!(read_signed_attributes(original, policy, &mut short), Err(limit));
     assert_eq!(
-        content_digest(encoded, algorithm, short, &mut output),
-        Err(limit)
-    );
-    assert_eq!(
-        content_digest(encoded, algorithm, limits, &mut output[..31]),
+        content_digest(encoded, algorithm, &mut short, &mut output),
         Err(limit)
     );
     assert_eq!(
-        content_digest(b"\x02\x01\x01", algorithm, limits, &mut output),
+        content_digest(encoded, algorithm, &mut limits, &mut output[..31]),
+        Err(limit)
+    );
+    assert_eq!(
+        content_digest(b"\x02\x01\x01", algorithm, &mut limits, &mut output),
         Err(Error(TC_FFI_INVALID))
     );
     assert_eq!(output, [0xa5; TC_FFI_CMS_MAX_DIGEST as usize]);
@@ -4884,7 +4897,7 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         envelope.content.unwrap(),
         &decode_hex("2480040161040262630000"),
     ] {
-        let digest = content_digest(octets, algorithm, limits, &mut output).unwrap();
+        let digest = content_digest(octets, algorithm, &mut limits, &mut output).unwrap();
         assert_eq!(digest, decode_hex(SHA256_ABC));
         assert_eq!(
             attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut {
@@ -4919,14 +4932,14 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
     // member order only under the explicitly chosen compatibility policy.
     let unsorted = [&b"\xa0\x81\x4b"[..], &original[58..], &original[2..28]].concat();
     assert_eq!(
-        read_signed_attributes(&unsorted, policy, limits),
+        read_signed_attributes(&unsorted, policy, &mut limits),
         Err(Error(TC_FFI_INVALID))
     );
     let ber = AttributePolicy {
         encoding: AttributeEncoding::BerDefiniteOrder,
         ..policy
     };
-    let attrs = read_signed_attributes(&unsorted, ber, limits).unwrap();
+    let attrs = read_signed_attributes(&unsorted, ber, &mut limits).unwrap();
     assert!(attrs.signing_time.is_none());
     assert!(std::ptr::eq(attrs.signature_input[1], &unsorted[1..]));
 
@@ -4952,7 +4965,7 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         ..policy
     };
     assert_eq!(
-        read_signed_attributes(&tagged, piv, limits),
+        read_signed_attributes(&tagged, piv, &mut limits),
         Err(Error(TC_FFI_UNSUPPORTED))
     );
     let both = AttributePolicy {
@@ -4960,7 +4973,7 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         other_attributes: OtherAttributes::SkipListed,
         ..policy
     };
-    let parsed = read_signed_attributes(&tagged, both, limits).unwrap();
+    let parsed = read_signed_attributes(&tagged, both, &mut limits).unwrap();
     assert!(std::ptr::eq(
         parsed.smime_capabilities.unwrap(),
         &tagged[18..20]

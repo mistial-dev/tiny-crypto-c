@@ -351,11 +351,11 @@ impl Workspace {
         &mut self,
         certificate: &[u8],
         issuer: &[u8],
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
         hash: super::hashing::Algorithm,
         nonce: &[u8],
     ) -> Result<Vec<u8>, Error> {
-        let encode = |buf: &mut [u8], length: &mut usize| {
+        let mut encode = |buf: &mut [u8], length: &mut usize| {
             // SAFETY: Inputs are borrowed throughout. The output and length are exclusive.
             unsafe {
                 ffi::TC_FFI_x509_ocsp_request_encode(
@@ -365,7 +365,7 @@ impl Workspace {
                     span(issuer),
                     span(nonce),
                     limits.native(),
-                    limits.work,
+                    &mut limits.work,
                     workspace(buf),
                     length,
                 )

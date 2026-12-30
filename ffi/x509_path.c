@@ -325,7 +325,7 @@ static int32_t ocsp_issuer(const TC_FFI_workspace* job, TC_bytes der, const TC_T
 int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(const TC_FFI_workspace* job, uint32_t hash,
                                                     TC_FFI_bytes certificate, TC_FFI_bytes issuer,
                                                     TC_FFI_bytes nonce, TC_FFI_limits limits,
-                                                    size_t work, TC_FFI_workspace encoded,
+                                                    size_t* work, TC_FFI_workspace encoded,
                                                     size_t* length)
 {
 #if HOST_OCSP_ENCODER
@@ -333,16 +333,17 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(const TC_FFI_workspace* job,
     return TC_FFI_ARGUMENT;
   const TC_bytes writes[] = {{job->data, job->capacity},
                              {encoded.data, encoded.capacity},
-                             {(const uint8_t*)length, sizeof *length}};
+                             {(const uint8_t*)length, sizeof *length},
+                             {(const uint8_t*)work, sizeof *work}};
   const TC_bytes reads[] = {{(const uint8_t*)job, sizeof *job},
                             ffi_bytes(certificate),
                             ffi_bytes(issuer),
                             ffi_bytes(nonce)};
-  if (!tc_internal_writes_disjoint(writes, 3, reads, 4))
+  if (!work || !tc_internal_writes_disjoint(writes, 4, reads, 4))
     return TC_FFI_ARGUMENT;
   const TC_TLV_limits bounds = ffi_limits(limits);
   TC_X509_trust_anchor anchor;
-  int32_t status = ocsp_issuer(job, reads[2], &bounds, &work, &anchor);
+  int32_t status = ocsp_issuer(job, reads[2], &bounds, work, &anchor);
   if (status != TC_FFI_OK) {
     if (status != TC_FFI_ARGUMENT)
       *length = 0;
@@ -351,8 +352,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(const TC_FFI_workspace* job,
   const path_state* state = job->data;
   const TC_X509_ocsp_encode_request request = {reads[1], &anchor, ffi_sha_algorithm(hash), reads[3],
                                                &bounds};
-  return ffi_result(TC_X509_ocsp_request_encode(&request, &state->validation, &work,
-                                                ffi_buffer(encoded), length));
+  return ffi_result(
+      TC_X509_ocsp_request_encode(&request, &state->validation, work, ffi_buffer(encoded), length));
 #else
   (void)job;
   (void)hash;

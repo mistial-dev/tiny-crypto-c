@@ -715,8 +715,9 @@ Invalid arguments raise `ArgumentException`. Profile and output capacity limits 
 
 Pass an explicit `ParseLimits` budget for input bytes, value bytes, elements,
 constructed depth and work. The host supplies 32 nesting frames. The raw ABI
-decrements the caller's work counter. Managed clients and Rust start each call
-with the specified budget. Treat exhausted work or storage as an incomplete check.
+decrements the caller's work counter. The Rust calls that take
+`&mut ParseLimits` charge its `work`, so one value bounds a series of calls.
+Python and .NET calls start with the specified budget. Treat exhausted work or storage as an incomplete check.
 
 `TC_FFI_lds_read` accepts a DER LDSSecurityObject or the complete CMS eContent
 OCTET STRING. A fragmented BER wrapper requires scratch storage to join the
@@ -1285,7 +1286,8 @@ order. Reserve 24 `size_t` entries per signer. A short array returns
 `TC_FFI_LIMIT`. Use the count and rows only on success. The C header lists
 the offset and length pairs. Absent fields have offset `SIZE_MAX` and length
 zero. The native readers charge the supplied work counter and use up to
-32 frames. Each managed call starts with its own `ParseLimits` budget.
+32 frames. Each Python and .NET call starts with its own `ParseLimits` budget.
+The Rust calls charge the `&mut ParseLimits` you pass.
 
 - Python returns views of immutable `bytes`. Call
   `cms = crypto.cms_signed_data(bytes(security.cms), limits)`, then

@@ -392,7 +392,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check(
 int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t profile,
                                                 uint32_t include_retired, const uint16_t* responses,
                                                 const TC_FFI_bytes* data, size_t count,
-                                                TC_FFI_limits limits, size_t work,
+                                                TC_FFI_limits limits, size_t* work,
                                                 TC_FFI_workspace scratch, TC_FFI_workspace output,
                                                 size_t* layout, size_t capacity)
 {
@@ -404,6 +404,17 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
                                           writes, layout, capacity);
   if (status != TC_FFI_OK)
     return status;
+  const TC_bytes counter = {(const uint8_t*)work, sizeof *work};
+  const TC_bytes arrays[] = {{(const uint8_t*)responses, count * 2 * sizeof *responses},
+                             {(const uint8_t*)data, count * sizeof *data}};
+  if (!work || !tc_internal_writes_disjoint(&counter, 1, writes, 3) ||
+      !tc_internal_writes_disjoint(&counter, 1, arrays, 2))
+    return TC_FFI_ARGUMENT;
+  for (size_t i = 0; i < count; ++i) {
+    const TC_bytes bytes = ffi_bytes(data[i]);
+    if (!tc_internal_writes_disjoint(&counter, 1, &bytes, 1))
+      return TC_FFI_ARGUMENT;
+  }
   inventory_storage* storage = scratch.data;
   TC_PIV_inventory inventory = {0};
   TC_result result = inventory_read(&inventory, storage->objects, application,
@@ -418,7 +429,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
                                              storage->operation.crl.oids,
                                              FFI_CERTIFICATE_MAX_OIDS};
     workspace->include_retired = (uint8_t)include_retired;
-    result = TC_PIV_card_crl_targets(&inventory, &bounds, workspace, &work, targets,
+    result = TC_PIV_card_crl_targets(&inventory, &bounds, workspace, work, targets,
                                      TC_FFI_PIV_TARGETS_MAX, &found);
   }
   if (result == TC_PIV_OK && capacity < 2 + 4 * found)
@@ -433,7 +444,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
   }
   if (result == TC_PIV_OK) {
     layout[0] = found;
-    layout[1] = work;
+    layout[1] = *work;
     size_t offset = 0;
     for (size_t i = 0; i < found; ++i) {
       const TC_bytes fields[] = {targets[i].serial, targets[i].issuer};

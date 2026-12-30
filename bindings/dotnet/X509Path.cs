@@ -284,8 +284,9 @@ public sealed unsafe class PathWorkspace : IDisposable
             var root = new NativeBytes(signer, issuer.Length);
             var challenge = new NativeBytes(random, nonce.Length);
             nuint length = 0;
+            nuint work = limits.Work;
             int status = NativeCrypto.TC_FFI_x509_ocsp_request_encode(&job, hash, target, root,
-                challenge, limits.Native, limits.Work, default, &length);
+                challenge, limits.Native, &work, default, &length);
             if (status != FfiStatus.Limit || length == 0)
             {
                 FfiStatus.CheckEncoding(status, "OCSP request");
@@ -294,7 +295,7 @@ public sealed unsafe class PathWorkspace : IDisposable
             var result = new byte[checked((int)length)];
             fixed (byte* dest = result)
                 FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_x509_ocsp_request_encode(&job, hash,
-                    target, root, challenge, limits.Native, limits.Work,
+                    target, root, challenge, limits.Native, &work,
                     new NativeWorkspace(dest, length), &length), "OCSP request");
             if (length != (nuint)result.Length)
                 throw new InvalidOperationException("OCSP request size changed.");
@@ -383,7 +384,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_ocsp_request_encode(NativeWorkspace* job, DigestAlgorithm hash,
-        NativeBytes certificate, NativeBytes issuer, NativeBytes nonce, Limits limits, nuint work,
+        NativeBytes certificate, NativeBytes issuer, NativeBytes nonce, Limits limits, nuint* work,
         NativeWorkspace encoded, nuint* length);
 
     [LibraryImport(NativeAbi.Library)]

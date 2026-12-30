@@ -3848,8 +3848,9 @@ unsafe extern "C" {
         accepted_capacity: usize,
     ) -> i32;
     /// Build CertID from a target certificate and its validated issuer. Query
-    /// the exact length with an empty encoded buffer. LIMIT with zero length
-    /// means the parsing, workspace or work budget was exhausted.
+    /// the exact length with an empty encoded buffer. Each call charges *work,
+    /// the sizing call included. LIMIT with zero length means the parsing,
+    /// workspace or work budget was exhausted.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3861,7 +3862,7 @@ unsafe extern "C" {
         issuer: TC_FFI_bytes,
         nonce: TC_FFI_bytes,
         limits: TC_FFI_limits,
-        work: usize,
+        work: *mut usize,
         encoded: TC_FFI_workspace,
         length: *mut usize,
     ) -> i32;
@@ -4899,7 +4900,8 @@ unsafe extern "C" {
         capacity: usize,
         evidence: *const TC_FFI_piv_card_evidence,
     ) -> i32;
-    /// Collect unique CRL targets before checking trust. Layout: count, remaining
+    /// Collect unique CRL targets before checking trust. The call charges *work,
+    /// which also holds the charge after a failure. Layout: count, remaining
     /// work, then offset/length pairs for serial and issuer in output per target.
     /// Provide at least one entry for count and one for remaining work.
     ///
@@ -4914,7 +4916,7 @@ unsafe extern "C" {
         data: *const TC_FFI_bytes,
         count: usize,
         limits: TC_FFI_limits,
-        work: usize,
+        work: *mut usize,
         scratch: TC_FFI_workspace,
         output: TC_FFI_workspace,
         layout: *mut usize,

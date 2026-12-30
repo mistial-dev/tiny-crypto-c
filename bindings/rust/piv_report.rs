@@ -182,7 +182,7 @@ impl Inventory<'_> {
     /// Collect issuer and serial pairs before checking trust. Targets borrow output.
     pub fn crl_targets<'out>(
         &self,
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
         include_retired: bool,
         output: &'out mut [u8],
     ) -> Result<Vec<Target<'out>>, Error> {
@@ -198,7 +198,7 @@ impl Inventory<'_> {
                 inputs.data.as_ptr(),
                 inputs.data.len(),
                 limits.native(),
-                limits.work,
+                &mut limits.work,
                 workspace(inputs.scratch.as_mut_slice()),
                 workspace(output),
                 row.as_mut_ptr(),

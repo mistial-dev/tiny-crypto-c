@@ -146,7 +146,7 @@ class PathWorkspace:
         """Encode a request for one DER certificate under its validated issuer."""
         bounds, work = _parse_limits(limits)
         args = (ffi.byref(self._workspace), _digest_id(algorithm), _Span.borrow(certificate),
-                _Span.borrow(issuer), _Span.borrow(nonce), bounds, work)
+                _Span.borrow(issuer), _Span.borrow(nonce), bounds, ffi.byref(work))
         length = ffi.c_size_t()
         encode = self._ops["x509_ocsp_request_encode"]
         with self._lock:

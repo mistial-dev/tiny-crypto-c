@@ -210,7 +210,10 @@ pub fn x963_sha256(secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), 
     check(unsafe { ffi::TC_FFI_scp11_x963_sha256(span(secret), span(info), buffer(output)) })
 }
 
-/// The local endpoint for key agreement or secure messaging.
+/// The local endpoint for key agreement or secure messaging. [Proof] names the
+/// sender of one cryptogram, so an endpoint of either role uses both proofs.
+///
+/// [Proof]: super::scp_tdea::Proof
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Role {

@@ -16,15 +16,8 @@ use super::{
 
 type Row = [usize; ffi::TC_FFI_PIV_CVC_LAYOUT_ENTRIES as usize];
 
-/// Choose the curve negotiated for secure messaging.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum Curve {
-    /// NIST P-256, with 32-byte coordinates.
-    P256 = ffi::TC_FFI_P256,
-    /// NIST P-384, with 48-byte coordinates.
-    P384 = ffi::TC_FFI_P384,
-}
+/// Card verifiable certificates name P-256 or P-384.
+pub use super::parse::Curve;
 
 /// The role determines the size and meaning of the subject identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -276,7 +276,7 @@ class _ReportMethods(_PathMethods):
         with _temporary_output(capacity) as buf:
             _check(self._ops["piv_card_crl_targets"](
                 application, profile, include_retired, pairs, data, len(data), bounds,
-                work.value, scratch, _buffer_view(buf), row, len(row)), "PIV CRL targets")
+                ffi.byref(work), scratch, _buffer_view(buf), row, len(row)), "PIV CRL targets")
             if row[0] > _Host.PIV_TARGETS_MAX:
                 raise RuntimeError("invalid target count")
             fields = _borrowed_fields(_output_bytes(buf, capacity), row[:2 + 4 * row[0]], 2)

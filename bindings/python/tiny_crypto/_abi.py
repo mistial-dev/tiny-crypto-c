@@ -271,7 +271,7 @@ _SIGNATURES = {
         _Span, ffi.POINTER(_CardCertificateRequest), ffi.POINTER(ffi.c_size_t), ffi.c_size_t,
         ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "x509_ocsp_request_encode": (ffi.c_int32, (_STORE, ffi.c_uint32, _Span, _Span, _Span,
-                                                _Limits, ffi.c_size_t, _Workspace, _SIZE_OUT)),
+                                                _Limits, _SIZE_OUT, _Workspace, _SIZE_OUT)),
     "x509_ocsp_response_verify": (ffi.c_int32, (_STORE, _Span, _Span, ffi.POINTER(_Trust),
                                                  _Span, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32,
                                                  ffi.c_size_t, ffi.c_size_t, _Limits, ffi.c_size_t, _SIZE_OUT,
@@ -408,7 +408,7 @@ _SIGNATURES = {
         ffi.c_void_p)),
     "piv_card_crl_targets": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span),
-        ffi.c_size_t, _Limits, ffi.c_size_t, _Workspace, _Workspace, *_PARSE_LAYOUT)),
+        ffi.c_size_t, _Limits, _SIZE_OUT, _Workspace, _Workspace, *_PARSE_LAYOUT)),
     "piv_card_chuid_profile": (ffi.c_int32, (ffi.c_uint32, ffi.c_uint32, ffi.c_uint32,
                                                ffi.POINTER(ffi.c_uint32))),
     "piv_credential_validate": (ffi.c_int32, (

@@ -112,14 +112,13 @@ impl SignerInfo<'_> {
         spki: &[u8],
         input: Input<'_>,
         policy: &Verification<'_>,
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
     ) -> Result<(), Error> {
         let (kind, bytes) = match input {
             Input::Raw(bytes) => (ffi::TC_FFI_CMS_INPUT_RAW, bytes),
             Input::Octets(bytes) => (ffi::TC_FFI_CMS_INPUT_OCTETS, bytes),
             Input::Digest(bytes) => (ffi::TC_FFI_CMS_INPUT_DIGEST, bytes),
         };
-        let mut work = limits.work;
         // SAFETY: All input spans remain borrowed, and the counter is local.
         check(unsafe {
             ffi::TC_FFI_cms_signer_verify(
@@ -134,7 +133,7 @@ impl SignerInfo<'_> {
                 signing_certificate_rule(policy.allow_unchecked_signing_certificate),
                 span(policy.signer_certificate.unwrap_or_default()),
                 limits.native(),
-                &mut work,
+                &mut limits.work,
             )
         })
     }
@@ -180,12 +179,11 @@ impl<'a> Layout<'a, '_> {
 
 impl Encoding {
     /// Parse one complete ContentInfo and keep its original encodings.
-    pub fn read_signed_data(
+    pub fn read_signed_data<'a>(
         self,
-        input: &[u8],
-        limits: ParseLimits,
-    ) -> Result<SignedData<'_>, Error> {
-        let mut work = limits.work;
+        input: &'a [u8],
+        limits: &mut ParseLimits,
+    ) -> Result<SignedData<'a>, Error> {
         let mut row = [0; ffi::TC_FFI_CMS_SIGNED_DATA_ENTRIES as usize];
         // SAFETY: The input is immutable and the two writable regions are disjoint.
         check(unsafe {
@@ -193,7 +191,7 @@ impl Encoding {
                 span(input),
                 self as u32,
                 limits.native(),
-                &mut work,
+                &mut limits.work,
                 row.as_mut_ptr(),
                 row.len(),
             )
@@ -215,12 +213,11 @@ impl Encoding {
     }
 
     /// Parse one complete SignerInfo.
-    pub fn read_signer_info(
+    pub fn read_signer_info<'a>(
         self,
-        input: &[u8],
-        limits: ParseLimits,
-    ) -> Result<SignerInfo<'_>, Error> {
-        let mut work = limits.work;
+        input: &'a [u8],
+        limits: &mut ParseLimits,
+    ) -> Result<SignerInfo<'a>, Error> {
         let mut row = [0; WIDTH];
         // SAFETY: All pointers remain valid for this call. Only offsets survive it.
         check(unsafe {
@@ -228,7 +225,7 @@ impl Encoding {
                 span(input),
                 self as u32,
                 limits.native(),
-                &mut work,
+                &mut limits.work,
                 row.as_mut_ptr(),
                 row.len(),
             )
@@ -241,10 +238,9 @@ impl Encoding {
     pub fn read_signers<'a: 's, 's>(
         self,
         input: &'a [u8],
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
         slots: &'s mut [SignerSlot],
     ) -> Result<impl ExactSizeIterator<Item = Result<SignerInfo<'a>, Error>> + 's, Error> {
-        let mut work = limits.work;
         let mut count = 0;
         // SAFETY: SignerSlot is transparent over a contiguous array of WIDTH size_t entries.
         check(unsafe {
@@ -252,7 +248,7 @@ impl Encoding {
                 span(input),
                 self as u32,
                 limits.native(),
-                &mut work,
+                &mut limits.work,
                 slots.as_mut_ptr().cast(),
                 slots.len() * WIDTH,
                 &mut count,
@@ -272,7 +268,9 @@ impl Encoding {
     }
 }
 
-/// Hashes permitted for CMS content by the installed ABI.
+/// Hashes permitted for CMS content by the installed ABI. It is narrower than
+/// [hashing::Algorithm](super::hashing::Algorithm), which also offers MD5 for
+/// file checksums.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum DigestAlgorithm {
@@ -286,6 +284,18 @@ pub enum DigestAlgorithm {
     Sha384 = ffi::TC_FFI_SHA384,
     /// SHA-512 with a 64-byte digest.
     Sha512 = ffi::TC_FFI_SHA512,
+}
+
+impl From<DigestAlgorithm> for super::hashing::Algorithm {
+    fn from(algorithm: DigestAlgorithm) -> Self {
+        match algorithm {
+            DigestAlgorithm::Sha1 => Self::Sha1,
+            DigestAlgorithm::Sha224 => Self::Sha224,
+            DigestAlgorithm::Sha256 => Self::Sha256,
+            DigestAlgorithm::Sha384 => Self::Sha384,
+            DigestAlgorithm::Sha512 => Self::Sha512,
+        }
+    }
 }
 
 /// Attribute encoding is independent of the ContentInfo envelope.
@@ -392,13 +402,12 @@ impl SignedData<'_> {
     pub fn check_digest_algorithm(
         &self,
         algorithm: &Algorithm<'_>,
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
     ) -> Result<DigestAlgorithm, Error> {
         let parameters = algorithm.parameters.map(span).unwrap_or(ffi::TC_FFI_bytes {
             data: core::ptr::null(),
             length: 0,
         });
-        let mut work = limits.work;
         let mut id = 0;
         // SAFETY: Inputs stay borrowed and both writable regions are separate.
         check(unsafe {
@@ -407,7 +416,7 @@ impl SignedData<'_> {
                 span(algorithm.oid),
                 parameters,
                 limits.native(),
-                &mut work,
+                &mut limits.work,
                 &mut id,
             )
         })?;
@@ -423,12 +432,11 @@ impl SignedData<'_> {
 }
 
 /// Read a complete signedAttrs field. Authenticate the signature and signer separately.
-pub fn read_signed_attributes(
-    encoded: &[u8],
+pub fn read_signed_attributes<'a>(
+    encoded: &'a [u8],
     policy: AttributePolicy,
-    limits: ParseLimits,
-) -> Result<SignedAttributes<'_>, Error> {
-    let mut work = limits.work;
+    limits: &mut ParseLimits,
+) -> Result<SignedAttributes<'a>, Error> {
     let mut row = [0; ffi::TC_FFI_CMS_ATTRIBUTE_ENTRIES as usize];
     // SAFETY: The native reader returns offsets into the unchanged input.
     check(unsafe {
@@ -438,7 +446,7 @@ pub fn read_signed_attributes(
             policy.oids as u32,
             policy.other_attributes as u32,
             limits.native(),
-            &mut work,
+            &mut limits.work,
             row.as_mut_ptr(),
             row.len(),
         )
@@ -492,10 +500,9 @@ fn decode_attributes<'a>(encoded: &'a [u8], row: &[usize]) -> Result<SignedAttri
 pub fn content_digest<'out>(
     encoded: &[u8],
     algorithm: DigestAlgorithm,
-    limits: ParseLimits,
+    limits: &mut ParseLimits,
     output: &'out mut [u8],
 ) -> Result<&'out [u8], Error> {
-    let mut work = limits.work;
     let mut written = 0;
     // SAFETY: The caller lends exclusive output storage for this synchronous call.
     check(unsafe {
@@ -503,7 +510,7 @@ pub fn content_digest<'out>(
             span(encoded),
             algorithm as u32,
             limits.native(),
-            &mut work,
+            &mut limits.work,
             buffer(output),
             &mut written,
         )
@@ -579,14 +586,13 @@ impl Encoding {
         kind: PivCmsKind,
         policy: AttributePolicy,
         identifiers: Option<(&[u8; 25], &[u8; 16])>,
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
     ) -> Result<PivCms<'a>, Error> {
         let (fascn, guid): (&[u8], &[u8]) = match identifiers {
             Some((fascn, guid)) => (fascn, guid),
             None => (&[], &[]),
         };
         let mut row = [0; ffi::TC_FFI_PIV_CMS_ENTRIES as usize];
-        let mut work = limits.work;
         // SAFETY: Inputs outlive the call and both output buffers are exclusive.
         check(unsafe {
             ffi::TC_FFI_piv_cms_read(
@@ -599,7 +605,7 @@ impl Encoding {
                 span(fascn),
                 span(guid),
                 limits.native(),
-                &mut work,
+                &mut limits.work,
                 row.as_mut_ptr(),
                 row.len(),
             )

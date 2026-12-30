@@ -253,11 +253,12 @@ public static unsafe partial class Validation
         {
             var buffer = new byte[capacity];
             var row = new nuint[2 + HostConstants.PivTargetsMax * 4];
+            nuint work = limits.Work;
             fixed (byte* bytes = buffer)
             fixed (nuint* layout = row)
                 FfiStatus.Check(NativeCrypto.TC_FFI_piv_card_crl_targets(
                     application, profile, includeRetired ? 1u : 0u, responses, data, count,
-                    limits.Native, limits.Work, scratch, new NativeWorkspace(bytes, capacity),
+                    limits.Native, &work, scratch, new NativeWorkspace(bytes, capacity),
                     layout, (nuint)row.Length), "PIV CRL targets");
             if (row[0] > HostConstants.PivTargetsMax)
                 throw new InvalidOperationException("Invalid target count.");
@@ -395,5 +396,5 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_card_crl_targets(PivApplication application, CardProfile profile,
         uint includeRetired, ushort* responses, NativeBytes* data, nuint count, Limits limits,
-        nuint work, NativeWorkspace scratch, NativeWorkspace output, nuint* layout, nuint capacity);
+        nuint* work, NativeWorkspace scratch, NativeWorkspace output, nuint* layout, nuint capacity);
 }

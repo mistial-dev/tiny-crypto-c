@@ -7,8 +7,9 @@
 use super::ffi;
 
 /// Inclusive input and value bytes, element count, nesting depth and work.
-/// Operations taking `&mut ParseLimits` charge the work they use. Operations
-/// taking a value allow the full work budget on every call.
+/// Operations taking `&mut ParseLimits` charge the work they use to `work`, so
+/// one value bounds a series of calls. Operations taking a value charge no work.
+/// A policy structure holding limits gives each call its full `work`.
 #[derive(Debug, Clone, Copy)]
 pub struct ParseLimits {
     /// Maximum input size in bytes.
@@ -95,6 +96,16 @@ pub enum Curve {
     BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
     /// Brainpool P512r1 with 64-byte coordinates.
     BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
+}
+
+/// Select a complete tag 53 container or its inner fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum ContainerEncoding {
+    /// Parse only the contents of the data object.
+    Contents = ffi::constants::PIV_PRINTED_CONTENTS as u32,
+    /// Parse the complete data object including its outer tag and length.
+    Container = ffi::constants::PIV_PRINTED_CONTAINER as u32,
 }
 
 /// OID contents and optional encoded parameters.

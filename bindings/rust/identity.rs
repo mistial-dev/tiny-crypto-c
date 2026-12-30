@@ -4,7 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
-pub use super::parse::Error;
+pub use super::parse::{ContainerEncoding as Encoding, Error};
 use super::{
     ffi,
     parse::{buffer, check, span, wipe, workspace},
@@ -199,15 +199,6 @@ impl Drop for PrivacyKey {
     fn drop(&mut self) {
         wipe(&mut self.0);
     }
-}
-
-/// Select the complete 53 object or its contents.
-#[derive(Clone, Copy, Debug)]
-pub enum Encoding {
-    /// Parse only the contents of the data object.
-    Contents = 0,
-    /// Parse the complete data object including its outer tag and length.
-    Container = 1,
 }
 
 /// Explicit CHUID schema selected by the application.

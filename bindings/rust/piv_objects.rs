@@ -22,7 +22,10 @@ use super::{
     parse::{buffer, check, layout_enum, narrow, span, Layout, BAD_LAYOUT},
     validation::UtcTime,
 };
-pub use super::{parse::Error, validation::CardProfile};
+pub use super::{
+    parse::{ContainerEncoding, Error},
+    validation::CardProfile,
+};
 use core::num::NonZeroU8;
 
 /// Application selected on the card.
@@ -340,16 +343,6 @@ pub enum ObjectProfile {
     Piv = constants::PIV_DISCOVERY_PIV as u32,
     /// Transportation Worker Identification Credential profile.
     Twic = constants::PIV_DISCOVERY_TWIC as u32,
-}
-
-/// Select a complete tag 53 container or its inner fields.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum ContainerEncoding {
-    /// Parse only the contents of the data object.
-    Contents = constants::PIV_PRINTED_CONTENTS as u32,
-    /// Parse the complete data object including its outer tag and length.
-    Container = constants::PIV_PRINTED_CONTAINER as u32,
 }
 
 /// Reference selected by the native Discovery Object policy reader.

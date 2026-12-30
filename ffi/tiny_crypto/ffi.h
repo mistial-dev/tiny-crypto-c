@@ -1134,11 +1134,12 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_check(
     TC_FFI_bytes* accepted, size_t accepted_capacity);
 
 /** Build CertID from a target certificate and its validated issuer. Query
- * the exact length with an empty encoded buffer. LIMIT with zero length
- * means the parsing, workspace or work budget was exhausted. */
+ * the exact length with an empty encoded buffer. Each call charges *work,
+ * the sizing call included. LIMIT with zero length means the parsing,
+ * workspace or work budget was exhausted. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(
     const TC_FFI_workspace* job, uint32_t hash, TC_FFI_bytes certificate, TC_FFI_bytes issuer,
-    TC_FFI_bytes nonce, TC_FFI_limits limits, size_t work, TC_FFI_workspace encoded,
+    TC_FFI_bytes nonce, TC_FFI_limits limits, size_t* work, TC_FFI_workspace encoded,
     size_t* length);
 /** Supply one validated issuer certificate in anchors, optional responders
  * in candidates and evaluation time in UTC. Other trust fields must be zero.
@@ -1801,12 +1802,13 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
     size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity,
     const TC_FFI_piv_card_evidence* evidence);
-/** Collect unique CRL targets before checking trust. Layout: count, remaining
+/** Collect unique CRL targets before checking trust. The call charges *work,
+ * which also holds the charge after a failure. Layout: count, remaining
  * work, then offset/length pairs for serial and issuer in output per target.
  * Provide at least one entry for count and one for remaining work. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(
     uint32_t application, uint32_t profile, uint32_t include_retired, const uint16_t* responses,
-    const TC_FFI_bytes* data, size_t count, TC_FFI_limits limits, size_t work,
+    const TC_FFI_bytes* data, size_t count, TC_FFI_limits limits, size_t* work,
     TC_FFI_workspace scratch, TC_FFI_workspace output, size_t* layout, size_t capacity);
 
 /** Select the signed CHUID schema for the application. piv_legacy selects

@@ -4,20 +4,11 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
-pub use super::parse::Error;
+pub use super::parse::{ContainerEncoding as Encoding, Error};
 use super::{
     ffi,
     parse::{check, field, narrow, span, BAD_LAYOUT},
 };
-
-/// Select the outer 53 container or its contents.
-#[derive(Debug, Clone, Copy)]
-pub enum Encoding {
-    /// Parse only the contents of the data object.
-    Contents = 0,
-    /// Parse the complete data object including its outer tag and length.
-    Container = 1,
-}
 
 /// Parsed fields borrow the original bytes. Authenticate the CMS before trusting the map.
 #[derive(Debug)]
