@@ -813,7 +813,7 @@ class Native:
     """Allow a different TWIC sub-version in the application selection response."""
     PIV_SM_AUTHENTICATED_SPANS_MAX = 8
     """Maximum number of spans authenticated together in PIV secure messaging."""
-    PIV_SM_CARD_CVC_MAX_BYTES = 275
+    PIV_SM_CARD_CVC_MAX_BYTES = 276
     """Maximum card-verifiable certificate length in bytes during secure messaging setup."""
     PIV_SM_CS2 = 39
     """Select PIV secure messaging suite CS2 with P-256 and AES-128."""

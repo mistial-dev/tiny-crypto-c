@@ -223,8 +223,10 @@ TC_APDU_result TC_APDU_channel_init_manual(TC_APDU_channel* channel,
                                            const TC_APDU_channel_options* options,
                                            TC_buffer scratch);
 
-/** Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0
- * for interindustry command and response chaining. Keep the command data
+/** Begin an exchange. Pass proprietary 1 to send exactly one APDU with a
+ * proprietary CLA (b8 set), or 0 for an interindustry CLA (00 to 1F) with
+ * command and response chaining. A CLA outside the selected class is
+ * TC_APDU_UNSUPPORTED, and another proprietary value is TC_APDU_ARGUMENT. Keep the command data
  * and response buffer alive and keep the channel exclusively borrowed
  * until completion or abort. The exchange and output descriptors must
  * be disjoint from each other and all borrowed storage. */

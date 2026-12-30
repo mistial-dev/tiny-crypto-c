@@ -814,7 +814,7 @@ public static class NativeConstants
     /// <summary>Maximum number of spans authenticated together in PIV secure messaging. See <c>TC_PIV_SM_AUTHENTICATED_SPANS_MAX</c>.</summary>
     public const int PivSmAuthenticatedSpansMax = 8;
     /// <summary>Maximum card-verifiable certificate length in bytes during secure messaging setup. See <c>TC_PIV_SM_CARD_CVC_MAX_BYTES</c>.</summary>
-    public const int PivSmCardCvcMaxBytes = 275;
+    public const int PivSmCardCvcMaxBytes = 276;
     /// <summary>Select PIV secure messaging suite CS2 with P-256 and AES-128. See <c>TC_PIV_SM_CS2</c>.</summary>
     public const int PivSmCs2 = 39;
     /// <summary>Select PIV secure messaging suite CS7 with P-384 and AES-256. See <c>TC_PIV_SM_CS7</c>.</summary>

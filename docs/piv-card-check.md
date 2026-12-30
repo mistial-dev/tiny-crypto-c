@@ -95,6 +95,9 @@ certificates the check will query:
    `TC_X509_crl_prepare_step` and `TC_X509_crl_prepare_finish`, and index the records.
 1. Build the card and content contexts with that index and run `TC_PIV_card_check`.
 
+The targets omit the intermediate CA certificates of the validation paths, which the card does
+not hold. Add their issuer and serial pairs before preparing a CRL that covers them.
+
 Preparation scans each CRL once and keeps only the target entries. The resolver verifies each
 prepared CRL's signature, issuer and dates, and the card check authenticates every certificate it
 relies on. A certificate outside the targets lacks revocation evidence.
@@ -128,8 +131,10 @@ the rest of the card context's certificate policy. The path check can pass with 
 evidence, which `REVOCATION` reports. `certificate_valid[slot]` is 1 when the path is valid and
 the card context accepts the evidence. Identifier checks and key proofs use those certificates.
 
-A mapped container that is absent, denied or empty fails its digest, because the signed map
-proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest the
+A returned CCC or Printed Information object that the map omits is `NOT_CHECKABLE/NO_EVIDENCE`.
+The check requires no container to be mapped, so a requirement that needs one digest names its
+container. A mapped container that is absent, denied or empty fails its digest, because the signed
+map proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest the
 value of the `53` container. Iris records, the TPK-encrypted TWIC objects and the TWIC digest of
 `3001`, which covers the plaintext printed information (TWIC Part 2 v5 section 4.6.5 note 1), are
 `NOT_CHECKABLE/UNSUPPORTED`.
@@ -335,8 +340,8 @@ present object to a directory only its owner can read.
 ## Limits
 
 - A report holds `TC_PIV_CARD_CHECKS_MAX` entries (`96` on default/desktop, `56` on `micro`, `64` on
-  `mini`), and more return `TC_PIV_LIMIT` with the report wiped. SD 33 card 2 on contactless with
-  secure messaging, the VCI, the PIN and two key proofs fills 40.
+  `mini`), and a check that needs more returns `TC_PIV_LIMIT` with the report wiped. A full card
+  needs up to 52 entries, plus one for each plain copy.
 - Iris records, TWIC Privacy Key decryption and the TWIC canceled card list stay with the
   application.
 - The card context takes one OCSP response per certificate slot. The other path members use its

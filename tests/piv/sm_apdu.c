@@ -950,7 +950,8 @@ TC_TEST(key_request_recorded)
   card.key_command = (TC_bytes){command, hex(recorded_key_command, command, sizeof command)};
   card.key_answer = (TC_bytes){answer, hex(recorded_key_answer, answer, sizeof answer)};
   munit_assert_size(card.key_command.length, ==, 118);
-  munit_assert_size(card.key_answer.length, ==, TC_PIV_SM_KEY_RESPONSE_BYTES);
+  /* The recorded signature is one byte short of the largest encoding. */
+  munit_assert_size(card.key_answer.length, ==, TC_PIV_SM_KEY_RESPONSE_BYTES - 1);
   munit_assert_int(TC_PIV_SM_key_request(&link, &session, TC_PIV_SM_CS7, host_id,
                                          (TC_random_source){recorded_random, NULL},
                                          response_buffer(TC_PIV_SM_KEY_RESPONSE_BYTES), &peer,
@@ -960,23 +961,24 @@ TC_TEST(key_request_recorded)
   munit_assert_uint8(peer.card_control, ==, 0);
   munit_assert_size(peer.nonce.length, ==, 24);
   munit_assert_size(peer.cryptogram.length, ==, 16);
-  munit_assert_size(peer.certificate.length, ==, TC_PIV_SM_CARD_CVC_MAX_BYTES);
+  munit_assert_size(peer.certificate.length, ==, TC_PIV_SM_CARD_CVC_MAX_BYTES - 1);
   munit_assert_ptr_equal(peer.nonce.data, response_bytes + 9);
   munit_assert_uint8(peer.certificate.data[0], ==, 0x7f);
   TC_PIV_link_clear(&link);
 
-  /* A C_ICC above 275 bytes is INVALID: grow 7F21 by one byte. */
+  /* A C_ICC above 276 bytes is INVALID: grow 7F21 by two bytes. */
   link_open(&link, TC_PIV_CONTACTLESS, TC_APDU_SHORT, EXCHANGES, "2E");
   card.key_command = (TC_bytes){command, 118};
   const size_t length = hex(recorded_key_answer, answer, sizeof answer) - 2;
-  answer[3] = (uint8_t)(answer[3] + 1); /* 7C 82 01 41 */
-  answer[7] = (uint8_t)(answer[7] + 1); /* 82 82 01 3D */
+  answer[3] = (uint8_t)(answer[3] + 2); /* 7C 82 01 42 */
+  answer[7] = (uint8_t)(answer[7] + 2); /* 82 82 01 3E */
   const size_t cvc = 8 + 1 + 24 + 16;
-  answer[cvc + 4] = (uint8_t)(answer[cvc + 4] + 1); /* 7F21 82 01 10 */
+  answer[cvc + 4] = (uint8_t)(answer[cvc + 4] + 2); /* 7F21 82 01 10 */
   answer[length] = 0x00;
-  answer[length + 1] = 0x90;
-  answer[length + 2] = 0x00;
-  card.key_answer = (TC_bytes){answer, length + 3};
+  answer[length + 1] = 0x00;
+  answer[length + 2] = 0x90;
+  answer[length + 3] = 0x00;
+  card.key_answer = (TC_bytes){answer, length + 4};
   munit_assert_int(TC_PIV_SM_key_request(&link, &session, TC_PIV_SM_CS7, host_id,
                                          (TC_random_source){recorded_random, NULL},
                                          response_buffer(RESPONSE_BYTES), &peer, &workspace),

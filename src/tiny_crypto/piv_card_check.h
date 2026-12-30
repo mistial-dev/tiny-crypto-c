@@ -127,8 +127,9 @@ typedef enum {
 /** One report entry.
  * status         the validator status behind the outcome: VALID for PASSED,
  *                INVALID or REVOKED for FAILED, and UNAVAILABLE,
- *                UNSUPPORTED or LIMIT for NOT_CHECKABLE. Checks that run no
- *                validator record VALID, INVALID or UNAVAILABLE.
+ *                REVOCATION_UNKNOWN, UNSUPPORTED or LIMIT for NOT_CHECKABLE.
+ *                Checks that run no validator record VALID, INVALID or
+ *                UNAVAILABLE.
  * container      the container ID of the object checked (Part 1 Table 8),
  *                0 when the entry names none.
  * card_status    the card status word for ABSENT, DENIED and CARD_STATUS,
@@ -143,12 +144,15 @@ typedef struct {
   uint8_t kind, outcome, reason, key_reference;
 } TC_PIV_check;
 
-/* Report capacity. A full card currently needs 40 entries. */
+/* Report capacity. A full card needs up to 52 entries: 7 mandatory objects,
+ * 10 certificate, 2 CHUID, 2 Security Object, 18 digest, 5 biometric, 1
+ * printed, 1 Discovery, 3 secure messaging and 3 key proof entries. Each
+ * plain copy adds one. */
 #ifndef TC_PIV_CARD_CHECKS_MAX
 #define TC_PIV_CARD_CHECKS_MAX TC_PROFILE_VALUE(96u, 56u, 64u, 96u)
 #endif
-#if TC_PIV_CARD_CHECKS_MAX < 40u
-#error "TC_PIV_CARD_CHECKS_MAX must hold at least 40 entries for a full PIV card"
+#if TC_PIV_CARD_CHECKS_MAX < 52u
+#error "TC_PIV_CARD_CHECKS_MAX must hold at least 52 entries for a full PIV card"
 #endif
 
 /* Certificate slots of TC_PIV_card_report and TC_PIV_card_check_ocsp. */
@@ -317,8 +321,11 @@ typedef struct {
  * - CHUID with TC_PIV_CHUID_validate under the content context and
  *   REVOCATION 3000 from its revocation_checked.
  * - SECURITY_SIGNATURE with TC_PIV_security_authenticate, REVOCATION 9000,
- *   and SECURITY_DIGEST for every mapped container. The map proves the
- *   object exists, so ABSENT, DENIED and EMPTY fail. The digest covers the
+ *   and SECURITY_DIGEST for every mapped container. A returned CCC or
+ *   Printed Information object that the map omits is
+ *   NOT_CHECKABLE/NO_EVIDENCE. The check requires no container to be mapped,
+ *   so a requirement that needs one digest names its container. The map
+ *   proves a mapped object exists, so ABSENT, DENIED and EMPTY fail. The digest covers the
  *   value of the 53 container, or of 7E for the Discovery Object. On the
  *   TWIC application the 3001 digest covers the plaintext printed
  *   information (TWIC Part 2 v5 4.6.5 note 1), which the card stores TPK
@@ -400,6 +407,9 @@ typedef struct {
  * section 5.3.3). Prepare a source-backed CRL for these targets with
  * TC_X509_crl_prepare_begin, so that a large CRL is scanned once and only
  * their entries are kept.
+ * - The targets omit the intermediate CA certificates of the validation
+ *   paths, which the card does not hold. Add their issuer and serial pairs
+ *   before preparing a CRL that covers them.
  * - The certificates are those of the present certificate containers,
  *   including the secure messaging signer, and every certificate embedded in
  *   the CMS of the CHUID, the Security Object and the biometric objects.
