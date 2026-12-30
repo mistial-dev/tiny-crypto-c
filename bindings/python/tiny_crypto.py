@@ -888,6 +888,24 @@ def _check(status, operation="native operation"):
         raise _native_error(status, operation)
 
 
+def _check_lengths(status, operation):
+    """Check an operation whose native ERROR status reports a rejected argument length."""
+    if status == Status.ERROR:
+        raise ValueError(f"invalid {operation} key, nonce, tag or input length")
+    _check(status, operation)
+
+
+def _key_refused(operation, length, widths):
+    """Separate a key length the algorithm never accepts from one this build omits."""
+    if length not in widths:
+        return ValueError(f"invalid {operation} key length {length}")
+    return NotImplementedError(f"{operation} unavailable for this key length")
+
+
+_AES_KEY_LENGTHS = (16, 24, 32)
+_SIV_KEY_LENGTHS = (32, 48, 64)
+
+
 def _verified(status, operation):
     if status == Status.INVALID:
         return False
@@ -1146,12 +1164,16 @@ class GcmSealer(_Cipher):
                  short_tag: bool = False):
         _tag_length(tag_length, short_tag, 16)
         secret = _Span.consume(key)
+        if secret.length not in _AES_KEY_LENGTHS:
+            raise ValueError(f"invalid GCM key length {secret.length}")
         self._tag_length = tag_length
         self._begin(crypto, "GCM", crypto.gcm_workspace_size(secret.length), "gcm_init",
                     short_tag, secret, _Span.consume(nonce), tag_length)
 
     def _error(self, operation, status):
-        if status == Status.ERROR and operation != "gcm_init":
+        if status == Status.ERROR:
+            if operation == "gcm_init":
+                return ValueError("invalid GCM key, nonce or tag length")
             self._release()
         return _native_error(status, operation, output_limit=operation == self._final_operation)
 
@@ -1544,6 +1566,7 @@ class ApduChannel(_NativeSession):
         if type(format) is not ApduFormat:
             raise TypeError("expected ApduFormat")
         self._format = format
+        self._offered = 0  # Response capacity of the pending transmission.
         alignment = crypto._ops["apdu_channel_alignment"]()
         if not alignment:
             raise NotImplementedError("APDU channel unavailable in this build")
@@ -1584,14 +1607,26 @@ class ApduChannel(_NativeSession):
         with self._lock:
             self._call("apdu_exchange_begin", command.cla, command.instruction, command.p1,
                        command.p2, data, ne, kind, ffi.byref(frame), ffi.byref(offered))
+            self._offered = offered.value
             return ApduTransmission(ffi.string_at(frame.data, frame.length), offered.value)
 
     def resume(self, answer: bytes) -> Union[ApduTransmission, ApduResponse]:
         """Report one complete wire response, including both status bytes."""
         frame, offered, sw = _Span(), ffi.c_size_t(), ffi.c_uint16()
         with self._lock:
-            self._call("apdu_exchange_resume", _Span.borrow(answer), ffi.byref(frame),
-                       ffi.byref(offered), ffi.byref(sw))
+            view = _Span.borrow(answer)
+            capacity = self._offered
+            try:
+                self._call("apdu_exchange_resume", view, ffi.byref(frame), ffi.byref(offered),
+                           ffi.byref(sw))
+            except RuntimeError:
+                # The native call has stopped the channel. Report what the card sent.
+                if capacity and not 2 <= view.length <= capacity:
+                    self._offered = 0
+                    raise ValueError(f"malformed APDU response of {view.length} bytes, expected "
+                                     f"2 to {capacity}") from None
+                raise
+            self._offered = offered.value
             data = ffi.string_at(frame.data, frame.length)
             if offered.value:
                 return ApduTransmission(data, offered.value)
@@ -1600,6 +1635,7 @@ class ApduChannel(_NativeSession):
     def abort(self) -> None:
         """Stop a pending exchange after uncertain delivery."""
         self._call("apdu_exchange_abort")
+        self._offered = 0
 
     def transceive(self, command: ApduCommand, transmit: Callable[[bytes, int], bytes], *,
                    ne: int = 0, kind: ApduKind = ApduKind.STANDARD) -> ApduResponse:
@@ -6829,7 +6865,7 @@ class Crypto:
         kek, width = _input(kek)
         data, length = _input(data)
         if not self._ops[f"key_can_{direction}"](mode, width):
-            raise NotImplementedError(f"{mode.name} {direction} unavailable for this key length")
+            raise _key_refused(f"{mode.name} {direction}", width, _AES_KEY_LENGTHS)
         capacity = self._ops[f"key_{direction}_size"](mode, length)
         if not capacity:
             raise ValueError("invalid key wrap input length")
@@ -6946,7 +6982,7 @@ class Crypto:
             raise TypeError("expected boolean short_tag")
         key, nonce, aad, text = map(_input, (key, nonce, aad, text))
         if not self._can(direction, mode, key[1]):
-            raise NotImplementedError(f"{mode.name} {direction} unavailable for this key length")
+            raise _key_refused(f"{mode.name} {direction}", key[1], _AES_KEY_LENGTHS)
         return (mode, short_tag, *key, *nonce, *aad, *text)
 
     def seal(self, mode: Aead, key: bytes, nonce: bytes, aad: bytes, plaintext: bytes,
@@ -7002,7 +7038,7 @@ class Crypto:
     def _siv_packet(self, direction, key, associated_data, text):
         key, length = _input(key)
         if not self._ops[f"siv_can_{direction}"](length):
-            raise NotImplementedError("AES-SIV unavailable for this key length")
+            raise _key_refused(f"AES-SIV {direction}", length, _SIV_KEY_LENGTHS)
         parts = _ordered_parts(associated_data, _SIV_MAX_AD)
         count = len(parts)
         return key, length, parts, count, *_input(text)
@@ -7032,7 +7068,7 @@ class Crypto:
     def _seal_packet(self, operation, args, tag_length):
         size = args[-1]  # Both packet forms end in the text span.
         with _temporary_output(size) as output, _temporary_output(tag_length) as tag:
-            _check(self._ops[operation](*args, output, size, tag, tag_length))
+            _check_lengths(self._ops[operation](*args, output, size, tag, tag_length), operation)
             return bytes(output), bytes(tag)
 
     def _open_packet(self, operation, args, tag, destination=None):
@@ -7043,7 +7079,7 @@ class Crypto:
             status = self._ops[operation](*args, tag, tag_length, output, size)
             if status == Status.INVALID:
                 raise ValueError("authentication failed")
-            _check(status)
+            _check_lengths(status, operation)
             return _result(output, size, target)
 
     def _mac_size(self, direction, algorithm):

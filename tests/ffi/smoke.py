@@ -1885,6 +1885,7 @@ def check_gcm_stream(crypto, full):
     create = crypto.gcm_sealer
     expect("GCM stream support", bool(crypto.gcm_workspace_size(len(key))), full)
     expect("invalid GCM key", crypto.gcm_workspace_size(15), 0)
+    rejects(ValueError if full else NotImplementedError, create, bytes(15), nonce)
     if not full:
         rejects(NotImplementedError, create, key, nonce)
         return
@@ -2670,10 +2671,13 @@ def check_apdu(crypto, enabled):
     rejects(RuntimeError, channel.begin, standard)
     with crypto.apdu_channel(2) as channel:
         channel.begin(standard)
+        rejects(ValueError, channel.resume, b"\x90")
+    with crypto.apdu_channel(2) as channel:
+        channel.begin(standard)
         channel.abort()
         rejects(RuntimeError, channel.begin, standard)
     with crypto.apdu_channel(2) as channel:
-        rejects(RuntimeError, channel.transceive, standard, lambda *args: bytes(259))
+        rejects(ValueError, channel.transceive, standard, lambda *args: bytes(259))
         rejects(RuntimeError, channel.begin, standard)
     expect("APDU shortest form", encode(standard, ne=256, format=ApduFormat.EXTENDED),
            bytes.fromhex("00a4040002123400"))
@@ -5699,6 +5703,9 @@ def check_crypto_python(path, enabled, full):
                 expect(mode.name, crypto.open(*args, ct, short, short_tag=True), text)
                 rejects(ValueError, crypto.open, *args, ct, short)
                 rejects(ValueError, crypto.seal, *args, text, tag_length=5, short_tag=True)
+            rejects(ValueError, crypto.seal, mode, bytes(17), nonce, aad, message)
+            if mode.name != "EAX":  # EAX accepts an empty nonce.
+                rejects(ValueError, crypto.seal, mode, secret, b"", aad, message)
         for curve, name, hash_name in (
             (Curve.P192, "secp192r1", "sha256"),
             (Curve.P256, "secp256r1", "sha256"),
