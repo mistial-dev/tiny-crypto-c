@@ -53,7 +53,7 @@ TC_TEST(cipher_state)
   munit_assert_int(TC_FFI_cipher_clear(&state), ==, TC_FFI_OK);
   for (size_t i = 0; i < sizeof raw; ++i)
     munit_assert_uint8(raw[i], ==, 0);
-  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_STATE);
   return MUNIT_OK;
 }
 
@@ -85,7 +85,7 @@ TC_TEST(stream_selection)
   munit_assert_memory_equal(sizeof digest, digest, expected);
   for (size_t i = 0; i < sizeof storage; i++)
     munit_assert_uint8(storage[i], ==, i == 0 || i == sizeof storage - 1 ? 0x55 : 0);
-  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){NULL, 0}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){NULL, 0}), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_hash_clear(&state), ==, TC_FFI_OK);
   return MUNIT_OK;
 }

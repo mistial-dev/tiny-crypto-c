@@ -31,7 +31,7 @@ TC_TEST(generation_limits)
   munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, job, &budget), ==, TC_FFI_ARGUMENT);
   budget = TC_FFI_rsa_keygen_step_work(2048);
   munit_assert_uint(budget, >, 0);
-  munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, output, &budget), ==, TC_FFI_ERROR);
+  munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, output, &budget), ==, TC_FFI_ENTROPY);
   munit_assert_uint(result[0], ==, 1);
   munit_assert_int(TC_FFI_rsa_keygen_clear(&job), ==, TC_FFI_OK);
   for (size_t i = 0; i < bytes; i++)
