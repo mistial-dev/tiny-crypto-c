@@ -51,7 +51,7 @@ public sealed unsafe class PreparedCrl : IDisposable
 {
     private readonly NativeWorkspaceStorage storage;
     private CrlReadAt? reader;
-    private Exception? failure;
+    private readonly CallbackGuard guard = new();
 
     /// <summary>Work left from preparation or the most recent scan step.</summary>
     public nuint RemainingWork { get; private set; }
@@ -136,15 +136,16 @@ public sealed unsafe class PreparedCrl : IDisposable
         }
         catch (Exception error)
         {
-            owner.failure = error;
+            owner.guard.Capture(error);
             return FfiStatus.Io;
         }
     }
 
     private void Check(int status)
     {
+        guard.ThrowPending();
         if (status == FfiStatus.Io)
-            throw new IOException("CRL source read failed.", failure);
+            throw new IOException("CRL source read failed.");
         FfiStatus.CheckEncoding(status, "CRL");
     }
 

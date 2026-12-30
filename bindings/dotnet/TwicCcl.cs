@@ -31,13 +31,13 @@ public static unsafe class TwicCcl
         return new TwicCclRecord(bytes);
     }
 
-    internal static void Check(int status, Exception? cause = null)
+    internal static void Check(int status)
     {
         if (status == FfiStatus.Stale)
             throw new TwicCclStaleException();
         if (status is FfiStatus.SourceError or FfiStatus.SinkError)
             throw new InvalidOperationException(status == FfiStatus.SourceError
-                ? "CCL key source failed." : "CCL visitor rejected a record.", cause);
+                ? "CCL key source failed." : "CCL visitor rejected a record.");
         FfiStatus.CheckEncoding(status, "TWIC list");
     }
 

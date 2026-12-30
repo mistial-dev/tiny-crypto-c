@@ -137,7 +137,7 @@ internal sealed unsafe class NativeWorkspaceStorage : SafeHandleZeroOrMinusOneIs
 
 internal interface ISecureChannelPolicy : IDisposable
 {
-    Exception TakeFailure();
+    void ThrowPending();
 }
 
 /// <summary>Selects the command or response operation whose output capacity to measure.</summary>
@@ -219,8 +219,9 @@ internal sealed unsafe class SecureChannelSession(
         // Native code borrows pointers into both handles through the end of the call.
         GC.KeepAlive(storage);
         GC.KeepAlive(policy);
+        policy?.ThrowPending();
         if (status != FfiStatus.Ok)
-            throw createError(operation, status, policy?.TakeFailure());
+            throw createError(operation, status, null);
     }
 
     public void Dispose()

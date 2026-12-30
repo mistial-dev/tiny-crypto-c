@@ -99,33 +99,48 @@ public sealed unsafe class Drbg : IDisposable
         }
     }
 
-    // Root a custom provider only while C can invoke it.
-    internal readonly ref struct Source(DrbgEntropy? provider)
+    // Root a custom provider only while C can invoke it. Dispose raises whatever the provider
+    // threw, replacing the status exception of the native call.
+    internal readonly ref struct Source
     {
-        private readonly GCHandle handle = provider == null ? default : GCHandle.Alloc(provider);
+        private readonly CallbackContext<DrbgEntropy>? context;
+        private readonly GCHandle handle;
+
+        internal Source(DrbgEntropy? provider)
+        {
+            context = provider == null ? null : new(provider);
+            handle = context == null ? default : GCHandle.Alloc(context);
+        }
+
         internal Entropy Descriptor => new() { Fill = &GetEntropy, Context = GCHandle.ToIntPtr(handle) };
+
         public void Dispose()
         {
             if (handle.IsAllocated) handle.Free();
+            context?.Guard.ThrowPending();
         }
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static int GetEntropy(nint context, byte* output, nuint length)
     {
+        CallbackContext<DrbgEntropy>? custom = null;
         try
         {
             Span<byte> bytes = new(output, checked((int)length));
             if (context == 0)
                 RandomNumberGenerator.Fill(bytes);
-            else if (GCHandle.FromIntPtr(context).Target is not DrbgEntropy fill ||
-                     fill(bytes) != bytes.Length)
-                return FfiStatus.Entropy;
+            else
+            {
+                custom = (CallbackContext<DrbgEntropy>)GCHandle.FromIntPtr(context).Target!;
+                if (custom.Invoke(bytes) != bytes.Length)
+                    return FfiStatus.Entropy;
+            }
             return FfiStatus.Ok;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // Managed exceptions must stop here. Check translates the status after C returns.
+            custom?.Guard.Capture(error);
             return FfiStatus.Entropy;
         }
     }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
-using System.Security.Cryptography;
+using System.IO;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -14,9 +14,10 @@ internal static unsafe partial class Program
             return;
         }
         int calls = 0;
+        var failure = new InvalidDataException("entropy unavailable");
         int Entropy(Span<byte> output)
         {
-            if (++calls == 3) throw new CryptographicException("entropy unavailable");
+            if (++calls == 3) throw failure;
             output.Fill((byte)calls);
             return output.Length;
         }
@@ -30,7 +31,7 @@ internal static unsafe partial class Program
             rng.Generate(data, predictionResistance: true);
             throw new InvalidOperationException("Failed entropy callback accepted.");
         }
-        catch (CryptographicException)
+        catch (InvalidDataException error) when (ReferenceEquals(error, failure))
         {
             Require(calls == 3 && Array.TrueForAll(data, b => b == 0), "DRBG failure cleanup.");
         }
@@ -41,6 +42,15 @@ internal static unsafe partial class Program
             throw new InvalidOperationException("Disposed DRBG accepted.");
         }
         catch (ObjectDisposedException) { }
+        using (var link = new PivLink((command, response) => throw failure, 4))
+        {
+            try
+            {
+                link.Select(PivApplication.Piv, new byte[256]);
+                throw new InvalidOperationException("Failed transport accepted.");
+            }
+            catch (InvalidDataException error) when (ReferenceEquals(error, failure)) { }
+        }
         foreach (var mechanism in Enum.GetValues<DrbgMechanism>())
         {
             using var generator = new Drbg(mechanism, reseedInterval: 1);

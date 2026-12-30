@@ -28,12 +28,6 @@ public sealed class TwicCclRecord
 }
 
 // Root a callback only for the synchronous native call. Exceptions must not cross the ABI.
-internal sealed class CclCallback<T>(T callback) where T : Delegate
-{
-    internal readonly T Invoke = callback;
-    internal Exception? Failure;
-}
-
 /// <summary>Import LF or CRLF terminated TWIC records across arbitrary chunk boundaries.</summary>
 /// <remarks>Stage results until Finish succeeds. After failure discard the staged records and stream.
 /// Overlapping calls throw InvalidOperationException.</remarks>
@@ -76,14 +70,17 @@ public sealed unsafe class TwicCclStream : IDisposable
         ArgumentNullException.ThrowIfNull(visitor);
         using var operation = new StreamOperation(storage);
         ObjectDisposedException.ThrowIf(storage.IsClosed, this);
-        var callback = new CclCallback<Func<TwicCclRecord, bool>>(visitor);
+        var callback = new CallbackContext<Func<TwicCclRecord, bool>>(visitor);
         var handle = GCHandle.Alloc(callback);
         try
         {
             var view = storage.View();
+            int status;
             fixed (byte* input = chunk)
-                TwicCcl.Check(NativeCrypto.TC_FFI_twic_ccl_stream_update(&view,
-                    new(input, chunk.Length), &Visit, GCHandle.ToIntPtr(handle)), callback.Failure);
+                status = NativeCrypto.TC_FFI_twic_ccl_stream_update(&view,
+                    new(input, chunk.Length), &Visit, GCHandle.ToIntPtr(handle));
+            callback.Guard.ThrowPending();
+            TwicCcl.Check(status);
         }
         finally { handle.Free(); }
     }
@@ -91,16 +88,16 @@ public sealed unsafe class TwicCclStream : IDisposable
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static int Visit(nint context, byte* record)
     {
-        CclCallback<Func<TwicCclRecord, bool>>? callback = null;
+        CallbackContext<Func<TwicCclRecord, bool>>? callback = null;
         try
         {
-            callback = (CclCallback<Func<TwicCclRecord, bool>>)GCHandle.FromIntPtr(context).Target!;
+            callback = (CallbackContext<Func<TwicCclRecord, bool>>)GCHandle.FromIntPtr(context).Target!;
             var row = new TwicCclRecord(new ReadOnlySpan<byte>(record, HostConstants.TwicCclRecordBytes));
             return callback.Invoke(row) ? FfiStatus.Ok : FfiStatus.SinkError;
         }
         catch (Exception error)
         {
-            if (callback != null) callback.Failure = error;
+            callback?.Guard.Capture(error);
             return FfiStatus.SinkError;
         }
     }
@@ -174,12 +171,14 @@ public sealed unsafe class TwicCclIndex : IDisposable
         try
         {
             var view = storage.View();
-            var callback = new CclCallback<Func<int, ReadOnlyMemory<byte>>>(source);
+            var callback = new CallbackContext<Func<int, ReadOnlyMemory<byte>>>(source);
             var handle = GCHandle.Alloc(callback);
             try
             {
-                TwicCcl.Check(NativeCrypto.TC_FFI_twic_ccl_index_prepare(&view, (nuint)count,
-                    (nuint)maxRecords, &Fetch, GCHandle.ToIntPtr(handle)), callback.Failure);
+                int status = NativeCrypto.TC_FFI_twic_ccl_index_prepare(&view, (nuint)count,
+                    (nuint)maxRecords, &Fetch, GCHandle.ToIntPtr(handle));
+                callback.Guard.ThrowPending();
+                TwicCcl.Check(status);
             }
             finally { handle.Free(); }
             GC.KeepAlive(storage);
@@ -194,10 +193,10 @@ public sealed unsafe class TwicCclIndex : IDisposable
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static int Fetch(nint context, nuint position, byte* key)
     {
-        CclCallback<Func<int, ReadOnlyMemory<byte>>>? callback = null;
+        CallbackContext<Func<int, ReadOnlyMemory<byte>>>? callback = null;
         try
         {
-            callback = (CclCallback<Func<int, ReadOnlyMemory<byte>>>)GCHandle.FromIntPtr(context).Target!;
+            callback = (CallbackContext<Func<int, ReadOnlyMemory<byte>>>)GCHandle.FromIntPtr(context).Target!;
             var bytes = callback.Invoke(checked((int)position)).Span;
             if (bytes.Length != Fascn.EncodedSize)
                 return FfiStatus.SourceError;
@@ -206,7 +205,7 @@ public sealed unsafe class TwicCclIndex : IDisposable
         }
         catch (Exception error)
         {
-            if (callback != null) callback.Failure = error;
+            callback?.Guard.Capture(error);
             return FfiStatus.SourceError;
         }
     }

@@ -56,7 +56,7 @@ public delegate bool Scp11Authorize(ApduCommandHeader header, ReadOnlySpan<byte>
 /// <summary>An SCP11 operation failed in the native library.</summary>
 /// <param name="operation">Description of the operation that failed.</param>
 /// <param name="status">Native FFI result code.</param>
-/// <param name="cause">An exception thrown by the authorization delegate, if present.</param>
+/// <param name="cause">Underlying exception, if any.</param>
 public sealed class Scp11Exception(string operation, int status, Exception cause = null)
     : InvalidOperationException($"{operation} returned tiny-crypto-c status {status}.", cause)
 {
@@ -385,7 +385,7 @@ public sealed unsafe class Scp11Session : IDisposable
     private sealed class PolicyStorage : SafeHandleZeroOrMinusOneIsInvalid, ISecureChannelPolicy
     {
         private readonly NativeAuthorize callback;
-        private Exception failure;
+        private readonly CallbackGuard guard = new();
 
         internal PolicyStorage(Scp11Authorize authorize) : base(ownsHandle: true)
         {
@@ -398,7 +398,7 @@ public sealed unsafe class Scp11Session : IDisposable
                 }
                 catch (Exception error)
                 {
-                    failure = error;
+                    guard.Capture(error);
                     return FfiStatus.Invalid;
                 }
             };
@@ -410,12 +410,7 @@ public sealed unsafe class Scp11Session : IDisposable
 
         internal Scp11Native.Policy* Descriptor => (Scp11Native.Policy*)DangerousGetHandle();
 
-        Exception ISecureChannelPolicy.TakeFailure()
-        {
-            Exception cause = failure;
-            failure = null;
-            return cause;
-        }
+        void ISecureChannelPolicy.ThrowPending() => guard.ThrowPending();
 
         protected override bool ReleaseHandle()
         {

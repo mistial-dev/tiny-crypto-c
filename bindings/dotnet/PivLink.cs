@@ -36,7 +36,7 @@ public readonly record struct PivReference(bool Verified, bool Submitted, int? R
 public sealed unsafe partial class PivLink : IDisposable
 {
     private readonly NativeWorkspaceStorage storage;
-    private readonly PivTransmit transmit;
+    private readonly CallbackContext<PivTransmit> transmit;
     private GCHandle context;
     private bool busy;
 
@@ -59,12 +59,12 @@ public sealed unsafe partial class PivLink : IDisposable
         NativeAbi.CheckAbi();
         nuint size = NativeCrypto.TC_FFI_piv_link_size();
         if (size == 0) throw new NotSupportedException("PIV links unavailable.");
-        this.transmit = transmit;
+        this.transmit = new(transmit);
         storage = new NativeWorkspaceStorage(size, NativeCrypto.TC_FFI_piv_link_alignment());
         try
         {
             // A transport may capture the link. Keep the callback rooted only by the owner.
-            context = GCHandle.Alloc(transmit, GCHandleType.Weak);
+            context = GCHandle.Alloc(this.transmit, GCHandleType.Weak);
             var job = storage.View();
             FfiStatus.Check(NativeCrypto.TC_FFI_piv_link_init(&job, &Send, GCHandle.ToIntPtr(context),
                 format, contactless ? 1u : 0u, plainCla ? 1u : 0u, exchanges, commandMax, responseMax, ne),
@@ -88,15 +88,20 @@ public sealed unsafe partial class PivLink : IDisposable
     private static int Send(nint context, byte* command, nuint length, byte* response, nuint capacity,
         nuint* written)
     {
+        CallbackContext<PivTransmit>? callback = null;
         try
         {
-            var send = (PivTransmit)GCHandle.FromIntPtr(context).Target!;
-            int n = send(new(command, checked((int)length)), new(response, checked((int)capacity)));
+            callback = (CallbackContext<PivTransmit>)GCHandle.FromIntPtr(context).Target!;
+            int n = callback.Invoke(new(command, checked((int)length)), new(response, checked((int)capacity)));
             if (n < 0 || (nuint)n > capacity) return FfiStatus.Error;
             *written = (nuint)n;
             return FfiStatus.Ok;
         }
-        catch { return FfiStatus.Error; }
+        catch (Exception error)
+        {
+            callback?.Guard.Capture(error);
+            return FfiStatus.Error;
+        }
     }
 
     private NativeWorkspace Enter()
@@ -107,10 +112,12 @@ public sealed unsafe partial class PivLink : IDisposable
         return storage.View();
     }
 
+    // Runs in each caller's finally block, so a transport exception replaces the status exception.
     private void Exit()
     {
         busy = false;
         GC.KeepAlive(transmit);
+        transmit.Guard.ThrowPending();
     }
 
     /// <summary>Read the current state without contacting the card.</summary>
