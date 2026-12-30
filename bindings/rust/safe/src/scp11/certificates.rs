@@ -53,14 +53,11 @@ impl<'a> GpCertificate<'a> {
             ))?;
             parsed.assume_init()
         };
-        Self::from_native(encoded, &parsed)
+        Self::from_native(encoded, parsed)
     }
 
     /// Bind the native descriptor's spans to the certificate they came from.
-    fn from_native(
-        encoded: &'a [u8],
-        parsed: &sys::TC_SCP11_gp_certificate,
-    ) -> Result<Self, Error> {
+    fn from_native(encoded: &'a [u8], parsed: sys::TC_SCP11_gp_certificate) -> Result<Self, Error> {
         let usage = match parsed.usage {
             sys::TC_SCP11_gp_usage_TC_SCP11_GP_KEY_AGREEMENT => GpUsage::KeyAgreement,
             sys::TC_SCP11_gp_usage_TC_SCP11_GP_SIGNATURE_VERIFICATION => {
@@ -296,7 +293,7 @@ impl<'a> CertificateStore<'a> {
             leaf.assume_init()
         };
         Ok(AuthorizedGpPeer {
-            certificate: GpCertificate::from_native(self.leaf, &leaf)?,
+            certificate: GpCertificate::from_native(self.leaf, leaf)?,
         })
     }
 }
