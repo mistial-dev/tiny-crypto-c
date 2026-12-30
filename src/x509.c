@@ -37,9 +37,10 @@ static int string_value(const TC_TLV_element* element)
   size_t offset = 0;
   uint32_t point;
   TC_TLV_result result;
-  unsigned tag = element->header.tag[0];
+  unsigned tag;
   if (element->header.tag_length != 1)
     return 1;
+  tag = element->header.tag[0];
   if (tag != 0x0c && tag != 0x13 && tag != 0x16 && tag != 0x1c && tag != 0x1e)
     return 1;
   do {

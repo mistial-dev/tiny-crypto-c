@@ -615,9 +615,11 @@ static TC_NOINLINE TC_TLV_result root_permitted(const baseline_context* c,
       tc_tlv_reader_init(&reader, anchor->certificate_extensions, TC_TLV_DER, c->input->limits);
   if (result == TC_TLV_OK)
     result = key_identifiers(c, &reader, &subject);
-  if (result == TC_TLV_OK)
+  if (result == TC_TLV_OK) {
     result = role_permitted(c, &subject, subject.identifier, ROOT_CA);
-  *identifier = subject.identifier;
+    if (result == TC_TLV_OK)
+      *identifier = subject.identifier;
+  }
   return result;
 }
 
