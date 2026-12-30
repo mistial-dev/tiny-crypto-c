@@ -159,6 +159,10 @@ if(TINY_CRYPTO_BUILD_FFI)
   target_compile_definitions(tiny-crypto-c-ffi PRIVATE TC_FFI_BUILD ${TC_PUBLIC_DEFINITIONS})
   tc_warnings(tiny-crypto-c-ffi)
   tc_use_test_sanitizers(tiny-crypto-c-ffi)
+  # Defined with the tests, which are configured before this library.
+  if(COMMAND tc_add_null_guard_ffi_probe)
+    tc_add_null_guard_ffi_probe()
+  endif()
   install(TARGETS tiny-crypto-c-ffi EXPORT tiny-crypto-cTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
