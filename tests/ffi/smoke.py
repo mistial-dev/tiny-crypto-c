@@ -1305,7 +1305,7 @@ def check_hkdf_python(crypto, full):
             rejects(ValueError, crypto.sskdf_parts_into, algorithm, b"", parts, result)
             rejects(ValueError, crypto.sskdf_parts_into, algorithm, ikm, parts, bytearray())
             rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, info, result)
-            rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, [result], result)
+            rejects(ValueError, crypto.sskdf_parts_into, algorithm, ikm, [result], result)
             rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, parts, bytes(size))
             rejects(ValueError, crypto.sskdf_into, algorithm, b"", info, result)
             rejects(ValueError, crypto.sskdf_into, algorithm, ikm, info, bytearray())
