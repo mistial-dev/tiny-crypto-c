@@ -18,7 +18,8 @@ use tiny_crypto_c_sys as sys;
 pub struct SnapshotSlot<'image> {
     native: UnsafeCell<sys::TC_TWIC_CCL_snapshot>,
     image: UnsafeCell<sys::TC_bytes>,
-    borrowed: PhantomData<&'image mut ()>,
+    // Staging through a shared store makes the image lifetime invariant.
+    borrowed: PhantomData<UnsafeCell<&'image [u8]>>,
 }
 
 const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
@@ -114,6 +115,18 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// The packed image must remain readable for the lifetime of the slots.
     /// The application checks freshness and persists the image and rollback
     /// floor before calling [PreparedSnapshot::publish].
+    ///
+    /// An image that the store would outlive is rejected.
+    ///
+    /// ```compile_fail,E0597
+    /// use tiny_crypto_rust::twic_ccl::{Publication, SnapshotStore};
+    ///
+    /// fn stage_short_lived(store: &SnapshotStore<'_, 'static>) {
+    ///     let image = [0x11; 25];
+    ///     let publication = Publication { published_at: 100, received_at: 101 };
+    ///     let _ = store.prepare(&image, 64, publication);
+    /// }
+    /// ```
     pub fn prepare(
         &self,
         packed_keys: &'image [u8],
