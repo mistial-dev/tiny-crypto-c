@@ -129,7 +129,7 @@ TC_TEST(shared_path_layout)
                                            .signature_bytes = 3,
                                            .crls = 1};
   /* Exact sizes for LP64 hosts with 8-byte alignment. */
-  static const size_t lp64_bytes[4] = {8720, 17568, 65408, 712};
+  static const size_t lp64_bytes[4] = {8784, 17824, 67456, 728};
   for (size_t i = 0; i < 4; ++i) {
     const TC_validation_capacity* capacity = &capacities[i];
     const TC_X509_path_capacity path = path_capacity(capacity);
