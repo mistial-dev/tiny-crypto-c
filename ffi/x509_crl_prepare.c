@@ -334,7 +334,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_prepared_match(const TC_FFI_workspace* job, 
   if (state->record.policy != TC_RESULT_OK)
     return ffi_result(state->record.policy);
   if (index >= state->record.crl.prepared->count)
-    return TC_FFI_UNSUPPORTED;
+    return TC_FFI_ARGUMENT;
   const TC_X509_crl_match* match = &state->matches[index];
   row[0] = (size_t)match->found;
   row[1] = match->reason;

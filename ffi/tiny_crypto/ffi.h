@@ -1167,13 +1167,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
     size_t max_certificates, uint32_t delta, uint32_t skew, uint32_t max_age, size_t work,
     const TC_FFI_workspace* workspace, size_t* row, size_t capacity);
 
-/** Retain a CRL digest and the entries for selected certificates. Keep the
- * workspace exclusive, at its original address, and clear it after use.
- * targets holds count (serial INTEGER contents, DER issuer Name) pairs.
- * Up to 128 pairs and 65536 total target bytes are copied at initialization.
- * limits bounds individual objects (32 frames, 128 extension OIDs, 65536
- * bytes each for metadata, one entry and the running issuer). Read and entry
- * budgets span the job. Keep work disjoint from the workspace and inputs. */
+/** Copy length bytes of the CRL at offset to destination and return
+ * TC_FFI_OK. */
 typedef int32_t(TC_FFI_CALL* TC_FFI_crl_read_at)(void* context, uint64_t offset,
                                                  uint8_t* destination, size_t length);
 /** Return bytes needed for a resumable CRL preparation job. */
@@ -1182,15 +1177,28 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_x509_crl_prepare_size(void);
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_x509_crl_prepare_alignment(void);
 /** Clear the X.509 CRL prepare state before releasing or reusing its storage. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_clear(const TC_FFI_workspace* job);
-/** Prepare the encoded CRL for the requested targets within entry, read and work limits. */
+/** Retain a CRL digest and the entries for selected certificates. Keep the
+ * workspace exclusive, at its original address, and clear it after use.
+ *
+ * count is the number of certificates, from 0 to TC_FFI_VALIDATION_MAX_PARTS
+ * (128). targets holds 2 * count spans, one pair for each certificate:
+ * targets[2 * i] is the serialNumber INTEGER contents and targets[2 * i + 1]
+ * the DER issuer Name. Every span is nonempty, and together they hold at most
+ * 65536 bytes. A larger count or total returns LIMIT. The bytes are copied, so
+ * the spans can be released after the call.
+ *
+ * limits bounds individual objects (32 frames, 128 extension OIDs, 65536
+ * bytes each for metadata, one entry and the running issuer). Read and entry
+ * budgets span the job. Keep work disjoint from the workspace and inputs. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_memory(
     const TC_FFI_workspace* job, TC_FFI_bytes encoded, const TC_FFI_bytes* targets, size_t count,
     TC_FFI_limits limits, uint64_t max_read_bytes, uint64_t max_reads, uint64_t max_entries,
     size_t* work);
-/** The source stays immutable through the last step. Read exactly length bytes
- * and return OK. Other callback results report IO. Supply the same source on
- * each call. The callback and context are borrowed only during the call.
- * Call finish after a step returns OK and writes 1 to complete. */
+/** Start an incremental scan of a CRL of length bytes. targets, count and
+ * limits follow TC_FFI_x509_crl_prepare_memory. The source stays immutable
+ * through the last step. A read_at result other than OK reports IO. Supply the
+ * same source on each call. The callback and context are borrowed only during
+ * the call. Call finish after a step returns OK and writes 1 to complete. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_begin(
     const TC_FFI_workspace* job, TC_FFI_crl_read_at read_at, void* context, uint64_t length,
     const TC_FFI_bytes* targets, size_t count, TC_FFI_limits limits, uint64_t max_read_bytes,
@@ -1209,8 +1217,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_finish(const TC_FFI_works
  * SIZE_MAX denotes absent fields. The offsets expire when the job is cleared. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepared_info(const TC_FFI_workspace* job,
                                                              size_t* row, size_t capacity);
-/** 15 size_t entries. found, reason, has_invalidity_date, revokedAt and
- * invalidityDate (six UTC fields each). Reject unusable extension policy
+/** 15 size_t entries for target index, counted from 0. found, reason,
+ * has_invalidity_date, revokedAt and invalidityDate (six UTC fields each). An
+ * index of count or more returns ARGUMENT. Reject unusable extension policy
  * before publishing any match. No match alone establishes no trust. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_crl_prepared_match(const TC_FFI_workspace* job,
                                                               size_t index, size_t* row,
