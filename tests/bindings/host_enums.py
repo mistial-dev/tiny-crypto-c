@@ -147,14 +147,14 @@ def check_values(test, bindings):
 
     # Status is an int32_t result, separate from unsigned selector parameters.
     status_source = (bindings / "dotnet/FfiStatus.cs").read_text()
-    constants = generated_constants((bindings / "dotnet/Constants.cs").read_text())
-    managed["FfiStatus"] = dotnet_sizes(status_source, constants)
+    generated = generated_constants((bindings / "dotnet/Constants.cs").read_text())
+    managed["FfiStatus"] = dotnet_sizes(status_source, generated)
     compare(crypto.DrbgMechanism, "DrbgMechanism", "DRBG_HASH", "DRBG_")
     compare(crypto.Status, "FfiStatus", "OK")
     version = groups["EXPECTED_ABI"]["EXPECTED_ABI"]
     test.assertEqual(session.ABI_VERSION, version)
     channel = (bindings / "dotnet/SecureChannel.cs").read_text()
-    test.assertEqual(dotnet_sizes(channel, constants)["AbiVersion"], version)
+    test.assertEqual(dotnet_sizes(channel, generated)["AbiVersion"], version)
 
     compare(crypto.PathExceptions, "PathExceptions", "PATH_NONE", "PATH_",
             aliases={name: f"ALLOW_{name}" for name in
@@ -249,9 +249,9 @@ def check_values(test, bindings):
     def managed_sizes(filename):
         source = (bindings / "dotnet" / filename).read_text()
         if filename == "Constants.cs":
-            return {key.split(".")[1]: value for key, value in constants.items()
+            return {key.split(".")[1]: value for key, value in generated.items()
                     if key.startswith("HostConstants.")}
-        return dotnet_sizes(source, constants)
+        return dotnet_sizes(source, generated)
 
     kdf_limit = groups["KDF_MAX_PARTS"]["KDF_MAX_PARTS"]
     test.assertEqual(crypto.KDF_MAX_PARTS, kdf_limit)
@@ -274,18 +274,18 @@ def check_values(test, bindings):
     width = groups["DER_LAYOUT_ENTRIES"]["DER_LAYOUT_ENTRIES"]
     test.assertEqual(crypto._DER_LAYOUT_ENTRIES, width)
     test.assertEqual(managed_sizes("Der.cs")["LayoutEntries"], width)
-    constants = managed_sizes("LdsSecurityObject.cs")
-    test.assertEqual(constants["LayoutEntries"], lds["LDS_LAYOUT"])
-    test.assertEqual(constants["MaxParts"], lds["LDS_MAX_PARTS"])
+    declared = managed_sizes("LdsSecurityObject.cs")
+    test.assertEqual(declared["LayoutEntries"], lds["LDS_LAYOUT"])
+    test.assertEqual(declared["MaxParts"], lds["LDS_MAX_PARTS"])
     cms = groups["CMS_SIGNED_DATA_ENTRIES"]
-    constants = managed_sizes("Cms.cs")
+    declared = managed_sizes("Cms.cs")
     test.assertEqual(crypto._CMS_SIGNED_DATA_ENTRIES, cms["CMS_SIGNED_DATA_ENTRIES"])
     test.assertEqual(crypto._CMS_SIGNER_ENTRIES, cms["CMS_SIGNER_ENTRIES"])
-    test.assertEqual(constants["SignedDataEntries"], cms["CMS_SIGNED_DATA_ENTRIES"])
-    test.assertEqual(constants["SignerEntries"], cms["CMS_SIGNER_ENTRIES"])
+    test.assertEqual(declared["SignedDataEntries"], cms["CMS_SIGNED_DATA_ENTRIES"])
+    test.assertEqual(declared["SignerEntries"], cms["CMS_SIGNER_ENTRIES"])
     attributes = groups["CMS_ATTRIBUTE_ENTRIES"]
     test.assertEqual(crypto._CMS_MAX_DIGEST, attributes["CMS_MAX_DIGEST"])
-    test.assertEqual(constants["MaxDigest"], attributes["CMS_MAX_DIGEST"])
+    test.assertEqual(declared["MaxDigest"], attributes["CMS_MAX_DIGEST"])
     compare(crypto.TwicTpkEncoding, "TwicKeyEncoding", "TWIC_TPK_CARD", "TWIC_TPK_",
             omit=("TWIC_TPK_BYTES",))
     tpk_size = groups["TWIC_TPK_CARD"]["TWIC_TPK_BYTES"]
@@ -293,10 +293,10 @@ def check_values(test, bindings):
     test.assertEqual(managed_sizes("TwicPrivacy.cs")["KeySize"], tpk_size)
     test.assertEqual(crypto.TWIC_UUID_BYTES, sizes["TWIC_UUID_BYTES"])
     test.assertEqual(managed_sizes("TwicUuid.cs")["EncodedSize"], sizes["TWIC_UUID_BYTES"])
-    constants = managed_sizes("Identity.cs")
-    test.assertEqual(constants["EncodedSize"], sizes["FASCN_BYTES"])
-    test.assertEqual(constants["FieldCount"], sizes["FASCN_FIELDS"])
-    test.assertEqual(constants["LayoutEntries"], groups["CHUID_PIV"]["CHUID_LAYOUT_ENTRIES"])
+    declared = managed_sizes("Identity.cs")
+    test.assertEqual(declared["EncodedSize"], sizes["FASCN_BYTES"])
+    test.assertEqual(declared["FieldCount"], sizes["FASCN_FIELDS"])
+    test.assertEqual(declared["LayoutEntries"], groups["CHUID_PIV"]["CHUID_LAYOUT_ENTRIES"])
     compare(crypto.KeyWrap, "KeyWrapMode", "AES_KW", "AES_")
     compare(crypto.HkdfOperation, "HkdfOperation", "HKDF_EXTRACT", "HKDF_")
     compare(crypto.Aead, "AeadMode", "AES_GCM", "AES_")
