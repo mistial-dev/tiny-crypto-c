@@ -219,9 +219,11 @@ def native_clients():
     patterns = [re.compile(pattern) for pattern in
                 re.findall(r'\.allowlist_function\("([^"]+)"\)', build)]
     safe, direct, macros, adapters = set(), set(), set(), set()
-    for path in (BINDINGS / "rust/safe/src").rglob("*.rs"):
-        tokens = rust_adapters.source_tokens(path.read_text())
-        safe.update(re.findall(r"\bTC_\w+", tokens))
+    sources = [rust_adapters.source_tokens(path.read_text())
+               for path in (BINDINGS / "rust/safe/src").rglob("*.rs")]
+    dispatchers = set().union(*map(rust_adapters.dispatching_macros, sources))
+    for tokens in sources:
+        safe.update(rust_adapters.call_evidence(tokens, dispatchers))
         direct.update(re.findall(r"\b(?:sys|tiny_crypto_c_sys)::(TC_\w+)", tokens))
         adapters.update(re.findall(r"\bsys::(tc_\w+)", tokens))
         macros.update(rust_adapters.macro_calls(tokens))
@@ -354,6 +356,26 @@ const DOC: &str = "example!(TC_quoted, TC_other)";
             with self.subTest(path=path):
                 self.assertTrue(path.read_text() == expected,
                                 "Run python3 tests/bindings/generate_rust_ffi.py")
+
+    def test_rust_mentions_are_no_evidence(self):
+        source = """
+use tiny_crypto_c_sys::{TC_imported, TC_called};
+const LIMIT: usize = TC_mentioned;
+macro_rules! forward {
+    ($call:ident) => {
+        sys::$call();
+    };
+}
+fn run() {
+    TC_called();
+    let operation = sys::TC_taken;
+    forward!(TC_forwarded);
+}
+"""
+        tokens = rust_adapters.source_tokens(source)
+        macros = rust_adapters.dispatching_macros(tokens)
+        self.assertEqual(rust_adapters.call_evidence(tokens, macros),
+                         {"TC_called", "TC_taken", "TC_forwarded"})
 
     def test_host_sources_with_native_names(self):
         # Both directories contain hkdf.c and tlv.c. Inspect each adapter

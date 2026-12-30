@@ -38,6 +38,36 @@ def macro_calls(tokens):
     return calls
 
 
+def balanced_after(tokens, pattern):
+    """Yield the text inside each bracketed group that follows the pattern."""
+    for match in re.finditer(pattern + r"\s*[({\[]", tokens):
+        start, depth = match.end(), 1
+        for end in range(start, len(tokens)):
+            depth += tokens[end] in "({["
+            depth -= tokens[end] in ")}]"
+            if not depth:
+                yield match, tokens[start:end]
+                break
+
+
+def dispatching_macros(tokens):
+    """Name the local macros that reach sys through a fragment."""
+    return {match[1] for match, body in balanced_after(tokens, r"\bmacro_rules!\s+(\w+)")
+            if re.search(r"\b(?:sys|ffi|tiny_crypto_c_sys)::\$\w+", body)}
+
+
+def call_evidence(tokens, macros):
+    """Operations that the source calls, takes by sys path or hands to a
+    dispatching macro. A bare mention or an import is no evidence."""
+    body = re.sub(r"\buse\s[^;]*;", " ", tokens)
+    calls = set(re.findall(r"\b(?:sys|ffi|tiny_crypto_c_sys)::(TC_\w+)", body))
+    calls.update(re.findall(r"\b(TC_\w+)\s*\(", body))
+    for name in macros:
+        for _, arguments in balanced_after(body, rf"\b{name}!"):
+            calls.update(re.findall(r"\bTC_\w+", arguments))
+    return calls | macro_calls(tokens)
+
+
 def references(node):
     declaration = node.get("referencedDecl", {})
     if declaration.get("kind") == "FunctionDecl":
