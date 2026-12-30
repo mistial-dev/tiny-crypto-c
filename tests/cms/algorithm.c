@@ -7,11 +7,14 @@
 static const uint8_t rsa_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
 static const uint8_t null_parameters[] = {5, 0};
 
+/* The OID is borrowed from the hash information, which therefore outlives the
+ * signer. */
 static void digest_algorithm(TC_CMS_signer_info* signer, TC_hash_algorithm hash)
 {
-  tc_hash_info info;
-  munit_assert_true(tc_hash_info_get(hash, &info));
-  signer->digest_algorithm = (TC_DER_algorithm){info.oid, {NULL, 0}};
+  static tc_hash_info rows[TC_HASH_SHA512 + 1];
+  munit_assert_int(hash, <=, TC_HASH_SHA512);
+  munit_assert_true(tc_hash_info_get(hash, &rows[hash]));
+  signer->digest_algorithm = (TC_DER_algorithm){rows[hash].oid, {NULL, 0}};
 }
 
 TC_TEST(rsa_selection)
