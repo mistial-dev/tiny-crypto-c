@@ -113,8 +113,10 @@ operation returns `TransitionError::Buffer` with the unchanged stage and the
 required capacity. A request refused before processing, such as a two-way
 call on a command-only session, returns `TransitionError::Rejected` with the
 unchanged stage. Other failures clear the session. `exchange` checks both
-buffers before sending, so `output` must hold the largest response the command
-requests. `TransitionError` does not convert into `Error` implicitly. Call
+buffers and the channel before protecting the command, so `output` must hold the
+largest response the command requests. A channel without a remaining exchange or
+with a command limit below the protected command is also refused with the stage
+unchanged. `TransitionError` does not convert into `Error` implicitly. Call
 `into_error` to drop the session.
 
 Split command protection and response verification when the transport

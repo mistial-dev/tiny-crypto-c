@@ -565,6 +565,15 @@ impl<'a> CardAuthentication<'a> {
     }
 }
 
+/// The wire Le of a protected command, widened for a response MAC.
+#[cfg(tc_scp_tdea_host)]
+fn wire_ne(clear_ne: u32, mac_bytes: usize) -> u32 {
+    match mac_bytes {
+        0 => clear_ne,
+        _ => clear_ne.saturating_add(mac_bytes as u32).min(256),
+    }
+}
+
 #[cfg(tc_scp_tdea_host)]
 /// An active off-card secure channel. Dropping it wipes its session keys.
 pub struct Host<'a>(State<'a>);
@@ -614,14 +623,33 @@ impl<'a> Host<'a> {
             return Err(Error::NativeFailure);
         };
         let protected = Command::new(*class, *instruction, [*p1, *p2]).with_data(data);
-        let expected = match mac {
-            0 => clear_ne,
-            _ => clear_ne.saturating_add(mac as u32).min(256),
-        };
+        let expected = wire_ne(clear_ne, mac);
         Ok(match core::num::NonZeroU32::new(expected) {
             Some(expected) => protected.expecting(expected),
             None => protected,
         })
+    }
+
+    /// The data length `protect` produces: the data, padded to whole blocks
+    /// under command encryption, then the C-MAC.
+    fn protected_data_bytes(&mut self, clear: usize) -> usize {
+        let security = match self.0.session() {
+            #[cfg(tc_scp01)]
+            Native::Scp01(raw) => raw.security_level,
+            #[cfg(tc_scp02)]
+            Native::Scp02(raw) => raw.security_level,
+            Native::Empty => 0,
+        };
+        // The command encryption bit of the security level.
+        let encryption =
+            SecurityLevel::CommandEncryption as u8 & !(SecurityLevel::CommandMac as u8);
+        let encrypted = clear != 0 && security & encryption != 0;
+        let body = if encrypted {
+            clear.saturating_add(8) & !7
+        } else {
+            clear
+        };
+        body.saturating_add(8)
     }
 
     fn response_mac_bytes(&mut self) -> usize {
@@ -633,8 +661,9 @@ impl<'a> Host<'a> {
     }
 
     /// Protect, send and verify one command. `output` must hold the largest
-    /// response the command requests, which is checked before anything is
-    /// sent. A failure after transmission clears the session.
+    /// response the command requests. It and the channel's limits are checked
+    /// before the command is protected, and a refusal keeps the session. A
+    /// failure after transmission clears the session.
     pub fn exchange<'out>(
         &mut self,
         channel: &mut Channel<'_, impl Transport>,
@@ -643,11 +672,17 @@ impl<'a> Host<'a> {
         output: &'out mut [u8],
     ) -> Result<Response<'out>, Error> {
         let mac = self.response_mac_bytes();
+        let clear_ne = scp_command_parts(command).1;
         let wire = scratch.response.len().saturating_sub(2 + mac);
-        let required = (scp_command_parts(command).1 as usize).min(wire);
+        let required = (clear_ne as usize).min(wire);
         if output.len() < required {
             return Err(Error::Limit);
         }
+        channel.admit_proprietary(
+            self.protected_data_bytes(command.data().len()),
+            wire_ne(clear_ne, mac),
+            scratch.response.len(),
+        )?;
         let protected = self.protect(command, scratch.command)?;
         let result = channel
             .exchange_proprietary(&protected, scratch.response)

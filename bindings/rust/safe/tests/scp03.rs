@@ -313,6 +313,107 @@ fn uses_one_channel_exchange_per_protected_apdu() {
     assert_eq!(storage, [0; 32]);
 }
 
+/// A channel that cannot send the protected command refuses it before the
+/// session advances, and the same session completes on a channel that can.
+#[test]
+fn a_channel_refusal_keeps_the_session_stage() {
+    use core::num::{NonZeroU32, NonZeroUsize};
+    use tiny_crypto_rust::{
+        apdu::{
+            Channel, ChannelOptions, Command, LengthFormat, SecureExchangeScratch, Transport,
+            TransportError,
+        },
+        scp03::{ActiveHost, SecurityLevel},
+        TransitionError,
+    };
+
+    struct Accept(usize);
+    impl Transport for Accept {
+        fn exchange(
+            &mut self,
+            _command: &[u8],
+            response: &mut [u8],
+        ) -> Result<usize, TransportError> {
+            self.0 += 1;
+            response[..2].copy_from_slice(&[0x90, 0]);
+            Ok(2)
+        }
+    }
+    fn options(exchanges: usize, command_bytes: usize) -> ChannelOptions {
+        let mut options =
+            ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(exchanges).unwrap());
+        options.limits.command_bytes = NonZeroUsize::new(command_bytes);
+        options
+    }
+    fn refused<T>(result: Result<T, TransitionError<ActiveHost<'_>>>) -> ActiveHost<'_> {
+        match result {
+            Err(TransitionError::Rejected {
+                state,
+                error: Error::Limit,
+            }) => state,
+            _ => panic!("expected a refusal that keeps the session"),
+        }
+    }
+
+    let encryption = *b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f";
+    let mac = *b"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
+    let mut storage = [0u64; 32];
+    let mut transport = Accept(0);
+    let mut channel_storage = [0; 261];
+    let mut channel = Channel::new(&mut transport, &mut channel_storage, options(1, 261)).unwrap();
+    let configuration = Configuration {
+        implementation: 0,
+        encryption_key: &encryption,
+        mac_key: &mac,
+    };
+    let challenges = Challenges::s8(
+        b"\x00\x01\x02\x03\x04\x05\x06\x07",
+        b"\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f",
+    );
+    let active = Host::start(
+        &mut storage,
+        &configuration,
+        challenges,
+        b"\x6e\x3e\x56\x09\x16\x76\x3f\xaa",
+    )
+    .unwrap()
+    .activate_over(&mut channel, 0x84, SecurityLevel::CommandMac)
+    .unwrap();
+    let command = Command::new(0x80, 0xca, [0, 0]).expecting(NonZeroU32::new(16).unwrap());
+    let mut scratch = SecureExchangeScratch {
+        command: &mut [0; 16],
+        response: &mut [0; 32],
+    };
+    let mut output = [0; 32];
+
+    // Authentication used the only exchange.
+    assert_eq!(channel.exchanges_left(), 0);
+    let active = refused(active.exchange(&mut channel, &command, &mut scratch, &mut output));
+    drop(channel);
+
+    // The protected command is a header, Lc, an 8-byte MAC and Le.
+    let mut channel = Channel::new(&mut transport, &mut channel_storage, options(1, 13)).unwrap();
+    let active = refused(active.exchange(&mut channel, &command, &mut scratch, &mut output));
+    assert_eq!(channel.exchanges_left(), 1);
+    drop(channel);
+
+    // A response buffer without room for SW1 SW2.
+    let mut channel = Channel::new(&mut transport, &mut channel_storage, options(1, 14)).unwrap();
+    let mut short = SecureExchangeScratch {
+        command: &mut [0; 16],
+        response: &mut [0; 1],
+    };
+    let active = refused(active.exchange(&mut channel, &command, &mut short, &mut output));
+
+    let (_active, answer) = active
+        .exchange(&mut channel, &command, &mut scratch, &mut output)
+        .map_err(TransitionError::into_error)
+        .unwrap();
+    assert_eq!(answer.status().to_bytes(), [0x90, 0]);
+    drop(channel);
+    assert_eq!(transport.0, 2);
+}
+
 #[cfg(tc_capability = "scp03-card-core")]
 #[test]
 fn changes_response_protection_between_commands_and_aborts() {

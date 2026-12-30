@@ -335,8 +335,9 @@ pub(crate) trait HostStage: Sized {
     ) -> Result<(Self, Response<'out>), TransitionError<Self::Pending>>;
 }
 
-/// Send one protected command and verify its response. Every buffer is checked
-/// before anything is sent, and a refusal returns the session stage.
+/// Send one protected command and verify its response. Every buffer and the
+/// channel's limits are checked before the command is protected, and a refusal
+/// returns the session stage.
 #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
 pub(crate) fn exchange<'out, S: HostStage>(
     state: S,
@@ -347,6 +348,7 @@ pub(crate) fn exchange<'out, S: HostStage>(
 ) -> Result<(S, Response<'out>), TransitionError<S>> {
     let (mut ready, required) = preflight(state, |host| host.capacity(command))?;
     ready = check_output(ready, required, scratch.command.len())?;
+    let protected_bytes = required;
     let clear_ne = scp_command_parts(command).1;
     let protected_ne = match ready.response_ne(clear_ne) {
         Ok(value) => value,
@@ -364,6 +366,14 @@ pub(crate) fn exchange<'out, S: HostStage>(
         scratch.response.len(),
     );
     ready = check_output(ready, required, output.len())?;
+    if let Err(error) =
+        channel.admit_proprietary(protected_bytes, protected_ne, scratch.response.len())
+    {
+        return Err(TransitionError::Rejected {
+            state: ready,
+            error,
+        });
+    }
     let (pending, protected) = ready
         .protect(command, scratch.command)
         .map_err(|error| error.into_error())?;

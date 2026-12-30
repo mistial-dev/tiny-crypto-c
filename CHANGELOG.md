@@ -199,6 +199,9 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - A corrected `6CXX` step honors the channel's response limit. An SCP02 session survives a caller
   argument or capacity error in the unprotect calls. SCP01 and SCP02 card command unprotect accepts
   a short APDU with its Le byte, which 4.0 answered by ending the session.
+- Safe Rust secure channel exchanges check the APDU channel's remaining exchanges and command limit
+  before protecting the command, so a command the channel cannot send leaves the SCP01, SCP02, SCP03
+  or SCP11 session usable.
 - RSA work budgets are computed in 32 bits, so AVR key validation succeeds, and anchor path lengths
   saturate on 16-bit targets. The `full` target compiles for AVR without warnings.
 - The host GET DATA object starts at the start of the response buffer under secure messaging. Host

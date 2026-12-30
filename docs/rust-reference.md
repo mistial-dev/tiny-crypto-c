@@ -732,7 +732,9 @@ directly in `Host::implicit` or `Card::implicit` with a sequence counter and AID
 Commands and responses use `apdu::Command` and `apdu::Response`, and the
 level is a `SecurityLevel`. The SCP01 and SCP02 selectors include the APDU
 types. `HostAuthentication::activate_over` and `Host::exchange` run over an
-`apdu::Channel`. When the application owns the transport, `Host::protect`
+`apdu::Channel`. `Host::exchange` checks the buffers, the channel's remaining
+exchanges and its command limit before protecting the command, and a refusal
+keeps the session. When the application owns the transport, `Host::protect`
 returns the protected command and `Card::unprotect` takes its encoded bytes.
 A 260-byte destination can hold any supported protected command. The SCP02
 roles also support protected responses and R-MAC. The host checks the status

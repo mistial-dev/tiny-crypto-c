@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(any(tc_scp01, tc_scp02))]
 
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+use core::num::NonZeroUsize;
+
 #[cfg(tc_scp_tdea_card)]
 use tiny_crypto_rust::apdu::Command;
 #[cfg(any(
     all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
     all(tc_capability = "scp02-host", tc_capability = "scp02-card")
 ))]
-use tiny_crypto_rust::apdu::LengthFormat;
+use tiny_crypto_rust::apdu::{
+    Channel, ChannelOptions, LengthFormat, SecureExchangeScratch, Transport, TransportError,
+};
 use tiny_crypto_rust::apdu::{Response, StatusWord};
 #[cfg(tc_scp01)]
 use tiny_crypto_rust::scp_tdea::scp01;
@@ -261,6 +269,108 @@ fn check_exchange(fixture: fn() -> Explicit<'static>, proof: [u8; 8], auth: [u8;
         Err(Error::Invalid)
     );
     assert_eq!(plaintext, [0xa5; 32]);
+    drop((host, card));
+    check_channel_refusals(fixture);
+}
+
+/// A channel that cannot send the protected command refuses it before the
+/// MAC chain advances, so the card still accepts the command sent afterwards.
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+fn check_channel_refusals(fixture: fn() -> Explicit<'static>) {
+    // Header, Lc, the data with its padding and the MAC.
+    for (security, wire_bytes) in [
+        (SecurityLevel::CommandMac, 4 + 1 + 9 + 8),
+        (SecurityLevel::CommandEncryption, 4 + 1 + 16 + 8),
+    ] {
+        let mut a = SessionStorage::new();
+        let mut b = SessionStorage::new();
+        let (card, card_proof) = CardAuthentication::begin(&mut b, fixture()).unwrap();
+        let host = HostAuthentication::begin(&mut a, fixture(), &card_proof).unwrap();
+        let (host, external) = host.external_authenticate(0x84, security).unwrap();
+        let mut card = card.accept(external.command()).unwrap();
+        let mut host = host.finish(accepted()).unwrap();
+        let command = Command::new(0x80, 0xca, [0, 0]).with_data(b"card data");
+        let mut scratch = SecureExchangeScratch {
+            command: &mut [0; 64],
+            response: &mut [0; 32],
+        };
+        let mut output = [0; 32];
+        let mut transport = Recorder::default();
+        let mut channel_scratch = [0; 261];
+        let options = |exchanges, command_bytes| {
+            let mut options =
+                ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(exchanges).unwrap());
+            options.limits.command_bytes = NonZeroUsize::new(command_bytes);
+            options
+        };
+
+        let mut channel =
+            Channel::new(&mut transport, &mut channel_scratch, options(1, 261)).unwrap();
+        channel
+            .exchange_proprietary(&Command::new(0x80, 0xca, [0, 0]), &mut output)
+            .unwrap();
+        assert_eq!(
+            host.exchange(&mut channel, &command, &mut scratch, &mut output),
+            Err(Error::Limit)
+        );
+        drop(channel);
+
+        let mut channel = Channel::new(
+            &mut transport,
+            &mut channel_scratch,
+            options(1, wire_bytes - 1),
+        )
+        .unwrap();
+        assert_eq!(
+            host.exchange(&mut channel, &command, &mut scratch, &mut output),
+            Err(Error::Limit)
+        );
+        assert_eq!(channel.exchanges_left(), 1);
+        drop(channel);
+
+        let mut channel =
+            Channel::new(&mut transport, &mut channel_scratch, options(1, wire_bytes)).unwrap();
+        let mut short = SecureExchangeScratch {
+            command: &mut [0; 64],
+            response: &mut [0; 1],
+        };
+        assert_eq!(
+            host.exchange(&mut channel, &command, &mut short, &mut output),
+            Err(Error::Limit)
+        );
+        host.exchange(&mut channel, &command, &mut scratch, &mut output)
+            .unwrap();
+        drop(channel);
+
+        // The first transmission only exhausted the first channel.
+        assert_eq!(transport.0.len(), 2);
+        assert_eq!(transport.0[1].len(), wire_bytes);
+        let mut plaintext = [0; 32];
+        assert_eq!(card.unprotect(&transport.0[1], &mut plaintext), Ok(command));
+    }
+}
+
+/// Keeps every transmitted command and answers each with 9000.
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+#[derive(Default)]
+struct Recorder(Vec<Vec<u8>>);
+
+#[cfg(any(
+    all(tc_capability = "scp01-host", tc_capability = "scp01-card"),
+    all(tc_capability = "scp02-host", tc_capability = "scp02-card")
+))]
+impl Transport for Recorder {
+    fn exchange(&mut self, command: &[u8], response: &mut [u8]) -> Result<usize, TransportError> {
+        self.0.push(command.to_vec());
+        response[..2].copy_from_slice(&[0x90, 0]);
+        Ok(2)
+    }
 }
 
 /// The bytes a transport sends for a protected command, including any Le.
