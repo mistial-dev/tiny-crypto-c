@@ -172,7 +172,7 @@ internal sealed unsafe class SecureChannelSession(
     {
         ArgumentOutOfRangeException.ThrowIfNegative(clearNe);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(clearNe, 256);
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             uint result;
@@ -188,7 +188,7 @@ internal sealed unsafe class SecureChannelSession(
         CapacityOperation measure)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(inputLength);
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             nuint required;
@@ -198,18 +198,9 @@ internal sealed unsafe class SecureChannelSession(
         }
     }
 
-    private bool inNativeCall;
-
-    private void CheckReentry()
-    {
-        if (inNativeCall)
-            throw new InvalidOperationException($"Cannot reenter an {protocol} session during authorization.");
-    }
-
     // Callers hold this monitor once the session is visible to other threads.
     internal NativeWorkspace GetWorkspace()
     {
-        CheckReentry();
         ObjectDisposedException.ThrowIf(storage.IsClosed, ownerName);
         return storage.View();
     }
@@ -226,9 +217,8 @@ internal sealed unsafe class SecureChannelSession(
 
     public void Dispose()
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
-            CheckReentry();
             storage.Dispose();
             policy?.Dispose();
         }
@@ -236,7 +226,7 @@ internal sealed unsafe class SecureChannelSession(
 
     internal void Control(SessionOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             Check(operation(&workspace), description);
@@ -246,24 +236,15 @@ internal sealed unsafe class SecureChannelSession(
     internal int ProcessCommand(ref ApduCommandHeader header, ReadOnlySpan<byte> input,
         Span<byte> output, CommandOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             byte cla = header.Cla;
             nuint written;
             fixed (byte* data = input, result = output)
             {
-                int status;
-                inNativeCall = true;
-                try
-                {
-                    status = operation(&workspace, &cla, header.Ins, header.P1, header.P2,
-                        data, (nuint)input.Length, result, (nuint)output.Length, &written);
-                }
-                finally
-                {
-                    inNativeCall = false;
-                }
+                int status = operation(&workspace, &cla, header.Ins, header.P1, header.P2,
+                    data, (nuint)input.Length, result, (nuint)output.Length, &written);
                 Check(status, description);
             }
             header = header with { Cla = cla };
@@ -274,7 +255,7 @@ internal sealed unsafe class SecureChannelSession(
     internal int ProcessResponse(ushort statusWord, ReadOnlySpan<byte> input, Span<byte> output,
         ResponseOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             nuint written;

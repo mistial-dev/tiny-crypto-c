@@ -131,7 +131,7 @@ public sealed unsafe partial class PivLink
         var row = new nuint[3 + HostConstants.PivInventoryMax * HostConstants.PivObjectFields];
         try
         {
-            lock (storage)
+            using (new StreamOperation(storage))
             {
                 var job = Enter();
                 try
@@ -182,7 +182,7 @@ public sealed unsafe partial class PivLink
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool allowUncheckedSigningCertificate = false)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try

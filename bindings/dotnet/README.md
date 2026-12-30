@@ -107,6 +107,10 @@ checks host ABI 4 and native record layouts on first use. A mismatch raises
 
 ## API Reference
 
+Use each stateful object from one thread at a time. A call that overlaps another on the same
+instance, including one made from its callback, throws `InvalidOperationException`. The trust and
+TWIC list stores serialize their own calls.
+
 The package includes `OpenPhysical.TinyCryptoNet.xml` with parameter, return value and
 exception documentation. See the
 [host API guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/ffi.md#net)

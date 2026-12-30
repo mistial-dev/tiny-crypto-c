@@ -156,7 +156,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     /// <returns>Authentication cryptogram for the selected party.</returns>
     public byte[] Cryptogram(ScpProof sender)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             byte[] result = new byte[width];
@@ -173,7 +173,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     /// <exception cref="Scp03Exception">The cryptogram does not match the session challenges.</exception>
     public void Verify(ScpProof sender, ReadOnlySpan<byte> proof)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             fixed (byte* input = proof)
@@ -191,7 +191,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     public (byte[] Tag, byte[] NextChain) CommandMac(ReadOnlySpan<byte> chain, ApduCommandHeader header,
         ReadOnlySpan<byte> data)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             ReadOnlySpan<byte> fields = [header.Cla, header.Ins, header.P1, header.P2];
@@ -213,7 +213,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     /// <returns>Response authentication tag for this command chain.</returns>
     public byte[] ResponseMac(ReadOnlySpan<byte> chain, ReadOnlySpan<byte> data, ushort statusWord)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             byte[] tag = new byte[width];
@@ -232,7 +232,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     /// <returns>Ciphertext only. Authenticate it separately.</returns>
     public byte[] Encrypt(ScpProof sender, uint counter, ReadOnlySpan<byte> plaintext)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             const int block = NativeConstants.Scp03BlockBytes;
@@ -255,7 +255,7 @@ public sealed unsafe class Scp03Keys : IDisposable
     /// <returns>Valid plaintext length in bytes after unpadding.</returns>
     public int DecryptInPlace(ScpProof sender, uint counter, Span<byte> ciphertext)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var storage = state.GetWorkspace();
             nuint written;

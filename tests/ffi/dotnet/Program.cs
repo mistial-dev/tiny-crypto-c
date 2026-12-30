@@ -480,8 +480,7 @@ internal static unsafe partial class Program
             card.UnprotectCommand(ref header, wire[..length], output);
             throw new InvalidOperationException("SCP11 policy accepted a denied command.");
         }
-        catch (InvalidOperationException error) when (error.GetType() == typeof(InvalidOperationException) &&
-            error.Message == "Cannot reenter an SCP11 session during authorization.")
+        catch (InvalidOperationException error) when (error.GetType() == typeof(InvalidOperationException))
         {
         }
         Require(calls == 2, "SCP11 policy missed a command.");

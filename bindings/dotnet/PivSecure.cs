@@ -44,7 +44,7 @@ public sealed unsafe partial class PivLink
     public PivSmPeer SmKeyRequest(PivSmSuite suite, ReadOnlySpan<byte> hostId, DrbgEntropy? entropy = null)
     {
         var peer = new byte[HostConstants.PivPeerBytes];
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -73,7 +73,7 @@ public sealed unsafe partial class PivLink
     public nuint SmAuthenticateResponse(ReadOnlySpan<byte> signer, ParseLimits limits,
         ReadOnlySpan<byte> intermediate = default, ReadOnlySpan<byte> expectedUuid = default)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -97,7 +97,7 @@ public sealed unsafe partial class PivLink
 
     private void SetProtection(bool enable)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -115,7 +115,7 @@ public sealed unsafe partial class PivLink
     /// <returns>True if the CVC matches the peer authenticated in this session.</returns>
     public bool SmPeerMatches(ReadOnlySpan<byte> certificate)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -134,7 +134,7 @@ public sealed unsafe partial class PivLink
     public PivLinkDiscovery DiscoveryGet(PivObjectProfile profile)
     {
         var row = new byte[HostConstants.PivPolicyBytes];
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -155,7 +155,7 @@ public sealed unsafe partial class PivLink
     /// <returns>Virtual contact interface mode established on this link.</returns>
     public PivVciMode VciEstablish(ReadOnlySpan<byte> pairingCode = default)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try

@@ -32,13 +32,13 @@ internal unsafe struct Entropy
 }
 
 /// <summary>A deterministic random bit generator. Dispose it to wipe the state.</summary>
-/// <remarks>Serialize calls. The entropy provider must never call back into this generator.</remarks>
+/// <remarks>Calls on one generator must not overlap. An overlapping or reentrant call throws
+/// InvalidOperationException.</remarks>
 public sealed unsafe class Drbg : IDisposable
 {
     private readonly NativeWorkspaceStorage state;
     private readonly DrbgEntropy? provider;
     private readonly object gate = new();
-    private bool busy;
 
     /// <summary>
     /// Create a generator. Defaults are SHA-256 for Hash or HMAC and AES-256 with derivation for CTR.
@@ -189,11 +189,9 @@ public sealed unsafe class Drbg : IDisposable
 
     private void Run(Operation operation, Span<byte> output, ReadOnlySpan<byte> additional, bool prediction)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             ObjectDisposedException.ThrowIf(state.IsClosed, this);
-            if (busy) throw new InvalidOperationException("Cannot reenter a DRBG callback.");
-            busy = true;
             try
             {
                 using var source = new Source(provider);
@@ -214,7 +212,6 @@ public sealed unsafe class Drbg : IDisposable
             }
             finally
             {
-                busy = false;
                 GC.KeepAlive(state);
             }
         }
@@ -224,10 +221,9 @@ public sealed unsafe class Drbg : IDisposable
     /// <exception cref="InvalidOperationException">A callback is using the generator.</exception>
     public void Dispose()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             if (state.IsClosed) return;
-            if (busy) throw new InvalidOperationException("Cannot dispose during an entropy callback.");
             NativeWorkspace storage = state.View();
             try { Check(NativeCrypto.TC_FFI_drbg_clear(&storage)); }
             finally { state.Dispose(); }

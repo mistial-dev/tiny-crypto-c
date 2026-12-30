@@ -318,7 +318,7 @@ public sealed unsafe class Scp03Session : IDisposable
     /// <exception cref="Scp03Exception">The security level or session state is invalid.</exception>
     public void BeginRmac(byte responseSecurity)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var workspace = state.GetWorkspace();
             state.Check(Scp03Native.TC_FFI_scp03_session_begin_rmac(&workspace, responseSecurity),
@@ -367,7 +367,7 @@ public sealed unsafe class Scp03Session : IDisposable
     /// <exception cref="Scp03Exception">The header, security level, capacity or session state is invalid.</exception>
     public int WriteExternalAuthentication(byte cla, byte securityLevel, Span<byte> output)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var workspace = state.GetWorkspace();
             nuint written;
@@ -388,7 +388,7 @@ public sealed unsafe class Scp03Session : IDisposable
     /// <exception cref="Scp03Exception">The command is rejected or the card is in the wrong state.</exception>
     public void AcceptExternalAuthentication(ApduCommandHeader header, ReadOnlySpan<byte> body)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var workspace = state.GetWorkspace();
             fixed (byte* data = body)
@@ -403,7 +403,7 @@ public sealed unsafe class Scp03Session : IDisposable
     /// <exception cref="Scp03Exception">The status word indicates failure or the host is in the wrong state.</exception>
     public void FinishExternalAuthentication(ushort statusWord)
     {
-        lock (state)
+        using (new StreamOperation(state))
         {
             var workspace = state.GetWorkspace();
             state.Check(Scp03Native.TC_FFI_scp03_host_external_finish(&workspace, statusWord),

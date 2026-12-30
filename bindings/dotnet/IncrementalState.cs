@@ -55,7 +55,7 @@ internal sealed unsafe class IncrementalState : IDisposable
 
     internal void Process(ReadOnlySpan<byte> input, DataOperation operation)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var workspace = GetWorkspace();
             fixed (byte* data = input)
@@ -65,7 +65,7 @@ internal sealed unsafe class IncrementalState : IDisposable
 
     internal void Transform(Span<byte> data, nuint? bitLength, TransformOperation operation)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var workspace = GetWorkspace();
             fixed (byte* bytes = data)
@@ -82,7 +82,7 @@ internal sealed unsafe class IncrementalState : IDisposable
 
     internal bool TryFinish(Span<byte> destination, out int bytesWritten, bool shortTag = false)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var workspace = GetWorkspace();
             if (finish == null)
@@ -108,7 +108,7 @@ internal sealed unsafe class IncrementalState : IDisposable
 
     public void Dispose()
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             if (storage.IsClosed)
                 return;

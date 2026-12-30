@@ -84,7 +84,7 @@ public sealed class OsdpSecureChannel : IDisposable
     public void VerifyPeripheral(ReadOnlySpan<byte> peripheralRandom,
         ReadOnlySpan<byte> peripheralProof, Span<byte> controllerProof)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeOsdp.VerifyPeripheral(Storage(), peripheralRandom, peripheralProof, controllerProof);
     }
 
@@ -95,7 +95,7 @@ public sealed class OsdpSecureChannel : IDisposable
     /// <exception cref="OsdpAuthenticationException">Verification failed and the session was cleared.</exception>
     public void CompletePeripheral(ReadOnlySpan<byte> controllerProof, Span<byte> initialRmac)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeOsdp.CompletePeripheral(Storage(), controllerProof, initialRmac);
     }
 
@@ -104,7 +104,7 @@ public sealed class OsdpSecureChannel : IDisposable
     /// <exception cref="OsdpAuthenticationException">Verification failed and the session was cleared.</exception>
     public void CompleteController(ReadOnlySpan<byte> initialRmac)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeOsdp.CompleteController(Storage(), initialRmac);
     }
 
@@ -127,7 +127,7 @@ public sealed class OsdpSecureChannel : IDisposable
     public void Seal(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> plaintext,
         Span<byte> ciphertext, Span<byte> tag)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeOsdp.Seal(Storage(), prefix, plaintext, ciphertext, tag);
     }
 
@@ -142,7 +142,7 @@ public sealed class OsdpSecureChannel : IDisposable
     public int Open(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ciphertext,
         ReadOnlySpan<byte> tag, Span<byte> plaintext)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             return NativeOsdp.Open(Storage(), prefix, ciphertext, tag, plaintext);
     }
 
@@ -151,7 +151,7 @@ public sealed class OsdpSecureChannel : IDisposable
     {
         get
         {
-            lock (gate)
+            using (new StreamOperation(gate))
                 return NativeOsdp.UsesInstallationKey(Storage());
         }
     }
@@ -159,7 +159,7 @@ public sealed class OsdpSecureChannel : IDisposable
     /// <summary>Wipes and releases the session's key material.</summary>
     public void Dispose()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             storage.Dispose();
     }
 

@@ -59,7 +59,6 @@ public sealed unsafe partial class PivLink : IDisposable
     private readonly NativeWorkspaceStorage storage;
     private readonly CallbackContext<PivTransmit> transmit;
     private GCHandle context;
-    private bool busy;
 
     /// <summary>Limit exchanges across the link lifetime. Zero byte limits use the card defaults.</summary>
     /// <param name="transmit">Synchronous card transport retained for the link lifetime.</param>
@@ -128,15 +127,12 @@ public sealed unsafe partial class PivLink : IDisposable
     private NativeWorkspace Enter()
     {
         ObjectDisposedException.ThrowIf(storage.IsClosed, this);
-        if (busy) throw new InvalidOperationException("PIV link is busy.");
-        busy = true;
         return storage.View();
     }
 
     // Runs in each caller's finally block, so a transport exception replaces the status exception.
     private void Exit()
     {
-        busy = false;
         GC.KeepAlive(transmit);
         transmit.Guard.ThrowPending();
     }
@@ -156,7 +152,7 @@ public sealed unsafe partial class PivLink : IDisposable
     {
         get
         {
-            lock (storage)
+            using (new StreamOperation(storage))
             {
                 var job = Enter();
                 try
@@ -184,7 +180,7 @@ public sealed unsafe partial class PivLink : IDisposable
     public PivApplicationInfo Select(PivApplication application, Span<byte> response,
         bool allowTwicSubversion = false)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -207,7 +203,7 @@ public sealed unsafe partial class PivLink : IDisposable
     /// <returns>Bytes written including the tag and length.</returns>
     public int GetData(ReadOnlySpan<byte> tag, Span<byte> response)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -240,7 +236,7 @@ public sealed unsafe partial class PivLink : IDisposable
 
     private PivReference Reference(byte reference, bool submit, ReadOnlySpan<byte> pin, uint minimum)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -260,7 +256,7 @@ public sealed unsafe partial class PivLink : IDisposable
     /// <summary>Wipe the link and release its transport callback.</summary>
     public void Dispose()
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             if (storage.IsClosed) return;
             var job = Enter();

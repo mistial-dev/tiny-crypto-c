@@ -113,7 +113,7 @@ public sealed unsafe partial class PivLink
         uint work = checked((uint)limits.Work);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -143,7 +143,7 @@ public sealed unsafe partial class PivLink
         uint work = checked((uint)limits.Work);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
