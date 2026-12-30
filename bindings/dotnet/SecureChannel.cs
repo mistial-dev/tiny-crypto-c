@@ -86,7 +86,12 @@ internal static unsafe partial class NativeAbi
             nameof(CmsRequest.Detached), nameof(CmsRequest.DetachedCount), nameof(CmsRequest.SignerIndex),
             nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes),
             nameof(CmsRequest.SignerKeyUsage), nameof(CmsRequest.SigningCertificate)) &&
-        CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)));
+        CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)) &&
+        CheckLayout<NativeCardEvidence>(19, nameof(NativeCardEvidence.ContentTrust),
+            nameof(NativeCardEvidence.ContentValidation), nameof(NativeCardEvidence.PlainResponses),
+            nameof(NativeCardEvidence.PlainData), nameof(NativeCardEvidence.PlainCount),
+            nameof(NativeCardEvidence.OcspResponses), nameof(NativeCardEvidence.OcspMaxResponses),
+            nameof(NativeCardEvidence.OcspMaxCertificates)));
 
     internal static void CheckAbi()
     {

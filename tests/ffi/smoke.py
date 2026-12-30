@@ -4338,7 +4338,7 @@ def check_piv_inventory(crypto, fixtures, trust, at):
 
 def check_nexgen_validation(crypto, *, card_only):
     from datetime import datetime, timezone
-    from tiny_crypto import CardKey, CardProfile, Trust, ValidationError
+    from tiny_crypto import PivCardEvidence, CardKey, CardProfile, Trust, ValidationError
     from tiny_crypto import ChuidProfile, CmsAttributeOids, ValidationCompatibility as Compat
     fixtures = CLIENTS.parent / "vectors/twic/synthetic/nexgen"
     root, issuer, signer, root_crl, issuer_crl = (
@@ -4437,6 +4437,13 @@ def check_nexgen_validation(crypto, *, card_only):
     missing = crypto.check_piv_card(app, profile, capture[:1], rules, store, when)
     expect("missing CHUID", missing.accepted, False)
     expect("unavailable CHUID", missing.first_matches[0].outcome, PivCheckOutcome.NOT_CHECKABLE)
+    # Evidence reaches the COPY_MATCH check, which has no plaintext copy without it.
+    copies = (PivRequirementCheck(PivCheckKind.COPY_MATCH, container=0x3000),)
+    expect("no plaintext copy", crypto.check_piv_card(app, profile, capture, copies, store, when).accepted, False)
+    evidence = PivCardEvidence(content_trust=store, plain_responses=(capture[1],))
+    expect("plaintext copy matches",
+           crypto.check_piv_card(app, profile, capture, copies, store, when, evidence=evidence).accepted, True)
+    rejects(TypeError, lambda: crypto.check_piv_card(app, profile, capture, copies, store, when, evidence=1))
     rejects(ValueError, crypto.piv_card_crl_targets, app, profile, capture * 2, limits)
     rejects(OverflowError, crypto.piv_card_crl_targets, app, profile, capture, limits, capacity=1)
     schema = crypto.piv_card_chuid_profile(PivApplication.TWIC, CardProfile.TWIC_NEXGEN)

@@ -336,6 +336,16 @@ internal static unsafe partial class Program
             "CHUID check.");
         Require(!Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen,
             responses, [], trust, at).Accepted, "An empty policy accepted a card.");
+        // Evidence reaches the CopyMatch check, which has no plaintext copy without it.
+        PivRequirementCheck[] copies = [new(PivCheckKind.CopyMatch, Container: 0x3000)];
+        Require(!Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen, responses, copies,
+            trust, at).Accepted, "Accepted a missing plaintext copy.");
+        Require(Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen, responses, copies,
+            trust, at, evidence: new PivCardEvidence
+            {
+                ContentTrust = trust,
+                PlainResponses = new[] { responses[1] }
+            }).Accepted, "Rejected a matching plaintext copy.");
         // This CHUID's signingCertificateV2 names another certificate.
         var other = Read("../../../cms/credential/other-certificate-chuid.bin");
         PivResponse[] mismatched = [responses[0], new(0x3000, other)];

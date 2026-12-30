@@ -166,7 +166,8 @@ defaults reject, so set only what your certificates need. See
 and SW2. Select `PivApplication.Twic` for a TWIC application. `Validation.ValidateCardCertificate`
 takes the TWIC policy as a separate choice. A card status other than success raises
 `PivCardStatusException`. A retry floor that stops a PIN from being sent raises
-`PivRefusedException`.
+`PivRefusedException`. `Validation.CheckPivCard` and `PivLink.ProveKeys` take a `PivCardEvidence`
+with a content signer trust, objects read before secure messaging and stapled OCSP responses.
 
 `Drbg` is an SP 800-90A generator seeded by the system random source or your `DrbgEntropy` callback.
 `X509TrustStore` and `TwicCclStore` hold trust records and TWIC cancellation lists in fixed storage.

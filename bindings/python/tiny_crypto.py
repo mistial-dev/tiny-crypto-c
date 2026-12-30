@@ -661,12 +661,22 @@ _SIGNATURES = {
         ffi.POINTER(_Workspace), ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(_Entropy),
         ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
+    "piv_inventory_prove_evidence": (ffi.c_int32, (
+        ffi.POINTER(_Workspace), ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(_Entropy),
+        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
+        ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT,
+        ffi.c_void_p)),
     "piv_inventory_size": (ffi.c_size_t, ()),
     "piv_inventory_alignment": (ffi.c_size_t, ()),
     "piv_card_check": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16),
         ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
+    "piv_card_check_evidence": (ffi.c_int32, (
+        ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16),
+        ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
+        ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT,
+        ffi.c_void_p)),
     "piv_card_crl_targets": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span),
         ffi.c_size_t, _Limits, ffi.c_size_t, _Workspace, _Workspace, *_PARSE_LAYOUT)),
@@ -4244,6 +4254,13 @@ def _piv_requirements(required):
     return policy, len(rules), row
 
 
+class _CardEvidence(ffi.Structure):
+    _fields_ = [("content_trust", ffi.POINTER(_Trust)), ("content_validation", ffi.POINTER(_Workspace)),
+                ("plain_responses", ffi.POINTER(ffi.c_uint16)), ("plain_data", ffi.POINTER(_Span)),
+                ("plain_count", ffi.c_size_t), ("ocsp_responses", ffi.POINTER(_Span)),
+                ("ocsp_max_responses", ffi.c_size_t), ("ocsp_max_certificates", ffi.c_size_t)]
+
+
 def _piv_report(row, count):
     start = 3 + count
     width = _Host.PIV_CHECK_FIELDS
@@ -4255,6 +4272,35 @@ def _piv_report(row, count):
                    for i in range(start, start + row[2] * width, width))
     matches = tuple(None if i == ffi.c_size_t(-1).value else checks[i] for i in row[3:start])
     return PivCardReport(bool(row[0]), row[1], checks, matches)
+
+
+@dataclass(frozen=True)
+class PivCardEvidence:
+    """Further evidence for a card check. Every member is optional."""
+
+    content_trust: Optional["Trust"] = None
+    """Trust for the CHUID, Security Object, biometric and secure messaging
+    signers. None uses the card trust."""
+    plain_responses: Sequence["PivResponse"] = ()
+    """Objects read before secure messaging, checked by the COPY_MATCH requirement."""
+    piv_authentication_ocsp: bytes = b""
+    """DER OCSPResponse for the PIV Authentication certificate, or empty."""
+    digital_signature_ocsp: bytes = b""
+    key_management_ocsp: bytes = b""
+    card_authentication_ocsp: bytes = b""
+    ocsp_max_responses: int = 8
+    """Most single responses inspected in each OCSP response."""
+    ocsp_max_certificates: int = 4
+    """Most certificates read from each OCSP response."""
+
+
+def _piv_response_records(responses):
+    records = _validation_inputs(responses, _Host.PIV_INVENTORY_MAX)
+    if not all(isinstance(record, PivResponse) for record in records):
+        raise TypeError("expected PivResponse records")
+    pairs = (ffi.c_uint16 * (2 * len(records)))(
+        *(_unsigned(v, 65535) for r in records for v in (r.container, r.status)))
+    return pairs, _validation_spans(tuple(record.data for record in records))
 
 
 class PivObjectState(IntEnum):
@@ -4344,11 +4390,13 @@ class _PivInventoryMixin:
         proof_work: int = 0xffffffff, entropy=os.urandom,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
+        evidence: Optional[PivCardEvidence] = None,
     ) -> PivCardReport:
         """Read, validate and prove the selected keys on this link. Inspect accepted.
 
         allow_unchecked_signing_certificate=True skips the signing-certificate
         comparison, so another certificate for the same key is then accepted.
+        evidence supplies content signer trust, plaintext copies and OCSP responses.
         """
         if not isinstance(keys, PivProofKeys) or not isinstance(policy, PivKeyPolicy):
             raise TypeError("expected PivProofKeys and PivKeyPolicy")
@@ -4365,9 +4413,15 @@ class _PivInventoryMixin:
         extra = _unsigned(pool_bytes, ffi.c_size_t(-1).value - size)
         _buffer, scratch = _aligned_workspace(size + extra, crypto._ops["piv_inventory_alignment"]())
         source = _entropy_source(entropy, self._guard)
-        self._call("piv_inventory_prove", policy._fields(), _unsigned(int(keys), 0xffffffff),
+        operation, extra = "piv_inventory_prove", ()
+        if evidence is not None:
+            native, _keep = crypto._prepare_card_evidence(evidence, policy.at, revocation, work,
+                                                          compatibility)
+            operation, extra = "piv_inventory_prove_evidence", (ffi.byref(native),)
+        self._call(operation, policy._fields(), _unsigned(int(keys), 0xffffffff),
                    ffi.byref(source), _unsigned(proof_work, 0xffffffff), piv_legacy, rules, count,
-                   certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
+                   certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row),
+                   *extra)
         return _piv_report(row, count)
 
 
@@ -5674,6 +5728,31 @@ class Crypto:
         """
         return X509Store(self, slots, bytes_per_slot)
 
+    def _prepare_card_evidence(self, evidence, at, revocation, work, compatibility):
+        """Return the native evidence record and the objects it borrows."""
+        if not isinstance(evidence, PivCardEvidence):
+            raise TypeError("expected PivCardEvidence")
+        pairs, data = _piv_response_records(evidence.plain_responses)
+        # Card certificate slot order: 9A, 9C, 9D, 9E.
+        slots = (evidence.piv_authentication_ocsp, evidence.digital_signature_ocsp,
+                 evidence.key_management_ocsp, evidence.card_authentication_ocsp)
+        ocsp = _validation_spans(slots)
+        maximum = ffi.c_size_t(-1).value
+        native = _CardEvidence(
+            plain_responses=pairs, plain_data=data, plain_count=len(data),
+            ocsp_max_responses=_unsigned(evidence.ocsp_max_responses, maximum),
+            ocsp_max_certificates=_unsigned(evidence.ocsp_max_certificates, maximum))
+        if any(slots):
+            native.ocsp_responses = ocsp
+        keep = [pairs, data, ocsp]
+        if evidence.content_trust is not None:
+            inputs, _budget, storage, workspace = self._prepare_validation(
+                "piv_card_check", evidence.content_trust, at, revocation, b"", 0, work, compatibility)
+            native.content_trust = ffi.pointer(inputs)
+            native.content_validation = ffi.pointer(workspace)
+            keep += [inputs, storage, workspace]
+        return native, keep
+
     def _prepare_validation(self, operation, trust, at, revocation, purpose, key_usage, work, compatibility):
         if not isinstance(trust, Trust):
             raise TypeError("expected Trust")
@@ -6320,12 +6399,7 @@ class Crypto:
     def _piv_inventory(self, application, profile, responses):
         if not isinstance(application, PivApplication) or not isinstance(profile, CardProfile):
             raise TypeError("expected PivApplication and CardProfile")
-        records = _validation_inputs(responses, _Host.PIV_INVENTORY_MAX)
-        if not all(isinstance(record, PivResponse) for record in records):
-            raise TypeError("expected PivResponse records")
-        pairs = (ffi.c_uint16 * (2 * len(records)))(
-            *(_unsigned(v, 65535) for r in records for v in (r.container, r.status)))
-        data = _validation_spans(tuple(record.data for record in records))
+        pairs, data = _piv_response_records(responses)
         size = self._ops["piv_inventory_size"]()
         if not size:
             raise NotImplementedError("PIV inventory unavailable in this build")
@@ -6357,6 +6431,7 @@ class Crypto:
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
         allow_unchecked_signing_certificate: bool = False,
+        evidence: Optional[PivCardEvidence] = None,
     ) -> PivCardReport:
         """Check a captured inventory against explicit card requirements.
 
@@ -6366,6 +6441,7 @@ class Crypto:
         the order of required and can contain None for unmatched requirements.
         allow_unchecked_signing_certificate=True skips the signing-certificate
         comparison, so another certificate for the same key is then accepted.
+        evidence supplies content signer trust, plaintext copies and OCSP responses.
         """
         if type(contactless) is not bool or type(piv_legacy) is not bool:
             raise TypeError("expected boolean interface and legacy selections")
@@ -6374,9 +6450,14 @@ class Crypto:
         pairs, data, _storage, scratch = self._piv_inventory(application, profile, responses)
         inputs, budget, _state, workspace = self._prepare_validation(
             "piv_card_check", trust, at, revocation, b"", 0, work, compatibility)
-        _check_validation(self._ops["piv_card_check"](
+        operation, extra = "piv_card_check", ()
+        if evidence is not None:
+            native, _keep = self._prepare_card_evidence(evidence, at, revocation, work, compatibility)
+            operation, extra = "piv_card_check_evidence", (ffi.byref(native),)
+        _check_validation(self._ops[operation](
             application, profile, contactless, piv_legacy, pairs, data, len(data), policy, count,
-            certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row)))
+            certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row),
+            *extra))
         return _piv_report(row, count)
 
     def piv_card_chuid_profile(self, application: PivApplication, profile: CardProfile, *,

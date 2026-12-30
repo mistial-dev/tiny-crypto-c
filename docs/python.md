@@ -629,6 +629,9 @@ def read_chuid(crypto):
 Authenticate every object before using it. `validate_card_certificate`, the CHUID methods and
 the `piv_` report methods check signed card data.
 
+`check_piv_card` and `PivLink.prove_keys` take `evidence=PivCardEvidence(...)` for a separate
+content signer trust, objects read before secure messaging and stapled OCSP responses.
+
 ## TWIC cancellation lists
 
 A packed list holds sorted 25-byte FASC-Ns. `twic_ccl_index` owns one image. `twic_ccl_store`

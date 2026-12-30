@@ -110,8 +110,104 @@ public readonly record struct PivCheck(PivCheckKind Kind, byte KeyReference, ush
 /// <param name="FirstMatches">First matching check for each requirement in caller order.</param>
 public sealed record PivCardReport(bool Accepted, nuint RemainingWork, PivCheck[] Checks, PivCheck?[] FirstMatches);
 
+/// <summary>Further evidence for a card check. Every member is optional. Keep the buffers unchanged
+/// through the call.</summary>
+public sealed record PivCardEvidence
+{
+    /// <summary>Trust for the CHUID, Security Object, biometric and secure messaging signers. Null
+    /// uses the card trust.</summary>
+    public ValidationTrust? ContentTrust { get; init; }
+    /// <summary>Objects read before secure messaging, checked by the CopyMatch requirement.</summary>
+    public ReadOnlyMemory<PivResponse> PlainResponses { get; init; }
+    /// <summary>DER OCSPResponse for the PIV Authentication certificate, or empty.</summary>
+    public ReadOnlyMemory<byte> PivAuthenticationOcsp { get; init; }
+    /// <summary>DER OCSPResponse for the Digital Signature certificate, or empty.</summary>
+    public ReadOnlyMemory<byte> DigitalSignatureOcsp { get; init; }
+    /// <summary>DER OCSPResponse for the Key Management certificate, or empty.</summary>
+    public ReadOnlyMemory<byte> KeyManagementOcsp { get; init; }
+    /// <summary>DER OCSPResponse for the Card Authentication certificate, or empty.</summary>
+    public ReadOnlyMemory<byte> CardAuthenticationOcsp { get; init; }
+    /// <summary>Most single responses inspected in each OCSP response.</summary>
+    public nuint OcspMaxResponses { get; init; } = 8;
+    /// <summary>Most certificates read from each OCSP response.</summary>
+    public nuint OcspMaxCertificates { get; init; } = 4;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeCardEvidence
+{
+    internal NativeTrust* ContentTrust;
+    internal NativeWorkspace* ContentValidation;
+    internal ushort* PlainResponses;
+    internal NativeBytes* PlainData;
+    internal nuint PlainCount;
+    internal NativeBytes* OcspResponses;
+    internal nuint OcspMaxResponses, OcspMaxCertificates;
+}
+
 public static unsafe partial class Validation
 {
+    private delegate void EvidenceOperation(NativeCardEvidence* evidence);
+
+    // The operation receives null when the caller supplied no evidence.
+    private static void WithEvidence(PivCardEvidence? evidence, DateTimeOffset at,
+        RevocationPolicy revocation, nuint work, ValidationCompatibility compatibility,
+        EvidenceOperation operation)
+    {
+        if (evidence is null)
+        {
+            operation(null);
+            return;
+        }
+        var records = evidence.PlainResponses.Span;
+        if (records.Length > HostConstants.PivInventoryMax)
+            throw new ArgumentOutOfRangeException(nameof(evidence));
+        var pairs = new ushort[2 * records.Length];
+        var data = new ReadOnlyMemory<byte>[records.Length];
+        for (int i = 0; i < records.Length; ++i)
+        {
+            pairs[2 * i] = records[i].Container;
+            pairs[2 * i + 1] = records[i].Status;
+            data[i] = records[i].Data;
+        }
+        // Card certificate slot order: 9A, 9C, 9D, 9E.
+        ReadOnlyMemory<byte>[] ocsp = [evidence.PivAuthenticationOcsp, evidence.DigitalSignatureOcsp,
+            evidence.KeyManagementOcsp, evidence.CardAuthenticationOcsp];
+        bool stapled = Array.Exists(ocsp, response => !response.IsEmpty);
+
+        void Run(NativeTrust* trust, NativeWorkspace* validation)
+        {
+            using var plain = new PinnedParts(data);
+            using var responses = new PinnedParts(ocsp);
+            fixed (ushort* words = pairs)
+            fixed (NativeBytes* spans = plain.Descriptors, stapledResponses = responses.Descriptors)
+            {
+                var native = new NativeCardEvidence
+                {
+                    ContentTrust = trust,
+                    ContentValidation = validation,
+                    PlainResponses = words,
+                    PlainData = spans,
+                    PlainCount = (nuint)data.Length,
+                    OcspResponses = stapled ? stapledResponses : null,
+                    OcspMaxResponses = evidence.OcspMaxResponses,
+                    OcspMaxCertificates = evidence.OcspMaxCertificates
+                };
+                operation(&native);
+            }
+        }
+
+        if (evidence.ContentTrust is null)
+            Run(null, null);
+        else
+            WithTrust(default, evidence.ContentTrust, at, revocation, default, CertificateKeyUsage.None,
+                work, compatibility, (input, sources, budget, validation) =>
+                {
+                    Run(sources, validation);
+                    return true;
+                }, cms: true);
+    }
+
     private delegate TResult InventoryOperation<TResult>(ushort* responses, NativeBytes* data,
         nuint count, NativeWorkspace scratch);
 
@@ -191,13 +287,14 @@ public static unsafe partial class Validation
     /// Skip the signing-certificate comparison of the signed card objects. Another certificate
     /// for the same key is then accepted.
     /// </param>
+    /// <param name="evidence">Content signer trust, plaintext copies and OCSP responses.</param>
     /// <returns>Individual check results and the policy decision in Accepted.</returns>
     public static PivCardReport CheckPivCard(PivApplication application, CardProfile profile,
         ReadOnlySpan<PivResponse> records, ReadOnlySpan<PivRequirementCheck> required,
         ValidationTrust trust, DateTimeOffset at, bool contactless = false, bool pivLegacy = false,
         RevocationPolicy revocation = RevocationPolicy.Required, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
-        bool allowUncheckedSigningCertificate = false)
+        bool allowUncheckedSigningCertificate = false, PivCardEvidence? evidence = null)
     {
         uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
         var (policy, row) = ReportBuffers(required);
@@ -206,12 +303,20 @@ public static unsafe partial class Validation
             WithTrust(default, trust, at, revocation, default, CertificateKeyUsage.None, work, compatibility,
                 (input, sources, budget, validation) =>
                 {
-                    fixed (ushort* requirements = policy)
-                    fixed (nuint* layout = row)
-                        Check(NativeCrypto.TC_FFI_piv_card_check(
-                            application, profile, contactless ? 1u : 0u, pivLegacy ? 1u : 0u, responses,
-                            data, count, requirements, (nuint)length, certificateRule, sources, budget, validation, scratch,
-                            layout, (nuint)row.Length));
+                    WithEvidence(evidence, at, revocation, work, compatibility, extra =>
+                    {
+                        fixed (ushort* requirements = policy)
+                        fixed (nuint* layout = row)
+                            Check(extra == null
+                                ? NativeCrypto.TC_FFI_piv_card_check(application, profile,
+                                    contactless ? 1u : 0u, pivLegacy ? 1u : 0u, responses, data, count,
+                                    requirements, (nuint)length, certificateRule, sources, budget,
+                                    validation, scratch, layout, (nuint)row.Length)
+                                : NativeCrypto.TC_FFI_piv_card_check_evidence(application, profile,
+                                    contactless ? 1u : 0u, pivLegacy ? 1u : 0u, responses, data, count,
+                                    requirements, (nuint)length, certificateRule, sources, budget,
+                                    validation, scratch, layout, (nuint)row.Length, extra));
+                    });
                     return true;
                 }, cms: true));
         return DecodeReport(row, length);
@@ -277,6 +382,14 @@ internal static unsafe partial class NativeCrypto
         ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust, nuint work,
         NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_piv_card_check_evidence(PivApplication application,
+        CardProfile profile, uint contactless, uint pivLegacy, ushort* responses, NativeBytes* data,
+        nuint count, ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust,
+        nuint work, NativeWorkspace* validation, NativeWorkspace scratch, nuint* layout, nuint capacity,
+        NativeCardEvidence* evidence);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
