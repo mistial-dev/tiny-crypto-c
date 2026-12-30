@@ -724,6 +724,8 @@ internal static unsafe partial class Program
         RequireArgumentError(() => Kbkdf.DeriveCounter(mac, default, default, "fixed"u8, output));
         RequireArgumentError(() => Kbkdf.DeriveCounter(mac, "key"u8, default, "fixed"u8, default));
         Require(Array.TrueForAll(output, b => b == 0), "Empty KBKDF key changed output.");
+        RequireArgumentError(() => Kbkdf.WriteFixedInput("label"u8, "context"u8, output.Length,
+            encoded.AsSpan(0, 16)));
         int written = Kbkdf.WriteFixedInput("label"u8, "context"u8, output.Length, encoded);
         var input = encoded.AsSpan(0, written);
         byte[] expectedInput = Convert.FromHexString("6c6162656c00636f6e7465787400000150");

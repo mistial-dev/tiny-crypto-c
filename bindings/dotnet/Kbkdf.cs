@@ -96,6 +96,7 @@ public static unsafe class Kbkdf
         ArgumentOutOfRangeException.ThrowIfNegative(derivedBytes);
         int size = GetFixedInputSize(label.Length, context.Length);
         NativeAbi.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, size, nameof(destination));
         fixed (byte* l = label)
         fixed (byte* c = context)
         fixed (byte* result = destination)

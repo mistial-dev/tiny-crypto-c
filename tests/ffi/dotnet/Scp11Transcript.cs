@@ -114,7 +114,7 @@ internal static unsafe partial class Program
             Scp11Transcript.EncodeResponse(curve, point, receipt, output.AsSpan(1));
             throw new InvalidOperationException("Short SCP11 output accepted.");
         }
-        catch (Scp11Exception error) when (error.Status == Limit) { }
+        catch (ArgumentException) { }
         try
         {
             Scp11Transcript.ParseResponse(curve, output.AsSpan(1));

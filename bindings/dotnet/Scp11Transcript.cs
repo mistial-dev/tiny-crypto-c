@@ -64,6 +64,7 @@ public readonly unsafe ref struct Scp11Transcript
         ReadOnlySpan<byte> receipt, Span<byte> destination)
     {
         Scp11Native.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, ResponseSize(curve), nameof(destination));
         nuint written;
         fixed (byte* point = sdPublic)
         fixed (byte* tag = receipt)
@@ -139,6 +140,7 @@ public readonly unsafe ref struct Scp11Transcript
         Span<byte> destination)
     {
         Scp11Native.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, 16, nameof(destination));
         fixed (byte* sent = command)
         fixed (byte* key = receiptKey)
         fixed (byte* point = sdPublic)
