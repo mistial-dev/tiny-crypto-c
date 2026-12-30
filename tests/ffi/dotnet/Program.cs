@@ -227,6 +227,64 @@ internal static unsafe partial class Program
         }
     }
 
+    // Run each private-key operation with a freshly generated key.
+    private static void CheckGeneratedRsa()
+    {
+        using var job = new RsaKeyGeneration(2048, 10000, 50000);
+        byte[] generated = new byte[job.OutputSize];
+        bool ready = false;
+        for (int step = 0; step < 2048 && !ready; ++step)
+        {
+            uint budget = checked(job.StepWork * 32);
+            ready = job.Step(generated, ref budget);
+        }
+        Require(ready, "RSA generation exhausted its step limit.");
+        ReadOnlyMemory<byte>[] key = [generated.AsMemory(0, 256), generated.AsMemory(256, 3),
+            generated.AsMemory(259, 256), generated.AsMemory(515, 128), generated.AsMemory(643, 128)];
+
+        static byte[] Run(RsaOptions options, ReadOnlyMemory<byte>[] parts, byte[] input, int size)
+        {
+            byte[] output = new byte[size];
+            uint work = options.Cost(parts);
+            int written = options.Execute(parts, input, output, ref work);
+            return output[..written];
+        }
+        const DigestAlgorithm sha = DigestAlgorithm.Sha256;
+        byte[] digest = System.Security.Cryptography.SHA256.HashData("test"u8);
+        Run(new(RsaOperation.Validate), key, [], 0);
+        byte[] derived = Run(new(RsaOperation.DeriveCrt), key, [], 384);
+        ReadOnlyMemory<byte>[] crt = [.. key, derived.AsMemory(0, 128), derived.AsMemory(128, 128),
+            derived.AsMemory(256, 128)];
+        Run(new(RsaOperation.ValidateCrt), crt, [], 0);
+        byte[] signature = Run(new(RsaOperation.SignV15, sha), crt, digest, 256);
+        Require(Rsa.VerifyV15Digest(sha, key[0].Span, key[1].Span, digest, signature), "Generated v1.5.");
+        signature = Run(new(RsaOperation.SignPss, sha, sha, 32), key, digest, 256);
+        Require(Rsa.VerifyPssDigest(sha, sha, 32, key[0].Span, key[1].Span, digest, signature),
+            "Generated PSS.");
+        byte[] ciphertext = Run(new(RsaOperation.Encrypt, sha, sha), [key[0], key[1]], digest, 256);
+        var decrypt = new RsaOptions(RsaOperation.Decrypt, sha, sha);
+        Require(Run(decrypt, crt, ciphertext, 256).AsSpan().SequenceEqual(digest), "Generated OAEP.");
+        byte[] value = new byte[256];
+        value[^1] = 3;
+        byte[] encoded = new byte[256];
+        Rsa.RawPublic(key[0].Span, key[1].Span, value, encoded);
+        Require(Run(new(RsaOperation.Private), [key[0], key[1], key[2]], encoded, 256)
+            .AsSpan().SequenceEqual(value), "Generated raw private operation.");
+
+        ciphertext[^1] ^= 1;
+        byte[] refused = new byte[256];
+        Array.Fill(refused, (byte)0xa5);
+        bool rejected = false;
+        try
+        {
+            uint work = decrypt.Cost(crt);
+            decrypt.Execute(crt, ciphertext, refused, ref work);
+        }
+        catch (System.Security.Cryptography.CryptographicException) { rejected = true; }
+        Require(rejected && Array.TrueForAll(refused, b => b == 0xa5), "Changed OAEP ciphertext.");
+        RequireArgumentError(() => decrypt.Cost([key[0]]));
+    }
+
     private static void CheckRsa(string[] args)
     {
         byte[] modulus = Convert.FromHexString(args[5]);
@@ -265,6 +323,7 @@ internal static unsafe partial class Program
                 throw new InvalidOperationException("Accepted a zero RSA modulus.");
             }
             catch (System.Security.Cryptography.CryptographicException) { }
+            CheckGeneratedRsa();
         }
         else
             RequireUnsupported(() => oaep.Cost([modulus, exponent]));

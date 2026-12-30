@@ -1485,6 +1485,8 @@ def check_rsa_python(crypto, full, *, card=False):
         with crypto.begin_rsa_keygen(2048, candidates=10, requests=10) as job:
             expect("RSA pending", job.step(WorkBudget(0)), None)
             rejects(RuntimeError, job.step, WorkBudget(job.step_work), entropy=lambda _: b"")
+        rejects(ValueError, crypto.rsa_cost, oaep, (n,))
+        rejects(ValueError, crypto.rsa_cost, oaep, (n, b""))
         units = crypto.rsa_cost(oaep, (n, e))
         rejects(OverflowError, crypto.rsa_execute, oaep, (n, e), b"test", WorkBudget(0))
         ciphertext = crypto.rsa_execute(oaep, (n, e), b"test", WorkBudget(units))
