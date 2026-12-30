@@ -49,8 +49,8 @@ jobs:
       - name: Install the card command and EC oracle dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libpcsclite-dev python3-cryptography
-          python3 -c 'import cryptography'
+          sudo apt-get install --no-install-recommends -y libpcsclite-dev python3-cryptography python3-pycryptodome
+          python3 -c 'import cryptography, Crypto'
       - name: Run full ${{ matrix.suite }} suite
         # The selector probes configure their own uninstrumented Release builds.
         # Keep them on both Release compilers and run all instrumented tests.

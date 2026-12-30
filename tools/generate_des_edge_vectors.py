@@ -214,7 +214,7 @@ def main():
     cases = build_cases()
     document = {
         "algorithm": "DES/3DES",
-        "generatorVersion": "tiny-crypto-c edge vectors 1",
+        "generatorVersion": "tiny-DES-c edge vectors 1",
         "notes": [
             "All cases are valid inputs; weak and parity-variant keys are intentional.",
             "CFB1 bitLength is MSB-first and unused low bits are preserved.",

@@ -104,6 +104,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_no_wall_clock.py)
     add_test(NAME test_feature_registry
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_feature_registry.py)
+    # The vector generators need third-party Python packages and openssl.
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import cryptography, Crypto"
+      RESULT_VARIABLE tc_vector_modules OUTPUT_QUIET ERROR_QUIET)
+    find_program(tc_openssl_command NAMES openssl NO_CACHE)
+    if(tc_vector_modules EQUAL 0 AND tc_openssl_command)
+      add_test(NAME test_generated_vectors
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_generated_vectors.py)
+    elseif(TINY_CRYPTO_TEST_FULL)
+      message(FATAL_ERROR "The vector drift check needs cryptography, pycryptodome and openssl")
+    else()
+      message(STATUS "test_generated_vectors needs cryptography, pycryptodome and openssl")
+    endif()
     # Repository checks that need a Unix toolchain, and Git for packaging.
     if(UNIX AND NOT CMAKE_CROSSCOMPILING)
       set(tc_repository_checks change_selection constants consumers measure_avr_resources
