@@ -937,14 +937,10 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
   int unresolved = 0;
   for (size_t i = 0; i < path->count; ++i) {
     size_t index;
-    TC_TLV_result result = tc_pki_storage_input(writes, write_count, path->path[i], work);
-    if (result != TC_TLV_OK)
-      return tc_x509_path_status(result);
-    result = workspace->indexed_dependencies
-                 ? tc_x509_crl_dependency_find_indexed(workspace->nodes, workspace->node_capacity,
-                                                       count, path->path[i], work, &index)
-                 : tc_x509_crl_dependency_find(workspace->nodes, workspace->node_capacity, count,
-                                               path->path[i], work, &index);
+    tc_x509_crl_dependencies dep = {
+        .workspace = workspace, .count = *count, .writes = writes, .write_count = write_count};
+    TC_TLV_result result = tc_x509_crl_dependency_add(&dep, path->path[i], work, &index);
+    *count = dep.count;
     if (result != TC_TLV_OK)
       return tc_x509_path_status(result);
     switch ((int)workspace->nodes[index].status) {
