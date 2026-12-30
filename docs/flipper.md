@@ -125,7 +125,9 @@ against the firmware version used on the device as well as the SDK used for APPC
 this is unverified for a firmware version, leave `aes1=False` and regenerate
 the preset without the AES1 hardware switches. The adapter uses a complete,
 aligned dummy key for `load_key`, then writes the real AES-128 key directly to
-AES1. It clears the key and IV registers before `unload_key`. It supports
+AES1. It clears the key and IV registers before `unload_key`. When `load_key`
+fails, for example on a busy mutex, the hook returns `TC_RESULT_UNSUPPORTED`
+and the library runs that operation in software. It supports
 single-block encryption, whole-buffer CBC encryption and CBC-MAC blocks for
 CMAC. AES-192/256 falls back to software when enabled. Other modes use the
 block hook or software fallback according to the caller's mode.

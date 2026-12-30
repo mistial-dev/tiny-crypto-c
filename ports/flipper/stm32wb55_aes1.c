@@ -38,8 +38,9 @@ TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes,
   TC_status result = TC_ERROR;
   if (key_bytes != 16)
     return TC_RESULT_UNSUPPORTED;
+  /* A busy key slot leaves every output unchanged, so software takes over. */
   if (!furi_hal_crypto_load_key((const uint8_t*)dummy_key, (const uint8_t*)dummy_iv))
-    return TC_ERROR;
+    return TC_RESULT_UNSUPPORTED;
 
   CLEAR_BIT(AES1->CR, AES_CR_EN);
   MODIFY_REG(AES1->CR, AES_CR_DATATYPE | AES_CR_KEYSIZE | AES_CR_CHMOD | AES_CR_MODE,
@@ -84,8 +85,9 @@ TC_status TC_crypto_hal_aes_cbc_encrypt(const uint8_t* key, size_t key_bytes,
     return TC_RESULT_UNSUPPORTED;
   if (!length)
     return TC_OK;
+  /* A busy key slot leaves every output unchanged, so software takes over. */
   if (!furi_hal_crypto_load_key((const uint8_t*)dummy_key, (const uint8_t*)dummy_iv))
-    return TC_ERROR;
+    return TC_RESULT_UNSUPPORTED;
 
   CLEAR_BIT(AES1->CR, AES_CR_EN);
   MODIFY_REG(AES1->CR, AES_CR_DATATYPE | AES_CR_KEYSIZE | AES_CR_CHMOD | AES_CR_MODE,
@@ -138,8 +140,9 @@ TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes,
     return TC_RESULT_UNSUPPORTED;
   if (!length)
     return TC_OK;
+  /* A busy key slot leaves every output unchanged, so software takes over. */
   if (!furi_hal_crypto_load_key((const uint8_t*)dummy_key, (const uint8_t*)dummy_iv))
-    return TC_ERROR;
+    return TC_RESULT_UNSUPPORTED;
 
   CLEAR_BIT(AES1->CR, AES_CR_EN);
   MODIFY_REG(AES1->CR, AES_CR_DATATYPE | AES_CR_KEYSIZE | AES_CR_CHMOD | AES_CR_MODE,

@@ -1078,6 +1078,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/flipper/random_adapter.c)
   target_include_directories(test_flipper_random_adapter PRIVATE
     tests/flipper ports/flipper)
+  tc_add_test_library(tiny-crypto-c-test-flipper-aes1
+    src/common.c ports/flipper/stm32wb55_aes1.c)
+  target_compile_definitions(tiny-crypto-c-test-flipper-aes1 PUBLIC
+    TC_ENABLE_AES=1 TC_AES_HARDWARE_BLOCK=1 TC_AES_HARDWARE_CBC_ENCRYPT=1
+    TC_AES_HARDWARE_CBC_MAC=1 TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED=1)
+  target_include_directories(tiny-crypto-c-test-flipper-aes1 PUBLIC tests/flipper/aes1)
+  tc_add_c_test(test_flipper_aes1_adapter tiny-crypto-c-test-flipper-aes1
+    tests/flipper/aes1_adapter.c)
   tc_add_test_library(tiny-crypto-c-test-nrf52840-cc310
     src/common.c ports/nrf52840/cc310.c)
   target_compile_definitions(tiny-crypto-c-test-nrf52840-cc310 PUBLIC
