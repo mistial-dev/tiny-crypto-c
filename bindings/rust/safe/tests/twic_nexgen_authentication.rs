@@ -717,6 +717,8 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             let mut responses = [const { revocation::OcspResponse::new(&[]) }; 3];
 
+            // Only the gzip and biometric selections add reads.
+            #[allow(unused_mut)]
             let mut reads = LiveReads::new(&mut cert, &mut chuid, &mut security, &mut []);
             #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
             if (case.is_gzip() && case != GzipDisabled) || case == PlainWithGzip {

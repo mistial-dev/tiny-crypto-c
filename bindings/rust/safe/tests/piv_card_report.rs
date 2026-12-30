@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_piv_card_report)]
 
-use tiny_crypto_rust::Error;
-
 #[cfg(all(
     tc_piv_certificate_identity,
     tc_capability = "piv-object-chuid",
@@ -20,7 +18,7 @@ fn chuid_rules_follow_application_and_credential() {
             assert_eq!(Chuid::for_card(App::Piv, profile, rules), Ok(rules));
             assert_eq!(
                 Chuid::for_card(App::Twic, profile, rules),
-                Err(Error::Argument)
+                Err(tiny_crypto_rust::Error::Argument)
             );
         }
     }
@@ -40,7 +38,7 @@ fn chuid_rules_follow_application_and_credential() {
         );
         assert_eq!(
             Chuid::for_card(App::Twic, profile, Chuid::TwicSigned),
-            Err(Error::Argument)
+            Err(tiny_crypto_rust::Error::Argument)
         );
     }
 }
@@ -63,6 +61,6 @@ fn missing_signed_reader_cannot_select_another_chuid_profile() {
             Profile::TwicNexgen,
             ChuidProfile::Piv
         ),
-        Err(Error::Unsupported)
+        Err(tiny_crypto_rust::Error::Unsupported)
     );
 }
