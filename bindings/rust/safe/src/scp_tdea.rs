@@ -584,7 +584,9 @@ impl<'a> Host<'a> {
         })
     }
 
-    /// Enable SCP02 R-MAC after protecting the BEGIN R-MAC command.
+    /// Enable SCP02 R-MAC once the BEGIN R-MAC command has completed with `9000`.
+    /// Its response carries no R-MAC, so response protection
+    /// starts with the next command.
     #[cfg(tc_capability = "scp02-host")]
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)
@@ -675,7 +677,8 @@ impl<'a> Card<'a> {
         output.get(..written).ok_or(Error::NativeFailure)
     }
 
-    /// Enable SCP02 R-MAC after accepting the BEGIN R-MAC command.
+    /// Enable SCP02 R-MAC after accepting the BEGIN R-MAC command and before
+    /// answering `9000` alone. Response protection starts with the next command.
     #[cfg(tc_capability = "scp02-card")]
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)

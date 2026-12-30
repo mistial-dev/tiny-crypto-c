@@ -1046,8 +1046,11 @@ TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session,
                                           TC_bytes protected_response, TC_buffer clear_data,
                                           size_t* written, uint16_t* status_word);
 #endif
-/** After protecting or accepting BEGIN R-MAC, enable MAC protection starting
- * with its response. P1=0x10 selects every response. P1=0x00 is unsupported. */
+/** Start response MACs after BEGIN R-MAC completes with 9000. Its response
+ * carries no data and no R-MAC, so keep it out of response_protect and
+ * response_unprotect. The library adds the BEGIN pair to the MAC chain.
+ * command is the clear BEGIN R-MAC command. P1=0x10 selects every following
+ * response. P1=0x00 is unsupported. */
 TC_SCP_result TC_SCP02_begin_rmac(TC_SCP02_session* session, TC_SCP_command command);
 #if TC_SCP02_ENABLE_CARD
 /** After accepting END R-MAC, write the current eight-byte MAC for the response.

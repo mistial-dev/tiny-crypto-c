@@ -346,7 +346,8 @@ public sealed class ScpTdeaSession : IDisposable
             return NativeScpTdea.UnprotectResponse(Storage(), command, response, plaintext, out statusWord);
     }
 
-    /// <summary>Enables SCP02 response MACs after protecting or accepting BEGIN R-MAC.</summary>
+    /// <summary>Enables SCP02 response MACs once BEGIN R-MAC has completed with 9000. Its response
+    /// carries no R-MAC, so response protection starts with the next command.</summary>
     /// <param name="command">The unprotected BEGIN R-MAC command.</param>
     public void BeginResponseMac(ScpTdeaCommand command)
     {

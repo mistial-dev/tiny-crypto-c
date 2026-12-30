@@ -192,7 +192,7 @@ The [test instructions](testing.md) cover configuration and execution.
 The native tests `test_scp`, `test_scp_tdea`, and `test_scp11` cover
 published fixtures and local exchanges. The SCP02 implicit-mode transcript
 uses OpenSSL-derived TDEA and Retail MAC results for consecutive commands,
-the BEGIN R-MAC response, and END R-MAC. SCP11 includes published Samsung
+the BEGIN R-MAC chaining step, and END R-MAC. SCP11 includes published Samsung
 transcripts, synthetic wide-curve and GP certificate fixtures, and a synthetic
 SCP11b exchange cross-checked with OpenSSL ECDH and CMAC. The Rust tests
 `scp_tdea`, `scp03`, and `scp11` cover safe session transitions and protected

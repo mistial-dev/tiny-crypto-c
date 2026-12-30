@@ -1925,7 +1925,8 @@ The host verifies it before building EXTERNAL AUTHENTICATE. The card accepts
 that command and the host finishes with the returned status word. The command
 protection operations exchange a complete short APDU through its data field.
 Supply and interpret Le through the transport. SCP02 also protects responses
-and exposes the BEGIN and END R-MAC transitions. The card writes the current
+and exposes the BEGIN and END R-MAC transitions. BEGIN R-MAC succeeds with
+`9000` alone, so call `TC_FFI_scp02_begin_rmac` on both ends after that exchange. The card writes the current
 MAC using `TC_FFI_scp02_card_end_rmac`. Pass the MAC and status word to
 `TC_FFI_scp02_host_end_rmac`. It verifies the response before applying the
 transition and wipes the session if verification fails.

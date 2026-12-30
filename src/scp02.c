@@ -569,7 +569,17 @@ TC_SCP_result TC_SCP02_begin_rmac(TC_SCP02_session* session, TC_SCP_command comm
     return TC_SCP_INVALID;
   if (command.p1 == 0)
     return TC_SCP_UNSUPPORTED;
+  /* GPCS 2.3.1 E.4.5 includes the BEGIN pair in the R-MAC chain, and E.5.3.6
+   * gives its response no data field. Its MAC, computed for the required 9000,
+   * seeds the next response and is never sent. */
+  uint8_t tag[8];
   memcpy(session->response_icv, session->initial_response_icv, sizeof session->response_icv);
+  const TC_SCP_result result = response_mac(session, command, (TC_bytes){NULL, 0}, 0x9000, tag);
+  TC_secure_zero(session->workspace, sizeof *session->workspace);
+  if (result != TC_SCP_OK)
+    return result;
+  memcpy(session->response_icv, tag, sizeof tag);
+  TC_secure_zero(tag, sizeof tag);
   session->rmac_active = RMAC_BEGIN;
   session->security_level |= TC_SCP_SECURITY_R_MAC;
   return TC_SCP_OK;

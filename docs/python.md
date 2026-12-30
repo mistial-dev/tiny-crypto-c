@@ -430,8 +430,8 @@ pseudorandom challenge. For implicit SCP02 call `begin_implicit_host` or
 
 `protect_command` returns the short APDU through the data field. Handle Le in the
 transport. Pass the original unprotected command to SCP02 `protect_response` and
-`unprotect_response`. The host receives `(data, status_word)`. Call `begin_rmac`
-on both ends, then use `end_rmac` on the card and `finish_rmac` on the host.
+`unprotect_response`. The host receives `(data, status_word)`. BEGIN R-MAC succeeds
+with `9000` alone. Call `begin_rmac` on both ends once it has, then use `end_rmac` on the card and `finish_rmac` on the host.
 [Exchange tests](../tests/ffi/smoke.py) show both modes and response authentication.
 
 `ScpTdeaError.status` carries the [native ABI result](ffi.md#call-the-abi). The

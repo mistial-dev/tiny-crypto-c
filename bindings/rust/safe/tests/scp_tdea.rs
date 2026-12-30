@@ -276,12 +276,16 @@ fn scp02_implicit_and_response_mac() {
         let decoded = card.unprotect(protected, &mut plaintext).unwrap();
         host.begin_response_mac(begin).unwrap();
         card.begin_response_mac(decoded).unwrap();
+        let query = Command {
+            header: [0x80, 0xca, 0, 0x42],
+            data: &[],
+        };
         let mut reply = [0; 32];
         let protected = card
-            .protect_response(decoded, 0x9000, b"reply", &mut reply)
+            .protect_response(query, 0x9000, b"reply", &mut reply)
             .unwrap();
         let reply = host
-            .unprotect_response(begin, protected, &mut plaintext)
+            .unprotect_response(query, protected, &mut plaintext)
             .unwrap();
         assert_eq!(reply.status_word, 0x9000);
         assert_eq!(reply.data, b"reply");

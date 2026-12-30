@@ -32,6 +32,9 @@ static const uint8_t scp01_host_cryptogram[8] = {0x05, 0x96, 0x49, 0xb4, 0x9d, 0
  * data fields for the fixture above, using Appendix D/E and P1=03. */
 static const uint8_t scp01_external[16] = {0x05, 0x96, 0x49, 0xb4, 0x9d, 0xdc, 0xea, 0x97,
                                            0x28, 0xa6, 0x82, 0x0f, 0xf9, 0xc4, 0x47, 0xe4};
+/* Retail MAC over 807a10010100 || 00 || 9000 with the EXTERNAL AUTHENTICATE
+ * C-MAC as ICV, calculated with OpenSSL. */
+static const uint8_t scp02_begin_rmac_icv[8] = {0xaa, 0x75, 0x1e, 0x01, 0xfa, 0xc2, 0x2c, 0x3f};
 static const uint8_t scp02_external[16] = {0x77, 0x40, 0x51, 0xb3, 0x2e, 0x61, 0xe0, 0x46,
                                            0x22, 0xbf, 0x4e, 0x93, 0xd8, 0xc1, 0x83, 0x34};
 
@@ -571,20 +574,8 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
   munit_assert_int(TC_SCP02_begin_rmac(&host_session, begin), ==, TC_SCP_OK);
   munit_assert_int(TC_SCP02_begin_rmac(&card_session, decoded), ==, TC_SCP_OK);
   munit_assert_int(TC_SCP02_begin_rmac(&host_session, begin), ==, TC_SCP_INVALID);
-  munit_assert_memory_equal(8, scp02_external + 8, host_session.response_icv);
-  munit_assert_int(
-      TC_SCP02_response_protect(&card_session, begin, (TC_bytes){NULL, 0}, 0x9000,
-                                (TC_buffer){protected_response, sizeof protected_response},
-                                &response_length),
-      ==, TC_SCP_OK);
-  munit_assert_int(TC_SCP02_response_unprotect(&host_session, begin,
-                                               (TC_bytes){protected_response, response_length},
-                                               (TC_buffer){NULL, 0}, &response_length, &status),
-                   ==, TC_SCP_OK);
-  munit_assert_uint16(status, ==, 0x9000);
-  munit_assert_size(response_length, ==, 0);
-  munit_assert_memory_equal(sizeof host_session.response_icv, host_session.response_icv,
-                            card_session.response_icv);
+  munit_assert_memory_equal(8, scp02_begin_rmac_icv, host_session.response_icv);
+  munit_assert_memory_equal(8, scp02_begin_rmac_icv, card_session.response_icv);
   munit_assert_int(
       TC_SCP02_response_protect(&card_session, command, (TC_bytes){response, sizeof response},
                                 0x9000, (TC_buffer){protected_response, sizeof protected_response},
@@ -656,7 +647,7 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
   munit_assert_int(TC_SCP02_begin_rmac(&host_session, deferred), ==, TC_SCP_UNSUPPORTED);
   munit_assert_int(TC_SCP02_begin_rmac(&host_session, begin), ==, TC_SCP_OK);
   munit_assert_true(host_session.rmac_active);
-  munit_assert_memory_equal(8, scp02_external + 8, host_session.response_icv);
+  munit_assert_memory_equal(8, scp02_begin_rmac_icv, host_session.response_icv);
   /* Failure leaves every response result untouched and aborts the channel. */
   response_length = 11;
   status = 0xffff;
@@ -738,8 +729,8 @@ TC_TEST(scp02_implicit_known_transcript)
                                   0x38, 0xf6, 0x9f, 0x8e, 0xa5, 0xa2, 0x5a};
   static const uint8_t end[] = {0x84, 0x78, 0x00, 0x03, 0x08, 0x58, 0x54,
                                 0x08, 0xf6, 0x6c, 0x64, 0x8c, 0xbc};
-  static const uint8_t response[] = {1,    2,    3,    0x65, 0xe8, 0xf3, 0x60,
-                                     0x2c, 0xf2, 0x6b, 0xb3, 0x90, 0};
+  static const uint8_t response[] = {1,    2,    3,    0xd2, 0x6e, 0xe2, 0x25,
+                                     0x27, 0xfa, 0x85, 0x01, 0x90, 0};
   static const uint8_t data[] = {0xde, 0xad, 0xbe, 0xef};
   static const uint8_t begin_data[] = {0};
   const TC_SCP_command commands[] = {{0x80, 0xca, 0, 0x42, {data, sizeof data}},
@@ -778,15 +769,16 @@ TC_TEST(scp02_implicit_known_transcript)
       continue;
     munit_assert_int(TC_SCP02_begin_rmac(&host_session, commands[i]), ==, TC_SCP_OK);
     munit_assert_int(TC_SCP02_begin_rmac(&card_session, decoded), ==, TC_SCP_OK);
-    /* R-MAC transcript: 807a10010100 || 03 || 010203 || 9000. */
-    munit_assert_int(TC_SCP02_response_protect(&card_session, decoded, (TC_bytes){response, 3},
+    /* R-MAC transcript: 807a10010100 || 00 || 9000 chains into
+     * 80ca004204deadbeef || 03 || 010203 || 9000. */
+    munit_assert_int(TC_SCP02_response_protect(&card_session, commands[0], (TC_bytes){response, 3},
                                                0x9000, (TC_buffer){wire, sizeof wire}, &written),
                      ==, TC_SCP_OK);
     munit_assert_size(written, ==, sizeof response);
     munit_assert_memory_equal(written, response, wire);
     uint16_t status;
     munit_assert_int(TC_SCP02_response_unprotect(
-                         &host_session, commands[i], (TC_bytes){response, sizeof response},
+                         &host_session, commands[0], (TC_bytes){response, sizeof response},
                          (TC_buffer){clear, sizeof clear}, &written, &status),
                      ==, TC_SCP_OK);
     munit_assert_size(written, ==, 3);

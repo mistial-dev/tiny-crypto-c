@@ -5919,8 +5919,8 @@ def check_tdea_python(path, full):
                     decoded = card.unprotect_command(host.protect_command(begin))
                     host.begin_rmac(begin)
                     card.begin_rmac(decoded)
-                    response = card.protect_response(decoded, 0x9000, payload)
-                    expect("Python SCP02 response", host.unprotect_response(begin, response),
+                    response = card.protect_response(command, 0x9000, payload)
+                    expect("Python SCP02 response", host.unprotect_response(command, response),
                            (payload, 0x9000))
                     end = Command(0x80, 0x78, 0, 3)
                     decoded = card.unprotect_command(host.protect_command(end))
@@ -6028,12 +6028,13 @@ def check_tdea_sessions(library):
             exchange(begin)
             expect("begin host R-MAC", library.TC_FFI_scp02_begin_rmac(host, begin), OK)
             expect("begin card R-MAC", library.TC_FFI_scp02_begin_rmac(card, decoded), OK)
+            query = TdeaCommand(0x80, 0xCA, 0, 0x42, ByteSpan())
             expect("protect SCP02 R-MAC response", library.TC_FFI_scp02_response_protect(
-                card, decoded, span(payload), 0x9000, workspace_view(wire), length), OK)
+                card, query, span(payload), 0x9000, workspace_view(wire), length), OK)
             received = ByteSpan(wire, length.value)
             status_word = ctypes.c_uint16()
             expect("verify SCP02 R-MAC response", library.TC_FFI_scp02_response_unprotect(
-                host, begin, received, workspace_view(clear), length, status_word), OK)
+                host, query, received, workspace_view(clear), length, status_word), OK)
             expect("SCP02 response status", status_word.value, 0x9000)
             expect("SCP02 response bytes", bytes(clear[:length.value]), bytes(payload))
             end = TdeaCommand(0x80, 0x78, 0, 3, ByteSpan())

@@ -65,8 +65,8 @@ internal static class ScpTdeaSmoke
             decoded = card.UnprotectCommand(wire[..length], clear);
             host.BeginResponseMac(begin);
             card.BeginResponseMac(decoded);
-            length = card.ProtectResponse(decoded, 0x9000, "reply"u8, wire);
-            int responseLength = host.UnprotectResponse(begin, wire[..length], clear, out ushort sw);
+            length = card.ProtectResponse(command, 0x9000, "reply"u8, wire);
+            int responseLength = host.UnprotectResponse(command, wire[..length], clear, out ushort sw);
             Require(sw == 0x9000 && clear[..responseLength].SequenceEqual("reply"u8));
             var end = new ScpTdeaCommand(new(0x80, 0x78, 0, 3), ReadOnlySpan<byte>.Empty);
             length = host.ProtectCommand(end, wire);

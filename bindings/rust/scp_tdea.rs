@@ -555,7 +555,9 @@ impl Host {
         })
     }
 
-    /// Enable response authentication after protecting the BEGIN R-MAC command.
+    /// Enable response authentication once BEGIN R-MAC has completed with `9000`.
+    /// Its response carries no R-MAC, so response protection
+    /// starts with the next command.
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)
     }
@@ -634,7 +636,8 @@ impl Card {
         output.get(..written).ok_or(BAD_LAYOUT)
     }
 
-    /// Apply the decoded BEGIN R-MAC command before protecting its response.
+    /// Apply the decoded BEGIN R-MAC command and answer `9000` alone. Response
+    /// protection starts with the next command.
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)
     }

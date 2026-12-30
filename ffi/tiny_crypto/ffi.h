@@ -2958,7 +2958,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp02_response_protect(
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp02_response_unprotect(
     const TC_FFI_workspace* workspace, const TC_FFI_scp_tdea_command* command,
     TC_FFI_bytes response, TC_FFI_workspace plaintext, size_t* written, uint16_t* status_word);
-/** Start response authentication with the BEGIN R-MAC SESSION command. */
+/** Start response authentication once BEGIN R-MAC SESSION has completed with 9000.
+ * Its response carries no R-MAC. Pass the clear command. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp02_begin_rmac(const TC_FFI_workspace* workspace,
                                                        const TC_FFI_scp_tdea_command* command);
 /** Finish response authentication on the card and return the current response MAC. */

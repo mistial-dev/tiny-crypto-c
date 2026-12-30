@@ -6762,7 +6762,8 @@ unsafe extern "C" {
         written: *mut usize,
         status_word: *mut u16,
     ) -> i32;
-    /// Start response authentication with the BEGIN R-MAC SESSION command.
+    /// Start response authentication once BEGIN R-MAC SESSION has completed with 9000.
+    /// Its response carries no R-MAC. Pass the clear command.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.

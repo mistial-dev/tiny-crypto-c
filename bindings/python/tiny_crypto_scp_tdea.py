@@ -306,7 +306,10 @@ class _Session(_Storage):
             return _output_bytes(output, written.value)
 
     def begin_rmac(self, command: Command):
-        """Apply the unprotected SCP02 BEGIN R-MAC command to the local session."""
+        """Apply the unprotected SCP02 BEGIN R-MAC command once it has completed with 9000.
+
+        Its response carries no R-MAC, so response protection starts with the next command.
+        """
         self._call("begin_rmac", ffi.byref(_Command.borrow(command)))
 
 

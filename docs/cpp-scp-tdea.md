@@ -80,9 +80,10 @@ MAC. Supply Le separately. A 260-byte buffer accommodates the largest short comm
 Pass the protected bytes to `card.unprotect`. The resulting command borrows the clear
 output buffer. Use returned bytes and lengths only on success.
 
-For SCP02, call `begin_rmac` on both peers after protecting and accepting BEGIN R-MAC.
-Keep the clear command available for `card.protect_response` and
-`host.unprotect_response`. The protected response includes its eight-byte MAC and
+For SCP02, BEGIN R-MAC succeeds with `9000` alone. Call `begin_rmac` on both peers with the clear
+command once it has, and start `card.protect_response` and `host.unprotect_response` with the next
+command. The library adds the BEGIN pair to the MAC chain (GPCS 2.3.1 sections E.4.5 and E.5.3.6).
+Keep each clear command available for its response. The protected response includes its eight-byte MAC and
 two status bytes. For END R-MAC, use `card.end_rmac` to write the current MAC and
 `host.end_rmac` to verify it with the returned status word.
 

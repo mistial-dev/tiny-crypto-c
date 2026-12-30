@@ -41,11 +41,12 @@ fn response_mac(host: &mut Host, card: &mut Card, tamper: bool) {
     let decoded = card.unprotect(command, &mut plain).unwrap();
     host.begin_response_mac(begin).unwrap();
     card.begin_response_mac(decoded).unwrap();
+    exchange(host, card);
     let response = card
-        .protect_response(decoded, 0x9000, b"message", &mut wire)
+        .protect_response(REQUEST, 0x9000, b"message", &mut wire)
         .unwrap();
     let result = host
-        .unprotect_response(begin, response, &mut plain)
+        .unprotect_response(REQUEST, response, &mut plain)
         .unwrap();
     assert_eq!(result.status_word, 0x9000);
     assert_eq!(result.data, b"message");

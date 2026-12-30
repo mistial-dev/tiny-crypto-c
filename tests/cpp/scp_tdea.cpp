@@ -275,7 +275,7 @@ TEST_CASE("SCP02 implicit initiation authenticates the response and closing R-MA
   const scp_command commands[] = {{0x80, 0xca, 0, 0x42, {payload, sizeof payload}},
                                   {0x80, 0x7a, 0x10, 1, {begin, sizeof begin}},
                                   {0x80, 0x78, 0, 3, {}}};
-  const uint8_t response[] = {1, 2, 3, 0x65, 0xe8, 0xf3, 0x60, 0x2c, 0xf2, 0x6b, 0xb3, 0x90, 0};
+  const uint8_t response[] = {1, 2, 3, 0xd2, 0x6e, 0xe2, 0x25, 0x27, 0xfa, 0x85, 0x01, 0x90, 0};
   uint8_t wire[32], clear[8], reply[8];
   size_t written;
   scp_command decoded{};
@@ -286,11 +286,11 @@ TEST_CASE("SCP02 implicit initiation authenticates the response and closing R-MA
       continue;
     REQUIRE(host.begin_rmac(command) == TC_SCP_OK);
     REQUIRE(card.begin_rmac(decoded) == TC_SCP_OK);
-    REQUIRE(card.protect_response(decoded, {response, 3}, 0x9000, {wire, sizeof wire}, written) ==
-            TC_SCP_OK);
+    REQUIRE(card.protect_response(commands[0], {response, 3}, 0x9000, {wire, sizeof wire},
+                                  written) == TC_SCP_OK);
     CHECK(ct_equal({wire, written}, {response, sizeof response}) == TC_OK);
     uint16_t status;
-    REQUIRE(host.unprotect_response(command, {wire, written}, {reply, sizeof reply}, written,
+    REQUIRE(host.unprotect_response(commands[0], {wire, written}, {reply, sizeof reply}, written,
                                     status) == TC_SCP_OK);
     CHECK(status == 0x9000);
     CHECK(ct_equal({reply, written}, {response, 3}) == TC_OK);
