@@ -37,6 +37,8 @@ internal static class FfiStatus
         Limit when outputLimit => new ArgumentException($"{operation} destination is too short."),
         Limit => new OverflowException($"{operation} resource limit exceeded."),
         Unsupported => new NotSupportedException($"{operation} unavailable in this build."),
+        State => new InvalidOperationException($"{operation} is unavailable in the current state."),
+        Entropy => new InvalidOperationException($"{operation} entropy source failed."),
         _ => new InvalidOperationException($"{operation} failed with native status {status}.")
     };
 

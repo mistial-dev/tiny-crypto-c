@@ -5345,7 +5345,7 @@ def check_cms_attributes(crypto, full):
 
 
 def check_cms(crypto, full):
-    from tiny_crypto import ParseLimits, TlvProfile
+    from tiny_crypto import DerAlgorithmIdentifier, Digest, ParseLimits, TlvProfile
 
     limits = ParseLimits(512, 512, 64, 16, 100000)
     read = crypto.cms_signed_data
@@ -5409,6 +5409,13 @@ def check_cms(crypto, full):
     expect("CMS key ID", a.subject_key_id, field(128, b"a"))
     expect("CMS second signature", b.signature, field(4, b"b"))
     expect("CMS algorithm", a.signature_algorithm.oid, b"\x2a\x03")
+    # An indefinite-length digest set passes only under the BER framing that read it.
+    sha256_oid = bytes.fromhex("608648016503040201")
+    selected = DerAlgorithmIdentifier(sha256_oid, None)
+    indefinite = b"\x31\x80" + field(48, field(6, sha256_oid)) + b"\x00\x00"
+    check = crypto.cms_digest_algorithms_check
+    rejects(ValueError, check, indefinite, selected, limits)
+    expect("CMS BER digest set", check(indefinite, selected, limits, TlvProfile.BER), Digest.SHA256)
     rejects(OverflowError, signers, members, limits, 1)
     rejects(OverflowError, signers, members, limits._replace(work=10), 2)
     rejects(ValueError, signers, field(49, member(b"a") + field(48, b"")), limits, 2)

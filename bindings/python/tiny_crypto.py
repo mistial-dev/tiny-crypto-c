@@ -6558,15 +6558,19 @@ class Crypto:
                      for i in range(0, count * stride, stride))
 
     def cms_digest_algorithms_check(self, algorithms: bytes, selected: DerAlgorithmIdentifier,
-                                    limits: ParseLimits) -> Digest:
-        """Check the signer's digest against the encoded digestAlgorithms SET."""
+                                    limits: ParseLimits,
+                                    profile: TlvProfile = TlvProfile.DER) -> Digest:
+        """Check the signer's digest against the encoded digestAlgorithms SET.
+
+        profile is the framing that read the SignedData with cms_signed_data.
+        """
         if not isinstance(selected, DerAlgorithmIdentifier):
             raise TypeError("expected a DerAlgorithmIdentifier")
         bounds, work = _parse_limits(limits)
         parameters = _Span() if selected.parameters is None else _Span.borrow(selected.parameters)
         algorithm = ffi.c_uint32()
-        _cms_status(self._ops["cms_digest_algorithms_check"](
-            _Span.borrow(algorithms), _Span.borrow(selected.oid), parameters, bounds,
+        _cms_status(self._ops["cms_digest_algorithms_check_envelope"](
+            _Span.borrow(algorithms), profile, _Span.borrow(selected.oid), parameters, bounds,
             ffi.byref(work), ffi.byref(algorithm)))
         return Digest(algorithm.value)
 

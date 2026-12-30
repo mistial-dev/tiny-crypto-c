@@ -75,8 +75,12 @@ public readonly unsafe ref struct CmsSignedData
     /// <summary>Complete signerInfos SET for CmsSigners.Read.</summary>
     public ReadOnlySpan<byte> Signers { get; }
 
-    internal CmsSignedData(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
+    /// <summary>Framing rules that read this structure.</summary>
+    public TlvProfile Profile { get; }
+
+    internal CmsSignedData(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row, TlvProfile profile)
     {
+        Profile = profile;
         Version = checked((uint)row[0]);
         HasContent = row[1] != 0;
         DigestAlgorithms = ParsedFields.Field(input, row, 2);
@@ -102,7 +106,7 @@ public readonly unsafe ref struct CmsSignedData
         fixed (nuint* row = layout)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_signed_data_read(
                 data, (nuint)input.Length, (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
-        return new CmsSignedData(input, layout);
+        return new CmsSignedData(input, layout, profile);
     }
 
     /// <summary>Check a signer's digest identifier and parameters against this digestAlgorithms SET.</summary>
@@ -118,8 +122,8 @@ public readonly unsafe ref struct CmsSignedData
         fixed (byte* members = DigestAlgorithms)
         fixed (byte* oid = selected.Oid)
         fixed (byte* parameters = selected.Parameters)
-            CmsLayout.Check(NativeCrypto.TC_FFI_cms_digest_algorithms_check(
-                new NativeBytes(members, DigestAlgorithms.Length), new NativeBytes(oid, selected.Oid.Length),
+            CmsLayout.Check(NativeCrypto.TC_FFI_cms_digest_algorithms_check_envelope(
+                new NativeBytes(members, DigestAlgorithms.Length), Profile, new NativeBytes(oid, selected.Oid.Length),
                 new NativeBytes(parameters, selected.Parameters.Length), limits.Native, &work, &algorithm));
         return (DigestAlgorithm)algorithm;
     }
@@ -451,9 +455,9 @@ public readonly unsafe ref struct PivCms
     /// <summary>Whether the signed identifiers agree, or null when omitted.</summary>
     public bool? IdentifiersMatch { get; }
 
-    private PivCms(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
+    private PivCms(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row, TlvProfile profile)
     {
-        Envelope = new CmsSignedData(input, row);
+        Envelope = new CmsSignedData(input, row, profile);
         row = row[CmsLayout.SignedDataEntries..];
         Signer = new CmsSignerInfo(input, row);
         row = row[CmsLayout.SignerEntries..];
@@ -489,7 +493,7 @@ public readonly unsafe ref struct PivCms
                 new NativeBytes(data, input.Length), kind, profile, encoding, oids, other,
                 new NativeBytes(id, fascn.Length), new NativeBytes(uuid, guid.Length),
                 limits.Native, &work, output, (nuint)row.Length));
-        return new PivCms(input, row);
+        return new PivCms(input, row, profile);
     }
 }
 
