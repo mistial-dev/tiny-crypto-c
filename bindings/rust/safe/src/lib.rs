@@ -684,6 +684,8 @@ pub mod tlv;
 pub mod twic_ccl;
 #[cfg(tc_capability = "validation-workspace")]
 pub mod validation;
+#[cfg(any(tc_lds, tc_capability = "gzip-decode", tc_piv_certificate_decode))]
+mod work_budget;
 #[cfg(any(
     tc_piv_certificate_identity,
     tc_cms_verify,

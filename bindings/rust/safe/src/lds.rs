@@ -28,24 +28,8 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(tc_lds_hash_check)]
 pub use crate::byte_part::BytePart as DataPart;
 pub use crate::tlv::{Frames, Limits};
+pub use crate::work_budget::WorkBudget;
 use crate::{borrowed_span, read_status, span, DigestAlgorithm, Error};
-
-/// A remaining LDS work allowance. Storage checks, parsing and digest work
-/// charge this allowance, including work performed before a failure.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WorkBudget(usize);
-
-impl WorkBudget {
-    /// Create a budget measured in implementation work units.
-    pub const fn new(units: usize) -> Self {
-        Self(units)
-    }
-
-    /// Work units remaining after completed and failed operations.
-    pub const fn remaining(&self) -> usize {
-        self.0
-    }
-}
 
 /// A data-group number from 1 through 16.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
