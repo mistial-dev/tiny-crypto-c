@@ -60,8 +60,11 @@ int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_byt
     TC_secure_zero(buffer, capacity);
     return 0;
   }
+  /* Unbuffered, so a secret file never passes through a stdio heap buffer
+   * that fclose releases without wiping. */
   TC_bytes bytes;
-  int complete = example_read_stream(stream, buffer, capacity, &bytes);
+  int complete =
+      !setvbuf(stream, NULL, _IONBF, 0) && example_read_stream(stream, buffer, capacity, &bytes);
   if (fclose(stream))
     complete = 0;
   if (!complete) {

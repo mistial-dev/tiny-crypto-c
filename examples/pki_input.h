@@ -11,7 +11,9 @@ extern "C" {
 
 /* Read a nonempty input through EOF. Oversized or unreadable inputs clear the
  * entire buffer. out changes only on success. Buffer, path and out are disjoint.
- * read_stream leaves the stream open. read_file owns its opened stream.
+ * read_stream leaves the stream open. read_file owns its opened stream and
+ * reads it unbuffered. Make a stream that carries secrets unbuffered with
+ * setvbuf before passing it to read_stream.
  * Invalid pointer/capacity arguments preserve buffer and out. */
 int example_read_stream(FILE* stream, uint8_t* buffer, size_t capacity, TC_bytes* out);
 int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out);
