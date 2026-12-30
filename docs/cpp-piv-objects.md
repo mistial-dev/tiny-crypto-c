@@ -63,7 +63,7 @@ validation storage. The local map borrows both the request bytes and the decoded
 content. The caller can reuse that scratch when the function returns.
 
 ```cpp
-#include <tiny_crypto/piv_objects.hpp>
+#include <tiny_crypto/cms.hpp>
 
 tiny_crypto::credential_status check_container(
     const TC_PIV_security_signature_request& request,
@@ -72,12 +72,12 @@ tiny_crypto::credential_status check_container(
 {
   const TC_PIV_security_validation_workspace workspace{scratch.data, scratch.capacity};
   TC_PIV_security_map map{};
-  const auto status = tiny_crypto::piv::authenticate_security(
+  const auto status = tiny_crypto::validation::authenticate_security(
       request, context, workspace, work, map);
   if (status != TC_CREDENTIAL_VALID)
     return status;
   const TC_PIV_security_data object{container, &value, 1};
-  return tiny_crypto::piv::check_security_digest(map, object, work);
+  return tiny_crypto::validation::check_security_digest(map, object, work);
 }
 ```
 
@@ -90,6 +90,7 @@ authenticated map and its backing storage stable and check each required contain
 `read_cvc` parses a card verifiable certificate. `verify_cvc_chain` requires an
 already validated content signer, independent curve scratch and the original CVC
 bytes. Bind the card UUID when the application requires it. After successful
-key confirmation, `sm_peer_matches` compares those bytes against the authenticated
-session or its card link. Use `sm_ciphertext_size` to size a protected message,
-checking the returned status before using the byte count.
+key confirmation, `PIVSM::peer_matches` compares those bytes against the authenticated
+session, and `piv::sm_peer_matches` does the same for a card link. Use
+`PIVSM::ciphertext_size` to size a protected message, checking the returned status
+before using the byte count.

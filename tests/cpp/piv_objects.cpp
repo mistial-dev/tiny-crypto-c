@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "doctest.h"
+#include <tiny_crypto/cms.hpp>
 #include <tiny_crypto/piv_objects.hpp>
 #include <cstring>
 
@@ -166,8 +167,9 @@ TEST_CASE("Security Object mapping and CMS parsing do not establish trust")
   const TC_validation_context context{};
   const TC_PIV_security_validation_workspace workspace{};
   TC_PIV_security_map map{};
-  CHECK(piv::authenticate_security(request, context, workspace, work, map) == TC_CREDENTIAL_ERROR);
-  CHECK(piv::check_security_digest(map, {}, work) == TC_CREDENTIAL_ERROR);
+  CHECK(validation::authenticate_security(request, context, workspace, work, map) ==
+        TC_CREDENTIAL_ERROR);
+  CHECK(validation::check_security_digest(map, {}, work) == TC_CREDENTIAL_ERROR);
   CHECK(work == 4096);
 }
 
@@ -204,12 +206,12 @@ TEST_CASE("A missing CVC cannot authenticate a new session or link")
   CHECK(work == 4096);
   PIVSM session;
   PIVLink link;
-  CHECK_FALSE(piv::sm_peer_matches(session, {}));
+  CHECK_FALSE(session.peer_matches({}));
   CHECK_FALSE(piv::sm_peer_matches(link, {}));
   size_t padded = 0;
-  REQUIRE(piv::sm_ciphertext_size(16, padded) == TC_OK);
+  REQUIRE(PIVSM::ciphertext_size(16, padded) == TC_OK);
   CHECK(padded == 32);
-  CHECK(piv::sm_ciphertext_size(SIZE_MAX, padded) == TC_ERROR);
+  CHECK(PIVSM::ciphertext_size(SIZE_MAX, padded) == TC_ERROR);
   CHECK(padded == 32);
 }
 } // namespace
