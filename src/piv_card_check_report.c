@@ -6,6 +6,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "validation_internal.h"
 #include "twic_card_check_internal.h"
 #include <string.h>
 
@@ -91,19 +92,7 @@ int tc_piv_check_signer(tc_piv_check_run* run, TC_credential_status status, int 
 
 int tc_piv_check_tlv(tc_piv_check_run* run, TC_PIV_check* check, TC_TLV_result result)
 {
-  switch (result) {
-  case TC_TLV_OK:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_VALID);
-  case TC_TLV_LIMIT:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_LIMIT);
-  case TC_TLV_UNSUPPORTED:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_UNSUPPORTED);
-  case TC_TLV_ARGUMENT:
-  case TC_TLV_IO:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_ERROR);
-  default:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_INVALID);
-  }
+  return tc_piv_check_status(run, check, tc_validation_status(result));
 }
 
 void tc_piv_check_unread(const tc_piv_check_run* run, TC_PIV_check* check,

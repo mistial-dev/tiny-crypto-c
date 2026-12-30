@@ -252,12 +252,8 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
   if (!tc_credential_yyyymmdd(expiration.data, expiration.length, &year, &month, &day))
     return TC_TLV_INVALID;
   /* The card remains valid through the last second of its expiration day. */
-  const TC_X509_time expires = {year, (uint8_t)month, (uint8_t)day, 23, 59, 59};
-  int order;
-  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
-  if (result == TC_TLV_OK)
-    *valid = order <= 0;
-  return result;
+  const TC_X509_time date = {year, (uint8_t)month, (uint8_t)day, 0, 0, 0};
+  return tc_x509_day_current(date, at, valid);
 }
 
 #endif

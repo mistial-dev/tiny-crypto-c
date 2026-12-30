@@ -111,18 +111,13 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
 
 #if TC_ENABLE_PIV_KEY_PROOF
 static const struct {
-  unsigned bit;
-  size_t slot;
-  uint8_t key;
-  uint16_t container;
+  uint8_t bit;
+  uint8_t slot;
 } proofs[] = {
     /* 9C first: PIN Always needs it right after the PIN (Part 1 Table 5). */
-    {TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE, TC_PIV_CARD_SLOT_DIGITAL_SIGNATURE,
-     TC_PIV_KEY_DIGITAL_SIGNATURE, 0x0100},
-    {TC_PIV_CARD_PROVE_PIV_AUTHENTICATION, TC_PIV_CARD_SLOT_PIV_AUTHENTICATION,
-     TC_PIV_KEY_PIV_AUTHENTICATION, 0x0101},
-    {TC_PIV_CARD_PROVE_CARD_AUTHENTICATION, TC_PIV_CARD_SLOT_CARD_AUTHENTICATION,
-     TC_PIV_KEY_CARD_AUTHENTICATION, 0x0500},
+    {TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE, TC_PIV_CARD_SLOT_DIGITAL_SIGNATURE},
+    {TC_PIV_CARD_PROVE_PIV_AUTHENTICATION, TC_PIV_CARD_SLOT_PIV_AUTHENTICATION},
+    {TC_PIV_CARD_PROVE_CARD_AUTHENTICATION, TC_PIV_CARD_SLOT_CARD_AUTHENTICATION},
 };
 
 enum {
@@ -200,13 +195,13 @@ TC_PIV_result TC_PIV_card_prove_keys(TC_PIV_link* link, const TC_PIV_card_proof_
   for (size_t i = 0; i < sizeof proofs / sizeof *proofs && run.result == TC_PIV_OK; ++i) {
     if (!(request->keys & proofs[i].bit))
       continue;
-    TC_PIV_check check =
-        tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, proofs[i].container, proofs[i].key);
+    const tc_piv_card_slot* slot = &tc_piv_card_slots[proofs[i].slot];
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, slot->container, slot->key);
     if (!report->certificate_valid[proofs[i].slot])
       tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
     else {
       const TC_PIV_key_proof_request proof = {&report->certificates[proofs[i].slot],
-                                              request->policy, proofs[i].key};
+                                              request->policy, slot->key};
       if (!proof_result(
               link,
               TC_PIV_key_prove(link, &proof, request->random, request->provider, workspace, work),

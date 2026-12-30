@@ -38,8 +38,6 @@ static int twic_certificate_profile(TC_PIV_card_profile profile)
   return CARD_TWIC_RULES && tc_twic_profile_value(profile);
 }
 
-static const uint8_t san_oid[] = {0x55, 0x1d, 17};
-
 /* A context purpose is empty or names card authentication for profile. */
 static int context_purpose_valid(const TC_validation_options* options, TC_PIV_card_profile profile)
 {
@@ -120,24 +118,16 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
   if (certificate->extensions.length > *work)
     return TC_TLV_LIMIT;
   *work -= certificate->extensions.length;
-  TC_TLV_reader extensions;
-  TC_TLV_result status = tc_x509_extensions_init(&extensions, certificate->extensions, limits);
-  TC_X509_extension extension;
-  int found = 0;
-  while (status == TC_TLV_OK &&
-         (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
-    if (!tc_pki_equal(extension.oid, (TC_bytes){san_oid, sizeof san_oid}))
-      continue;
-    if (found)
-      return TC_TLV_INVALID;
-    status = tc_piv_certificate_identifiers_read(
-        extension.value, request->profile, request->key_reference == KEY_PIV_AUTHENTICATION,
-        request->twic_reader_policy, request->card_guid, limits, frames, work, out);
-    found = 1;
-  }
-  if (status == TC_TLV_END)
-    return found ? TC_TLV_OK : TC_TLV_INVALID;
-  return status;
+  tc_piv_certificate_extensions fields;
+  TC_TLV_result status =
+      tc_piv_certificate_extensions_read(certificate->extensions, limits, &fields);
+  if (status != TC_TLV_OK)
+    return status;
+  if (!fields.san.length)
+    return TC_TLV_INVALID;
+  return tc_piv_certificate_identifiers_read(
+      fields.san, request->profile, request->key_reference == KEY_PIV_AUTHENTICATION,
+      request->twic_reader_policy, request->card_guid, limits, frames, work, out);
 }
 
 static int profile_known(TC_PIV_card_profile profile)
@@ -190,9 +180,7 @@ static TC_credential_status validate_card_certificate(
   TC_TLV_result status = key_policy(request->key_reference, request->encoded, request->profile,
                                     context, work, &options);
   if (status != TC_TLV_OK)
-    return status == TC_TLV_LIMIT         ? TC_CREDENTIAL_LIMIT
-           : status == TC_TLV_UNSUPPORTED ? TC_CREDENTIAL_UNSUPPORTED
-                                          : TC_CREDENTIAL_INVALID;
+    return tc_validation_status(status);
   TC_validation_context constrained = *context;
   constrained.options = &options;
   TC_PIV_card_certificate_report result;
@@ -212,10 +200,7 @@ static TC_credential_status validate_card_certificate(
   status =
       san_identifiers(&result.certificate.certificate, request, context, work, &result.identifiers);
   if (status != TC_TLV_OK)
-    return status == TC_TLV_LIMIT         ? TC_CREDENTIAL_LIMIT
-           : status == TC_TLV_UNSUPPORTED ? TC_CREDENTIAL_UNSUPPORTED
-           : status == TC_TLV_ARGUMENT    ? TC_CREDENTIAL_ERROR
-                                          : TC_CREDENTIAL_INVALID;
+    return tc_validation_status(status);
   *out = result;
   return TC_CREDENTIAL_VALID;
 }
@@ -240,10 +225,7 @@ TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
 #if TC_ENABLE_PIV_CARD_CHECK
 /* ---- Card check phases ---- */
 
-static const struct {
-  uint8_t key;
-  uint16_t container;
-} slots[TC_PIV_CARD_CERTIFICATES] = {
+const tc_piv_card_slot tc_piv_card_slots[TC_PIV_CARD_CERTIFICATES] = {
     {KEY_PIV_AUTHENTICATION, 0x0101},
     {KEY_DIGITAL_SIGNATURE, 0x0100},
     {KEY_MANAGEMENT, 0x0102},
@@ -288,23 +270,6 @@ static void slot_dependency(slot_checks* checks)
   tc_piv_check_not_checkable(&checks->identifiers, TC_PIV_REASON_DEPENDENCY);
 }
 
-/* Map the TLV result of an identifier read. */
-static TC_credential_status tlv_credential(TC_TLV_result status)
-{
-  switch (status) {
-  case TC_TLV_OK:
-    return TC_CREDENTIAL_VALID;
-  case TC_TLV_LIMIT:
-    return TC_CREDENTIAL_LIMIT;
-  case TC_TLV_UNSUPPORTED:
-    return TC_CREDENTIAL_UNSUPPORTED;
-  case TC_TLV_ARGUMENT:
-    return TC_CREDENTIAL_ERROR;
-  default:
-    return TC_CREDENTIAL_INVALID;
-  }
-}
-
 /* CERTIFICATE_IDENTIFIERS of a usable 9E or 9A certificate. 9E records the
  * card identifiers. 9A reads against the CHUID GUID and matches its FASC-N
  * too. */
@@ -314,9 +279,9 @@ static void slot_identifiers(tc_piv_check_run* run, size_t slot,
   TC_PIV_card_report* report = run->report;
   const TC_validation_context* context = run->request->card;
   TC_PIV_card_certificate_request request = {
-      validated->certificate.encoded, report->profile, slots[slot].key, 0, {NULL, 0}};
+      validated->certificate.encoded, report->profile, tc_piv_card_slots[slot].key, 0, {NULL, 0}};
   TC_PIV_card_identifiers identifiers;
-  if (slots[slot].key == KEY_PIV_AUTHENTICATION) {
+  if (tc_piv_card_slots[slot].key == KEY_PIV_AUTHENTICATION) {
     if (!report->has_chuid) {
       tc_piv_check_not_checkable(check, TC_PIV_REASON_DEPENDENCY);
       return;
@@ -327,15 +292,16 @@ static void slot_identifiers(tc_piv_check_run* run, size_t slot,
   TC_TLV_result status =
       san_identifiers(&validated->certificate, &request, context, run->work, &identifiers);
   int matched = 1;
-  if (status == TC_TLV_OK && slots[slot].key == KEY_PIV_AUTHENTICATION)
+  if (status == TC_TLV_OK && tc_piv_card_slots[slot].key == KEY_PIV_AUTHENTICATION)
     status = tc_piv_identifiers_match(&identifiers, report->chuid.object.fascn,
                                       report->chuid.object.card_uuid, run->twic_piv, run->work,
                                       &matched);
   if (!tc_piv_check_status(run, check,
                            status == TC_TLV_OK && !matched ? TC_CREDENTIAL_INVALID
-                                                           : tlv_credential(status)))
+                                                           : tc_validation_status(status)))
     return;
-  if (check->outcome == TC_PIV_CHECK_PASSED && slots[slot].key == KEY_CARD_AUTHENTICATION) {
+  if (check->outcome == TC_PIV_CHECK_PASSED &&
+      tc_piv_card_slots[slot].key == KEY_CARD_AUTHENTICATION) {
     report->card = identifiers;
     report->card_expiration = validated->certificate.not_after;
     report->has_card = 1;
@@ -350,7 +316,7 @@ static void slot_check(tc_piv_check_run* run, size_t slot)
   if (run->result != TC_PIV_OK)
     return;
   const TC_PIV_card_check_request* request = run->request;
-  const uint8_t key = slots[slot].key;
+  const uint8_t key = tc_piv_card_slots[slot].key;
   const TC_PIV_object* object =
       tc_piv_check_object(request->inventory, TC_PIV_KIND_CERTIFICATE, key);
   if (!object)

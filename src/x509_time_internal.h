@@ -11,6 +11,21 @@ TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds);
 #if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
     TC_PIV_ENABLE_CBEFF_METADATA || TC_PIV_NEEDS_KEY_PROOF
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order);
+
+/* current receives 1 when at is no later than the last second of date's day.
+ * The time of day in date is ignored. current changes only on OK. */
+static inline TC_TLV_result tc_x509_day_current(TC_X509_time date, const TC_X509_time* at,
+                                                int* current)
+{
+  date.hour = 23;
+  date.minute = 59;
+  date.second = 59;
+  int order;
+  const TC_TLV_result result = tc_x509_time_compare(at, &date, &order);
+  if (result == TC_TLV_OK)
+    *current = order <= 0;
+  return result;
+}
 #endif
 #if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH ||    \
     TC_PIV_NEEDS_KEY_PROOF
