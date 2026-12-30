@@ -25,7 +25,7 @@ fn run(case: Case<'_>, is_aes: bool, context: &str) {
             let short = case.tag.len() < $min;
             if let Some(valid) = case.valid {
                 let actual = if short {
-                    key.verify_short(case.message, case.tag)
+                    key.verify_short_tag(case.message, case.tag)
                 } else {
                     key.verify(case.message, case.tag)
                 };
@@ -34,7 +34,7 @@ fn run(case: Case<'_>, is_aes: bool, context: &str) {
             } else {
                 let mut output = vec![0; case.tag.len()];
                 let result = if short {
-                    key.authenticate_short_into(case.message, &mut output)
+                    key.authenticate_short_tag(case.message, &mut output)
                 } else {
                     key.authenticate_into(case.message, &mut output)
                 };

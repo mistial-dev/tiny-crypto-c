@@ -128,7 +128,7 @@ impl Authenticator {
     }
 
     /// Finish the stream and compare the protocol's four- to seven-byte tag.
-    pub fn finalize_verify_short(self, tag: &[u8]) -> Result<(), Error> {
+    pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
         let mut computed = self.finalize()?;
         super::finish_verify(&mut computed, tag, 4..=7)
     }
@@ -165,7 +165,7 @@ macro_rules! operations {
 
             #[cfg(tc_capability = $oneshot)]
             /// Write the leading four to seven bytes of the tag, as specified by the protocol.
-            pub fn authenticate_short_into(
+            pub fn authenticate_short_tag(
                 key: &[u8; $key_bytes],
                 message: &[u8],
                 tag: &mut [u8],
@@ -206,7 +206,7 @@ macro_rules! operations {
 
             #[cfg(tc_capability = $verify)]
             /// Verify the protocol's four- to seven-byte tag in constant time.
-            pub fn verify_short(
+            pub fn verify_short_tag(
                 key: &[u8; $key_bytes],
                 message: &[u8],
                 tag: &[u8],

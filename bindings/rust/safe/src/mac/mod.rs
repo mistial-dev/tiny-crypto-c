@@ -119,7 +119,7 @@ macro_rules! cmac_width {
 
             #[cfg(tc_capability = $oneshot)]
             /// Write a legacy tag shorter than `MIN_TAG_BYTES`.
-            pub fn authenticate_short_into(
+            pub fn authenticate_short_tag(
                 &self,
                 message: &[u8],
                 tag: &mut [u8],
@@ -143,7 +143,7 @@ macro_rules! cmac_width {
 
             #[cfg(tc_capability = $verify)]
             /// Compare a legacy tag shorter than `MIN_TAG_BYTES` in constant time.
-            pub fn verify_short(&self, message: &[u8], tag: &[u8]) -> Result<(), Error> {
+            pub fn verify_short_tag(&self, message: &[u8], tag: &[u8]) -> Result<(), Error> {
                 verify(&self.0, message, tag, true)
             }
         }

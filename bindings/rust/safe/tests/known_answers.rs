@@ -1259,7 +1259,7 @@ macro_rules! cmac_vector {
                     Err(Error::Argument)
                 );
                 assert_eq!(short_tag, [0xa5; 4]);
-                key.authenticate_short_into(&message, &mut short_tag)
+                key.authenticate_short_tag(&message, &mut short_tag)
                     .unwrap();
                 assert_eq!(short_tag, tag[..4]);
             }
@@ -1278,13 +1278,13 @@ macro_rules! cmac_vector {
             {
                 assert_eq!(key.verify(&[], &empty_tag), Ok(()));
                 assert_eq!(key.verify(&message, &tag), Ok(()));
-                assert_eq!(key.verify_short(&message, &tag[..4]), Ok(()));
+                assert_eq!(key.verify_short_tag(&message, &tag[..4]), Ok(()));
                 assert_eq!(key.verify(&message, &tag[..4]), Err(Error::Argument));
                 let mut altered = tag;
                 altered[0] ^= 1;
                 assert_eq!(key.verify(&message, &altered), Err(Error::Invalid));
                 assert_eq!(
-                    key.verify_short(&message, &altered[..4]),
+                    key.verify_short_tag(&message, &altered[..4]),
                     Err(Error::Invalid)
                 );
             }
@@ -3197,7 +3197,7 @@ macro_rules! des_cmac_vector {
             let tag: [u8; 8] = $tag;
             assert_eq!(key.authenticate(DES_CMAC_MESSAGE), Ok(tag));
             let mut short = [0; 4];
-            key.authenticate_short_into(DES_CMAC_MESSAGE, &mut short)
+            key.authenticate_short_tag(DES_CMAC_MESSAGE, &mut short)
                 .unwrap();
             assert_eq!(short, tag[..4]);
             assert_eq!(
@@ -3230,7 +3230,7 @@ macro_rules! des_cmac_vector {
             let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
             let tag: [u8; 8] = $tag;
             assert_eq!(key.verify(DES_CMAC_MESSAGE, &tag), Ok(()));
-            assert_eq!(key.verify_short(DES_CMAC_MESSAGE, &tag[..4]), Ok(()));
+            assert_eq!(key.verify_short_tag(DES_CMAC_MESSAGE, &tag[..4]), Ok(()));
             assert_eq!(
                 key.verify(DES_CMAC_MESSAGE, &tag[..4]),
                 Err(Error::Argument)
@@ -4149,11 +4149,11 @@ macro_rules! iso9797_vector {
             let expected = hex::<8>($answer);
             assert_eq!(Mac::authenticate(&key, message), Ok(expected));
             let mut short = [0xa5; 8];
-            Mac::authenticate_short_into(&key, message, &mut short[..4]).unwrap();
+            Mac::authenticate_short_tag(&key, message, &mut short[..4]).unwrap();
             assert_eq!(&short[..4], &expected[..4]);
             assert_eq!(&short[4..], &[0xa5; 4]);
             assert_eq!(
-                Mac::authenticate_short_into(&key, message, &mut short),
+                Mac::authenticate_short_tag(&key, message, &mut short),
                 Err(Error::Argument)
             );
             assert_eq!(&short[4..], &[0xa5; 4]);
@@ -4183,15 +4183,15 @@ macro_rules! iso9797_vector {
             let message = $message;
             let mut expected = hex::<8>($answer);
             assert_eq!(Mac::verify(&key, message, &expected), Ok(()));
-            assert_eq!(Mac::verify_short(&key, message, &expected[..7]), Ok(()));
+            assert_eq!(Mac::verify_short_tag(&key, message, &expected[..7]), Ok(()));
             assert_eq!(
-                Mac::verify_short(&key, message, &expected[..3]),
+                Mac::verify_short_tag(&key, message, &expected[..3]),
                 Err(Error::Argument)
             );
             expected[0] ^= 1;
             assert_eq!(Mac::verify(&key, message, &expected), Err(Error::Invalid));
             assert_eq!(
-                Mac::verify_short(&key, message, &expected[..7]),
+                Mac::verify_short_tag(&key, message, &expected[..7]),
                 Err(Error::Invalid)
             );
         }

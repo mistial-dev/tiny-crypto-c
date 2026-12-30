@@ -179,7 +179,7 @@ impl Authenticator {
     }
 
     /// Finish the stream and compare a legacy tag shorter than `MIN_TAG_BYTES`.
-    pub fn finalize_verify_short(self, tag: &[u8]) -> Result<(), Error> {
+    pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
         let mut computed = self.finalize()?;
         super::finish_verify(&mut computed, tag, 1..=MIN_TAG_BYTES - 1)
     }

@@ -38,7 +38,7 @@ fn cmac_stream_verifies_tags() {
     };
     assert_eq!(stream().finalize_verify(&tag), Ok(()));
     assert_eq!(
-        stream().finalize_verify_short(&tag[..cmac::MIN_TAG_BYTES]),
+        stream().finalize_verify_short_tag(&tag[..cmac::MIN_TAG_BYTES]),
         Err(Error::Argument)
     );
     let mut wrong = tag;
