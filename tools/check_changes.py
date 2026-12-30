@@ -114,7 +114,7 @@ FFI_TESTS = {
     "piv_biometric": {"ffi/piv_biometric.c", "ffi/x509_internal.h", "ffi/parse_internal.h"},
     "piv_objects": {"ffi/piv_objects.c", "ffi/piv_application_ffi.h", "ffi/x509_internal.h", "ffi/card_internal.h", "ffi/parse_internal.h"},
     "tlv": {"ffi/tlv.c", "ffi/parse_internal.h"},
-    "hkdf": {"ffi/hkdf.c"},
+    "hkdf": {"ffi/hkdf.c", "ffi/kdf_row.inc"},
     "x509_store": {"ffi/x509_store.c"},
     "results": {"ffi/cipher.c", "ffi/hash.c", "ffi/mac.c", "ffi/stream.c",
                 "ffi/stream_algorithms.inc", "ffi/digest_algorithms.inc", "ffi/mac_internal.h"},
