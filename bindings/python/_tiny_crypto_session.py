@@ -5,11 +5,12 @@
 import ctypes as ffi
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from enum import IntEnum
+from enum import Enum, IntEnum
 from functools import wraps
+import inspect
 from os import fspath
 from threading import RLock
-from typing import Union
+from typing import Union, get_args
 
 
 ABI_VERSION = 4
@@ -67,13 +68,63 @@ def _unsigned(value, maximum):
     return value
 
 
+class TinyCryptoError(Exception):
+    """Base of the exceptions this library defines.
+
+    Argument, capacity and build mistakes also raise the standard TypeError, ValueError,
+    OverflowError and NotImplementedError.
+    """
+
+
+class NativeError(TinyCryptoError, RuntimeError):
+    """A native operation failed for a reason no standard exception describes."""
+
+
+def _enum_parameters(function):
+    """Return (position, name, enum, optional) for each parameter annotated with an enum."""
+    found = []
+    for position, parameter in enumerate(inspect.signature(function).parameters.values()):
+        kinds = get_args(parameter.annotation) or (parameter.annotation,)
+        enums = [kind for kind in kinds if isinstance(kind, type) and issubclass(kind, Enum)]
+        if enums:
+            if parameter.kind == parameter.KEYWORD_ONLY:
+                position = None
+            found.append((position, parameter.name, enums[0], type(None) in kinds))
+    return found
+
+
+def _strict_enums(cls):
+    """Make each method raise TypeError for a plain integer where it declares an enum."""
+    for attribute, function in list(vars(cls).items()):
+        if not inspect.isfunction(function):
+            continue
+        parameters = _enum_parameters(function)
+        if not parameters:
+            continue
+
+        def checked(*args, __function=function, __parameters=parameters, **kwargs):
+            for position, name, kind, optional in __parameters:
+                if position is not None and position < len(args):
+                    value = args[position]
+                elif name in kwargs:
+                    value = kwargs[name]
+                else:
+                    continue
+                if not isinstance(value, kind) and not (optional and value is None):
+                    raise TypeError(f"expected a {kind.__name__} for {name}")
+            return __function(*args, **kwargs)
+
+        setattr(cls, attribute, wraps(function)(checked))
+    return cls
+
+
 # Statuses that report a caller mistake, with the standard type that describes it.
 _STANDARD_ERRORS = {Status.ARGUMENT: ValueError, Status.UNSUPPORTED: NotImplementedError,
                     Status.LIMIT: OverflowError}
 _VARIANTS = {}
 
 
-class _StatusError(RuntimeError):
+class _StatusError(TinyCryptoError, RuntimeError):
     """A native channel status with its operation name.
 
     Invalid arguments also raise ValueError, unavailable operations

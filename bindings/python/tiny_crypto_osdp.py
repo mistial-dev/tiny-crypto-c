@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from enum import IntEnum
 
 from _tiny_crypto_session import (
+    _strict_enums,
     _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view,
     _output_bytes, _temporary_output, _unsigned,
 )
@@ -51,6 +52,7 @@ _SIGNATURES = {
 }
 
 
+@_strict_enums
 class Osdp:
     """Load one trusted ABI 4 library. The application owns framing and transport."""
 

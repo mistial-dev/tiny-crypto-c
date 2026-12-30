@@ -26,6 +26,7 @@ from typing import NamedTuple, Optional, Union
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from _tiny_crypto_session import (
+    NativeError, TinyCryptoError, _strict_enums,
     Command as ApduCommand,
     Status,
     _CardCertificateRequest, _CmsRequest, _Entropy, _EntropyFill, _Limits, _Trust, _ValidationReport,
@@ -880,7 +881,7 @@ def _native_error(status, operation="native operation", *, output_limit=False):
         return OverflowError(f"{operation} resource limit exceeded")
     if status == Status.UNSUPPORTED:
         return NotImplementedError(f"{operation} unavailable in this build")
-    return RuntimeError(f"{operation} failed with status {status}")
+    return NativeError(f"{operation} failed with status {status}")
 
 
 def _check(status, operation="native operation"):
@@ -1125,6 +1126,7 @@ class _NativeContext(_NativeSession):
             return bytes(output)
 
 
+@_strict_enums
 class _Cipher(_NativeContext):
     _protocol = _prefix = "cipher"
 
@@ -1198,6 +1200,7 @@ class GcmSealer(_Cipher):
         self._finish(_destination(output))
 
 
+@_strict_enums
 class StreamCipher(_Cipher):
     """Use one unique nonce per key and message. This stream provides no authentication."""
 
@@ -1222,6 +1225,7 @@ class StreamCipher(_Cipher):
         return self._updated(data, None)
 
 
+@_strict_enums
 class Cipher(_Cipher):
     """One cipher mode and direction. These operations provide no authentication."""
 
@@ -1295,6 +1299,7 @@ class _DigestStream(_Stream):
         self._finish(_destination(output))
 
 
+@_strict_enums
 class Hash(_DigestStream):
     """An incremental digest. Finalizing consumes the stream and wipes its workspace."""
 
@@ -1320,6 +1325,7 @@ class Blake2Hash(Hash):
         self._begin(crypto, algorithm.name, size, "blake2_init", algorithm, digest_size, data, length)
 
 
+@_strict_enums
 class MacStream(_DigestStream):
     """Generate a full MAC tag. Finalizing consumes the stream and wipes its workspace."""
 
@@ -1345,6 +1351,7 @@ class MacStream(_DigestStream):
         self._call("mac_stream_set_iv", *_input(iv))
 
 
+@_strict_enums
 class Iso9797Stream(_DigestStream):
     """An eight-byte MAC. Invalid unpadded input consumes the stream at finalization."""
 
@@ -2586,7 +2593,7 @@ _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
                       | ValidationCompatibility.CMS_ABSENT_RSA_PARAMETERS)
 
 
-class ValidationError(ValueError):
+class ValidationError(TinyCryptoError, ValueError):
     """Validation failed. Inspect status to distinguish rejection from missing evidence.
 
     Compare the numeric result with Status.REVOKED, Status.UNAVAILABLE or
@@ -2828,6 +2835,7 @@ class VerifiedOcsp(NamedTuple):
     remaining: int
 
 
+@_strict_enums
 class PathWorkspace:
     """Reuse scratch across independent path checks. Results own their policy OIDs."""
 
@@ -2849,6 +2857,23 @@ class PathWorkspace:
         if status:
             raise _native_error(status, "X.509 path workspace")
         self._policies = counts[8]
+        self._closed = False
+
+    def close(self) -> None:
+        """Wipe the scratch storage. Reports returned earlier stay valid."""
+        with self._lock:
+            ffi.memset(self._storage, 0, ffi.sizeof(self._storage))
+            self._closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *unused):
+        self.close()
+
+    def _require_open(self):
+        if self._closed:
+            raise RuntimeError("path workspace is closed")
 
     def __reduce_ex__(self, protocol):
         raise TypeError("native workspaces cannot be copied or serialized")
@@ -2884,6 +2909,7 @@ class PathWorkspace:
         length = ffi.c_size_t()
         encode = self._ops["x509_ocsp_request_encode"]
         with self._lock:
+            self._require_open()
             status = encode(*args, _Workspace(), ffi.byref(length))
             if status != Status.LIMIT or not length.value:
                 _check_encoding(status, "OCSP request")
@@ -2915,6 +2941,7 @@ class PathWorkspace:
                 _unsigned(max_age_seconds, 0xffffffff), _unsigned(max_responses, sys.maxsize),
                 _unsigned(max_certificates, sys.maxsize), bounds, work, row, len(row), ffi.byref(delegate))
         with self._lock:
+            self._require_open()
             _check_validation(self._ops["x509_ocsp_response_verify"](*args))
             signer = ffi.string_at(delegate.data, delegate.length) if delegate.length else None
         try:
@@ -2945,6 +2972,7 @@ class PathWorkspace:
                 _unsigned(policy.skew_seconds, 0xffffffff), limits, work, output, len(output),
                 accepted, len(accepted))
         with self._lock:
+            self._require_open()
             _check_validation(self._ops["x509_path_check"](*args))
             if output[2] > len(accepted) or output[3] > len(records.candidates):
                 raise RuntimeError("invalid path report")
@@ -2952,7 +2980,7 @@ class PathWorkspace:
             return PathReport(output[1], tuple(output[4:4 + output[3]]), policies, output[0])
 
 
-class StaleRevisionError(RuntimeError):
+class StaleRevisionError(TinyCryptoError, RuntimeError):
     """The active publication no longer has the expected revision."""
 
 
@@ -2961,7 +2989,7 @@ class _StoreBound:
         raise TypeError("native store handles cannot be copied or serialized")
 
 
-class StaleCclError(RuntimeError):
+class StaleCclError(TinyCryptoError, RuntimeError):
     """Publication would roll back the list, or a newer list superseded this reader."""
 
 
@@ -3089,7 +3117,11 @@ class PreparedCcl(_CclLease):
     """Publish once. Leaving the block discards an unpublished update."""
 
     def publish(self, expected_revision: int) -> None:
-        """Activate this update at the expected revision. A stale revision raises StaleCclError."""
+        """Activate this update at the expected revision.
+
+        A revision mismatch raises StaleRevisionError. A list older than the active one
+        raises StaleCclError.
+        """
         with self._store._lock:
             if self._slot is None:
                 raise RuntimeError("CCL update already published or discarded")
@@ -3273,10 +3305,27 @@ class X509Store(_StoreBound):
         if not size or size > sys.maxsize - alignment + 1:
             raise ValueError("invalid X.509 store capacity")
         self._lock = Lock()
+        self._leases, self._closed = 0, False
         self._storage, self._workspace = _aligned_workspace(size, alignment)
         _check(self._store_call("init", slots, bytes_per_slot), "trust store initialization")
 
+    def close(self) -> None:
+        """Wipe the store. Leave every prepare() and acquire() block first."""
+        with self._lock:
+            if self._leases:
+                raise RuntimeError("release trust readers and updates before closing")
+            ffi.memset(self._storage, 0, ffi.sizeof(self._storage))
+            self._closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *unused):
+        self.close()
+
     def _store_call(self, name, *args):
+        if self._closed:
+            raise RuntimeError("trust store is closed")
         return self._ops[f"x509_store_{name}"](ffi.byref(self._workspace), *args)
 
     @contextmanager
@@ -3290,6 +3339,7 @@ class X509Store(_StoreBound):
         with self._lock:
             _check(self._store_call("prepare", records, ffi.byref(slot)), "trust preparation")
             update._slot = slot
+            self._leases += 1
         try:
             yield update
         finally:
@@ -3297,6 +3347,7 @@ class X509Store(_StoreBound):
                 if update._slot is not None:
                     _check(self._store_call("discard", update._slot), "trust discard")
                     update._slot = None
+                self._leases -= 1
 
     @contextmanager
     def acquire(self) -> Iterator[Optional[TrustReader]]:
@@ -3306,6 +3357,8 @@ class X509Store(_StoreBound):
         with self._lock:
             status = self._store_call("acquire", ffi.byref(slot), ffi.byref(reader._revision),
                                 ffi.byref(reader._records))
+            if status == Status.OK:
+                self._leases += 1
         if status == Status.END:
             yield None
             return
@@ -3318,6 +3371,7 @@ class X509Store(_StoreBound):
                 reader._owned = None
                 reader._trust = None
                 _check(self._store_call("release", slot), "trust release")
+                self._leases -= 1
 
 
 class CmsReport(NamedTuple):
@@ -3403,6 +3457,7 @@ class PivKeyParameters(NamedTuple):
     remaining: int
 
 
+@_strict_enums
 class _PivProofMixin:
     def prove_key(self, certificate: bytes, policy: PivKeyPolicy, key: PivProofKey,
                   limits: ParseLimits, *, entropy=os.urandom) -> bool:
@@ -4194,6 +4249,7 @@ class PivInventory(NamedTuple):
         return next((entry for entry in self.entries if entry.container == container), None)
 
 
+@_strict_enums
 class _PivInventoryMixin:
     @contextmanager
     def inventory(self, *, pool_bytes: int = _Native.PIV_INVENTORY_POOL_BYTES,
@@ -4269,7 +4325,7 @@ class PivSmState(IntEnum):
     """Complete the outstanding protected exchange before starting another command."""
 
 
-class PivSmAuthenticationError(ValueError):
+class PivSmAuthenticationError(TinyCryptoError, ValueError):
     """Key confirmation or response authentication failed. Start a new session."""
 
 
@@ -4298,6 +4354,7 @@ class PivVciMode(IntEnum):
     WITHOUT_PAIRING = _Native.PIV_VCI_WITHOUT_PAIRING
 
 
+@_strict_enums
 class _PivSecureMixin:
     def sm_key_request(self, suite: PivSmSuite, host_id: bytes, *, entropy=os.urandom) -> PivSmPeer:
         """Send the host point. The link retains the response for authentication."""
@@ -4360,6 +4417,7 @@ def _sm_output(buffer):
     return _Workspace(ffi.addressof(buffer), len(buffer))
 
 
+@_strict_enums
 class PivSmSession(_NativeSession):
     """Own one PIV session. The caller supplies authenticated keys and protocol framing."""
 
@@ -4622,6 +4680,7 @@ class RsaKeyGeneration(_NativeSession):
             return tuple(zip(offsets, offsets[1:]))
 
 
+@_strict_enums
 class PreparedRsaPublicKey(_NativeSession):
     """Reuse a key and scratch across checks. Use a context manager or call close() to release them."""
 
@@ -4676,6 +4735,7 @@ class ChallengeScheme(IntEnum):
     RSA_PSS = _Native.SIGNATURE_RSA_PSS
 
 
+@_strict_enums
 class KeyChallenge(_NativeSession):
     """One attempt to verify a proof under an already validated public key."""
 
@@ -4761,7 +4821,7 @@ class PivLinkInfo(NamedTuple):
     status: int
 
 
-class PivCardStatusError(RuntimeError):
+class PivCardStatusError(TinyCryptoError, RuntimeError):
     """The card answered an operation with a status word other than success.
 
     status_word holds SW1 and SW2. A wrong PIN reports 0x63CX, where X is the
@@ -4778,7 +4838,7 @@ class PivCardStatusError(RuntimeError):
         return self.status_word & 0xF if self.status_word & 0xFFF0 == 0x63C0 else None
 
 
-class PivRefusedError(RuntimeError):
+class PivRefusedError(TinyCryptoError, RuntimeError):
     """The link declined to send the command: retry floor, interface policy or link state."""
 
 
@@ -4793,6 +4853,7 @@ class PivReference(NamedTuple):
     """None if the card supplied no count. Zero means the count is exhausted."""
 
 
+@_strict_enums
 class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSession):
     """One serial transport. Close the link before releasing the transport."""
 
@@ -4891,6 +4952,7 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         return self._reference(reference, True, pin, minimum_retries)
 
 
+@_strict_enums
 class Crypto:
     """Open the native library and check the ABI version and shared record layouts.
 

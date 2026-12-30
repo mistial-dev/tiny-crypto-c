@@ -17,6 +17,7 @@ from tiny_crypto import Digest, WorkBudget, _borrowed_fields
 from tiny_crypto_constants import Host, Native
 
 from _tiny_crypto_session import (
+    _strict_enums,
     Status,
     Command, _SecureSession, _StatusError, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
     _bytes, _check_layouts, _messaging_operations, _unsigned,
@@ -406,6 +407,7 @@ class _CardRequest(ffi.Structure):
     ]
 
 
+@_strict_enums
 class Scp11:
     """Load one installed host library for SCP11 authentication and messaging."""
 
@@ -672,6 +674,7 @@ class HostHandshake:
         return session
 
 
+@_strict_enums
 class Session(_SecureSession):
     """An SCP11 session. Use a with block to wipe its aligned storage on exit."""
 

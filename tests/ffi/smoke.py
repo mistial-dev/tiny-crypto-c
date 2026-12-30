@@ -2484,6 +2484,26 @@ def check_piv_sm(crypto, enabled):
         rejects(RuntimeError, sm.clear)
 
 
+def check_api_contracts(crypto):
+    """Check closed handles, the common error base and enum arguments."""
+    from tiny_crypto import Digest, ParseLimits, TinyCryptoError, StaleCclError, PivCardStatusError
+
+    for error in (StaleCclError, PivCardStatusError):
+        expect(f"{error.__name__} base", issubclass(error, TinyCryptoError), True)
+    rejects(TypeError, crypto.digest, int(Digest.SHA256), b"")
+    rejects(TypeError, crypto.digest_size, algorithm=int(Digest.SHA256))
+
+    store = crypto.x509_store(1, 64)
+    with store.prepare(None):
+        rejects(RuntimeError, store.close)
+    store.close()
+    store.close()
+    rejects(RuntimeError, lambda: store.prepare(None).__enter__())
+    with crypto.path_workspace() as workspace:
+        pass
+    rejects(RuntimeError, workspace.ocsp_request, b"", b"", ParseLimits(64, 64, 8, 4, 64))
+
+
 def check_python_examples(library):
     """Run each Python example against the installed library."""
     root = CLIENTS.parents[1]
@@ -6572,6 +6592,7 @@ def main():
             check_buffer_inputs(Crypto(path))
             check_callback_errors(Crypto(path))
             check_piv_pin_outcomes(Crypto(path))
+            check_api_contracts(Crypto(path))
             check_python_guide(str(path))
             check_python_examples(path)
         check_scp11_python(path, enabled)

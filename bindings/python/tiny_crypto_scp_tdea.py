@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 from _tiny_crypto_session import (
+    _strict_enums,
     Command, Proof, _NativeSession, _StatusError, _Span, _Workspace, _bind_library, _buffer_view, _input,
     _check_layouts, _output_bytes, _temporary_output, _unsigned,
 )
@@ -140,6 +141,7 @@ def _signatures():
 _SIGNATURES = _signatures()
 
 
+@_strict_enums
 class ScpTdea:
     """Load a trusted ABI 4 library for SCP01 and SCP02 exchanges."""
 
@@ -171,44 +173,44 @@ class ScpTdea:
             return scratch._fixed("derive_card_challenge", 6, _Span.consume(command_mac_key),
                                   _Span.consume(application_aid))
 
-    def derive_keys(self, config: Configuration, challenges: Challenges):
+    def derive_keys(self, configuration: Configuration, challenges: Challenges):
         """Return SessionKeys for the given implementation and challenge pair.
 
         Use a with block to wipe the derived keys when the proof checks finish.
         """
-        return SessionKeys(self, config, challenges)
+        return SessionKeys(self, configuration, challenges)
 
-    def begin_host(self, config: Configuration, challenges: Challenges, card_cryptogram: bytes):
+    def begin_host(self, configuration: Configuration, challenges: Challenges, card_cryptogram: bytes):
         """Check the INITIALIZE UPDATE cryptogram and return a Host.
 
         Use the card's reported implementation option and the challenges from
         the same exchange. On success call external_authenticate() and pass
         the response status to finish_external_authentication().
         """
-        return Host(self, config, _explicit(challenges), _Span.consume(card_cryptogram))
+        return Host(self, configuration, _explicit(challenges), _Span.consume(card_cryptogram))
 
-    def begin_card(self, config: Configuration, challenges: Challenges):
+    def begin_card(self, configuration: Configuration, challenges: Challenges):
         """Return (card, cryptogram) for an explicit INITIALIZE UPDATE exchange.
 
         Send the eight-byte cryptogram and verify the next command with
         card.accept_external_authentication() before processing protected data.
         """
-        card = Card(self, config, _explicit(challenges))
+        card = Card(self, configuration, _explicit(challenges))
         try:
             return card, card._fixed("card_cryptogram", 8)
         except BaseException:
             card.close()
             raise
 
-    def begin_implicit_host(self, config: Configuration, sequence_counter: bytes,
+    def begin_implicit_host(self, configuration: Configuration, sequence_counter: bytes,
                             application_aid: bytes):
         """Return a Host for implicit SCP02 initiation with the counter and application AID."""
-        return Host(self, config, _implicit(config, sequence_counter, application_aid), None)
+        return Host(self, configuration, _implicit(configuration, sequence_counter, application_aid), None)
 
-    def begin_implicit_card(self, config: Configuration, sequence_counter: bytes,
+    def begin_implicit_card(self, configuration: Configuration, sequence_counter: bytes,
                             application_aid: bytes):
         """Return a Card for implicit SCP02 initiation with the counter and application AID."""
-        return Card(self, config, _implicit(config, sequence_counter, application_aid))
+        return Card(self, configuration, _implicit(configuration, sequence_counter, application_aid))
 
 
 def _explicit(challenges):
@@ -218,10 +220,10 @@ def _explicit(challenges):
                        _Span.consume(challenges.sequence_counter), _Span())
 
 
-def _implicit(config, sequence_counter, application_aid):
-    if not isinstance(config, Configuration):
+def _implicit(configuration, sequence_counter, application_aid):
+    if not isinstance(configuration, Configuration):
         raise TypeError("expected a Configuration")
-    if config.protocol != Protocol.SCP02:
+    if configuration.protocol != Protocol.SCP02:
         raise ValueError("implicit initiation requires SCP02")
     return _Challenges(_Span(), _Span(), _Span.consume(sequence_counter), _Span.consume(application_aid))
 
@@ -239,21 +241,22 @@ class _Storage(_NativeSession):
             return bytes(output)
 
 
-def _configuration(config, role):
-    return _Configuration(config.protocol, role, config.implementation,
-                          _Span.consume(config.encryption), _Span.consume(config.mac),
-                          _Span.consume(config.data_encryption))
+def _configuration(configuration, role):
+    return _Configuration(configuration.protocol, role, configuration.implementation,
+                          _Span.consume(configuration.encryption), _Span.consume(configuration.mac),
+                          _Span.consume(configuration.data_encryption))
 
 
+@_strict_enums
 class SessionKeys(_Storage):
     """Standalone session keys for explicit authentication proofs."""
 
-    def __init__(self, library, config, challenges):
-        if not isinstance(config, Configuration):
+    def __init__(self, library, configuration, challenges):
+        if not isinstance(configuration, Configuration):
             raise TypeError("expected a Configuration")
-        super().__init__(library, config.protocol)
+        super().__init__(library, configuration.protocol)
         try:
-            self._call("derive_keys", ffi.byref(_configuration(config, 0)), ffi.byref(_explicit(challenges)))
+            self._call("derive_keys", ffi.byref(_configuration(configuration, 0)), ffi.byref(_explicit(challenges)))
         except BaseException:
             self.close()
             raise
@@ -277,11 +280,11 @@ class _Session(_Storage):
         """Wipe session keys and reject further messages."""
         self._call("session_abort")
 
-    def __init__(self, library, config, challenges, peer=None):
-        if not isinstance(config, Configuration):
+    def __init__(self, library, configuration, challenges, peer=None):
+        if not isinstance(configuration, Configuration):
             raise TypeError("expected a Configuration")
-        native = _configuration(config, self._role)
-        super().__init__(library, config.protocol)
+        native = _configuration(configuration, self._role)
+        super().__init__(library, configuration.protocol)
         try:
             self._call("session_init", ffi.byref(native), ffi.byref(challenges))
             if peer is not None:
@@ -310,6 +313,7 @@ class _Session(_Storage):
         self._call("begin_rmac", ffi.byref(_Command.borrow(command)))
 
 
+@_strict_enums
 class Host(_Session):
     """Host session returned by ScpTdea. Use a with block for cleanup."""
 
@@ -351,6 +355,7 @@ class Host(_Session):
                    _unsigned(status_word, 65535), _Span.consume(received_mac))
 
 
+@_strict_enums
 class Card(_Session):
     """Card session returned by ScpTdea. Use a with block for cleanup."""
 

@@ -397,6 +397,8 @@ Use `tiny_crypto_scp_tdea` for existing cards that require TDEA. Select the
 [implementation option](scp.md) and provisioned keys for the security domain.
 This local SCP02 example uses the [full host build](ffi.md#net) and ephemeral
 test keys. Both sessions close on exit, including after a native failure.
+The command uses the Linux library name. On macOS use the `.dylib` suffix, and on Windows
+`bin/tiny-crypto-c-ffi.dll`.
 
 ```sh
 PYTHONPATH=bindings/python python3 - "$PWD/build-ffi-full/install/lib/libtiny-crypto-c-ffi.so" <<'PY'
@@ -644,7 +646,7 @@ Release it and acquire again.
 
 ## Trust stores
 
-`Crypto.x509_store` holds trust records in fixed storage. Stage a `Trust` with `prepare`,
+`Crypto.x509_store` holds trust records in fixed storage and wipes them on `close()`. Stage a `Trust` with `prepare`,
 publish it against the revision you read, and validate with the records a reader returns.
 Publishing against an older revision raises `StaleRevisionError`.
 
@@ -661,6 +663,9 @@ def publish_trust(crypto):
 ```
 
 ## Buffers and errors
+
+Exceptions this library defines derive from `TinyCryptoError`, so one handler covers native
+failures, card refusals, stale stores and channel errors.
 
 Methods whose results refer back to the input require `bytes`. Other inputs accept `bytes`,
 `bytearray` and `memoryview`, and methods ending in `_into` write secrets into a `bytearray`

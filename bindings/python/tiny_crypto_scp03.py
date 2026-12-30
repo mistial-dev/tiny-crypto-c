@@ -12,6 +12,7 @@ import ctypes as ffi
 from dataclasses import dataclass, field
 
 from _tiny_crypto_session import (
+    _strict_enums,
     Command, Proof, Status, _NativeSession, _StatusError, _SecureSession, _temporary_output, _output_bytes,
     _Span, _Workspace, _bind_library, _buffer_view, _input, _check_layouts,
     _messaging_operations, _unsigned,
@@ -72,6 +73,7 @@ def _key_signatures():
     }
 
 
+@_strict_enums
 class Scp03:
     """Load one installed host library for use by SCP03 sessions."""
 
@@ -167,6 +169,7 @@ class Scp03:
         return session, bytes(output[:written.value])
 
 
+@_strict_enums
 class SessionKeys(_NativeSession):
     """Low-level operations for callers that manage counters and MAC chaining."""
 
@@ -241,6 +244,7 @@ class SessionKeys(_NativeSession):
             return _output_bytes(output, written.value)
 
 
+@_strict_enums
 class Session(_SecureSession):
     """An SCP03 session. Use a with block to wipe its storage on exit."""
 
