@@ -84,8 +84,46 @@ TC_TEST(ec_hardware_selection)
   return MUNIT_OK;
 }
 
+/* The adapter runs only after the library has validated the inputs, and its
+ * other statuses are reported as failures. */
+TC_TEST(ec_hardware_validation)
+{
+  uint8_t private_key[32] = {0}, secret[32], digest[32] = {0}, signature[64] = {0};
+  uint8_t off_curve[65];
+  TC_EC_workspace ec_workspace;
+  TC_ECDSA_workspace sign_workspace;
+  TC_work_budget work;
+  memcpy(off_curve, generator, sizeof off_curve);
+  off_curve[64] ^= 1;
+  response = TC_OK;
+  ecdh_calls = verify_calls = 0;
+  work.remaining = TC_EC_operation_work(TC_EC_P256, TC_EC_OPERATION_ECDH);
+  munit_assert_int(TC_ECDH(TC_EC_P256, (TC_bytes){private_key, 32}, (TC_bytes){generator, 65},
+                           (TC_buffer){secret, 32}, &ec_workspace, &work),
+                   ==, TC_EC_INVALID);
+  private_key[31] = 1;
+  work.remaining = TC_EC_operation_work(TC_EC_P256, TC_EC_OPERATION_ECDH);
+  munit_assert_int(TC_ECDH(TC_EC_P256, (TC_bytes){private_key, 32}, (TC_bytes){off_curve, 65},
+                           (TC_buffer){secret, 32}, &ec_workspace, &work),
+                   ==, TC_EC_INVALID);
+  work.remaining = TC_EC_operation_work(TC_EC_P256, TC_EC_OPERATION_VERIFY);
+  munit_assert_int(TC_ECDSA_verify_digest(TC_EC_P256, (TC_bytes){off_curve, 65},
+                                          (TC_bytes){digest, 32}, (TC_bytes){signature, 64},
+                                          &sign_workspace, &work),
+                   ==, TC_EC_INVALID);
+  munit_assert_uint(ecdh_calls, ==, 0);
+  munit_assert_uint(verify_calls, ==, 0);
+  response = TC_RESULT_LIMIT;
+  work.remaining = TC_EC_operation_work(TC_EC_P256, TC_EC_OPERATION_ECDH);
+  munit_assert_int(TC_ECDH(TC_EC_P256, (TC_bytes){private_key, 32}, (TC_bytes){generator, 65},
+                           (TC_buffer){secret, 32}, &ec_workspace, &work),
+                   ==, TC_EC_ERROR);
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
     {"/selection", ec_hardware_selection, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/validation", ec_hardware_validation, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ec-hardware", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 

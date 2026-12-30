@@ -306,6 +306,37 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 }
 #endif
 
+#if TC_EC_HARDWARE_ECDH || TC_EC_HARDWARE_ECDSA_VERIFY
+/* Adapters receive only public keys on the curve, and private scalars in
+ * [1, n - 1]. scalar is NULL for verification. The workspace is wiped. */
+static TC_EC_result validate_hardware_inputs(TC_EC_curve curve, const uint8_t* scalar,
+                                             const uint8_t* point, TC_EC_workspace* workspace)
+{
+  ec_state s;
+  int valid = 1;
+  initialize(&s, workspace, curve);
+#if TC_EC_HARDWARE_ECDH
+  if (scalar) {
+    import_value(&s, EC_FIELD(&s, EC_SCALAR), scalar);
+    valid = scalar_valid(&s, EC_FIELD(&s, EC_SCALAR));
+    TC_TEST_DECLASSIFY(valid);
+  }
+#else
+  (void)scalar;
+#endif
+  valid = valid && point[0] == 4 && import_affine(&s, point, s.bytes);
+  TC_secure_zero(workspace, sizeof *workspace);
+  return valid ? TC_EC_OK : TC_EC_INVALID;
+}
+
+/* Keep an adapter inside the result set of the operation. */
+static TC_EC_result hardware_result(TC_status status)
+{
+  return status == TC_OK || status == TC_MISMATCH || status == TC_RESULT_UNSUPPORTED ? status
+                                                                                     : TC_EC_ERROR;
+}
+#endif
+
 #if TC_EC_ECDH_MASK
 TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_public_key,
                      TC_buffer shared_secret, TC_EC_workspace* workspace, TC_work_budget* work)
@@ -336,7 +367,10 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
   if (status != TC_EC_OK)
     return status;
 #if TC_EC_HARDWARE_ECDH
-  status = TC_crypto_hal_ecdh(curve, private_key, peer_public_key, secret);
+  status = validate_hardware_inputs(curve, private_key.data, peer_public_key.data, workspace);
+  if (status != TC_EC_OK)
+    return status;
+  status = hardware_result(TC_crypto_hal_ecdh(curve, private_key, peer_public_key, secret));
   if (status != TC_EC_UNSUPPORTED) {
     if (status == TC_EC_OK)
       memcpy(shared_secret.data, secret, bytes);
@@ -436,7 +470,12 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
   if (status != TC_EC_OK)
     return status;
 #if TC_EC_HARDWARE_ECDSA_VERIFY
-  status = TC_crypto_hal_ecdsa_verify(curve, public_key, digest, signature);
+  status = validate_hardware_inputs(curve, NULL, public_key.data, &workspace->ec);
+  if (status != TC_EC_OK) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+  status = hardware_result(TC_crypto_hal_ecdsa_verify(curve, public_key, digest, signature));
   if (status != TC_EC_UNSUPPORTED) {
     TC_secure_zero(workspace, sizeof *workspace);
     return status;

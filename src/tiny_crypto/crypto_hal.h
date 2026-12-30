@@ -27,12 +27,16 @@ TC_status TC_crypto_hal_aes_ccm_open(TC_bytes key, TC_bytes nonce, TC_bytes aad,
 
 #if TC_EC_HARDWARE_ECDH
 /* Raw uncompressed public key includes the 0x04 prefix. The output holds
- * the curve's X coordinate. UNSUPPORTED leaves output unchanged. */
+ * the curve's X coordinate. The library passes a private scalar in [1, n - 1]
+ * and a public key on the curve. UNSUPPORTED leaves output unchanged. Any
+ * other status besides TC_OK and TC_MISMATCH is reported as a failure. */
 TC_status TC_crypto_hal_ecdh(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_public_key,
                              uint8_t* secret);
 #endif
 #if TC_EC_HARDWARE_ECDSA_VERIFY
-/* Signature is fixed-width r || s. Invalid signatures return INVALID. */
+/* Signature is fixed-width r || s and the library passes a public key on the
+ * curve. The adapter rejects r or s outside [1, n - 1]. Invalid signatures
+ * return TC_MISMATCH. */
 TC_status TC_crypto_hal_ecdsa_verify(TC_EC_curve curve, TC_bytes public_key, TC_bytes digest,
                                      TC_bytes signature);
 #endif

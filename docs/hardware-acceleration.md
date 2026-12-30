@@ -40,6 +40,11 @@ write. The library then reports failure and does not retry with software on
 possibly modified data. The SHA-256 one-shot keeps its caller's digest
 unchanged on failure; AES output is cleared as specified by its public API.
 
+Before it calls an EC hook, the library checks that the public key is on the curve and that the ECDH
+private scalar is in `[1, n - 1]`. The ECDSA adapter checks the range of `r` and `s`. An EC hook
+returns `TC_OK`, `TC_MISMATCH` or `TC_RESULT_UNSUPPORTED`, and the library reports any other status
+as `TC_EC_ERROR`.
+
 An adapter must serialize access to a shared peripheral, release it on every
 exit, and keep borrowed key and input pointers only for the duration of the
 call. Hardware keys, IVs, temporary buffers and peripheral registers need
