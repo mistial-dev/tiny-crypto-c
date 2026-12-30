@@ -223,9 +223,11 @@ fn main() {
         bare_metal,
         native_tuning.clone(),
     );
-    bindings
-        .write_to_file(out.join("bindings.rs"))
-        .expect("cannot write tiny-crypto bindings");
+    fs::write(
+        out.join("bindings.rs"),
+        bindings::hide_private_items(&bindings.to_string()),
+    )
+    .expect("cannot write tiny-crypto bindings");
     let layouts = layout::verify_native_layout(
         &out,
         &include,

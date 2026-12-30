@@ -21,8 +21,7 @@
 //! let mut storage: Vec<_> = std::iter::repeat_with(Storage::new)
 //!     .take(capacity.storage_len()?)
 //!     .collect();
-//! let mut workspace = Workspace::new(&capacity, &mut storage)?;
-//! assert_eq!(workspace.credential().path_capacity, capacity.path);
+//! let _workspace = Workspace::new(&capacity, &mut storage)?;
 //! # Ok(())
 //! # }
 //! ```
@@ -186,10 +185,11 @@ const _: () = assert!(align_of::<Storage>() >= align_of::<sys::TC_validation_wor
 /// fn overlap(capacity: &Capacity, storage: &mut [Storage]) {
 ///     let mut first = Workspace::new(capacity, storage).unwrap();
 ///     let _second = Workspace::new(capacity, storage).unwrap();
-///     first.credential();
+///     drop(first);
 /// }
 /// ```
 pub struct Workspace<'arena> {
+    #[cfg_attr(not(any(test, tc_capability = "cms-validation")), allow(dead_code))]
     native: &'arena sys::TC_validation_workspace,
 }
 
@@ -219,9 +219,43 @@ impl<'arena> Workspace<'arena> {
         })
     }
 
-    /// Borrow the native descriptor for a validation call. Its pointers
-    /// remain valid only while the caller-owned storage is borrowed.
-    pub fn credential(&mut self) -> &sys::TC_CMS_credential_workspace {
+    #[cfg(any(test, tc_capability = "cms-validation"))]
+    pub(crate) fn credential(&mut self) -> &sys::TC_CMS_credential_workspace {
         &self.native.credential
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use super::*;
+    use std::vec::Vec;
+
+    #[test]
+    fn descriptor_and_arrays_stay_in_caller_storage() {
+        for profile in [Profile::Micro, Profile::Mini, Profile::Desktop] {
+            let capacity = Capacity::preset(profile).unwrap();
+            let count = capacity.storage_len().unwrap();
+            let mut storage: Vec<_> = std::iter::repeat_with(Storage::new).take(count).collect();
+            let base = storage.as_ptr() as usize;
+            let end = base + storage.len() * size_of::<Storage>();
+            let workspace = Workspace::new(&capacity, &mut storage).unwrap();
+            let mut moved = workspace;
+            let credential = moved.credential();
+            let path = credential.path;
+            assert_eq!(path as usize, base);
+            assert_eq!(credential.crl_capacity, capacity.crls);
+            assert_eq!(credential.path_capacity, capacity.path);
+            // SAFETY: The descriptor was initialized in the storage still borrowed here.
+            let path = unsafe { &*path };
+            assert_eq!(path.certificate_capacity, capacity.certificates);
+            assert_eq!(path.signature_capacity, capacity.signature_bytes);
+            let payload = path.validation.frames.data as usize;
+            assert!(payload > base && payload + capacity.arena_bytes().unwrap() <= end);
+            assert!(end - payload - capacity.arena_bytes().unwrap() < size_of::<Storage>());
+            let mut reused = Workspace::new(&capacity, &mut storage).unwrap();
+            assert_eq!(reused.credential().path as usize, base);
+        }
     }
 }

@@ -7,6 +7,8 @@
 //! Cargo features and target settings determine which symbols exist and how
 //! much space each context needs. Use [BUILD_REPORT] to inspect this build.
 //! Prefer the safe `tiny-crypto-rust` crate when it covers your operation.
+//! Items with a lowercase `tc_` prefix are private to that crate. They change
+//! without notice and some profiles declare them without a definition.
 //!
 //! # Safety
 //!

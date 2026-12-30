@@ -857,10 +857,9 @@ slots. Scratch is reusable immediately. Pass the slice directly to CRL preparati
 that operation is enabled. These are unauthenticated candidates. Objects that fail to decode
 can leave gaps in coverage. Authenticate the certificates and CRLs before using the results.
 
-Select `piv-card-report` to inspect a completed PIV or TWIC report from a trusted native
-producer with the same layout and capacities. `piv::card_report::Report::from_native`
-borrows the report and validates its count and scalar codes. Keep the report and its
-backing storage unchanged. `iter` and `find` return scalar checks without reading retained
+Select `piv-card-report` to inspect a completed PIV or TWIC report. `Inventory::check` and
+`Checked::report` produce one. The report borrows native scratch.
+`iter` and `find` return scalar checks without reading retained
 certificate or object pointers. `Requirement::new(kind)` matches all containers and keys
 of that kind. Narrow it with `for_container` or `for_key` using nonzero identifiers.
 `find` returns the first match. `accepts` requires a nonempty list, at least one match

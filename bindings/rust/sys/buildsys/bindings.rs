@@ -148,3 +148,18 @@ pub fn generate(
         .generate()
         .expect("could not generate tiny-crypto bindings")
 }
+
+// The tc_ prefix marks engines that the safe crate shares with the C library.
+// They stay reachable for that crate and out of the documented raw API.
+pub fn hide_private_items(bindings: &str) -> String {
+    let mut hidden = String::with_capacity(bindings.len());
+    for line in bindings.lines() {
+        let item = line.trim_start();
+        if item.starts_with("pub fn tc_") || item.starts_with("pub struct tc_") {
+            hidden.push_str("#[doc(hidden)]\n");
+        }
+        hidden.push_str(line);
+        hidden.push('\n');
+    }
+    hidden
+}
