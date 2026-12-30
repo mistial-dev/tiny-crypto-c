@@ -1204,7 +1204,7 @@ public static class NativeConstants
     /// <summary>The major component of the native library version. See <c>TC_VERSION_MAJOR</c>.</summary>
     public const int VersionMajor = 4;
     /// <summary>The minor component of the native library version. See <c>TC_VERSION_MINOR</c>.</summary>
-    public const int VersionMinor = 0;
+    public const int VersionMinor = 1;
     /// <summary>The patch component of the native library version. See <c>TC_VERSION_PATCH</c>.</summary>
     public const int VersionPatch = 0;
     /// <summary>CertPathControls overrides the anchor certificate name constraints. See <c>TC_X509_ANCHOR_REPLACED_NAMES</c>.</summary>

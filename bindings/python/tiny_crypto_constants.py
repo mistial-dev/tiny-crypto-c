@@ -1203,7 +1203,7 @@ class Native:
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     VERSION_MAJOR = 4
     """The major component of the native library version."""
-    VERSION_MINOR = 0
+    VERSION_MINOR = 1
     """The minor component of the native library version."""
     VERSION_PATCH = 0
     """The patch component of the native library version."""

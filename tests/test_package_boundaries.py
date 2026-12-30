@@ -248,7 +248,6 @@ class PackageTests(unittest.TestCase):
     def test_host_abi_versions(self):
         abi = read_match("ffi/tiny_crypto/ffi.h",
                          r"^#define TC_FFI_ABI_VERSION UINT32_C\(([0-9]+)\)$")
-        major = read_match("src/tiny_crypto/common.h", r"^#define TC_VERSION_MAJOR ([0-9]+)$")
         version = read_match("CMakeLists.txt", r"^project\(tiny-crypto-c VERSION (\S+)")
         python = read_match("bindings/python/pyproject.toml", r'^name = "([^"]+)"$')
         row = read_match("docs/ffi.md", r"^\| (\d+\.\d+\.\d+\s*\|[^\n]+)\|$")
@@ -256,8 +255,8 @@ class PackageTests(unittest.TestCase):
                          [version, abi, f"{python} {version}", f"{DOTNET_PACKAGE} {version}"])
         guide = (ROOT / "docs/ffi.md").read_text()
         for expected, patterns in (
-                (major, (r"library major (\d+)", r"ffi\.so\.(\d+)", r"ffi\.(\d+)\.dylib")),
-                (abi, (r"`TC_FFI_abi_version`\s+returns (\d+)", r"ABI version (\d+)"))):
+                (abi, (r"ffi\.so\.(\d+)", r"ffi\.(\d+)\.dylib",
+                       r"`TC_FFI_abi_version`\s+returns (\d+)", r"ABI version (\d+)")),):
             for pattern in patterns:
                 with self.subTest(guide=pattern):
                     self.assertEqual(set(re.findall(pattern, guide)), {expected})

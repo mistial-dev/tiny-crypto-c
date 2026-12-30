@@ -16,7 +16,7 @@
 
 /* Native header version. Feature selection and the host ABI are independent. */
 #define TC_VERSION_MAJOR 4
-#define TC_VERSION_MINOR 0
+#define TC_VERSION_MINOR 1
 #define TC_VERSION_PATCH 0
 
 #ifdef __cplusplus

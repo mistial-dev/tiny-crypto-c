@@ -139,10 +139,12 @@ installed CMake target. Include `<tiny_crypto/common.h>` for the integer macros
 `TC_VERSION_MAJOR`, `TC_VERSION_MINOR` and `TC_VERSION_PATCH`. They identify the headers at
 compile time. Check the [configuration](docs/configuration.md) for enabled operations and
 the [host ABI](docs/ffi.md#scope) when loading a shared library. The C and C++ library, Rust crates,
-Python package and .NET assembly share one release version. The host ABI uses the major version.
+Python package and .NET assembly share one release version. The host ABI has its own version,
+which the shared library name carries.
 
-Version 4.0.0 is in development. [Migrating to 4.0](docs/migration-4.0.md) lists each change that can
-affect your code. For 2.x upgrades, [rebuild consumers](docs/migration-3.0.md) and review
+Version 4.1.0 is in development. The [changelog](CHANGELOG.md) lists each change that can affect
+your code. [Migrating to 4.0](docs/migration-4.0.md) covers the move from 3.x. For 2.x upgrades,
+[rebuild consumers](docs/migration-3.0.md) and review
 [CMS envelope defaults](docs/migration-3.0.md#update-cms-envelope-settings) and
 [DES performance](docs/migration-3.0.md#check-des-and-triple-des-performance).
 Callers upgrading from 1.x follow

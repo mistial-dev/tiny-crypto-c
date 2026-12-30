@@ -1201,7 +1201,7 @@ pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
 /// The major component of the native library version.
 pub const VERSION_MAJOR: i32 = 4;
 /// The minor component of the native library version.
-pub const VERSION_MINOR: i32 = 0;
+pub const VERSION_MINOR: i32 = 1;
 /// The patch component of the native library version.
 pub const VERSION_PATCH: i32 = 0;
 /// CertPathControls overrides the anchor certificate name constraints.

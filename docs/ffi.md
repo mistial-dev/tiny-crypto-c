@@ -16,7 +16,7 @@ See [calling conventions](#call-the-abi) for layout checks and ownership.
 
 | Library | Host ABI | Python distribution      | .NET package and assembly        |
 | ------- | -------- | ------------------------ | -------------------------------- |
-| 4.0.0   | 5        | tiny-crypto-python 4.0.0 | OpenPhysical.TinyCryptoNet 4.0.0 |
+| 4.1.0   | 5        | tiny-crypto-python 4.1.0 | OpenPhysical.TinyCryptoNet 4.1.0 |
 
 The shared library exposes the operations in the [host header](../ffi/tiny_crypto/ffi.h).
 The native build selects available operations. The [C API](api.md) and
@@ -187,7 +187,7 @@ The install adds `tiny_crypto/ffi.h` and the native shared library. Look for
 `libtiny-crypto-c-ffi.so` on Linux, `libtiny-crypto-c-ffi.dylib` on macOS, or
 `tiny-crypto-c-ffi.dll` and its linker import library on Windows. Load a library built for the
 process architecture. The Linux and macOS linker names resolve to the installed library
-with library major 4 (`libtiny-crypto-c-ffi.so.4` or `libtiny-crypto-c-ffi.4.dylib`).
+named for the host ABI (`libtiny-crypto-c-ffi.so.5` or `libtiny-crypto-c-ffi.5.dylib`).
 The host shared library is opt-in. Firmware builds use the native C API.
 
 ## Call the ABI

@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-crypto-c-sys"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "bindgen",
  "cc",
@@ -386,11 +386,11 @@ dependencies = [
 
 [[package]]
 name = "tiny-crypto-host"
-version = "4.0.0"
+version = "4.1.0"
 
 [[package]]
 name = "tiny-crypto-rust"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "serde_json",
  "tiny-crypto-c-sys",

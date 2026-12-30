@@ -18,7 +18,7 @@ same case. Keep those counts separate.
 
 ### Tests by language
 
-These counts use the 4.0.0 source. On macOS with OpenSSL 3 and the AVR tools
+These counts use the 4.1.0 source. On macOS with OpenSSL 3 and the AVR tools
 installed, the default Release build lists **472** fast CTest entries.
 The full Release build lists **788** entries, including 282 extended entries.
 The set depends on the platform, tools and build options.
