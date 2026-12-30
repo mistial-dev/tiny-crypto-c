@@ -25,14 +25,6 @@
 #include "string_internal.h"
 
 #if TC_X509_NAME_NEEDS_MATCH
-static int hex_value(uint8_t c)
-{
-  c = tc_ascii_fold(c);
-  if (c >= '0' && c <= '9')
-    return c - '0';
-  return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-}
-
 static int domain_next(TC_bytes name, size_t* offset, int escaped)
 {
   int c = name.data[(*offset)++];
@@ -40,8 +32,8 @@ static int domain_next(TC_bytes name, size_t* offset, int escaped)
     int high, low;
     if (name.length - *offset < 2)
       return -1;
-    high = hex_value(name.data[*offset]);
-    low = hex_value(name.data[*offset + 1]);
+    high = tc_hex_value(name.data[*offset]);
+    low = tc_hex_value(name.data[*offset + 1]);
     if (high < 0 || low < 0)
       return -1;
     *offset += 2;
@@ -583,7 +575,7 @@ static int uri_char(uint8_t c)
 
 static int uri_hex(uint8_t c)
 {
-  return hex_value(c) >= 0;
+  return tc_hex_value(c) >= 0;
 }
 
 static int uri_ipv4(TC_bytes host, int escaped)

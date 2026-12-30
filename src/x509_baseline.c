@@ -21,6 +21,8 @@
 #include "pki_key_internal.h"
 #include "pki_names_internal.h"
 #include "pki_signature_internal.h"
+#include "string_internal.h"
+#include "x509_policy_internal.h"
 
 /* A certificate's place in the path. */
 typedef enum { ROOT_CA, SUBORDINATE_CA, SUBSCRIBER } baseline_role;
@@ -293,11 +295,6 @@ static TC_TLV_result validity_permitted(const TC_X509_certificate* certificate, 
   return require(end >= start && end - start < days * 86400);
 }
 
-static uint8_t lower(uint8_t c)
-{
-  return c >= 'A' && c <= 'Z' ? (uint8_t)(c - 'A' + 'a') : c;
-}
-
 /* 1 when name is zone or lies below it, ignoring ASCII case. */
 static int within_zone(TC_bytes name, const char* zone, size_t length)
 {
@@ -305,7 +302,7 @@ static int within_zone(TC_bytes name, const char* zone, size_t length)
   if (name.length < length || (name.length > length && name.data[name.length - length - 1] != '.'))
     return 0;
   for (i = 0; i < length; ++i)
-    if (lower(name.data[name.length - length + i]) != (uint8_t)zone[i])
+    if (tc_ascii_fold(name.data[name.length - length + i]) != (uint8_t)zone[i])
       return 0;
   return 1;
 }
@@ -332,7 +329,7 @@ static TC_TLV_result dns_name_permitted(const baseline_context* c, TC_bytes name
     }
     /* Reserved LDH labels hold "--" third and fourth. P-Labels are "xn--". */
     if (i - start >= 4 && name.data[start + 2] == '-' && name.data[start + 3] == '-' &&
-        (lower(name.data[start]) != 'x' || lower(name.data[start + 1]) != 'n'))
+        (tc_ascii_fold(name.data[start]) != 'x' || tc_ascii_fold(name.data[start + 1]) != 'n'))
       return TC_TLV_INVALID;
     ++labels;
     if (i == name.length)
@@ -539,7 +536,6 @@ static TC_TLV_result policies_permitted(const baseline_context* c,
   /* 2.23.140.1: the Extended Validation identifier ends in .1 and the three
    * Baseline Requirements identifiers in .2.1 to .2.3. */
   static const uint8_t cabf[] = {0x67, 0x81, 0x0c, 1};
-  static const uint8_t any_policy[] = {0x55, 0x1d, 0x20, 0};
   enum { EXTENDED_VALIDATION = 1, BASELINE = 2, INDIVIDUAL_VALIDATED = 3 };
   TC_X509_policy_reader policies;
   TC_X509_policy policy;
@@ -557,7 +553,7 @@ static TC_TLV_result policies_permitted(const baseline_context* c,
     result = tc_x509_policy_next(&policies, &policy);
     if (result != TC_TLV_OK)
       break;
-    if (tc_pki_equal(policy.oid, OID(any_policy)))
+    if (tc_pki_equal(policy.oid, OID(tc_x509_any_policy_oid)))
       return TC_TLV_INVALID;
     if (policy.oid.length > sizeof cabf && !memcmp(policy.oid.data, cabf, sizeof cabf)) {
       const uint8_t* arcs = policy.oid.data + sizeof cabf;
