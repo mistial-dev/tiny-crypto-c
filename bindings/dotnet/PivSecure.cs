@@ -53,9 +53,9 @@ public sealed unsafe partial class PivLink
                 Entropy descriptor = source.Descriptor;
                 nuint written = 0;
                 fixed (byte* host = hostId, data = peer)
-                    FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_sm_key_request(&job, suite,
+                    FfiStatus.Check(CardOutcome(&job, descriptor.Returned(NativeCrypto.TC_FFI_piv_sm_key_request(&job, suite,
                         new(host, hostId.Length), &descriptor,
-                        new(data, peer.Length), &written), "PIV key request"), "PIV key request");
+                        new(data, peer.Length), &written)), "PIV key request"), "PIV key request");
                 int tag = suite == PivSmSuite.Cs2 ? 17 : 25;
                 return new(peer.AsMemory(tag + 16, checked((int)written) - tag - 16),
                     peer.AsMemory(1, tag - 1), peer.AsMemory(tag, 16), peer[0]);

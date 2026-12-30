@@ -31,10 +31,10 @@ public static unsafe partial class EcPoint
         Entropy descriptor = source.Descriptor;
         fixed (byte* secret = privateKey, point = publicKey)
         fixed (uint* work = &remaining)
-            FfiStatus.Check(NativeCrypto.TC_FFI_ec_generate_key_pair(curve,
+            FfiStatus.Check(descriptor.Returned(NativeCrypto.TC_FFI_ec_generate_key_pair(curve,
                 new(secret, privateKey.Length),
                 new(point, publicKey.Length),
-                &descriptor, attempts, work), "EC key generation");
+                &descriptor, attempts, work)), "EC key generation");
     }
 }
 
@@ -86,9 +86,9 @@ public static unsafe partial class Ecdsa
         Entropy descriptor = source.Descriptor;
         fixed (byte* secret = privateKey, point = publicKey, input = digest, output = signature)
         fixed (uint* work = &remaining)
-            FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_ecdsa_sign_digest_external_random(curve,
+            FfiStatus.CheckEncoding(descriptor.Returned(NativeCrypto.TC_FFI_ecdsa_sign_digest_external_random(curve,
                 new(secret, privateKey.Length), new(point, publicKey.Length), new(input, digest.Length),
-                new(output, signature.Length), &descriptor, attempts, work),
+                new(output, signature.Length), &descriptor, attempts, work)),
                 "Randomized ECDSA signing");
     }
 }

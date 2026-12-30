@@ -190,7 +190,7 @@ public sealed unsafe partial class PivLink
             {
                 return Validation.ProveInventory(job, keys, policy, required, trust, pivLegacy,
                     poolBytes, revocation, work, proofWork, entropy, compatibility,
-                    allowUncheckedSigningCertificate, evidence);
+                    allowUncheckedSigningCertificate, evidence, transmit.Guard);
             }
             finally { Exit(); }
         }
@@ -203,7 +203,7 @@ public static unsafe partial class Validation
         ReadOnlySpan<PivRequirementCheck> required, ValidationTrust trust, bool pivLegacy, int poolBytes,
         RevocationPolicy revocation, nuint work, uint proofWork, DrbgEntropy? entropy,
         ValidationCompatibility compatibility, bool allowUncheckedSigningCertificate,
-        PivCardEvidence? evidence)
+        PivCardEvidence? evidence, CallbackGuard transport)
     {
         uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(poolBytes);
@@ -229,7 +229,8 @@ public static unsafe partial class Validation
                     fixed (uint* fields = policy.Fields())
                     fixed (ushort* requirements = rules)
                     fixed (nuint* layout = row)
-                        Check(extra == null
+                    {
+                        int status = extra == null
                             ? NativeCrypto.TC_FFI_piv_inventory_prove(&owner, fields, keys, &source,
                                 &proofBudget, pivLegacy ? 1u : 0u, requirements, (nuint)length,
                                 certificateRule, sources, budget, validation, scratch.View(), layout,
@@ -237,7 +238,10 @@ public static unsafe partial class Validation
                             : NativeCrypto.TC_FFI_piv_inventory_prove_evidence(&owner, fields, keys,
                                 &source, &proofBudget, pivLegacy ? 1u : 0u, requirements, (nuint)length,
                                 certificateRule, sources, budget, validation, scratch.View(), layout,
-                                (nuint)row.Length, extra));
+                                (nuint)row.Length, extra);
+                        transport.ThrowPending();
+                        Check(random.Returned(status));
+                    }
                 });
                 return true;
             }, cms: true);

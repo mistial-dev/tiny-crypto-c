@@ -108,8 +108,8 @@ public sealed unsafe class PivSmSession : IDisposable
             Entropy descriptor = source.Descriptor;
             fixed (byte* host = hostId)
             fixed (byte* output = publicKey)
-                Check(NativeCrypto.TC_FFI_piv_sm_begin(&session, suite, new(host, hostId.Length),
-                    &descriptor, new(output, publicKey.Length)));
+                Check(descriptor.Returned(NativeCrypto.TC_FFI_piv_sm_begin(&session, suite, new(host, hostId.Length),
+                    &descriptor, new(output, publicKey.Length))));
             return suite == PivSmSuite.Cs2 ? 65 : 97;
         }
     }

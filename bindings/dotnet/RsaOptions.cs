@@ -121,11 +121,11 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
         fixed (NativeBytes* parts = pins.Descriptors)
         fixed (byte* label = Label.Span, data = input, destination = output)
         fixed (uint* budget = &work)
-            Check(NativeCrypto.TC_FFI_rsa_execute(Operation, parts,
+            Check(descriptor.Returned(NativeCrypto.TC_FFI_rsa_execute(Operation, parts,
                 (nuint)key.Length, Hash, Mgf, SaltLength, new(label, Label.Length), Attempts,
                 AnyOdd ? 1u : 0u, new(data, input.Length),
                 new NativeWorkspace(destination, output.Length),
-                &written, &descriptor, budget));
+                &written, &descriptor, budget)));
         return checked((int)written);
     }
 }

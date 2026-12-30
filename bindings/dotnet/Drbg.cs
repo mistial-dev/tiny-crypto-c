@@ -29,6 +29,15 @@ internal unsafe struct Entropy
 {
     internal delegate* unmanaged[Cdecl]<nint, byte*, nuint, int> Fill;
     internal nint Context;
+
+    // Raise what a custom provider threw before the caller maps the native status. An exception
+    // that replaces it in a finally block is lost when no handler matches the status exception.
+    internal readonly int Returned(int status)
+    {
+        if (Context != 0)
+            ((CallbackContext<DrbgEntropy>)GCHandle.FromIntPtr(Context).Target!).Guard.ThrowPending();
+        return status;
+    }
 }
 
 /// <summary>A deterministic random bit generator. Dispose it to wipe the state.</summary>
@@ -83,12 +92,12 @@ public sealed unsafe class Drbg : IDisposable
             NativeWorkspace storage = state.View();
             fixed (byte* n = nonce, p = personalization)
             {
-                Check(NativeCrypto.TC_FFI_drbg_instantiate(&storage, &descriptor, (uint)mechanism,
+                Check(descriptor.Returned(NativeCrypto.TC_FFI_drbg_instantiate(&storage, &descriptor, (uint)mechanism,
                     ctr ? 0u : (uint)(digest ?? DigestAlgorithm.Sha256),
                     ctr ? aesKeyBytes ?? (byte)32 : (byte)0,
                     (byte)(ctr && (derivationFunction ?? true) ? 1 : 0),
                     (byte)(predictionResistance ? 1 : 0), entropyBytes, reseedInterval,
-                    new NativeBytes(n, nonce.Length), new NativeBytes(p, personalization.Length)));
+                    new NativeBytes(n, nonce.Length), new NativeBytes(p, personalization.Length))));
             }
             GC.KeepAlive(state);
         }
@@ -99,8 +108,7 @@ public sealed unsafe class Drbg : IDisposable
         }
     }
 
-    // Root a custom provider only while C can invoke it. Dispose raises whatever the provider
-    // threw, replacing the status exception of the native call.
+    // Root a custom provider only while C can invoke it.
     internal readonly ref struct Source
     {
         private readonly CallbackContext<DrbgEntropy>? context;
@@ -117,7 +125,6 @@ public sealed unsafe class Drbg : IDisposable
         public void Dispose()
         {
             if (handle.IsAllocated) handle.Free();
-            context?.Guard.ThrowPending();
         }
     }
 
@@ -203,10 +210,10 @@ public sealed unsafe class Drbg : IDisposable
                     NativeBytes extra = new(input, additional.Length);
                     Check(operation switch
                     {
-                        Operation.Reseed => NativeCrypto.TC_FFI_drbg_reseed(&storage, &descriptor, extra),
-                        Operation.Generate => NativeCrypto.TC_FFI_drbg_generate(&storage, &descriptor,
-                            destination, (byte)(prediction ? 1 : 0), extra),
-                        _ => NativeCrypto.TC_FFI_drbg_random(&storage, &descriptor, destination)
+                        Operation.Reseed => descriptor.Returned(NativeCrypto.TC_FFI_drbg_reseed(&storage, &descriptor, extra)),
+                        Operation.Generate => descriptor.Returned(NativeCrypto.TC_FFI_drbg_generate(&storage, &descriptor,
+                            destination, (byte)(prediction ? 1 : 0), extra)),
+                        _ => descriptor.Returned(NativeCrypto.TC_FFI_drbg_random(&storage, &descriptor, destination))
                     });
                 }
             }

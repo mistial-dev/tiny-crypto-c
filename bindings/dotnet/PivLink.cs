@@ -130,16 +130,18 @@ public sealed unsafe partial class PivLink : IDisposable
         return storage.View();
     }
 
-    // Runs in each caller's finally block, so a transport exception replaces the status exception.
+    // Runs in each caller's finally block.
     private void Exit()
     {
         GC.KeepAlive(transmit);
         transmit.Guard.ThrowPending();
     }
 
-    // Raise the card and policy outcomes as their own types. Call while the workspace is borrowed.
-    private static int CardOutcome(NativeWorkspace* job, int status, string operation)
+    // Raise a transport exception, then the card and policy outcomes as their own types. Call
+    // while the workspace is borrowed.
+    private int CardOutcome(NativeWorkspace* job, int status, string operation)
     {
+        transmit.Guard.ThrowPending();
         if (status == FfiStatus.Refused) throw new PivRefusedException(operation);
         if (status != FfiStatus.CardStatus) return status;
         var row = stackalloc nuint[9];
