@@ -46,6 +46,27 @@ pub enum Profile {
     Desktop,
 }
 
+impl Profile {
+    /// Number of [Storage] elements that hold the preset [Capacity], for
+    /// static storage. It can exceed [Capacity::storage_len] by the alignment
+    /// padding of the arrays.
+    ///
+    /// ```
+    /// use tiny_crypto_rust::validation::{Profile, Storage};
+    ///
+    /// const LEN: usize = Profile::Micro.storage_len();
+    /// let _storage: [Storage; LEN] = [const { Storage::new() }; LEN];
+    /// ```
+    pub const fn storage_len(self) -> usize {
+        let arena = match self {
+            Self::Micro => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_MICRO_ARENA_BYTES,
+            Self::Mini => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_MINI_ARENA_BYTES,
+            Self::Desktop => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_DESKTOP_ARENA_BYTES,
+        } as usize;
+        arena.div_ceil(size_of::<Storage>()) + DESCRIPTOR_SLOTS
+    }
+}
+
 /// Array element counts, except for the signature buffer measured in bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Capacity {
@@ -241,6 +262,7 @@ mod tests {
         for profile in [Profile::Micro, Profile::Mini, Profile::Desktop] {
             let capacity = Capacity::preset(profile).unwrap();
             let count = capacity.storage_len().unwrap();
+            assert!(count <= profile.storage_len());
             let mut storage: Vec<_> = std::iter::repeat_with(Storage::new).take(count).collect();
             let base = storage.as_ptr() as usize;
             let end = base + storage.len() * size_of::<Storage>();

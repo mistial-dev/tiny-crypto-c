@@ -48,6 +48,17 @@ TC_TEST(profiles)
                      TC_RESULT_OK);
     munit_assert_int(TC_validation_workspace_size(&capacity, &bytes), ==, TC_RESULT_OK);
     munit_assert_size(bytes, >, previous);
+    /* The compile-time size covers the reported size. */
+    static const size_t bounds[] = {TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MICRO_CAPACITY),
+                                    TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MINI_CAPACITY),
+                                    TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_DESKTOP_CAPACITY)};
+    munit_assert_size(bytes, <=, bounds[profile]);
+    const size_t counted = TC_VALIDATION_ARENA_BYTES(
+        capacity.frames, capacity.oids, capacity.name_scalars, capacity.name_attributes,
+        capacity.policy_nodes, capacity.policy_edges, capacity.policy_expected,
+        capacity.policy_mappings, capacity.policies, capacity.path, capacity.certificates,
+        capacity.signature_bytes, capacity.crls, capacity.revocation_nodes);
+    munit_assert_size(counted, ==, bounds[profile]);
     munit_assert_size(bytes, <=, sizeof arena);
     memset(arena, 0xa5, sizeof arena);
     munit_assert_int(
