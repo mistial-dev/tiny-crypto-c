@@ -103,17 +103,15 @@ TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificat
  * length fields of up to three octets (Part 2 A.4.1). The answer is 7C {82 L signature}: an
  * RSA signature of the modulus length or a DER ECDSA-Sig-Value of up to 104
  * bytes (P-384). */
-#define TC_PIV_KEY_PROOF_APDU_BYTES ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u)
 #if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
-/* A TWIC NEXGEN proof hashes this many random bytes, held in the request
- * buffer before the command is encoded there. */
-#define TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES ((size_t)127u)
+/* A TWIC NEXGEN proof hashes 127 random bytes, held in the request buffer
+ * before the command is encoded there. */
 #define TC_PIV_KEY_PROOF_REQUEST_BYTES                                                             \
-  (TC_PIV_KEY_PROOF_APDU_BYTES > TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES                               \
-       ? TC_PIV_KEY_PROOF_APDU_BYTES                                                               \
-       : TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES)
+  ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u > 127u                                           \
+       ? (size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u                                            \
+       : (size_t)127u)
 #else
-#define TC_PIV_KEY_PROOF_REQUEST_BYTES TC_PIV_KEY_PROOF_APDU_BYTES
+#define TC_PIV_KEY_PROOF_REQUEST_BYTES ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u)
 #endif
 #define TC_PIV_KEY_PROOF_SIGNATURE_BYTES                                                           \
   ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES > 104u ? (size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES      \

@@ -12,6 +12,8 @@
 #include "twic_key_policy_internal.h"
 
 #if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+/* Random bytes a NEXGEN proof hashes. */
+enum { TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES = 127 };
 typedef char tc_piv_nexgen_seed_fits
     [TC_PIV_KEY_PROOF_REQUEST_BYTES >= TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES ? 1 : -1];
 #endif
