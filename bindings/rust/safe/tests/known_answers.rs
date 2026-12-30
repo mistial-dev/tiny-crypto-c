@@ -2156,7 +2156,7 @@ macro_rules! eax_prime_round_trip {
         fn $test() {
             use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
 
-            let key = $key_type::new([0x42; $len]);
+            let key = $key_type::new(&[0x42; $len]);
             let mut message = [0x17; 17];
             let tag = key.seal_in_place(b"header", &mut message).unwrap();
             let sealed = message;
