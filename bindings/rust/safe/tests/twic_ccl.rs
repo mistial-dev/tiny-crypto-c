@@ -396,40 +396,46 @@ mod source_snapshots {
             }
         }
 
-        let hook = Cell::new(None);
-        let observed = Cell::new(None);
-        let packed = [1; 25];
-        let mut source = SourceWithHook {
-            check: &hook,
+        // The store borrows its source for as long as the store lives, so only
+        // leaked storage can give a source callback a path back to the store.
+        fn leak<T>(value: T) -> &'static T {
+            Box::leak(Box::new(value))
+        }
+        type Hook = Cell<Option<&'static dyn Fn()>>;
+        static PACKED: [u8; 25] = [1; 25];
+        let hook: &'static Hook = leak(Cell::new(None));
+        let observed = leak(Cell::new(None));
+        let source = Box::leak(Box::new(SourceWithHook {
+            check: hook,
             key: [0; 25],
-        };
-        let mut slots = [SnapshotSlot::new(), SnapshotSlot::new()];
-        let store = SnapshotStore::new(&mut slots);
+        }));
+        let slots = Box::leak(Box::new([SnapshotSlot::new(), SnapshotSlot::new()]));
+        let store = leak(SnapshotStore::new(slots));
         store
-            .prepare_source(&mut source, 1, 1, OLD)
+            .prepare_source(source, 1, 1, OLD)
             .unwrap()
             .publish(0)
             .unwrap();
-        let reader = store.acquire().unwrap();
-        let other_reader = Cell::new(Some(store.acquire().unwrap()));
-        let candidate = Cell::new(Some(store.prepare(&packed, 1, NEW).unwrap()));
-        let check = || {
+        let reader = leak(store.acquire().unwrap());
+        let other_reader = leak(Cell::new(Some(store.acquire().unwrap())));
+        let candidate = leak(Cell::new(Some(store.prepare(&PACKED, 1, NEW).unwrap())));
+        let check = leak(move || {
             drop(other_reader.take());
             observed.set(Some([
                 reader.contains(&[0; 25], 1).map(|_| ()),
                 store.acquire().map(|_| ()),
-                store.prepare(&packed, 1, NEW).map(|_| ()),
+                store.prepare(&PACKED, 1, NEW).map(|_| ()),
                 candidate.take().map_or(Ok(()), |next| next.publish(1)),
             ]));
-        };
-        hook.set(Some(&check));
+        });
+        hook.set(Some(check));
         assert_eq!(reader.contains(&[0; 25], 1), Ok(true));
         assert_eq!(
             observed.get(),
             Some([Err(CclError::Library(Error::Argument)); 4])
         );
         hook.set(None);
-        store.prepare(&packed, 1, NEW).unwrap().publish(1).unwrap();
+        store.prepare(&PACKED, 1, NEW).unwrap().publish(1).unwrap();
         assert_eq!(reader.contains(&[0; 25], 1), Err(CclError::Stale));
     }
 }
