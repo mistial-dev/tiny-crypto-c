@@ -503,9 +503,8 @@ static TC_NOINLINE TC_TLV_result names_permitted(const baseline_context* c,
   TC_TLV_result result = common_name(c, certificate->subject, &text);
   if (result != TC_TLV_OK)
     return result;
-  if (tc_pki_work_charge(c->work, san.length) != TC_TLV_OK)
-    return TC_TLV_LIMIT;
-  result = tc_x509_general_names_init(&names, san, c->input->limits, c->workspace->names.frames);
+  result = tc_x509_general_names_open(&names, san, c->input->limits, c->workspace->names.frames,
+                                      c->work);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_x509_general_name_next(&names, &entry)) == TC_TLV_OK) {

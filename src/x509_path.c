@@ -104,9 +104,8 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
     const TC_bytes encoded = path_encoded(input, i);
     if (!encoded.data || !encoded.length)
       return TC_TLV_ARGUMENT;
-    if (encoded.length > input->max_input - total)
+    if (!tc_pki_length_add(&total, encoded.length, input->max_input))
       return TC_TLV_LIMIT;
-    total += encoded.length;
     if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     for (j = 0; j < i; ++j) {
@@ -813,9 +812,8 @@ static TC_X509_path_status path_chain_check(const path_validation* v, size_t opt
       return TC_X509_PATH_LIMIT;
     if (!v->chain[i].length)
       return TC_X509_PATH_INVALID;
-    if (v->chain[i].length > v->options->max_input - total)
+    if (!tc_pki_length_add(&total, v->chain[i].length, v->options->max_input))
       return TC_X509_PATH_LIMIT;
-    total += v->chain[i].length;
   }
   if (tc_pki_work_charge(v->work, option_bytes) != TC_TLV_OK)
     return TC_X509_PATH_LIMIT;

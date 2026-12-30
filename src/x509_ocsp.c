@@ -18,6 +18,12 @@ static int cert_id_hash_supported(TC_hash_algorithm hash)
   return hash == TC_HASH_SHA1 || hash == TC_HASH_SHA256;
 }
 
+/* RFC 9654 section 2.1: a request nonce holds 32 to 128 octets. */
+static int request_nonce_length_valid(size_t length)
+{
+  return length >= 32 && length <= 128;
+}
+
 #if TC_X509_NEEDS_OCSP_VERIFY || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include "pki_hash_parts_internal.h"
 #include "pki_names_internal.h"
@@ -122,7 +128,7 @@ static void write_request(uint8_t* encoded, const request_layout* layout, TC_byt
 TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_bytes nonce,
                                          TC_buffer encoded, size_t* length)
 {
-  if (!id || !length || (nonce.length && (nonce.length < 32 || nonce.length > 128)))
+  if (!id || !length || (nonce.length && !request_nonce_length_valid(nonce.length)))
     return TC_TLV_ARGUMENT;
   const TC_bytes writable[] = {{encoded.data, encoded.capacity},
                                {(const uint8_t*)length, sizeof *length}};
@@ -1056,7 +1062,7 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
 {
   if (search->examined++ >= request->max_certificates)
     return TC_TLV_LIMIT;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace);
   TC_X509_certificate signer;
   TC_X509_public_key key;
   int matches = 0, nocheck = 0;
@@ -1152,7 +1158,7 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return status;
   ocsp_target target;
   {
-    TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+    TC_X509_workspace parser = tc_x509_path_parser(workspace);
     TC_X509_certificate certificate;
     status = tc_x509_read(request->certificate, request->parsing, &parser, &certificate);
     if (status != TC_TLV_OK)
@@ -1205,8 +1211,8 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
       (request->certificates && request->certificates->candidate_count &&
        !request->certificates->candidate) ||
       (request->expected_nonce.length &&
-       (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
-        request->expected_nonce.length > 128)) ||
+       (!request->expected_nonce.data ||
+        !request_nonce_length_valid(request->expected_nonce.length))) ||
       (request->path_flags & ~(unsigned)TC_X509_PATH_EXCEPTIONS) ||
       (request->nonce_mode != TC_X509_OCSP_NONCE_REQUIRED &&
        request->nonce_mode != TC_X509_OCSP_NONCE_OPTIONAL) ||
@@ -1294,7 +1300,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
   tc_hash_info info;
   if (!certificate.data || !trust_anchor_present(issuer) || !parsing || !workspace ||
       !workspace->frames.data || !workspace->oids || !work || !length ||
-      (nonce.length && (!nonce.data || nonce.length < 32 || nonce.length > 128)))
+      (nonce.length && (!nonce.data || !request_nonce_length_valid(nonce.length))))
     return TC_TLV_ARGUMENT;
   /* encoded, length and work are written. Every borrowed input stays clear
    * of them. */
@@ -1328,7 +1334,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
 #endif
   if (!cert_id_hash_supported(hash) || !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
     return TC_TLV_UNSUPPORTED;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace);
   TC_X509_certificate target;
   TC_TLV_result status = tc_x509_read(certificate, parsing, &parser, &target);
   if (status != TC_TLV_OK)

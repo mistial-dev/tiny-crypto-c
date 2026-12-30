@@ -5,6 +5,7 @@
  * resolution order, and TC_X509_path_check_revocation. */
 #include <tiny_crypto/x509.h>
 #if TC_X509_NEEDS_CRL_RESOLVE
+#include "x509_path_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
 #include "x509_time_internal.h"
@@ -68,8 +69,7 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
       dependencies->count > workspace->node_capacity || index >= dependencies->count)
     return TC_TLV_ARGUMENT;
   const TC_bytes encoded = workspace->nodes[index].certificate;
-  TC_X509_workspace parser = {workspace->validation->frames, workspace->validation->oids,
-                              workspace->validation->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace->validation);
   TC_TLV_result result = tc_pki_work_charge(workspace->tree->work, encoded.length);
   if (result != TC_TLV_OK)
     return result;
@@ -567,7 +567,7 @@ static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t 
     *issuer = path->prepared->anchor.trust;
     return TC_TLV_OK;
   }
-  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(validation);
   TC_X509_certificate certificate = {0};
   const TC_bytes encoded = ocsp->chain[index - 1];
   TC_TLV_result result = tc_pki_work_charge(work, encoded.length);
@@ -754,7 +754,7 @@ static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context*
                                               prepared->workspace->tree->work);
   if (result != TC_TLV_OK)
     return result;
-  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(validation);
   TC_X509_certificate certificate;
   result = tc_pki_work_charge(prepared->workspace->tree->work, encoded.length);
   if (result == TC_TLV_OK)

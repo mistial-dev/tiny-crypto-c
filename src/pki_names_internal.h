@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef TC_PKI_NAMES_INTERNAL_H_
 #define TC_PKI_NAMES_INTERNAL_H_
+#include "pki_budget_internal.h"
 #include "pki_tree_internal.h"
 #include "tlv_internal.h"
 
@@ -31,6 +32,16 @@ TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* rea
                                             TC_TLV_frames frames);
 TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames);
+/* Charge the encoded bytes, then open a GeneralNames reader. */
+static inline TC_TLV_result tc_x509_general_names_open(TC_X509_general_names_reader* reader,
+                                                       TC_bytes encoded,
+                                                       const TC_TLV_limits* limits,
+                                                       TC_TLV_frames frames, size_t* work)
+{
+  if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  return tc_x509_general_names_init(reader, encoded, limits, frames);
+}
 TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out);
 

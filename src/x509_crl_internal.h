@@ -341,4 +341,11 @@ TC_X509_signature_result tc_x509_crl_digest_signature(const TC_X509_crl* crl,
                                                       const TC_X509_public_key* key,
                                                       const TC_X509_signature_provider* provider,
                                                       size_t* work);
+/* Read record->crl.extensions and keep their policy in the record. INVALID and
+ * UNSUPPORTED policies stay with the record, and the resolver skips it (RFC 5280
+ * section 5.2). */
+TC_TLV_result tc_x509_crl_record_extensions(TC_X509_crl_record* record, const TC_TLV_limits* limits,
+                                            const tc_pki_tree_workspace* tree, TC_bytes* oids,
+                                            size_t oid_capacity);
+
 #endif

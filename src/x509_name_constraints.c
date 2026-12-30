@@ -1022,10 +1022,8 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
   } else if (!has_san)
     return TC_TLV_INVALID;
   if (has_san) {
-    if (tc_pki_work_charge(work, san.length) != TC_TLV_OK)
-      return TC_TLV_LIMIT;
     TC_X509_general_names_reader names;
-    result = tc_x509_general_names_init(&names, san, limits, workspace->frames);
+    result = tc_x509_general_names_open(&names, san, limits, workspace->frames, work);
     if (result != TC_TLV_OK)
       return result;
     while ((result = tc_x509_general_name_next(&names, &name)) == TC_TLV_OK) {

@@ -113,17 +113,11 @@ static TC_TLV_result prepare_begin(const TC_source* source, const TC_X509_crl_ta
                                        &options->parsing, &tree, &job->record.crl, &copies);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_x509_crl_extension_info_read(
-      job->record.crl.extensions, &options->parsing, &tree, workspace->parsing.extension_oids,
-      workspace->parsing.extension_capacity, &job->record.extensions);
+  result = tc_x509_crl_record_extensions(&job->record, &options->parsing, &tree,
+                                         workspace->parsing.extension_oids,
+                                         workspace->parsing.extension_capacity);
   if (result != TC_TLV_OK)
     return result;
-  /* Keep INVALID/UNSUPPORTED CRL extension policy in the record, as index init
-   * does. The resolver skips such records (RFC 5280 section 5.2). */
-  job->record.policy = tc_x509_crl_extension_policy(&job->record.extensions);
-  if (job->record.policy != TC_TLV_OK && job->record.policy != TC_TLV_INVALID &&
-      job->record.policy != TC_TLV_UNSUPPORTED)
-    return job->record.policy;
   TC_signature_algorithm algorithm;
   result = tc_pki_signature_algorithm_read(&job->record.crl.signature_algorithm, TC_TLV_DER,
                                            &options->parsing, &tree, &algorithm);

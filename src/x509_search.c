@@ -39,7 +39,7 @@ static TC_TLV_result search_read(const path_search* search, TC_bytes encoded,
                                  TC_X509_certificate* certificate)
 {
   const TC_X509_path_workspace* workspace = search->validation;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace);
   if (tc_pki_work_charge(search->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   return tc_x509_read(encoded, &search->options->parsing, &parser, certificate);

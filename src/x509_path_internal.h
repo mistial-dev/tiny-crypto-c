@@ -235,4 +235,10 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                       const tc_x509_path_usage* usage,
                                       const tc_x509_extension_workspace* workspace, size_t* work,
                                       int* accepted);
+/* The parser view of a path workspace. */
+static inline TC_X509_workspace tc_x509_path_parser(const TC_X509_path_workspace* workspace)
+{
+  return (TC_X509_workspace){workspace->frames, workspace->oids, workspace->oid_capacity};
+}
+
 #endif
