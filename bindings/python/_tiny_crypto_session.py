@@ -6,6 +6,7 @@ import ctypes as ffi
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import IntEnum
+from functools import wraps
 from os import fspath
 from threading import RLock
 from typing import Union
@@ -265,6 +266,38 @@ def _messaging_operations(bind, prefix):
     return operations
 
 
+class _CallbackGuard:
+    """Carry an exception out of a native callback and raise it again in the caller.
+
+    An exception cannot cross the native frames, so every Python callback is wrapped
+    with capture() and the native call is followed by raise_pending().
+    """
+
+    _error = None
+
+    def capture(self, failure):
+        """Decorate a callback to return failure and keep whatever it raised."""
+        def wrap(function):
+            @wraps(function)
+            def guarded(*args):
+                try:
+                    return function(*args)
+                except BaseException as error:
+                    self._error = error
+                    return failure
+            return guarded
+        return wrap
+
+    def raise_pending(self):
+        """Raise the kept exception once, unchanged."""
+        error, self._error = self._error, None
+        if error is not None:
+            try:
+                raise error
+            finally:
+                error = None
+
+
 class _CallbackStreamGuard:
     """A visitor may wait for another thread. That thread must never wait on the visitor."""
 
@@ -300,7 +333,7 @@ class _NativeSession:
         self._workspace = None
         self._operations = operations
         self._calling = False
-        self._callback_error = None
+        self._guard = _CallbackGuard()
         self._keepalive = ()
         self._storage, self._workspace = _aligned_workspace(size, alignment)
 
@@ -321,11 +354,11 @@ class _NativeSession:
                 status = self._operations[operation](ffi.byref(self._workspace), *args)
             finally:
                 self._calling = False
-            error, self._callback_error = self._callback_error, None
+            self._guard.raise_pending()
             if allow_invalid and status == Status.INVALID:
                 return False
             if status:
-                raise self._error(operation, status) from error
+                raise self._error(operation, status)
             if allow_invalid:
                 return True
 

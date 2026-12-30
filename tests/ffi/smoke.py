@@ -1085,10 +1085,8 @@ def check_scp11_python(path, enabled):
                host.unprotect_response(0x9000, card.protect_response(0x9000, b"answer")), b"answer")
         try:
             card.unprotect_command(host.protect_command(Command(0x80, 0xca, 1, 2, b"deny")))
-        except Scp11Error as error:
-            expect("Python SCP11 policy aborts command", error.status, INVALID)
-            expect("Python SCP11 rejects callback reentry",
-                   isinstance(error.__cause__, RuntimeError), True)
+        except RuntimeError as error:
+            expect("Python SCP11 raises the callback's own error", type(error), RuntimeError)
         else:
             raise AssertionError("denied Python SCP11 command was dispatched")
         host.abort()
@@ -2409,6 +2407,36 @@ def check_piv_sm(crypto, enabled):
                 sm.clear()
                 expect("cleared", sm.state, PivSmState.IDLE)
         rejects(RuntimeError, sm.clear)
+
+
+def check_callback_errors(crypto):
+    """An exception raised in any callback reaches the caller unchanged."""
+    from tiny_crypto import ApduFormat, PivApplication, TlvProfile, ParseLimits
+
+    class Unplugged(Exception):
+        pass
+
+    def raising(error):
+        def callback(*_):
+            raise error
+        return callback
+
+    for error in (Unplugged("reader removed"), KeyboardInterrupt()):
+        with crypto.piv_link(raising(error), exchanges=4, format=ApduFormat.SHORT) as link:
+            raised(error, link.select, PivApplication.PIV)
+        raised(error, crypto.drbg, entropy=raising(error))
+        raised(error, crypto.tlv_walk, TlvProfile.DER, bytes.fromhex("020105"),
+               ParseLimits(64, 64, 8, 4, 64), raising(error))
+
+
+def raised(expected, operation, *args, **kwargs):
+    try:
+        operation(*args, **kwargs)
+    except BaseException as error:
+        if error is not expected:
+            raise
+    else:
+        raise AssertionError(f"{type(expected).__name__} was swallowed")
 
 
 def check_buffer_inputs(crypto):
@@ -5239,7 +5267,7 @@ def check_ccl_storage(crypto, full):
     rejects(ValueError, crypto.twic_ccl_index, b + a, 2)
     rejects(OverflowError, crypto.twic_ccl_index, a + b, 1)
     rejects(ValueError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b if n == 0 else a)
-    rejects(RuntimeError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b"bad")
+    rejects(ValueError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b"bad")
     calls = []
 
     def source(position):
@@ -6346,6 +6374,7 @@ def main():
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))
             check_buffer_inputs(Crypto(path))
+            check_callback_errors(Crypto(path))
         check_scp11_python(path, enabled)
     if args.python_only:
         print(f"Python passed the {args.mode} installed ABI smoke test")

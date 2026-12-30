@@ -689,13 +689,10 @@ class Session(_SecureSession):
             return None
 
         @_Authorize
+        @self._guard.capture(Status.INVALID)
         def callback(_context, cla, instruction, p1, p2, data, length):
-            try:
-                command = Command(cla, instruction, p1, p2, ffi.string_at(data, length))
-                return Status.OK if authorize(command) is True else Status.INVALID
-            except BaseException as error:
-                self._callback_error = error
-                return Status.INVALID
+            command = Command(cla, instruction, p1, p2, ffi.string_at(data, length))
+            return Status.OK if authorize(command) is True else Status.INVALID
 
         descriptor = _Policy(callback, None)
         self._keepalive = (callback, descriptor)

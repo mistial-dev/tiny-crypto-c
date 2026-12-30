@@ -30,7 +30,7 @@ from _tiny_crypto_session import (
     Status,
     _CardCertificateRequest, _CmsRequest, _Entropy, _EntropyFill, _Limits, _Trust, _ValidationReport,
     _NativeSession, _Span, _Workspace, _aligned_workspace, _bind_library, _buffer_view,
-    _BytesLike, _bytes, _input, _output_bytes, _temporary_output, _unsigned,
+    _BytesLike, _CallbackGuard, _bytes, _input, _output_bytes, _temporary_output, _unsigned,
 )
 
 
@@ -962,30 +962,25 @@ def _visit_tlv(operation, args, visit, view=None):
         return operation(*args, _TlvVisit(), None)
     if not callable(visit):
         raise TypeError("expected a TLV visitor")
-    failure = None
+    guard = _CallbackGuard()
 
     @_TlvVisit
+    @guard.capture(Status.SINK_ERROR)
     def deliver(_, kind, offset, depth, data, length, layout):
-        nonlocal failure
-        try:
-            # Stream headers can straddle chunks. Their native storage expires
-            # when this callback returns. Whole-buffer walks borrow the input.
-            if view is None:
-                chunk = memoryview(ffi.string_at(data, length) if length else b"")
-            elif offset + length <= len(view):
-                chunk = view[offset:offset + length]
-            else:
-                raise RuntimeError("invalid TLV event bounds")
-            header = _tlv_header(chunk, layout[:_Host.TLV_LAYOUT_ENTRIES]) if layout else None
-            visit(TlvEvent(TlvEventKind(kind), offset, depth, chunk, header))
-            return Status.OK
-        except BaseException as error:
-            failure = error
-            return Status.SINK_ERROR
+        # Stream headers can straddle chunks. Their native storage expires
+        # when this callback returns. Whole-buffer walks borrow the input.
+        if view is None:
+            chunk = memoryview(ffi.string_at(data, length) if length else b"")
+        elif offset + length <= len(view):
+            chunk = view[offset:offset + length]
+        else:
+            raise RuntimeError("invalid TLV event bounds")
+        header = _tlv_header(chunk, layout[:_Host.TLV_LAYOUT_ENTRIES]) if layout else None
+        visit(TlvEvent(TlvEventKind(kind), offset, depth, chunk, header))
+        return Status.OK
 
     status = operation(*args, deliver, None)
-    if failure is not None:
-        raise failure
+    guard.raise_pending()
     return status
 
 
@@ -2074,16 +2069,13 @@ class PreparedCrl(_NativeSession):
                 self._call("x509_crl_prepare_memory", _Span.borrow(encoded), *args)
             else:
                 @_CrlReadAt
+                @self._guard.capture(Status.IO)
                 def read(_, offset, destination, count):
-                    try:
-                        block = read_at(offset, count)
-                        if type(block) is not bytes or len(block) != count:
-                            return Status.IO
-                        ffi.memmove(destination, block, count)
-                        return Status.OK
-                    except BaseException as error:
-                        self._callback_error = error
+                    block = read_at(offset, count)
+                    if type(block) is not bytes or len(block) != count:
                         return Status.IO
+                    ffi.memmove(destination, block, count)
+                    return Status.OK
                 self._reader = read
                 self._call("x509_crl_prepare_begin", read, None, _unsigned(length, maximum), *args)
             self.remaining = work.value
@@ -3003,13 +2995,10 @@ class TwicCclStream(_CclWorkspace):
     def update(self, chunk: bytes) -> None:
         """Accept partial records. Raising from the visitor aborts the import."""
         @_CclVisit
+        @self._guard.capture(Status.SINK_ERROR)
         def deliver(_, record):
-            try:
-                self._keepalive[0](TwicCclRecord._decode(ffi.string_at(record, _Host.TWIC_CCL_RECORD_BYTES)))
-                return Status.OK
-            except BaseException as error:
-                self._callback_error = error
-                return Status.SINK_ERROR
+            self._keepalive[0](TwicCclRecord._decode(ffi.string_at(record, _Host.TWIC_CCL_RECORD_BYTES)))
+            return Status.OK
 
         self._call("twic_ccl_stream_update", _Span.borrow(chunk), deliver, None)
 
@@ -3034,16 +3023,13 @@ class TwicCclIndex(_CclWorkspace):
             raise TypeError("expected an indexed source")
 
         @_CclSource
+        @self._guard.capture(Status.SOURCE_ERROR)
         def fetch(_, position, key):
-            try:
-                data = source(position)
-                if type(data) is not bytes or len(data) != _Native.TWIC_CCL_FASCN_BYTES:
-                    raise ValueError("expected a 25-byte FASC-N")
-                ffi.memmove(key, data, len(data))
-                return Status.OK
-            except BaseException as error:
-                self._callback_error = error
-                return Status.SOURCE_ERROR
+            data = source(position)
+            if type(data) is not bytes or len(data) != _Native.TWIC_CCL_FASCN_BYTES:
+                raise ValueError("expected a 25-byte FASC-N")
+            ffi.memmove(key, data, len(data))
+            return Status.OK
 
         self._call("twic_ccl_index_prepare", count, limit, fetch, None)
 
@@ -3387,7 +3373,7 @@ class _PivProofMixin:
             raise TypeError("expected PivKeyPolicy and PivProofKey")
         bounds, _ = _parse_limits(limits)
         budget = ffi.c_uint32(_uint32(limits.work))
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         return self._call("piv_key_prove", _Span.borrow(certificate), policy._fields(), key,
                           bounds, ffi.byref(source), ffi.byref(budget), allow_invalid=True)
 
@@ -3399,7 +3385,7 @@ class _PivProofMixin:
             raise TypeError("expected NexgenProofRoute and NexgenProofAlgorithm")
         bounds, _ = _parse_limits(limits)
         budget = ffi.c_uint32(_uint32(limits.work))
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         return self._call("twic_nexgen_key_prove", _Span.borrow(certificate), route, algorithm,
                           bounds, ffi.byref(source), ffi.byref(budget), allow_invalid=True)
 
@@ -4077,17 +4063,15 @@ class CardCertificateReport(NamedTuple):
     cardholder_uuid_urn: Optional[memoryview]
 
 
-def _entropy_source(source):
+def _entropy_source(source, guard):
     @_EntropyFill
+    @guard.capture(Status.ENTROPY)
     def fill(_, output, length):
-        try:
-            data = source(length)
-            if type(data) is not bytes or len(data) != length:
-                return Status.ENTROPY
-            ffi.memmove(output, data, length)
-            return Status.OK
-        except BaseException:
+        data = source(length)
+        if type(data) is not bytes or len(data) != length:
             return Status.ENTROPY
+        ffi.memmove(output, data, length)
+        return Status.OK
 
     return _Entropy(fill, None)
 
@@ -4223,7 +4207,7 @@ class _PivInventoryMixin:
             raise NotImplementedError("PIV inventory unavailable")
         extra = _unsigned(pool_bytes, ffi.c_size_t(-1).value - size)
         _buffer, scratch = _aligned_workspace(size + extra, crypto._ops["piv_inventory_alignment"]())
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         self._call("piv_inventory_prove", policy._fields(), _unsigned(int(keys), 0xffffffff),
                    ffi.byref(source), _unsigned(proof_work, 0xffffffff), piv_legacy, rules, count,
                    certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
@@ -4281,7 +4265,7 @@ class _PivSecureMixin:
         """Send the host point. The link retains the response for authentication."""
         if not isinstance(suite, PivSmSuite) or not callable(entropy):
             raise TypeError("expected a PivSmSuite and a callable entropy source")
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         written = ffi.c_size_t()
         peer = (ffi.c_ubyte * _Host.PIV_PEER_BYTES)()
         self._call("piv_sm_key_request", suite, _Span.borrow(host_id), ffi.byref(source),
@@ -4377,7 +4361,7 @@ class PivSmSession(_NativeSession):
         """Generate a fresh ephemeral public point for this eight-byte host ID."""
         if not isinstance(suite, PivSmSuite) or not callable(entropy):
             raise TypeError("expected a PivSmSuite and a callable entropy source")
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         with _temporary_output(65 if suite == PivSmSuite.CS2 else 97) as output:
             self._call("piv_sm_begin", suite, _Span.consume(host_id), ffi.byref(source),
                        _sm_output(output))
@@ -4440,7 +4424,7 @@ class Drbg(_NativeSession):
         self._allocate(crypto._ops, size, alignment)
 
         self._process = os.getpid()
-        self._entropy = _entropy_source(source)
+        self._entropy = _entropy_source(source, self._guard)
         try:
             self._call("drbg_instantiate", ffi.byref(self._entropy), *config)
         except BaseException:
@@ -4582,7 +4566,7 @@ class RsaKeyGeneration(_NativeSession):
 
     def _step(self, work, entropy, output):
         k = self._width
-        source = _entropy_source(entropy)
+        source = _entropy_source(entropy, self._guard)
         with self._lock, work._lock:
             self._require_available()
             self._calling = True
@@ -4592,6 +4576,7 @@ class RsaKeyGeneration(_NativeSession):
                     _Workspace(ffi.addressof(output), len(output)), ffi.byref(work._counter))
             finally:
                 self._calling = False
+            self._guard.raise_pending()
             if status == Status.IN_PROGRESS:
                 return None
             _check(status, "RSA key generation")
@@ -4676,7 +4661,7 @@ class KeyChallenge(_NativeSession):
             raise NotImplementedError("key challenges unavailable")
         self._allocate(crypto._ops, size, alignment)
         try:
-            source = _entropy_source(entropy)
+            source = _entropy_source(entropy, self._guard)
             output = _Span()
             mask = 0 if mgf_hash is None else _digest_id(mgf_hash)
             with work._lock:
@@ -4771,17 +4756,14 @@ class PivLink(_PivSecureMixin, _PivInventoryMixin, _PivProofMixin, _NativeSessio
         self._allocate(crypto._ops, size, crypto._ops["piv_link_alignment"]())
 
         @_PivTransmit
+        @self._guard.capture(Status.ERROR)
         def send(_, command, length, response, capacity, written):
-            try:
-                data = transmit(ffi.string_at(command, length), capacity)
-                if type(data) is not bytes or len(data) > capacity:
-                    raise ValueError("expected response bytes within capacity")
-                ffi.memmove(response, data, len(data))
-                written[0] = len(data)
-                return Status.OK
-            except BaseException as exc:
-                self._callback_error = exc
-                return Status.ERROR
+            data = transmit(ffi.string_at(command, length), capacity)
+            if type(data) is not bytes or len(data) > capacity:
+                raise ValueError("expected response bytes within capacity")
+            ffi.memmove(response, data, len(data))
+            written[0] = len(data)
+            return Status.OK
 
         self._keepalive = (send,)
         try:
@@ -7255,12 +7237,14 @@ class Crypto:
         finally:
             ffi.memset(storage, 0, ffi.sizeof(storage))
 
-    def _ec_private(self, operation, curve, args, attempts, work):
+    def _ec_private(self, operation, curve, args, attempts, work, guard=None):
         if not isinstance(curve, Curve) or not isinstance(work, WorkBudget):
             raise TypeError("expected a Curve and WorkBudget")
         attempts = _unsigned(attempts, ffi.c_size_t(-1).value)
         with work._lock:
             status = self._ops[operation](curve, *args, attempts, ffi.byref(work._counter))
+        if guard is not None:
+            guard.raise_pending()
         if status == Status.INVALID:
             raise ValueError("invalid EC key")
         _check(status, operation)
@@ -7277,8 +7261,10 @@ class Crypto:
         if not callable(entropy):
             raise TypeError("expected a callable entropy source")
         scalar, point = _destination(private), _destination(public)
-        args = (_buffer_view(scalar), _buffer_view(point), ffi.byref(_entropy_source(entropy)))
-        self._ec_private("ec_generate_key_pair", curve, args, attempts, work)
+        guard = _CallbackGuard()
+        source = _entropy_source(entropy, guard)
+        args = (_buffer_view(scalar), _buffer_view(point), ffi.byref(source))
+        self._ec_private("ec_generate_key_pair", curve, args, attempts, work, guard)
 
     def _sign_ecdsa(self, curve, private, public, digest, work, attempts, algorithm, entropy):
         key = _Span.consume(private)
@@ -7291,9 +7277,10 @@ class Crypto:
                 raise TypeError("expected a Digest")
             self._ec_private("ecdsa_sign_digest", curve, (algorithm, *args), attempts, work)
         else:
-            source = _entropy_source(entropy)
+            guard = _CallbackGuard()
+            source = _entropy_source(entropy, guard)
             self._ec_private("ecdsa_sign_digest_external_random", curve, (*args, ffi.byref(source)),
-                             attempts, work)
+                             attempts, work, guard)
         return bytes(output)
 
     def sign_ecdsa(self, curve: Curve, algorithm: Digest, private: _BytesLike, public: _BytesLike,
@@ -7471,12 +7458,14 @@ class Crypto:
         elif options.operation == RsaOperation.DERIVE_CRT:
             width = 3 * (width // 2)
         length = ffi.c_size_t()
-        source = _entropy_source(entropy)
+        guard = _CallbackGuard()
+        source = _entropy_source(entropy, guard)
         target = None if destination is None else _room(destination, width)
         with _temporary_output(width) as output, work._lock:
             status = self._ops["rsa_execute"](
                 *args, options.any_odd, _Span.consume(data), _Workspace(ffi.addressof(output), width),
                 ffi.byref(length), ffi.byref(source), ffi.byref(work._counter))
+            guard.raise_pending()
             _check_encoding(status, "RSA")
             return _result(output, length.value, target)
 
