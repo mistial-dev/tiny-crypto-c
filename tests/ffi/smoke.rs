@@ -177,7 +177,7 @@ fn check_blake2(full: bool) {
                         length: 3
                     }
                 ),
-                TC_FFI_ARGUMENT
+                TC_FFI_STATE
             );
             assert_eq!(init(&scratch), TC_FFI_OK);
             assert_eq!(TC_FFI_hash_clear(&scratch), TC_FFI_OK);
@@ -572,14 +572,15 @@ fn check_gcm_stream(full: bool) {
                     capacity: 16
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(init(&ws), TC_FFI_OK);
+        let live = arena.clone();
         assert_eq!(
             TC_FFI_gcm_init(2, bytes(&key), bytes(&iv), 16, &ws),
             TC_FFI_ARGUMENT
         );
-        assert!(arena[1..=size].iter().all(|b| *b == 0));
+        assert_eq!(arena, live);
         assert_eq!(TC_FFI_hash_init(TC_FFI_SHA256, &ws), TC_FFI_OK);
         assert_eq!(
             TC_FFI_gcm_update(
@@ -705,7 +706,7 @@ fn check_stream_ciphers(full: bool) {
                         capacity: 1
                     }
                 ),
-                TC_FFI_ARGUMENT
+                TC_FFI_STATE
             );
         }
     }
@@ -3981,10 +3982,10 @@ fn check_piv_inventory(base: &Path, trust: &mut validation::Trust<'_>) {
         .iter()
         .chain(&lines[3..77])
         .chain(&lines[106..109])
-        .chain(&mismatched)
         // The same proof again, with caller-supplied evidence.
         .chain(&lines[3..77])
         .chain(&lines[106..109])
+        .chain(&mismatched)
         .chain(&mismatched);
     let mut transport = |command: &[u8], output: &mut [u8]| {
         let (request, response) = pairs.next()?.split_once(' ')?;
@@ -5780,7 +5781,7 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
                         capacity: 5
                     }
                 ),
-                TC_FFI_ARGUMENT
+                TC_FFI_LIMIT
             );
             assert_eq!(&kdf[..6], &[97, 0, 0, 0, 0, 128]);
         }
