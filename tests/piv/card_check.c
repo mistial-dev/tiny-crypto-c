@@ -1529,6 +1529,53 @@ TC_TEST(crl_targets)
   work = 16;
   munit_assert_int(targets_list(TARGETS, &work, &limited), ==, TC_PIV_LIMIT);
   munit_assert_size(limited, ==, 77);
+  /* A certificate set with an indefinite length lists the same signer. The
+   * BER form replaces the two length octets with 80 and a trailing 00 00. */
+  const TC_PIV_object* chuid = TC_PIV_inventory_find(&inventory, 0x3000);
+  munit_assert_not_null(chuid);
+  static uint8_t ber[FIXTURE_FILE_BYTES];
+  munit_assert_size(chuid->encoded.length, <=, sizeof ber);
+  memcpy(ber, chuid->encoded.data, chuid->encoded.length);
+  TC_PIV_CHUID fields;
+  munit_assert_int(TC_PIV_CHUID_read((TC_bytes){ber, chuid->encoded.length}, TC_PIV_CHUID_CONTAINER,
+                                     TC_CHUID_PROFILE_PIV, &fields),
+                   ==, TC_TLV_OK);
+  static const TC_CMS_verification_policy envelope = {.envelope = TC_CMS_ENVELOPE_BER};
+  TC_CMS_signed_data data;
+  work = CHECK_WORK;
+  munit_assert_int(TC_CMS_signed_data_read(fields.signature, &envelope, &card_trust.limits,
+                                           card_trust.parser.frames, &work, &data),
+                   ==, TC_TLV_OK);
+  uint8_t* set = ber + (data.certificates.data - ber);
+  munit_assert_uint8(set[1], ==, 0x82);
+  set[1] = 0x80;
+  memmove(set + 2, set + 4, data.certificates.length - 4);
+  memset(set + data.certificates.length - 2, 0, 2);
+  TC_PIV_object single = *chuid;
+  single.encoded.data = ber;
+  single.value.data = ber + (chuid->value.data - chuid->encoded.data);
+  TC_PIV_inventory alone = inventory;
+  alone.objects = &single;
+  alone.capacity = alone.count = 1;
+  work = CHECK_WORK;
+  size_t signers = 0;
+  munit_assert_int(TC_PIV_card_crl_targets(&alone, &card_trust.limits, &target_workspace, &work,
+                                           targets, TARGETS, &signers),
+                   ==, TC_PIV_OK);
+  munit_assert_size(signers, ==, 1);
+  /* A biometric value over max_value reports LIMIT. */
+  const TC_PIV_object* fingerprints = TC_PIV_inventory_find(&inventory, 0x6010);
+  munit_assert_not_null(fingerprints);
+  single = *fingerprints;
+  TC_TLV_limits small = card_trust.limits;
+  small.max_value = 16;
+  work = CHECK_WORK;
+  signers = 77;
+  munit_assert_int(
+      TC_PIV_card_crl_targets(&alone, &small, &target_workspace, &work, targets, TARGETS, &signers),
+      ==, TC_PIV_LIMIT);
+  munit_assert_size(signers, ==, 77);
+
   /* Argument errors leave the outputs unchanged. */
   work = CHECK_WORK;
   munit_assert_int(TC_PIV_card_crl_targets(NULL, &card_trust.limits, &target_workspace, &work,
