@@ -2502,6 +2502,23 @@ static MunitResult issuer_serial_malformed(const MunitParameter params[], void* 
   return MUNIT_OK;
 }
 
+static MunitResult revocation_empty_path(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  const TC_X509_search_report empty_path = {0};
+  const TC_X509_store_source empty_source = {0};
+  const TC_CMS_revocation_policy revocation = {.signer_policy = &f->options};
+  const TC_CMS_credential_workspace workspace = {0};
+  static const uint8_t ocsp_stub[] = {0x30};
+  const tc_cms_revocation_evidence evidence = {.ocsp = {ocsp_stub, sizeof ocsp_stub}};
+  size_t work = WORK_BUDGET;
+  munit_assert_int(tc_cms_path_revocation_check(&empty_path, &empty_source, &revocation, &workspace,
+                                                &evidence, &work),
+                   ==, TC_CREDENTIAL_ERROR);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* identifiers[] = {"issuer-serial", "key-id", NULL};
@@ -2535,6 +2552,8 @@ int main(int argc, char** argv)
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/issuer-serial-malformed", issuer_serial_malformed, path_setup,
                         path_teardown, MUNIT_TEST_OPTION_NONE, NULL},
+                       {"/revocation-empty-path", revocation_empty_path, path_setup, path_teardown,
+                        MUNIT_TEST_OPTION_NONE, NULL},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

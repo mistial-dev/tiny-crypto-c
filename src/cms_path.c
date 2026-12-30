@@ -521,6 +521,8 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                                   const tc_cms_revocation_evidence* evidence,
                                                   size_t* work)
 {
+  if (!path->count)
+    return TC_CREDENTIAL_ERROR;
   for (size_t i = 0; i < path->count; ++i)
     workspace->held_path[i] = path->path[i];
   /* Freshness uses the signer policy's time and clock skew, with no age
