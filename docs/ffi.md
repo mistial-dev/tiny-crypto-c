@@ -1617,6 +1617,12 @@ any work, such as on an invalid argument, leaves it unchanged. In Rust,
 Their calls take `&mut` and charge them, so one value bounds a series of calls.
 Python and .NET calls start with the `work` argument of each call.
 
+A TrustAnchorList is counted as it loads. `TC_FFI_x509_path_check_revocation`
+with an anchor index outside the loaded records, and `TC_FFI_x509_path_check`
+with `build` 0 and a list of other than one record, return `TC_FFI_ARGUMENT`
+after loading has charged the counter. With DER anchors both are rejected before
+any work.
+
 The default requires complete revocation evidence. Missing coverage returns
 `TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`, and one
 an OCSP responder does not know, with no covering CRL, returns

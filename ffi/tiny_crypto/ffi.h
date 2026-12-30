@@ -1125,6 +1125,8 @@ enum {
  * build=0 validates ordered candidates (anchor-issued first) followed by
  * target against one configured anchor. A nonempty bare_spki selects a
  * DER Name in anchors[0] instead of a complete DER anchor certificate.
+ * A TrustAnchorList for build=0 holds exactly one record. That count is checked
+ * after loading, so its TC_FFI_ARGUMENT has charged *work.
  * Supply initial policy OID contents, or zero policies for anyPolicy.
  * flags takes TC_FFI_X509_PATH_* bits. Exception bits belong in
  * trust->path_flags and return TC_FFI_ARGUMENT here, as do unknown bits.
@@ -1171,6 +1173,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
  * A member that its OCSP responder reports unknown, with no covering CRL,
  * returns status TC_FFI_REVOCATION_UNKNOWN and leaves row unwritten. A revoked
  * member outranks it.
+ * anchor indexes the loaded anchor records. An index outside DER anchors returns
+ * TC_FFI_ARGUMENT before any work. Under TC_FFI_TRUST_ANCHOR_LISTS the check
+ * follows loading, which has charged *work.
  * Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
  * reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
  * (six UTC fields each), remaining work and whether a revocation was found. */

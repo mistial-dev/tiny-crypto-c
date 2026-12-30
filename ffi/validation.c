@@ -1285,7 +1285,9 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
        trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
       trust->initial_policy_count || trust->has_max_depth ||
       (response_count && (response_count != count || !max_responses)) ||
-      delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row)
+      delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row ||
+      /* DER anchors are counted before parsing. */
+      (!(trust->path_flags & TC_FFI_TRUST_ANCHOR_LISTS) && anchor >= trust->anchor_count))
     return TC_FFI_ARGUMENT;
   if (count > TC_FFI_VALIDATION_MAX_PARTS || capacity < 19)
     return TC_FFI_LIMIT;

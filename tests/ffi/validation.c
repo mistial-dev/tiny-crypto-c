@@ -432,6 +432,30 @@ TC_TEST(cms_no_rev_avail)
   free(workspace.data);
   return MUNIT_OK;
 }
+
+/* An anchor index outside DER anchors is known before any parsing, so the
+ * rejection leaves the work counter unchanged. */
+TC_TEST(revocation_anchor_index)
+{
+  static uint8_t der[] = {0x30, 0};
+  const TC_FFI_bytes encoded = {der, sizeof der};
+  const TC_FFI_trust trust = {.anchors = &encoded,
+                              .anchor_count = 1,
+                              .year = 2027,
+                              .month = 1,
+                              .day = 1,
+                              .revocation = TC_FFI_REVOCATION_REQUIRED};
+  const size_t size = TC_FFI_validation_size();
+  const TC_FFI_workspace workspace = {malloc(size), size};
+  munit_assert_not_null(workspace.data);
+  size_t row[19], work = 1000;
+  munit_assert_int(TC_FFI_x509_path_check_revocation(&encoded, 1, 1, &trust, NULL, 0, 0, 0, 0, 0, 0,
+                                                     &work, &workspace, row, 19),
+                   ==, TC_FFI_ARGUMENT);
+  free(workspace.data);
+  munit_assert_size(work, ==, 1000);
+  return MUNIT_OK;
+}
 #endif
 
 static MunitTest tests[] = {
@@ -441,6 +465,7 @@ static MunitTest tests[] = {
 #endif
 #if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_X509_NATIVE_SELECTED(DIGEST)
     {"/cms_no_rev_avail", cms_no_rev_avail, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/revocation_anchor_index", revocation_anchor_index, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ffi/validation", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
