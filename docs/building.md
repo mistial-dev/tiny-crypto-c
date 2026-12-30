@@ -126,9 +126,12 @@ consumers. A conflicting `-D` macro fails at compile time with
 For a separate CMake project, set `CMAKE_PREFIX_PATH` to the install prefix when configuring.
 
 ```cmake
-find_package(tiny-crypto-c 3.0 CONFIG REQUIRED)
+find_package(tiny-crypto-c 4.0 CONFIG REQUIRED)
 target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 ```
+
+The package satisfies requests for its own major version. A project that asks for 3.x fails to
+configure against 4.0. [Migrate the calls](migration-4.0.md) and request 4.0.
 
 Set `TINY_CRYPTO_BUILD_FFI=ON` to install the host shared library and its standalone ABI header
 alongside the static package. [Building and loading the FFI](ffi.md)
