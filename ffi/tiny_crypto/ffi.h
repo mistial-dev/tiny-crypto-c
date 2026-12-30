@@ -932,7 +932,11 @@ enum {
  * purpose is an optional EKU OID value. key_usage selects X.509 usage bits.
  * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
  * including CRL signers and OCSP responders. Zero applies the default checks,
- * and other bits return TC_FFI_ARGUMENT. TC_FFI_x509_validate also takes
+ * and other bits return TC_FFI_ARGUMENT. Operations that build a target path
+ * also take the TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY,
+ * TC_FFI_X509_PATH_INHIBIT_MAPPING and TC_FFI_X509_PATH_INHIBIT_ANY_POLICY
+ * bits for that path. initial_policies restricts acceptance only when the path
+ * or REQUIRE_EXPLICIT_POLICY demands a policy. TC_FFI_x509_validate also takes
  * TC_X509_PATH_BASELINE_REQUIREMENTS, which applies the TLS server profile of
  * x509_path.h to the target path. CRL signer paths stay outside it. A build
  * without the profile returns TC_FFI_UNSUPPORTED for it.
@@ -1071,6 +1075,26 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_init(const TC_FFI_work
  * TC_X509_path_options.revocation_follows. */
 enum { TC_FFI_X509_PATH_REVOCATION_FOLLOWS = 0x10000 };
 
+/** Path processing bits, equal to TC_X509_PATH_* of the same name. The policy
+ * bits apply RFC 5280 section 6.1.1 (e) to (g) and are accepted in
+ * TC_FFI_trust.path_flags by every operation that builds a target path, and in
+ * the flags of TC_FFI_x509_path_check. The other bits belong to the flags of
+ * TC_FFI_x509_path_check, except BASELINE_REQUIREMENTS, which
+ * TC_FFI_x509_validate also takes. SCP11_OCE and SCP11_SD need SCP11 in the
+ * build. */
+enum {
+  TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY = 1,
+  TC_FFI_X509_PATH_INHIBIT_MAPPING = 2,
+  TC_FFI_X509_PATH_INHIBIT_ANY_POLICY = 4,
+  TC_FFI_X509_PATH_REQUIRE_KEY_USAGE = 8,
+  TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16,
+  TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE = 32,
+  TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY = 64,
+  TC_FFI_X509_PATH_SCP11_OCE = 128,
+  TC_FFI_X509_PATH_SCP11_SD = 256,
+  TC_FFI_X509_PATH_BASELINE_REQUIREMENTS = 16384
+};
+
 /** Path only. Check revocation separately. Supply UTC, EKU and key usage in
  * trust. Set crl_count, compatibility and revocation fields to zero.
  * build=1 searches DER anchors and candidates for a path to target.
@@ -1078,7 +1102,8 @@ enum { TC_FFI_X509_PATH_REVOCATION_FOLLOWS = 0x10000 };
  * target against one configured anchor. A nonempty bare_spki selects a
  * DER Name in anchors[0] instead of a complete DER anchor certificate.
  * Supply initial policy OID contents, or zero policies for anyPolicy.
- * flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
+ * flags takes TC_FFI_X509_PATH_* bits. Exception bits belong in
+ * trust->path_flags and return TC_FFI_ARGUMENT here, as do unknown bits.
  * Success writes cost, anchor index, accepted policy count, intermediate
  * count and candidate indices in chain order. Accepted OIDs borrow inputs
  * or static storage. Keep inputs and outputs separate from scratch. */

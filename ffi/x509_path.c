@@ -122,6 +122,27 @@ static int path_inputs(const TC_bytes* writes, const TC_FFI_bytes* values, size_
 #endif
 
 #if HOST_PATH
+/* Exception bits are accepted only through trust->path_flags. */
+#define HOST_PATH_CHECK_FLAGS                                                                      \
+  (TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_FFI_X509_PATH_INHIBIT_MAPPING |                   \
+   TC_FFI_X509_PATH_INHIBIT_ANY_POLICY | TC_FFI_X509_PATH_REQUIRE_KEY_USAGE |                      \
+   TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE |            \
+   TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY | TC_FFI_X509_PATH_SCP11_OCE | TC_FFI_X509_PATH_SCP11_SD | \
+   TC_FFI_X509_PATH_BASELINE_REQUIREMENTS | TC_FFI_X509_PATH_REVOCATION_FOLLOWS)
+
+typedef char ffi_path_flag_ids
+    [TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY == TC_X509_PATH_REQUIRE_EXPLICIT_POLICY &&
+             TC_FFI_X509_PATH_INHIBIT_MAPPING == TC_X509_PATH_INHIBIT_MAPPING &&
+             TC_FFI_X509_PATH_INHIBIT_ANY_POLICY == TC_X509_PATH_INHIBIT_ANY_POLICY &&
+             TC_FFI_X509_PATH_REQUIRE_KEY_USAGE == TC_X509_PATH_REQUIRE_KEY_USAGE &&
+             TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE ==
+                 TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE &&
+             TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE == TC_X509_PATH_INHIBIT_ANY_PURPOSE &&
+             TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY == TC_X509_PATH_PURPOSE_TARGET_ONLY &&
+             TC_FFI_X509_PATH_BASELINE_REQUIREMENTS == TC_X509_PATH_BASELINE_REQUIREMENTS
+         ? 1
+         : -1];
+
 static TC_result path_anchors(path_state* state, const TC_FFI_trust* trust,
                               const TC_TLV_limits* bounds, size_t* work)
 {
@@ -192,6 +213,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
       (!build && trust->anchor_count != 1) || trust->crl_count || trust->compatibility ||
       trust->revocation || trust->initial_policy_count || trust->key_usage > TC_KEY_USAGE_ALL ||
       (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) || trust->has_max_depth > 1 ||
+      (flags & ~(uint32_t)HOST_PATH_CHECK_FLAGS) ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
       capacity > SIZE_MAX / sizeof *row || accepted_capacity > SIZE_MAX / sizeof *accepted)
@@ -369,6 +391,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
       issuer->anchor_count != 1 || issuer->crl_count || issuer->purpose.length ||
       issuer->key_usage || issuer->revocation || issuer->compatibility || issuer->has_max_depth ||
       issuer->initial_policy_count || capacity > SIZE_MAX / sizeof *row ||
+      (issuer->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) ||
       !ffi_time_fits(issuer->year, issuer->month, issuer->day, issuer->hour, issuer->minute,
                      issuer->second))
     return TC_FFI_ARGUMENT;

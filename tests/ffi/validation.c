@@ -284,6 +284,23 @@ TC_TEST(civ_initial_policies)
   munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
   munit_assert_true(tc_test_all_value(&civ.report, sizeof civ.report, 0xa5));
 
+  /* initial_policies alone is advisory for a path that demands no policy.
+   * REQUIRE_EXPLICIT_POLICY enforces it (RFC 5280 section 6.1.5). */
+  policies[0] = (TC_FFI_bytes){unrelated_oid, sizeof unrelated_oid};
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_FFI_OK);
+  civ.trust.path_flags = TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY;
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_FFI_INVALID);
+  policies[0] = (TC_FFI_bytes){civ_oid, sizeof civ_oid};
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_FFI_OK);
+  civ.trust.path_flags = 0;
+  memset(&civ.report, 0xa5, sizeof civ.report);
+
   /* TC_X509_PATH_BASELINE_REQUIREMENTS applies to a plain certificate
    * validation. This signer is no TLS server, and credential checks reject the
    * bit. */
@@ -350,8 +367,7 @@ TC_TEST(cms_no_rev_avail)
   TC_FFI_workspace workspace = {NULL, TC_FFI_validation_size()};
   workspace.data = malloc(workspace.capacity);
   munit_assert_not_null(workspace.data);
-  TC_FFI_trust trust = {
-      .anchors = &anchor, .anchor_count = 1, .year = 2027, .month = 1, .day = 1};
+  TC_FFI_trust trust = {.anchors = &anchor, .anchor_count = 1, .year = 2027, .month = 1, .day = 1};
   const uint32_t accepting[] = {TC_FFI_REVOCATION_REQUIRED, TC_FFI_REVOCATION_WHEN_AVAILABLE};
   for (size_t i = 0; i < sizeof accepting / sizeof *accepting; ++i) {
     trust.revocation = accepting[i];

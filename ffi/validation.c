@@ -291,7 +291,11 @@ enum {
   VALIDATION_MAX_INPUT = 4 * 1024 * 1024,
   VALIDATION_MAX_CANDIDATE_BYTES = 16 * 1024 * 1024,
   VALIDATION_MAX_ELEMENTS = 65536,
-  VALIDATION_WRITES = 3
+  VALIDATION_WRITES = 3,
+  FFI_POLICY_FLAGS = TC_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_X509_PATH_INHIBIT_MAPPING |
+                     TC_X509_PATH_INHIBIT_ANY_POLICY,
+  /* trust->path_flags bits of an operation that builds a target path. */
+  FFI_TARGET_PATH_FLAGS = TC_X509_PATH_EXCEPTIONS | FFI_POLICY_FLAGS
 };
 typedef struct {
   TC_X509_store_anchor anchors[TC_FFI_VALIDATION_MAX_ANCHORS];
@@ -381,7 +385,9 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   ffi_bytes_list(trust->initial_policies, trust->initial_policy_count, state->policies);
   options->certificate.initial_policies = state->policies;
   options->certificate.initial_policy_count = trust->initial_policy_count;
-  options->crl_signer.flags |= trust->path_flags;
+  /* Policy processing flags constrain the target path. CRL signer paths keep
+   * the default anyPolicy rules. */
+  options->crl_signer.flags |= trust->path_flags & ~(unsigned)FFI_POLICY_FLAGS;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
                         : trust->revocation == TC_FFI_REVOCATION_WHEN_AVAILABLE
@@ -595,7 +601,7 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
   /* Only a plain certificate validation has a TLS server target. The library
    * drops the profile for CRL signers (x509_path.h). */
   const uint32_t path_flags =
-      TC_X509_PATH_EXCEPTIONS | (cms || card ? 0u : TC_X509_PATH_BASELINE_REQUIREMENTS);
+      FFI_TARGET_PATH_FLAGS | (cms || card ? 0u : TC_X509_PATH_BASELINE_REQUIREMENTS);
   int32_t checked =
       validation_inputs(encoded, trust, cms != NULL, path_flags, workspace, writes, &size);
   if (checked != TC_FFI_OK)
@@ -751,7 +757,7 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
 #if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
   size_t size;
   const int32_t status =
-      validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, writes, &size);
+      validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, writes, &size);
   if (status != TC_FFI_OK)
     return status;
   if (trust->purpose.length || trust->key_usage)
@@ -759,7 +765,7 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
   if (job) {
     TC_bytes link_writes[3] = {{0}, {job->data, job->capacity}, {0}};
     const int32_t separate =
-        validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, link_writes, &size);
+        validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, link_writes, &size);
     if (separate != TC_FFI_OK)
       return separate;
   }
@@ -899,7 +905,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
   TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}};
   size_t size;
   const int32_t validity =
-      validation_inputs(card, trust, 1, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
+      validation_inputs(card, trust, 1, FFI_TARGET_PATH_FLAGS, workspace, writes, &size);
   if (validity != TC_FFI_OK)
     return validity;
   const TC_bytes inputs[] = {ffi_bytes(chuid),
@@ -997,7 +1003,7 @@ static int32_t signer_inputs(TC_FFI_bytes signer, uint32_t profile, const TC_FFI
   if (!TC_PIV_HAS_TWIC_SIGNER_OIDS &&
       (profile == TC_FFI_CARD_TWIC_LEGACY || profile == TC_FFI_CARD_TWIC_NEXGEN))
     return TC_FFI_UNSUPPORTED;
-  return validation_inputs(signer, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, size);
+  return validation_inputs(signer, trust, 0, FFI_TARGET_PATH_FLAGS, workspace, writes, size);
 }
 #endif
 
