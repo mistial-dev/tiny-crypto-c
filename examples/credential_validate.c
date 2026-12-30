@@ -249,9 +249,10 @@ ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWIC
       example_read_card_identity(request->certificate, request->profile, &options.parsing,
                                  &workspace->certificate.validation, work, &identity);
   if (parsed != TC_TLV_OK) {
-    result = parsed == TC_TLV_LIMIT      ? EXAMPLE_TWIC_LIMIT
-             : parsed == TC_TLV_ARGUMENT ? EXAMPLE_TWIC_ERROR
-                                         : EXAMPLE_TWIC_INVALID;
+    result = parsed == TC_TLV_LIMIT         ? EXAMPLE_TWIC_LIMIT
+             : parsed == TC_TLV_UNSUPPORTED ? EXAMPLE_TWIC_UNSUPPORTED
+             : parsed == TC_TLV_ARGUMENT    ? EXAMPLE_TWIC_ERROR
+                                            : EXAMPLE_TWIC_INVALID;
     goto cleanup;
   }
   result = example_twic_cancellation_check(request->ccl, &freshness, request->ccl_reads,

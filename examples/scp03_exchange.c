@@ -71,5 +71,8 @@ int main(void)
 cleanup:
   TC_SCP03_session_clear(host);
   TC_SCP03_session_clear(card);
+  TC_secure_zero(cryptogram, sizeof cryptogram);
+  TC_secure_zero(wire, sizeof wire);
+  TC_secure_zero(clear, sizeof clear);
   return result;
 }

@@ -34,3 +34,7 @@ add_test(NAME piv_inspect_arguments COMMAND ${CMAKE_COMMAND}
 add_test(NAME piv_inspect_unknown_option COMMAND ${CMAKE_COMMAND}
   -DCOMMAND=$<TARGET_FILE:piv_inspect> -DEXPECTED=2 "-DARGUMENTS=--reader;x;--anchor;a;--bogus;y"
   -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)
+add_test(NAME piv_inspect_duplicate_option COMMAND ${CMAKE_COMMAND}
+  -DCOMMAND=$<TARGET_FILE:piv_inspect> -DEXPECTED=2
+  "-DARGUMENTS=--reader;x;--anchor;a;--reader;y"
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)

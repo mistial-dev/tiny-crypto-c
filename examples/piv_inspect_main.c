@@ -78,6 +78,22 @@ typedef struct {
   int pin_prompt, chuid_sp800_73_4;
 } Arguments;
 
+/* An option that takes one value or switches one thing may appear once. */
+static int option_repeats(const char* option, unsigned* seen)
+{
+  static const char* const single[] = {"--reader",     "--interface",        "--revocation",
+                                       "--at",         "--min-retries",      "--dump-dir",
+                                       "--pin-prompt", "--chuid-sp800-73-4", "--extended"};
+  for (unsigned i = 0; i < sizeof single / sizeof *single; ++i)
+    if (!strcmp(option, single[i])) {
+      const unsigned bit = 1u << i;
+      if (*seen & bit)
+        return 1;
+      *seen |= bit;
+    }
+  return 0;
+}
+
 static int slot_parse(const char* text, size_t* out)
 {
   static const char* const keys[] = {"9a", "9c", "9d", "9e"};
@@ -94,8 +110,11 @@ static int arguments_parse(int argc, char** argv, Arguments* out)
   memset(out, 0, sizeof *out);
   out->reader = getenv("TC_PIV_READER");
   out->minimum_retries = 3;
+  unsigned seen = 0;
   for (int i = 1; i < argc; ++i) {
     const char* option = argv[i];
+    if (option_repeats(option, &seen))
+      return 0;
     if (!strcmp(option, "--extended")) {
       out->format = TC_APDU_EXTENDED;
       continue;
@@ -236,24 +255,34 @@ static TC_bytes secret_bytes(const char* text)
   return (TC_bytes){(const uint8_t*)text, strlen(text)};
 }
 
-/* Write each dumped object to DIR/<tag>.bin. */
+typedef struct {
+  const char* directory;
+  int failed;
+} Dump;
+
+/* Write each dumped object to DIR/<tag>.bin. A failed write is recorded so the
+ * command reports failure. */
 static void dump(void* context, const TC_PIV_object* object)
 {
-  const char* directory = context;
+  Dump* state = context;
   char path[1024];
-  if (!example_dump_path(path, sizeof path, directory,
+  if (!example_dump_path(path, sizeof path, state->directory,
                          (TC_bytes){object->info->tag, object->info->tag_length})) {
     fputs("Dump path is too long\n", stderr);
+    state->failed = 1;
     return;
   }
   const int file = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
   if (file < 0) {
     fprintf(stderr, "Unable to create %s: %s\n", path, strerror(errno));
+    state->failed = 1;
     return;
   }
   const ssize_t written = write(file, object->encoded.data, object->encoded.length);
-  if (close(file) || written != (ssize_t)object->encoded.length)
+  if (close(file) || written != (ssize_t)object->encoded.length) {
     fprintf(stderr, "Unable to write %s\n", path);
+    state->failed = 1;
+  }
 }
 
 /* The dump directory must be private to its owner. */
@@ -350,9 +379,10 @@ static int inspect(const Arguments* arguments)
   }
   options.pin = secret_bytes(secrets.pin);
   options.pairing_code = secret_bytes(secrets.pairing);
+  Dump dumped = {arguments->dump_dir, 0};
   if (arguments->dump_dir) {
     options.dump = dump;
-    options.dump_context = (void*)arguments->dump_dir;
+    options.dump_context = &dumped;
   }
   /* TC_PIV_HARDWARE_GUARD=1 requires the guard, so a build without one
    * refuses to run. */
@@ -378,6 +408,8 @@ static int inspect(const Arguments* arguments)
     example_card_pcsc_reset_on_close(&connection);
   int status = example_piv_inspect_run(
       &options, (TC_APDU_transport){example_card_pcsc_transmit, &connection}, stdout, NULL);
+  if (dumped.failed && !status)
+    status = 1;
   if (!example_card_pcsc_close(&connection)) {
     fputs("Reader cleanup failed\n", stderr);
     status = status ? status : 1;
