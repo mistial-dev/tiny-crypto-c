@@ -29,6 +29,7 @@ static inline TC_TLV_result tc_cms_issuer_serial_check(TC_bytes encoded, TC_byte
   TC_CMS_TRY(tc_pki_tree_field(&fields, 2, tree, &serial));
   if (!tc_pki_end(&fields))
     return TC_TLV_INVALID;
+  TC_CMS_TRY(tc_der_integer_contents(serial.value));
   /* A second GeneralName, or another choice, cannot name the certificate. */
   TC_CMS_TRY(tc_pki_directory_name(general_names.value, profile, limits, tree, &directory));
   if (!directory.data) {

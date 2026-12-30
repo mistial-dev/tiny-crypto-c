@@ -6,6 +6,7 @@
 #include "../../examples/cms_reader.h"
 #include "../../examples/credential_object.h"
 #include "../../examples/credential_workflow.h"
+#include "../../src/cms_binding_internal.h"
 #include "../../src/cms_internal.h"
 #include "../../src/pki_tree_internal.h"
 #include "../../src/source_internal.h"
@@ -2455,6 +2456,52 @@ static MunitResult distribution_points(const MunitParameter params[], void* user
   return MUNIT_OK;
 }
 
+static MunitResult issuer_serial_malformed(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  const TC_bytes leaf = {f->leaf_der, f->leaf_length};
+  tc_x509_prefix cert_prefix;
+  munit_assert_int(tc_x509_prefix_read(leaf, &f->limits, &cert_prefix), ==, TC_TLV_OK);
+  munit_assert_size(cert_prefix.issuer.length, <, 120);
+
+  /* Malformed IssuerSerial.serialNumber INTEGER encodings: empty and
+   * non-minimal leading zero. */
+  static const uint8_t empty_serial[] = {0x02, 0x00};
+  static const uint8_t nonminimal_serial[] = {0x02, 0x02, 0x00, 0x01};
+  const TC_bytes bad_serials[] = {{empty_serial, sizeof empty_serial},
+                                  {nonminimal_serial, sizeof nonminimal_serial}};
+  const TC_TLV_profile profiles[] = {TC_TLV_DER, TC_TLV_BER};
+  uint8_t der[256];
+  for (size_t s = 0; s < sizeof bad_serials / sizeof bad_serials[0]; ++s) {
+    const size_t dir_len = cert_prefix.issuer.length;
+    const size_t gn_len = 2 + dir_len;
+    const size_t body_len = 2 + gn_len + bad_serials[s].length;
+    munit_assert_size(2 + body_len, <=, sizeof der);
+    munit_assert_size(body_len, <, 128);
+    size_t pos = 0;
+    der[pos++] = TC_ASN1_SEQUENCE;
+    der[pos++] = (uint8_t)body_len;
+    der[pos++] = TC_ASN1_SEQUENCE;
+    der[pos++] = (uint8_t)gn_len;
+    der[pos++] = 0xa4;
+    der[pos++] = (uint8_t)dir_len;
+    memcpy(der + pos, cert_prefix.issuer.data, dir_len);
+    pos += dir_len;
+    memcpy(der + pos, bad_serials[s].data, bad_serials[s].length);
+    pos += bad_serials[s].length;
+    for (size_t p = 0; p < sizeof profiles / sizeof profiles[0]; ++p) {
+      size_t work = WORK_BUDGET;
+      const tc_pki_tree_workspace tree = {f->frames, FRAME_CAPACITY, &work};
+      int matched = 1;
+      munit_assert_int(tc_cms_issuer_serial_check((TC_bytes){der, pos}, leaf, profiles[p],
+                                                  &f->limits, &tree, &matched),
+                       ==, TC_TLV_INVALID);
+    }
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* identifiers[] = {"issuer-serial", "key-id", NULL};
@@ -2486,6 +2533,8 @@ int main(int argc, char** argv)
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/distribution-points", distribution_points, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/issuer-serial-malformed", issuer_serial_malformed, path_setup,
+                        path_teardown, MUNIT_TEST_OPTION_NONE, NULL},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
