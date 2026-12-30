@@ -824,7 +824,7 @@ public static class NativeConstants
     /// <summary>No secure messaging session is established. See <c>TC_PIV_SM_IDLE</c>.</summary>
     public const int PivSmIdle = 0;
     /// <summary>Response buffer size in bytes for PIV secure messaging key establishment. See <c>TC_PIV_SM_KEY_RESPONSE_BYTES</c>.</summary>
-    public const int PivSmKeyResponseBytes = 326;
+    public const int PivSmKeyResponseBytes = 327;
     /// <summary>Maximum plaintext command bytes before secure messaging overhead. See <c>TC_PIV_SM_MAX_PLAIN_NC</c>.</summary>
     public const int PivSmMaxPlainNc = 65503;
     /// <summary>Process the response to the outstanding protected command before sending another. See <c>TC_PIV_SM_PENDING</c>.</summary>

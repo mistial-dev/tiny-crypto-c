@@ -821,7 +821,7 @@ pub const PIV_SM_ESTABLISHING: i32 = 1;
 /// No secure messaging session is established.
 pub const PIV_SM_IDLE: i32 = 0;
 /// Response buffer size in bytes for PIV secure messaging key establishment.
-pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 326;
+pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 327;
 /// Maximum plaintext command bytes before secure messaging overhead.
 pub const PIV_SM_MAX_PLAIN_NC: i32 = 65503;
 /// Process the response to the outstanding protected command before sending another.

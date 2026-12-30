@@ -823,7 +823,7 @@ class Native:
     """Key establishment has started and awaits completion."""
     PIV_SM_IDLE = 0
     """No secure messaging session is established."""
-    PIV_SM_KEY_RESPONSE_BYTES = 326
+    PIV_SM_KEY_RESPONSE_BYTES = 327
     """Response buffer size in bytes for PIV secure messaging key establishment."""
     PIV_SM_MAX_PLAIN_NC = 65503
     """Maximum plaintext command bytes before secure messaging overhead."""
