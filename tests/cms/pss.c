@@ -43,6 +43,9 @@ static const uint8_t sha256_set[] = {0x31, 13, 0x30, 11, 6, 9, 0x60, 0x86,
                                      0x48, 1,  0x65, 3,  4, 2, 1};
 static const uint8_t sha256_signer[] = {0x30, 13, 6, 9, 0x60, 0x86, 0x48, 1,
                                         0x65, 3,  4, 2, 1,    5,    0};
+/* The same identifier with its NULL parameters in the BER long length form. */
+static const uint8_t sha256_signer_ber[] = {0x30, 14, 6, 9, 0x60, 0x86, 0x48, 1,
+                                            0x65, 3,  4, 2, 1,    5,    0x81, 0};
 static const uint8_t sha1_set[] = {0x31, 9, 0x30, 7, 6, 5, 0x2b, 0x0e, 3, 2, 0x1a};
 static const uint8_t sha1_signer[] = {0x30, 9, 6, 5, 0x2b, 0x0e, 3, 2, 0x1a, 5, 0};
 static const ContentDigest sha256_content = {
@@ -509,12 +512,18 @@ TC_TEST(pss_protected_parameters)
       0x30, 97, 6,    9,  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,    9,    52, 0x31, 84,
       0x30, 82, 0x30, 13, 6,    9,    0x60, 0x86, 0x48, 1,    0x65, 3,    4,  2,    1,
       5,    0,  0xa1, 65, 6,    9,    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,  1,    10};
-  static const struct {
+  /* Signed attributes are DER even when SignerInfo uses BER (RFC 5652 section
+   * 5.4), so each side is read under its own profile. */
+  const TC_bytes ber = {sha256_signer_ber, sizeof sha256_signer_ber};
+  const struct {
+    TC_bytes digest_algorithm;
     uint8_t mgf_hash, salt_length;
     TC_X509_signature_result expected;
-  } cases[] = {{1, SALT_BYTES, TC_X509_SIGNATURE_VALID},
-               {2, SALT_BYTES, TC_X509_SIGNATURE_INVALID},
-               {1, OTHER_SALT_BYTES, TC_X509_SIGNATURE_INVALID}};
+  } cases[] = {{sha256_content.signer, 1, SALT_BYTES, TC_X509_SIGNATURE_VALID},
+               {sha256_content.signer, 2, SALT_BYTES, TC_X509_SIGNATURE_INVALID},
+               {sha256_content.signer, 1, OTHER_SALT_BYTES, TC_X509_SIGNATURE_INVALID},
+               {ber, 1, SALT_BYTES, TC_X509_SIGNATURE_VALID},
+               {ber, 2, SALT_BYTES, TC_X509_SIGNATURE_INVALID}};
   uint8_t attributes[ATTRIBUTES_BYTES], parameters[sizeof pss_parameters];
   uint8_t encoded[ENCODED_CAPACITY], spki[ENCODED_CAPACITY], signature[RSA_BITS / 8];
   uint8_t digest[CONTENT_DIGEST_BYTES];
@@ -567,7 +576,7 @@ TC_TEST(pss_protected_parameters)
         EVP_DigestSign(signing, signature, &signature_length, attributes, sizeof attributes), ==,
         1);
     const size_t length = encode_signer(
-        encoded, sha256_content.signer, (TC_bytes){attributes, sizeof attributes},
+        encoded, cases[i].digest_algorithm, (TC_bytes){attributes, sizeof attributes},
         (TC_bytes){parameters, sizeof parameters}, (TC_bytes){signature, signature_length});
     munit_assert_int(TC_CMS_signer_info_read((TC_bytes){encoded, length}, &cms_policy, &limits,
                                              (TC_TLV_frames){frames, FRAME_CAPACITY}, &work,

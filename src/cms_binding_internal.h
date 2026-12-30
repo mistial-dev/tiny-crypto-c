@@ -145,7 +145,10 @@ static inline TC_TLV_result tc_cms_algorithm_protection_check(
       !tc_cms_protected_parameters(&digest, signer, resolved, profile) ||
       !tc_pki_equal(signature.oid, signer->signature_algorithm.oid))
     return TC_TLV_OK;
+  /* Attributes are DER under a BER envelope. Resolve both attribute algorithms
+   * under the attribute profile. */
   TC_CMS_signer_info protected_signer = *signer;
+  protected_signer.digest_algorithm = digest;
   protected_signer.signature_algorithm = (TC_DER_algorithm){signature.oid, signature.value};
   tc_cms_signature_algorithm named;
   const TC_TLV_result result = tc_cms_signature_resolve_policy(
