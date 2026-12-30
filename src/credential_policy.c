@@ -30,6 +30,7 @@
 #include "piv_cvc_signer_internal.h"
 #include "piv_identifiers_internal.h"
 #include "credential_text_internal.h"
+#include "twic_profile_internal.h"
 
 /* What one pass over the signer's extensions looks for and found. */
 typedef struct {
@@ -114,16 +115,6 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
   return tc_x509_read(certificate, limits, &parser, out);
 }
 
-static int credential_twic_profile(TC_PIV_card_profile profile)
-{
-#if TC_PIV_HAS_TWIC_SIGNER_OIDS
-  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
-#else
-  (void)profile;
-  return 0;
-#endif
-}
-
 /* For PIV and PIV-I, the same effective policy set must constrain the
  * signer and its PKIX path. The registered sets contain at most two OIDs.
  * CIV defaults to CertiPath id-civContentSigning. Caller initial policies
@@ -133,10 +124,12 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
                                            const TC_X509_path_options* path,
                                            signer_extensions* scan, size_t* work)
 {
-  scan->twic = credential_twic_profile(profile);
-  /* TWIC signers may carry either content-signing OID (TWIC Part 2 section 6),
-   * so their own EKU selects the purpose. */
-  scan->find_purpose = scan->twic || !path->purpose.length;
+  /* The caller's entry point has already accepted the profile. */
+  scan->twic = tc_twic_profile_value(profile);
+  /* A requested purpose is exact. Without one, the signer's own EKU selects
+   * it, so a TWIC signer may carry either content-signing OID (TWIC Part 2 v5
+   * section 6). */
+  scan->find_purpose = !path->purpose.length;
   scan->purpose_oids = purpose_oids;
   const TC_bytes* required = NULL;
   size_t required_count = 0;
@@ -268,7 +261,8 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
 
 #endif
 
-static int credential_profile(TC_PIV_card_profile profile, TC_bytes purpose,
+/* twic is 1 when the calling route accepts TWIC profiles. */
+static int credential_profile(TC_PIV_card_profile profile, int twic, TC_bytes purpose,
                               TC_PIV_oid_profile* oids)
 {
   if (profile == TC_PIV_CARD)
@@ -277,19 +271,19 @@ static int credential_profile(TC_PIV_card_profile profile, TC_bytes purpose,
     *oids = TC_PIV_OIDS_PIVI;
   else if (profile == TC_CIV_CARD)
     *oids = TC_PIV_OIDS_CIV;
-  else if (credential_twic_profile(profile))
+  else if (twic && tc_twic_profile_value(profile))
     *oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
   else
     return 0;
-  return (!purpose.data && !purpose.length) ||
-         tc_piv_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
+  return !purpose.length || tc_piv_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
 }
 
 #if TC_ENABLE_CREDENTIAL
 int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_options* options,
                           TC_PIV_oid_profile* oids)
 {
-  return options && oids && credential_profile(profile, options->certificate.purpose, oids);
+  return options && oids &&
+         credential_profile(profile, TC_ENABLE_TWIC, options->certificate.purpose, oids);
 }
 #endif
 
@@ -354,7 +348,7 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                                  TC_bytes excluded_signer,
 #endif
-                                                 TC_PIV_card_profile profile,
+                                                 TC_PIV_card_profile profile, int twic,
                                                  const TC_X509_time* card_expiration,
                                                  TC_X509_path_options* path,
                                                  const TC_X509_path_workspace* workspace,
@@ -363,8 +357,7 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
   TC_PIV_oid_profile oids;
   if (!path || !workspace || !work)
     return TC_TLV_ARGUMENT;
-  const TC_bytes purpose = path->purpose.length ? path->purpose : (TC_bytes){NULL, 0};
-  if (!credential_profile(profile, purpose, &oids))
+  if (!credential_profile(profile, twic, path->purpose, &oids))
     return TC_TLV_ARGUMENT;
   TC_X509_path_options checked = *path;
   signer_extensions scan = {0};
@@ -387,10 +380,6 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
     status = check_signer_policy(&certificate, card_expiration, &checked, workspace, &scan, work);
   if (status != TC_TLV_OK)
     return status;
-  /* The native TWIC default selects the first alias in the certificate.
-   * An explicit caller purpose remains the exact OID required by the path. */
-  if (purpose.length)
-    checked.purpose = purpose;
   if (parsed)
     *parsed = certificate;
   *path = checked;
@@ -410,7 +399,8 @@ TC_TLV_result tc_piv_apply_content_signer_policy(TC_bytes signer, TC_PIV_card_pr
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                      (TC_bytes){NULL, 0},
 #endif
-                                     profile, card_expiration, path, workspace, work, NULL);
+                                     profile, TC_TWIC_CHUID_SIGNER_PROFILES, card_expiration, path,
+                                     workspace, work, NULL);
 }
 #endif
 
@@ -424,8 +414,8 @@ TC_TLV_result tc_piv_apply_distinct_biometric_signer_policy(TC_bytes signer, TC_
 {
   if (!chuid_signer.data || !chuid_signer.length || !card_expiration)
     return TC_TLV_ARGUMENT;
-  return apply_content_signer_policy(signer, chuid_signer, profile, card_expiration, path,
-                                     workspace, work, NULL);
+  return apply_content_signer_policy(signer, chuid_signer, profile, TC_TWIC_CHUID_SIGNER_PROFILES,
+                                     card_expiration, path, workspace, work, NULL);
 }
 #endif
 
@@ -442,7 +432,8 @@ TC_TLV_result tc_piv_cvc_signer_policy(TC_bytes signer, TC_PIV_card_profile prof
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                      (TC_bytes){NULL, 0},
 #endif
-                                     profile, NULL, path, workspace, work, parsed);
+                                     profile, TC_TWIC_CVC_SIGNER_PROFILES, NULL, path, workspace,
+                                     work, parsed);
 }
 #endif
 #endif

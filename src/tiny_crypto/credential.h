@@ -68,7 +68,11 @@ typedef struct {
  * - card and card_expiration come from the already validated card
  *   certificate. The CHUID expiration date must be on or after the context
  *   time, and it includes the final second of its UTC date.
- * - The signer certificate needs a content-signing EKU for the profile. PIV
+ * - The signer certificate needs a content-signing EKU for the profile. An
+ *   empty context certificate.purpose accepts any the profile registers, so
+ *   TWIC takes id-PIV-content-signing or id-TWIC-content-signing (TWIC Part 2
+ *   v5 section 6). A nonempty purpose is required exactly, so set it to
+ *   id-TWIC-content-signing to require that OID. PIV
  *   requires id-fpki-common-piv-contentSigning. PIV-I always requires an
  *   approved PIV-I content-signing policy and supplies those initial policies
  *   when unspecified. Caller policies narrow the path further. CIV requires

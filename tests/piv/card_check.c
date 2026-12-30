@@ -458,6 +458,25 @@ TC_TEST(card2_contact)
   /* Every entry matches kind 0 with any container. */
   const TC_PIV_check_requirement biometrics[] = {{TC_PIV_CHECK_BIOMETRIC, 0, 0}};
   munit_assert_int(TC_PIV_card_report_accepts(&report, biometrics, 1), ==, 1);
+  /* A requested content-signing purpose is exact under a TWIC profile too.
+   * The card 2 signer carries only id-PIV-content-signing. */
+  static const uint8_t piv_signing[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 7};
+  static const uint8_t twic_signing[] = {0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52, 6, 7};
+  const struct {
+    TC_bytes purpose;
+    TC_credential_status status;
+  } purposes[] = {{{NULL, 0}, TC_CREDENTIAL_VALID},
+                  {{piv_signing, sizeof piv_signing}, TC_CREDENTIAL_VALID},
+                  {{twic_signing, sizeof twic_signing}, TC_CREDENTIAL_INVALID}};
+  for (size_t i = 0; i < sizeof purposes / sizeof *purposes; ++i) {
+    content_trust.options.certificate.purpose = purposes[i].purpose;
+    size_t work = CHECK_WORK;
+    TC_X509_validation_report signer;
+    munit_assert_int(TC_PIV_content_signer_validate(report.chuid.signer, TC_TWIC_NEXGEN_CARD,
+                                                    &content_trust.context, &work, &signer),
+                     ==, purposes[i].status);
+  }
+  content_trust.options.certificate.purpose = (TC_bytes){NULL, 0};
   /* The SP 800-73-4 CHUID profile also accepts an SP 800-73-5 CHUID. */
   TC_PIV_card_check_request earlier = check_request();
   earlier.piv_card_chuid = TC_CHUID_PROFILE_PIV_SP800_73_4;

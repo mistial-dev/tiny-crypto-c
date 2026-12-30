@@ -5,15 +5,24 @@
 #define TC_TWIC_PROFILE_INTERNAL_H_
 #include <tiny_crypto/piv_card.h>
 
+/* 1 when profile names TWIC Legacy or NEXGEN, in every build. It grants no
+ * acceptance. Standalone routes pair it with their own selector. */
+static inline int tc_twic_profile_value(TC_PIV_card_profile profile)
+{
+  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
+}
+
 /* 1 for the TWIC Legacy and NEXGEN card profiles. Builds without TWIC
  * accept neither, so callers fold their TWIC branches away. */
 static inline int tc_twic_card_profile(TC_PIV_card_profile profile)
 {
-#if TC_ENABLE_TWIC
-  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
-#else
-  (void)profile;
-  return 0;
-#endif
+  return TC_ENABLE_TWIC && tc_twic_profile_value(profile);
 }
+
+/* The standalone signer routes that accept TWIC profiles. The composed
+ * validators accept them only with TC_ENABLE_TWIC. CVC signer authentication
+ * takes them under TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION, and CHUID
+ * authentication under TC_ENABLE_TWIC_CERTIFICATE_IDENTITY. */
+#define TC_TWIC_CVC_SIGNER_PROFILES (TC_ENABLE_TWIC || TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION)
+#define TC_TWIC_CHUID_SIGNER_PROFILES (TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY)
 #endif

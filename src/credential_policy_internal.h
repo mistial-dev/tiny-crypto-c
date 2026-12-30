@@ -19,7 +19,8 @@
 
 /* Resolve the card profile. Sets *oids to the OID profile the card accepts:
  * PIV OIDs only for PIV, PIV-I OIDs for PIV-I, CIV OIDs for CIV, or PIV/TWIC
- * OIDs for TWIC Legacy and NEXGEN when TC_ENABLE_TWIC is set. Returns 1 when
+ * OIDs for TWIC Legacy and NEXGEN. The TWIC profiles need TC_ENABLE_TWIC.
+ * Returns 1 when
  * options->certificate.purpose is empty or names a content-signing OID accepted
  * by that profile. Returns 0 for an unknown profile, NULL arguments or any
  * other requested purpose. */
@@ -33,9 +34,9 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
                                         const TC_X509_path_workspace* storage, size_t* work,
                                         TC_X509_certificate* out);
 
-/* Configure policy for a parsed content signer in one extension pass. When
- * policy->purpose is empty, or the card is TWIC, the first content-signing EKU
- * in the signer becomes the purpose. purpose_oids selects the content-signing
+/* Configure policy for a parsed content signer in one extension pass. A
+ * nonempty policy->purpose stays and the path requires that exact EKU. When it
+ * is empty, the first content-signing EKU in the signer becomes the purpose. purpose_oids selects the content-signing
  * OIDs matched. PIV cards require id-fpki-common-piv-contentSigning. PIV-I
  * cards require id-fpki-certpcy-pivi-contentSigning or
  * id-fpki-common-pivi-contentSigning unless policy->initial_policies is already

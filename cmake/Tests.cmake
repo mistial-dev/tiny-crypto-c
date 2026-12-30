@@ -1687,6 +1687,19 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/credential/revocation_policy.c)
   target_compile_definitions(test_credential_revocation_policy PRIVATE
     TC_PKITS_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits")
+  # The composed validators reject TWIC profiles without TC_ENABLE_TWIC, also
+  # when TWIC certificate identity selects the TWIC signer OIDs.
+  get_target_property(tc_no_twic_sources tiny-crypto-c-test-pki-native SOURCES)
+  get_target_property(tc_no_twic_definitions tiny-crypto-c-test-pki-native
+    INTERFACE_COMPILE_DEFINITIONS)
+  list(FILTER tc_no_twic_definitions EXCLUDE REGEX "^TC_(ENABLE_TWIC|ENABLE_TWIC_NEXGEN_KEY_PROOF)=")
+  tc_add_test_library(tiny-crypto-c-test-pki-no-twic ${tc_no_twic_sources})
+  target_compile_definitions(tiny-crypto-c-test-pki-no-twic PUBLIC ${tc_no_twic_definitions}
+    TC_ENABLE_TWIC=0 TC_ENABLE_TWIC_CERTIFICATE_IDENTITY=1)
+  tc_add_c_test(test_credential_twic_disabled tiny-crypto-c-test-pki-no-twic
+    tests/credential/twic_disabled.c)
+  target_compile_definitions(test_credential_twic_disabled PRIVATE
+    TC_PKITS_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits")
   tc_add_c_test(test_credential_security_digest tiny-crypto-c-test-pki-native
     tests/credential/security_digest.c tests/support/card_fixture.c)
   target_compile_definitions(test_credential_security_digest PRIVATE
