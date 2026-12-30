@@ -1244,7 +1244,7 @@ public static class NativeConstants
     /// <summary>Number of borrowed extension values per certificate in the path workspace. See <c>TC_X509_EXTENSION_SUMMARY_VALUES</c>.</summary>
     public const int X509ExtensionSummaryValues = 5;
     /// <summary>Default work budget in units for native signature verification. See <c>TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK</c>.</summary>
-    public const int X509NativeDefaultSignatureWork = 32768;
+    public const int X509NativeDefaultSignatureWork = 33792;
     /// <summary>The OCSP responder reported an internal error. See <c>TC_X509_OCSP_INTERNAL_ERROR</c>.</summary>
     public const int X509OcspInternalError = 2;
     /// <summary>The OCSP responder rejected a malformed request. See <c>TC_X509_OCSP_MALFORMED_REQUEST</c>.</summary>

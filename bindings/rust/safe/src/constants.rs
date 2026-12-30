@@ -1241,7 +1241,7 @@ pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 11;
 /// Number of borrowed extension values per certificate in the path workspace.
 pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
 /// Default work budget in units for native signature verification.
-pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 32768;
+pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 33792;
 /// The OCSP responder reported an internal error.
 pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
 /// The OCSP responder rejected a malformed request.

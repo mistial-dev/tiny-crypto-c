@@ -1243,7 +1243,7 @@ class Native:
     """Number of extension bits tracked per certificate in each path summary mask."""
     X509_EXTENSION_SUMMARY_VALUES = 5
     """Number of borrowed extension values per certificate in the path workspace."""
-    X509_NATIVE_DEFAULT_SIGNATURE_WORK = 32768
+    X509_NATIVE_DEFAULT_SIGNATURE_WORK = 33792
     """Default work budget in units for native signature verification."""
     X509_OCSP_INTERNAL_ERROR = 2
     """The OCSP responder reported an internal error."""
