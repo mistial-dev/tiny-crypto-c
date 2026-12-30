@@ -14,9 +14,11 @@ typedef struct {
 } signer_cursor;
 
 static TC_TLV_result signer_next(void* context, const tc_pki_tree_workspace* tree,
-                                 const TC_X509_workspace* parser, TC_X509_certificate* out)
+                                 const TC_X509_workspace* parser, TC_X509_certificate* out,
+                                 TC_TLV_result* unreadable)
 {
   signer_cursor* cursor = context;
+  (void)unreadable;
   (void)tree;
   (void)parser;
   (void)out;
