@@ -113,6 +113,9 @@ static void trusted_chain(const ExampleCVCRequest* request, X509* root, EVP_PKEY
     MISSING_POLICY,
     WRONG_USAGE,
     TWIC_POLICY,
+    OCSP_EVIDENCE,
+    AGE_BOUND,
+    OTHER_ANCHOR,
     CASES
   };
   for (unsigned test = VALID; test < CASES; ++test) {
@@ -152,16 +155,24 @@ static void trusted_chain(const ExampleCVCRequest* request, X509* root, EVP_PKEY
     crl_policy.key_usage = TC_KEY_USAGE_CRL_SIGN;
     if (test == DIFFERENT_TIME)
       ++crl_policy.at.day;
-    const TC_X509_revocation_options revocation = {&index,
-                                                   NULL,
-                                                   &crl_policy,
-                                                   0,
-                                                   CAPACITY,
-                                                   TC_X509_CRL_COMPLETE_ONLY,
-                                                   TC_X509_CRL_ORDER_NUMBER,
-                                                   {crl_policy.at, 0, 0},
-                                                   {NULL, 0, 0, 0},
-                                                   0};
+    TC_X509_revocation_options revocation = {&index,
+                                             NULL,
+                                             &crl_policy,
+                                             0,
+                                             CAPACITY,
+                                             TC_X509_CRL_COMPLETE_ONLY,
+                                             TC_X509_CRL_ORDER_NUMBER,
+                                             {crl_policy.at, 0, 0},
+                                             {NULL, 0, 0, 0},
+                                             0};
+    /* Evidence and limits the adapter has no place for. */
+    static const TC_bytes response = {NULL, 0};
+    if (test == OCSP_EVIDENCE)
+      revocation.ocsp = (TC_X509_revocation_ocsp){&response, 1, 1, 1};
+    if (test == AGE_BOUND)
+      revocation.time.max_age_seconds = 1;
+    if (test == OTHER_ANCHOR)
+      revocation.anchor_index = 1;
     if (test == WRONG_ANCHOR)
       anchor.trust.public_key = parsed_signer.public_key;
     ExampleCVCCredentialWorkspace workspace;
@@ -184,11 +195,14 @@ static void trusted_chain(const ExampleCVCRequest* request, X509* root, EVP_PKEY
         munit_assert_int(result, ==, TC_CREDENTIAL_UNAVAILABLE);
       else if (test == DIFFERENT_TIME || test == BAD_PURPOSE)
         munit_assert_int(result, ==, TC_CREDENTIAL_ERROR);
+      else if (test >= OCSP_EVIDENCE)
+        munit_assert_int(result, ==, TC_CREDENTIAL_UNSUPPORTED);
       else
         munit_assert_int(result, !=, TC_CREDENTIAL_VALID);
       munit_assert_memory_equal(sizeof out, &out, &saved);
     }
-    if (test != NO_SNAPSHOT && test != DIFFERENT_TIME && test != BAD_PURPOSE) {
+    if (test != NO_SNAPSHOT && test != DIFFERENT_TIME && test != BAD_PURPOSE &&
+        test < OCSP_EVIDENCE) {
       const uint8_t* bytes = (const uint8_t*)&workspace;
       for (size_t i = 0; i < sizeof workspace; ++i)
         munit_assert_uint(bytes[i], ==, 0);

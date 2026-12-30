@@ -351,7 +351,16 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
 {
   enum { SCOPES, SIGNER_PATH, SIGNER_POLICIES, AREA_COUNT };
   TC_validation_options options;
+  TC_CMS_revocation_policy strict = *revocation;
+  strict.require_no_rev_avail_evidence = 1;
+  munit_assert_int(example_validation_options(path, &strict, &options), ==, TC_RESULT_OK);
+  munit_assert_int(options.revocation, ==, TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL);
+  TC_CMS_path_options skewed = *path;
+  skewed.path.clock_skew_seconds = 1;
+  munit_assert_int(example_validation_options(&skewed, revocation, &options), ==,
+                   TC_RESULT_ARGUMENT);
   munit_assert_int(example_validation_options(path, revocation, &options), ==, TC_RESULT_OK);
+  munit_assert_int(options.revocation, ==, TC_VALIDATION_REVOCATION_REQUIRED);
   TC_CMS_path_workspace cms = example_cms_path_workspace(&storage->cms);
   const TC_CMS_credential_workspace workspace = example_cms_credential_workspace(storage, &cms);
   const TC_validation_trust trust = {source, revocation->index};

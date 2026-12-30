@@ -22,7 +22,10 @@ typedef TC_PIV_biometric_validation_request ExampleBiometricRequest;
 typedef TC_PIV_security_data ExampleSecurityData;
 typedef TC_PIV_security_validation_request ExampleSecurityRequest;
 /* Adapt the path/revocation option pair used by focused examples. The
- * generic API requires one evaluation time and signature provider. */
+ * generic API requires one evaluation time and signature provider, and takes
+ * no clock skew. Other values return TC_RESULT_ARGUMENT. Parsing limits and
+ * certificate capacities come from path. out requires CRL evidence, for
+ * noRevAvail certificates too when require_no_rev_avail_evidence is set. */
 TC_result example_validation_options(const TC_CMS_path_options* path,
                                      const TC_CMS_revocation_policy* revocation,
                                      TC_validation_options* out);
@@ -58,7 +61,10 @@ typedef struct {
 /* Authenticate the CVC signer through a held trust snapshot and CRL index,
  * then verify the card/intermediate chain. PIV requires its registered content
  * signing policy and EKU; TWIC keeps the caller's certificate-policy settings.
- * options and revocation use the same evaluation time. Hold all source bytes,
+ * options, revocation->signer_policy and revocation->time use the same
+ * evaluation time. Revocation evidence comes from CRLs alone. OCSP responses,
+ * an age bound, clock skew, a nonzero anchor_index and a source other than
+ * NULL or the snapshot's return UNSUPPORTED. Hold all source bytes,
  * policies and the acquired snapshot stable through the acceptance decision.
  * Inputs, output, work, workspace and provider scratch are disjoint. The arena
  * and EC point scratch share storage across sequential phases. Processing clears
