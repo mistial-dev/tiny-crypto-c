@@ -2484,6 +2484,29 @@ def check_piv_sm(crypto, enabled):
         rejects(RuntimeError, sm.clear)
 
 
+def check_python_examples(library):
+    """Run each Python example against the installed library."""
+    root = CLIENTS.parents[1]
+    environment = {**os.environ, "PYTHONPATH": str(root / "bindings/python")}
+    for example in sorted((root / "examples/python").glob("*.py")):
+        subprocess.run([sys.executable, str(example), str(library)], check=True, env=environment)
+
+
+def check_dotnet_examples(root, scratch, packages, environment, native):
+    """Build and run each .NET example from the scratch copy of the bindings."""
+    examples = scratch / "examples" / "dotnet"
+    shutil.copytree(root / "examples/dotnet", examples, ignore=shutil.ignore_patterns("bin", "obj"))
+    for project in sorted(examples.glob("*/*.csproj")):
+        output = scratch / f"{project.stem}-out"
+        subprocess.run(["dotnet", "restore", str(project), "--source", str(packages)],
+                       cwd=scratch, env=environment, check=True)
+        subprocess.run(["dotnet", "build", str(project), "--no-restore", "--configuration",
+                        "Release", "-p:UseSharedCompilation=false", "--output", str(output)],
+                       cwd=scratch, env=environment, check=True)
+        subprocess.run(["dotnet", str(output / f"{project.stem}.dll"), str(native)],
+                       cwd=scratch, check=True)
+
+
 def check_python_guide(library):
     """Run every Python block of the guide in order, in one namespace."""
     import contextlib
@@ -6448,6 +6471,8 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
             cwd=scratch, check=True,
             env={**os.environ, "TC_VALIDATION_VECTORS": environment["TC_VALIDATION_VECTORS"]},
         )
+        if arguments[1] == "full":
+            check_dotnet_examples(root, scratch, packages, environment, native)
         if dotnet_output is None:
             return
         dotnet_output.mkdir(parents=True, exist_ok=True)
@@ -6548,6 +6573,7 @@ def main():
             check_callback_errors(Crypto(path))
             check_piv_pin_outcomes(Crypto(path))
             check_python_guide(str(path))
+            check_python_examples(path)
         check_scp11_python(path, enabled)
     if args.python_only:
         print(f"Python passed the {args.mode} installed ABI smoke test")

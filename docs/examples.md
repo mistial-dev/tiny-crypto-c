@@ -46,6 +46,22 @@ classes.
 | Encrypt and decrypt with DES-CTR | [des_ctr.cpp](../examples/des_ctr.cpp) | `test_example_des_ctr` |
 | Derive a key with SP 800-108     | [kbkdf.cpp](../examples/kbkdf.cpp)     | `test_example_kbkdf`   |
 
+## Python and .NET programs
+
+Build the [host library](ffi.md) first and pass its absolute path to the program. Each one
+handles failures and releases its session before it exits.
+
+| Task                                | Python                                                    | .NET                                                         |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| Derive a key and protect one record | [protect_record.py](../examples/python/protect_record.py) | [ProtectRecord](../examples/dotnet/ProtectRecord/Program.cs) |
+| Read the CHUID over a card link     | [read_chuid.py](../examples/python/read_chuid.py)         | [ReadChuid](../examples/dotnet/ReadChuid/Program.cs)         |
+
+```sh
+PYTHONPATH=bindings/python python3 examples/python/read_chuid.py \
+  /path/to/libtiny-crypto-c-ffi.so
+dotnet run --project examples/dotnet/ReadChuid -- /path/to/libtiny-crypto-c-ffi.so
+```
+
 ## Installed clients
 
 Build the library once and point each client project at the same install prefix. The
