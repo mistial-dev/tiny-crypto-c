@@ -33,9 +33,9 @@
 #endif
 #if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include <tiny_crypto/x509_ocsp.h>
+#endif
 #if TC_X509_NEEDS_STORE_SNAPSHOT
 #include <tiny_crypto/snapshot.hpp>
-#endif
 #endif
 
 namespace tiny_crypto {
