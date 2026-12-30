@@ -303,8 +303,8 @@ SignedData content type, given as OID contents. Hash the content value bytes wit
 headers, chunk headers and end markers, using the SignerInfo digest algorithm, and reuse each
 distinct digest across signers. The digest can come from the library or an external provider, and
 the comparison needs no hash support in the build. Enable a signed-attribute reader to use
-this check. Rust's `SignedAttributes::check_content_digest` returns `Ok(true)` for a match and
-`Ok(false)` for a mismatch.
+this check. Rust's `SignedAttributes::check_content_digest` returns `Verdict::Pass` for a match and
+`Verdict::Fail` for a mismatch.
 
 Check both the return status and `matched`. `TC_TLV_OK` with `matched == 0` means the content type
 or digest differs. Errors preserve `matched`, and `TC_TLV_LIMIT` is neither a match nor a mismatch.

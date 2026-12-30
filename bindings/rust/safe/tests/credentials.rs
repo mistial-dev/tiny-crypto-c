@@ -117,9 +117,15 @@ fn nexgen_uuid_compares_three_fascn_fields() {
         category: 0,
         association: 0,
     };
-    assert_eq!(NexgenUuid::matches_fascn(&NEXGEN, &fascn), Ok(true));
+    assert_eq!(
+        NexgenUuid::matches_fascn(&NEXGEN, &fascn),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
     fascn.credential = 48795;
-    assert_eq!(NexgenUuid::matches_fascn(&NEXGEN, &fascn), Ok(false));
+    assert_eq!(
+        NexgenUuid::matches_fascn(&NEXGEN, &fascn),
+        Ok(tiny_crypto_rust::Verdict::Fail)
+    );
     fascn.agency = 10_000;
     assert_eq!(
         NexgenUuid::matches_fascn(&NEXGEN, &fascn),

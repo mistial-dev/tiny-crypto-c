@@ -31,6 +31,70 @@ use tiny_crypto_c_sys as sys;
 ))]
 pub type Fascn = [u8; 25];
 
+/// Whether a canceled card list holds a FASC-N.
+///
+/// A listed card is canceled. Under `deny(unused_must_use)`, propagating the
+/// error alone is rejected:
+///
+#[cfg_attr(
+    tc_capability = "twic-ccl-csv-lookup",
+    doc = r#"
+```compile_fail
+#![deny(unused_must_use)]
+# use tiny_crypto_rust::twic_ccl::{contains, CclError};
+fn check(csv: &[u8]) -> Result<(), CclError> {
+    contains(csv, &[0; 25], 1)?;
+    Ok(())
+}
+```
+
+Reading the answer compiles:
+
+```
+#![deny(unused_must_use)]
+# use tiny_crypto_rust::twic_ccl::{contains, CclError};
+fn canceled(csv: &[u8]) -> Result<bool, CclError> {
+    Ok(contains(csv, &[0; 25], 1)?.is_listed())
+}
+```
+"#
+)]
+#[cfg(any(
+    tc_capability = "twic-ccl-csv-lookup",
+    tc_twic_ccl_index,
+    tc_capability = "twic-ccl-snapshot"
+))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "a Listed card is canceled"]
+pub enum Listing {
+    /// The list holds the FASC-N: the card is canceled.
+    Listed,
+    /// The list does not hold the FASC-N.
+    Absent,
+}
+
+#[cfg(any(
+    tc_capability = "twic-ccl-csv-lookup",
+    tc_twic_ccl_index,
+    tc_capability = "twic-ccl-snapshot"
+))]
+impl Listing {
+    /// The answer for a list membership test.
+    pub const fn from_bool(listed: bool) -> Self {
+        if listed {
+            Self::Listed
+        } else {
+            Self::Absent
+        }
+    }
+
+    /// Whether the list holds the FASC-N.
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        matches!(self, Self::Listed)
+    }
+}
+
 /// An operation on the canceled card list failed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -122,7 +186,7 @@ pub fn read_record(line: &[u8]) -> Result<Record, CclError> {
 
 /// Validate the entire CSV and look for one FASC-N.
 #[cfg(tc_capability = "twic-ccl-csv-lookup")]
-pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, CclError> {
+pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<Listing, CclError> {
     let mut listed = 0;
     // SAFETY: Both list and identifier stay immutable while C updates the local match flag.
     ccl_status(unsafe {
@@ -133,7 +197,7 @@ pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, C
             &mut listed,
         )
     })?;
-    Ok(listed != 0)
+    Ok(Listing::from_bool(listed != 0))
 }
 
 /// Trusted publication time and completed retrieval time, as Unix seconds.

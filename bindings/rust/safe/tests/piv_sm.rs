@@ -146,8 +146,8 @@ fn run_transcript(suite: Suite, bits: u16) {
 
     let mut session = establish(&mut storage, &mut work, suite, &point, validated_peer());
     assert_eq!(session.state(), Ok(State::Ready));
-    assert!(session.peer_matches(&cvc));
-    assert!(!session.peer_matches(&cvc[1..]));
+    assert!(session.peer_matches(&cvc).passed());
+    assert!(!session.peer_matches(&cvc[1..]).passed());
     exchange(
         &mut session,
         &mut work,
@@ -189,13 +189,13 @@ fn run_transcript(suite: Suite, bits: u16) {
         .unwrap();
     assert_eq!(plain, b"PIV response");
     assert_eq!(session.state(), Ok(State::Ready));
-    assert!(session.peer_matches(&cvc));
+    assert!(session.peer_matches(&cvc).passed());
     let (_, pending) = session
         .protect(&message, command_frame, &mut cipher, &mut work)
         .unwrap();
     drop(pending);
     assert_eq!(session.state(), Ok(State::Idle));
-    assert!(!session.peer_matches(&cvc));
+    assert!(!session.peer_matches(&cvc).passed());
     drop(session);
 
     let mut session = establish(&mut storage, &mut work, suite, &point, validated_peer());
@@ -221,7 +221,7 @@ fn run_transcript(suite: Suite, bits: u16) {
     ));
     assert_eq!(plaintext, [0x5a; 16]);
     assert_eq!(session.state(), Ok(State::Idle));
-    assert!(!session.peer_matches(&cvc));
+    assert!(!session.peer_matches(&cvc).passed());
 }
 
 #[cfg(tc_piv_sm_authentication)]

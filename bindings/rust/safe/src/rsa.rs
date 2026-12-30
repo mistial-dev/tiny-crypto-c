@@ -260,9 +260,10 @@ pub fn modulus_supported(bits: usize) -> bool {
 /// Leading zeros are ignored. The exponent must be odd and strictly between
 /// 2^16 and 2^256. This checks only the exponent, leaving key validation to
 /// `PrivateKeyComponents::validate`.
-pub fn exponent_in_fips_range(exponent: &[u8]) -> bool {
+pub fn exponent_in_fips_range(exponent: &[u8]) -> crate::Verdict {
     // SAFETY: The native query reads the borrowed bytes only during the call.
-    unsafe { sys::TC_RSA_exponent_in_fips_range(crate::span(exponent)) != 0 }
+    let holds = unsafe { sys::TC_RSA_exponent_in_fips_range(crate::span(exponent)) };
+    crate::Verdict::from_bool(holds != 0)
 }
 
 #[cfg(any(

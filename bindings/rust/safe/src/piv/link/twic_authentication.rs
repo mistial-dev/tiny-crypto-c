@@ -14,7 +14,7 @@ use crate::{
         },
         objects::{ChuidProfile, ContainerEncoding},
     },
-    twic_ccl::{CclError, Fascn, Freshness, Publication, Snapshot},
+    twic_ccl::{CclError, Fascn, Freshness, Listing, Publication, Snapshot},
     x509::{
         read_certificate,
         trust::{Context, Rejection},
@@ -64,8 +64,8 @@ impl Cancellation<'_, '_, '_, '_> {
             .check(self.snapshot.publication())
             .map_err(AuthenticationError::Cancellation)?;
         match self.snapshot.contains(fascn, self.max_reads) {
-            Ok(false) => Ok(()),
-            Ok(true) => Err(AuthenticationError::Cancelled),
+            Ok(Listing::Absent) => Ok(()),
+            Ok(Listing::Listed) => Err(AuthenticationError::Cancelled),
             Err(error) => Err(AuthenticationError::Cancellation(error)),
         }
     }

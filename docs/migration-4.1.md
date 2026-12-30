@@ -207,6 +207,12 @@ Here `card.transmit_into` is your function returning `Option<usize>`. `peer_matc
 with `?`. `twic_ccl` store `acquire` returns `Ok(None)` before the first publication, and `publish`
 takes `&mut self`. SCP11 `Authorize` callbacks must be `Send`.
 
+These security answers are a `parse::Verdict` in place of `bool`: name matching and constraints,
+`x509_checks::valid_at`, `check_content_digest`, `matches_fascn`, `Identifiers::matches`,
+`check_expiration`, LDS group checks, `rsa_exponent_in_fips_range` and `FreshnessPolicy::is_fresh`.
+Call `passed()` or match on the value. `twic_ccl` lookups return `Listing`, where `Listed` means the
+card is canceled.
+
 `cms::SignedData` gained `encoding`, so add the field where you build or destructure one.
 `check_digest_algorithm` applies that framing and rejects a BER `digestAlgorithms` in data read as
 DER. Read such input with the BER encoding. For a SET you hold on its own, call
@@ -259,7 +265,11 @@ Use `open_short_tag_in_place` or `open_short_tag_into` when your protocol fixes 
 
 ### Security answers are a `Verdict`
 
-`valid_at`, `is_within` and the name comparison and constraint checks return `Verdict`.
+`valid_at`, `is_within`, `constant_time_eq`, `rsa::exponent_in_fips_range`, the name comparison and
+constraint checks, `check_content_digest`, `matches_fascn`, `matches_chuid`, `check_expiration`,
+`card_report::Report::accepts` and both `peer_matches` return `Verdict`. `lds::check_group_hash` and
+`SecurityObject::check_group` return `Option<Verdict>`. The `twic_ccl` `contains` lookups return
+`Listing`, where `Listed` means the card is canceled.
 
 ```rust
 // 4.0
@@ -270,6 +280,18 @@ if certificate.valid_at(now)? {
 // 4.1
 if certificate.valid_at(now)?.passed() {
     accept();
+}
+```
+
+```rust
+// 4.0
+if list.contains(&fascn, 16)? {
+    reject();
+}
+
+// 4.1
+if list.contains(&fascn, 16)?.is_listed() {
+    reject();
 }
 ```
 

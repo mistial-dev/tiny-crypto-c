@@ -4,12 +4,12 @@
 fn constant_time_byte_equality() {
     use tiny_crypto_rust::constant_time_eq;
 
-    assert!(constant_time_eq(b"", b""));
-    assert!(constant_time_eq(b"tag", b"tag"));
-    assert!(!constant_time_eq(b"tag", b"Tag"));
-    assert!(!constant_time_eq(b"tag", b"taG"));
-    assert!(!constant_time_eq(b"tag", b"tag\0"));
-    assert!(!constant_time_eq(b"tag\0", b"tag"));
+    assert!(constant_time_eq(b"", b"").passed());
+    assert!(constant_time_eq(b"tag", b"tag").passed());
+    assert!(!constant_time_eq(b"tag", b"Tag").passed());
+    assert!(!constant_time_eq(b"tag", b"taG").passed());
+    assert!(!constant_time_eq(b"tag", b"tag\0").passed());
+    assert!(!constant_time_eq(b"tag\0", b"tag").passed());
 }
 
 #[allow(dead_code)]

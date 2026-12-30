@@ -19,11 +19,11 @@
 
 use super::{
     ffi::{self, constants},
-    parse::{buffer, check, layout_enum, narrow, span, Layout, BAD_LAYOUT},
+    parse::{buffer, check, layout_enum, narrow, span, verdict, Layout, BAD_LAYOUT},
     validation::UtcTime,
 };
 pub use super::{
-    parse::{ContainerEncoding, Error},
+    parse::{ContainerEncoding, Error, Verdict},
     validation::CardProfile,
 };
 use core::num::NonZeroU8;
@@ -432,8 +432,8 @@ pub struct ExpirationDate {
 
 impl ExpirationDate {
     /// Compare with eight authenticated CHUID date bytes (YYYYMMDD).
-    /// Returns false on mismatch or after the last UTC second of this date.
-    pub fn check_expiration(self, chuid_date: &[u8; 8], at: UtcTime) -> Result<bool, Error> {
+    /// Returns [`Verdict::Fail`] on mismatch or after the last UTC second of this date.
+    pub fn check_expiration(self, chuid_date: &[u8; 8], at: UtcTime) -> Result<Verdict, Error> {
         // Keep each component in its decimal field. Native code checks the calendar.
         if self.month > 99 || self.day > 99 {
             return Err(Error(ffi::TC_FFI_INVALID));
@@ -451,11 +451,7 @@ impl ExpirationDate {
                 &mut valid,
             )
         })?;
-        match valid {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(BAD_LAYOUT),
-        }
+        verdict(valid as usize)
     }
 }
 

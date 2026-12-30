@@ -362,7 +362,7 @@ dates `DDMMMYYYY`. After authenticating the Security Object and signed CHUID,
 evaluation times through the end of that day in UTC. The check is available with PIV objects
 or with a printed reader, a CHUID reader and X.509 time comparison together. In safe Rust,
 `PrintedInformation::check_expiration` takes the authenticated eight-byte date and a `UtcTime`.
-A mismatch or expired date returns `Ok(false)`. A malformed date returns an error.
+A mismatch or expired date returns `Verdict::Fail`. A malformed date returns an error.
 
 `TC_PIV_fingerprint_read` validates an INCITS 378-2004 minutiae record against the PIV card profile:
 the fixed header, two finger views, minutiae, dimensions, resolution, quality values and the

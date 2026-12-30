@@ -3,7 +3,8 @@
 
 #[path = "../../bindings/rust/host.rs"]
 pub mod host;
-use host::parse::{buffer, span};
+use host::parse::{buffer, span, Verdict};
+use host::twic_ccl::Listing;
 use host::*;
 
 mod crl_prepare_clients;
@@ -1635,10 +1636,7 @@ fn check_mac_stream(
             assert_eq!(storage, before);
             assert_eq!(output, [0xa5; 65]);
             assert_eq!(kmac_final(policy, output.as_mut_ptr(), len), TC_FFI_OK);
-            assert_eq!(
-                kmac_final(policy, output.as_mut_ptr(), len),
-                TC_FFI_STATE
-            );
+            assert_eq!(kmac_final(policy, output.as_mut_ptr(), len), TC_FFI_STATE);
         } else {
             assert_eq!(
                 kmac_final(TC_FFI_MAC_DEFAULT, output.as_mut_ptr(), 8),
@@ -3259,11 +3257,14 @@ fn check_twic_uuid(enabled: bool) {
         association: 0,
     };
     let mut encoded = fields.encode().unwrap();
-    assert_eq!(NexgenUuid::matches_fascn(&uuid, &encoded), Ok(true));
+    assert_eq!(
+        NexgenUuid::matches_fascn(&uuid, &encoded),
+        Ok(Verdict::Pass)
+    );
     fields.credential += 1;
     assert_eq!(
         NexgenUuid::matches_fascn(&uuid, &fields.encode().unwrap()),
-        Ok(false)
+        Ok(Verdict::Fail)
     );
     let mut corrupt = uuid;
     corrupt[7] ^= 1;
@@ -3466,15 +3467,21 @@ fn check_lds(full: bool) {
     assert_eq!(parsed.groups, 0x8001);
     assert_eq!(parsed.hashes, &der[18..]);
     assert_eq!(lds::hash(&der, 1, &mut limits), Ok(Some(&der[27..59])));
-    assert_eq!(lds::check(&der, 1, &[b"abc"], &mut limits), Ok(Some(true)));
+    assert_eq!(
+        lds::check(&der, 1, &[b"abc"], &mut limits),
+        Ok(Some(Verdict::Pass))
+    );
     assert_eq!(parsed.hash(1, &mut limits), Ok(Some(&der[27..59])));
     assert_eq!(parsed.hash(2, &mut limits), Ok(None));
-    assert_eq!(parsed.check(1, &[b"a", b"bc"], &mut limits), Ok(Some(true)));
+    assert_eq!(
+        parsed.check(1, &[b"a", b"bc"], &mut limits),
+        Ok(Some(Verdict::Pass))
+    );
     assert_eq!(
         parsed.check(1, &[b"bc", b"a"], &mut limits),
-        Ok(Some(false))
+        Ok(Some(Verdict::Fail))
     );
-    assert_eq!(parsed.check(16, &[], &mut limits), Ok(Some(true)));
+    assert_eq!(parsed.check(16, &[], &mut limits), Ok(Some(Verdict::Pass)));
     assert_eq!(parsed.check(2, &[], &mut limits), Ok(None));
     assert_eq!(
         parsed.hash(17, &mut limits),
@@ -4290,7 +4297,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             chuid.card_uuid.try_into().unwrap(),
             fascn.try_into().unwrap(),
         ),
-        Ok(true)
+        Ok(Verdict::Pass)
     );
     let evidence = |response| {
         Some(OcspEvidence {
@@ -5085,11 +5092,11 @@ fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
             attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut {
                 limits.work
             }),
-            Ok(true)
+            Ok(Verdict::Pass)
         );
         assert_eq!(
             attrs.check_content_digest(&[42, 3], algorithm, digest, &mut { limits.work }),
-            Ok(false)
+            Ok(Verdict::Fail)
         );
         assert_eq!(
             attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut 0),
@@ -5105,7 +5112,7 @@ fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
             attrs.check_content_digest(envelope.content_type, algorithm, &[0; 32], &mut {
                 limits.work
             }),
-            Ok(false)
+            Ok(Verdict::Fail)
         );
         assert!(output[32..].iter().all(|&byte| byte == 0xa5));
     }
@@ -5447,8 +5454,8 @@ fn check_ccl_import(full: bool) {
     image.fill(0);
     for index in [memory, source] {
         assert_eq!(index.contains(&first, 1), Err(Error(TC_FFI_LIMIT)));
-        assert_eq!(index.contains(&first, 2), Ok(true));
-        assert_eq!(index.contains(&[0; 25], 2), Ok(false));
+        assert_eq!(index.contains(&first, 2), Ok(Listing::Listed));
+        assert_eq!(index.contains(&[0; 25], 2), Ok(Listing::Absent));
     }
 
     assert_eq!(Store::size(0, 2), None);
@@ -5477,7 +5484,7 @@ fn check_ccl_import(full: bool) {
     assert_eq!(other.slot(), old.slot());
     assert_eq!(old.revision(), 1);
     assert_eq!(old.metadata(), initial);
-    assert_eq!(old.contains(&first, 2), Ok(true));
+    assert_eq!(old.contains(&first, 2), Ok(Listing::Listed));
     drop(store.prepare(1, &second, update).unwrap());
     assert_eq!(
         store.prepare(1, &second, update).unwrap().publish(0),
@@ -5508,8 +5515,8 @@ fn check_ccl_import(full: bool) {
     assert_eq!(current.slot(), 1);
     assert_eq!(current.revision(), 2);
     assert_eq!(current.metadata(), update);
-    assert_eq!(current.contains(&first, 1), Ok(false));
-    assert_eq!(current.contains(&second, 1), Ok(true));
+    assert_eq!(current.contains(&first, 1), Ok(Listing::Absent));
+    assert_eq!(current.contains(&second, 1), Ok(Listing::Listed));
 }
 
 fn check_twic_ccl(full: bool) {
@@ -5531,18 +5538,18 @@ fn check_twic_ccl(full: bool) {
         assert_eq!(policy.is_fresh(metadata), Err(Error(TC_FFI_UNSUPPORTED)));
         return;
     }
-    assert_eq!(contains(row, &key, 1), Ok(true));
-    assert_eq!(contains(row, &[1; 25], usize::MAX), Ok(false));
+    assert_eq!(contains(row, &key, 1), Ok(Listing::Listed));
+    assert_eq!(contains(row, &[1; 25], usize::MAX), Ok(Listing::Absent));
     assert_eq!(contains(row, &key, 0), Err(Error(TC_FFI_LIMIT)));
     assert_eq!(contains(&[], &key, 1), Err(Error(TC_FFI_INVALID)));
     let bad = [row.as_slice(), b"partial"].concat();
     assert_eq!(contains(&bad, &key, 2), Err(Error(TC_FFI_INVALID)));
-    assert_eq!(policy.is_fresh(metadata), Ok(true));
+    assert_eq!(policy.is_fresh(metadata), Ok(Verdict::Pass));
     policy.minimum_publication += 1;
-    assert_eq!(policy.is_fresh(metadata), Ok(false));
+    assert_eq!(policy.is_fresh(metadata), Ok(Verdict::Fail));
     policy.minimum_publication = 0;
     policy.now += 1 << 32;
-    assert_eq!(policy.is_fresh(metadata), Ok(false));
+    assert_eq!(policy.is_fresh(metadata), Ok(Verdict::Fail));
     policy.now = 10;
     assert_eq!(policy.is_fresh(metadata), Err(Error(TC_FFI_INVALID)));
 

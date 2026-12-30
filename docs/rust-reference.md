@@ -199,6 +199,14 @@ Return `hardware::Declined::Unsupported` only when every buffer is unchanged.
 | `ec`                           | `p256-ecdsa-verify-prehashed`, `p384-keygen`                                                                                      |
 | `rsa`                          | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-raw-private`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256` |
 
+### Security answers
+
+A yes-or-no security check returns `Verdict` inside its `Result`, and an LDS group check returns
+`Option<Verdict>`. `?` reports only that the check ran, so call `passed()` or match on `Pass` and
+`Fail`. TWIC canceled card list lookups return `twic_ccl::Listing`, where `Listed` means the card is
+canceled and `Absent` means the list lacks the FASC-N. The compiler warns when either answer is
+dropped.
+
 ### Hashes and checksums
 
 Hash a whole message with `digest` or update the hash as bytes arrive. The
@@ -213,7 +221,7 @@ Use each mode's `TagLength::FULL` for a 16-byte tag, or
 `TagLength::try_from(bytes)` to validate a protocol's configured length.
 GCM, CCM, and EAX tag equality scans tag contents in constant time for
 public lengths. For raw bytes, use `constant_time_eq` when comparing an
-authentication value directly. Use the operation's verifier or open method
+authentication value directly. It returns a `Verdict`. Use the operation's verifier or open method
 when checking an incoming tag against a message.
 
 **GCM.** Choose each operation by AES key width. In a selector manifest,
@@ -597,7 +605,7 @@ The work budget covers the supplied RNG-attempt limit for each factor.
 Use `validation_work` and `validate_workspace_words` to size it.
 The same selector exposes `rsa::exponent_in_fips_range` for a separate check of
 the big-endian public exponent. It ignores leading zeros and accepts odd values
-strictly between 2^16 and 2^256. Full key validation still requires the
+strictly between 2^16 and 2^256, and returns a `Verdict`. Full key validation still requires the
 component and primality checks.
 
 Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
@@ -1132,7 +1140,7 @@ Use `cms-attributes-der` or `cms-attributes-ber-definite` to check a signer's
 `signedAttrs` with `cms::read_signed_attributes`. Select the CMS, PIV, or
 PIV and TWIC OID policy explicitly. Use `SignedAttributes::check_content_digest`
 to compare the envelope's content type and the computed digest. Require
-`Ok(true)` before accepting the match. Verify both
+`Verdict::Pass` before accepting the match. Verify both
 slices in `signature_input` in order, and establish signer trust separately.
 
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or

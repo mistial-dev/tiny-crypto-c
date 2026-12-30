@@ -48,7 +48,7 @@ pub(crate) fn finish_verify(
 ) -> Result<(), crate::Error> {
     let result = match computed.get(..tag.len()) {
         Some(prefix) if lengths.contains(&tag.len()) => {
-            if crate::constant_time_eq(prefix, tag) {
+            if crate::constant_time_eq(prefix, tag).passed() {
                 Ok(())
             } else {
                 Err(crate::Error::Invalid)

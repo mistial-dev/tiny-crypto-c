@@ -119,12 +119,16 @@ impl<'a> Index<'a> {
     }
 
     /// Search for a key, making at most `max_reads` backing-store reads.
-    pub fn contains(&mut self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
+    pub fn contains(
+        &mut self,
+        fascn: &Fascn,
+        max_reads: usize,
+    ) -> Result<super::Listing, CclError> {
         let mut listed = 0;
         // SAFETY: The query retains its source borrow and writes only to the local flag.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_index_contains(&self.native, span(fascn), max_reads, &mut listed)
         })?;
-        Ok(listed != 0)
+        Ok(super::Listing::from_bool(listed != 0))
     }
 }

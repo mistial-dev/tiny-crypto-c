@@ -81,14 +81,16 @@ fn card_identifiers_borrow_the_san_and_charge_work() {
             &CARD_GUID,
             &mut tiny_crypto_rust::WorkBudget::new(500)
         )
-        .unwrap());
+        .unwrap()
+        .passed());
     assert!(!san
         .matches_chuid(
             &[0; 25],
             &[0; 16],
             &mut tiny_crypto_rust::WorkBudget::new(500)
         )
-        .unwrap());
+        .unwrap()
+        .passed());
     assert_eq!(
         san.matches_chuid(
             &[0; 25],
@@ -134,14 +136,16 @@ fn piv_authentication_requires_the_authenticated_card_guid() {
             &CARD_GUID,
             &mut tiny_crypto_rust::WorkBudget::new(500)
         )
-        .unwrap());
+        .unwrap()
+        .passed());
     assert!(!san
         .matches_chuid(
             &[0; 25],
             &CARD_GUID,
             &mut tiny_crypto_rust::WorkBudget::new(500)
         )
-        .unwrap());
+        .unwrap()
+        .passed());
 }
 
 #[cfg(tc_capability = "twic-certificate-profile")]
@@ -185,14 +189,16 @@ fn twic_reader_accepts_either_registered_fascn_without_a_uuid() {
                     &CARD_GUID,
                     &mut tiny_crypto_rust::WorkBudget::new(500)
                 )
-                .unwrap());
+                .unwrap()
+                .passed());
             assert!(!san
                 .matches_chuid(
                     &[0; 25],
                     &CARD_GUID,
                     &mut tiny_crypto_rust::WorkBudget::new(500)
                 )
-                .unwrap());
+                .unwrap()
+                .passed());
         }
     }
 }

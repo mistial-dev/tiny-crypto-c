@@ -318,14 +318,14 @@ fn external_digest_binds_content_type_and_message() {
     );
     assert_eq!(
         attrs.check_content_digest(DATA_OID, Sha256, &expected, &mut work),
-        Ok(true)
+        Ok(tiny_crypto_rust::Verdict::Pass)
     );
     assert_eq!(
         attrs.check_content_digest(&[0x2a], Sha256, &expected, &mut work),
-        Ok(false)
+        Ok(tiny_crypto_rust::Verdict::Fail)
     );
     assert_eq!(
         attrs.check_content_digest(DATA_OID, Sha256, &[0; 32], &mut work),
-        Ok(false)
+        Ok(tiny_crypto_rust::Verdict::Fail)
     );
 }

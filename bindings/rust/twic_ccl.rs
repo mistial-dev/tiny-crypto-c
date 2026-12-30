@@ -4,7 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
-pub use super::parse::Error;
+pub use super::parse::{Error, Verdict};
 use super::{
     ffi,
     parse::{callback_status, check, span, workspace, Storage},
@@ -15,14 +15,52 @@ const KEY_BYTES: usize = ffi::TC_FFI_FASCN_BYTES as usize;
 /// Binary identifier from a TWIC card.
 pub type Fascn = [u8; KEY_BYTES];
 
+/// Whether a canceled card list holds a FASC-N. A listed card is canceled.
+/// Under `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_host::twic_ccl::{contains, Error};
+/// fn check(csv: &[u8]) -> Result<(), Error> {
+///     contains(csv, &[0; 25], 1)?;
+///     Ok(())
+/// }
+/// # fn main() {}
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "a Listed card is canceled"]
+pub enum Listing {
+    /// The list holds the FASC-N: the card is canceled.
+    Listed,
+    /// The list does not hold the FASC-N.
+    Absent,
+}
+
+impl Listing {
+    /// The answer for a list membership test.
+    pub const fn from_bool(listed: bool) -> Self {
+        if listed {
+            Self::Listed
+        } else {
+            Self::Absent
+        }
+    }
+
+    /// Whether the list holds the FASC-N.
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        matches!(self, Self::Listed)
+    }
+}
+
 /// Scan all rows for a binary FASC-N. Absence applies only to this CSV input.
-pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, Error> {
+pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<Listing, Error> {
     let mut listed = 0;
     // SAFETY: The input slices outlive the synchronous scan and the result is separate.
     let status =
         unsafe { ffi::TC_FFI_twic_ccl_contains(span(csv), span(fascn), max_records, &mut listed) };
     match status {
-        ffi::TC_FFI_OK => Ok(listed != 0),
+        ffi::TC_FFI_OK => Ok(Listing::from_bool(listed != 0)),
         other => Err(Error(other)),
     }
 }
@@ -48,8 +86,8 @@ pub struct FreshnessPolicy {
 }
 
 impl FreshnessPolicy {
-    /// Return false only for a stale publication. Invalid timestamps return an error.
-    pub fn is_fresh(&self, metadata: Metadata) -> Result<bool, Error> {
+    /// Return [`Verdict::Fail`] only for a stale publication. Invalid timestamps return an error.
+    pub fn is_fresh(&self, metadata: Metadata) -> Result<Verdict, Error> {
         // SAFETY: Only integer values cross the ABI boundary.
         let status = unsafe {
             ffi::TC_FFI_twic_ccl_check_freshness(
@@ -61,8 +99,8 @@ impl FreshnessPolicy {
             )
         };
         match status {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_STALE => Ok(false),
+            ffi::TC_FFI_OK => Ok(Verdict::Pass),
+            ffi::TC_FFI_STALE => Ok(Verdict::Fail),
             other => Err(Error(other)),
         }
     }
@@ -309,13 +347,13 @@ impl Index {
     }
 
     /// Search using at most max_reads key reads.
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, Error> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<Listing, Error> {
         let mut listed = 0;
         // SAFETY: Both inputs remain live and separate from the output.
         check(unsafe {
             ffi::TC_FFI_twic_ccl_index_contains(&self.0.native, span(fascn), max_reads, &mut listed)
         })?;
-        Ok(listed != 0)
+        Ok(Listing::from_bool(listed != 0))
     }
 }
 
@@ -452,7 +490,7 @@ impl Reader<'_> {
     }
 
     /// A replacement makes further lookups return TC_FFI_STALE.
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, Error> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<Listing, Error> {
         let mut listed = 0;
         // SAFETY: This lease pins the slot and the output is disjoint.
         check(unsafe {
@@ -464,7 +502,7 @@ impl Reader<'_> {
                 &mut listed,
             )
         })?;
-        Ok(listed != 0)
+        Ok(Listing::from_bool(listed != 0))
     }
 }
 

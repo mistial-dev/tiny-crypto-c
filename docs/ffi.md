@@ -2327,9 +2327,9 @@ prefix. Errors preserve the ABI status in `tlv::Error`.
 
 For [TWIC list checks](../bindings/rust/twic_ccl.rs), verify the ABI
 version and call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
-and a `&[u8; 25]` identifier. Use `FreshnessPolicy::is_fresh` with trusted
-`Metadata`. Both return `Result<bool, twic_ccl::Error>` and preserve native
-error codes. A stale publication returns `Ok(false)`.
+and a `&[u8; 25]` identifier. It returns a `twic_ccl::Listing`, where `Listed` means the card is
+canceled. Use `FreshnessPolicy::is_fresh` with trusted `Metadata`, which returns
+`parse::Verdict::Fail` for a stale publication. Errors preserve native error codes.
 
 Run `python3 tests/bindings/generate_rust_ffi.py` with Clang to regenerate the module
 and the link probe. `python3 tests/test_binding_parity.py` checks both files.

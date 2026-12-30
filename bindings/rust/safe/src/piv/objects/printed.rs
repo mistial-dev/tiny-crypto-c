@@ -65,13 +65,13 @@ fn optional_text(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&str>, Err
 
 impl<'a> PrintedInformation<'a> {
     /// Match an authenticated CHUID date (YYYYMMDD) and check the last valid UTC second.
-    /// A well-formed date mismatch or expired card returns `Ok(false)`.
+    /// A well-formed date mismatch or expired card returns [`crate::Verdict::Fail`].
     #[cfg(all(tc_piv_chuid, tc_capability = "x509-time-compare"))]
     pub fn check_expiration(
         &self,
         chuid_date: &[u8; 8],
         at: crate::x509::UtcTime,
-    ) -> Result<bool, Error> {
+    ) -> Result<crate::Verdict, Error> {
         // SAFETY: the unused spans are null and empty. Only the calendar date is read.
         let mut raw: ffi::TC_PIV_printed = unsafe { core::mem::zeroed() };
         raw.expiration.year = self.expiration.year.into();
@@ -82,7 +82,7 @@ impl<'a> PrintedInformation<'a> {
         read_status(unsafe {
             ffi::TC_PIV_printed_expiration_check(&raw, span(chuid_date), &at.native(), &mut valid)
         })?;
-        Ok(valid == 1)
+        Ok(crate::Verdict::from_bool(valid == 1))
     }
 
     /// Check the field order, text and calendar date and borrow the original values.

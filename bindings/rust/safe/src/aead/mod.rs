@@ -82,7 +82,7 @@ macro_rules! define_tag_length {
 
         impl PartialEq for Tag {
             fn eq(&self, other: &Self) -> bool {
-                crate::constant_time_eq(self.as_bytes(), other.as_bytes())
+                crate::constant_time_eq(self.as_bytes(), other.as_bytes()).passed()
             }
         }
 

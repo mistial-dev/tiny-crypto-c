@@ -271,7 +271,7 @@ fn inner_rejection_allows_retry_and_outer_failures_end_session() {
                         discovery.establish(Some(PAIRING_CODE)),
                         Err(CardError::Refused)
                     );
-                    assert!(!protected.peer_matches(&fixture.certificate));
+                    assert!(!protected.peer_matches(&fixture.certificate).passed());
                     Ok(())
                 },
             );

@@ -394,12 +394,12 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     }
 
     /// Check that the live session authenticated this exact CVC.
-    #[must_use]
-    pub fn peer_matches(&self, certificate: &[u8]) -> bool {
+    pub fn peer_matches(&self, certificate: &[u8]) -> crate::Verdict {
         // SAFETY: The secure binding keeps the peer live for the certificate comparison.
-        unsafe {
-            sys::TC_PIV_link_sm_peer_matches(self.link.workspace.0.as_ptr(), span(certificate)) != 0
-        }
+        let matched = unsafe {
+            sys::TC_PIV_link_sm_peer_matches(self.link.workspace.0.as_ptr(), span(certificate))
+        };
+        crate::Verdict::from_bool(matched != 0)
     }
 }
 

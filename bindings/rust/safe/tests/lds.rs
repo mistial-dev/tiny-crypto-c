@@ -172,8 +172,14 @@ fn openssl_digest_case(oid: &[u8], hex: &str) {
         )
     };
     let parts = |last| [lds::DataPart::new(b"a"), lds::DataPart::new(last)];
-    assert_eq!(check(&input, 16, &parts(b"bc")), Ok(Some(true)));
-    assert_eq!(check(&input, 1, &parts(b"bd")), Ok(Some(false)));
+    assert_eq!(
+        check(&input, 16, &parts(b"bc")),
+        Ok(Some(tiny_crypto_rust::Verdict::Pass))
+    );
+    assert_eq!(
+        check(&input, 1, &parts(b"bd")),
+        Ok(Some(tiny_crypto_rust::Verdict::Fail))
+    );
     assert_eq!(check(&input, 2, &parts(b"bc")), Ok(None));
     let group = lds::GroupNumber::new(1).unwrap();
     assert_eq!(

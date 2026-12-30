@@ -43,6 +43,50 @@ pub(crate) fn field(input: &[u8], offset: usize, count: usize) -> Option<&[u8]> 
     input.get(offset..)?.get(..count)
 }
 
+/// The answer to a yes-or-no security check.
+///
+/// An `Ok` result only reports that the check ran, so read the verdict. Under
+/// `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_host::asymmetric::{rsa_exponent_in_fips_range, Error};
+/// fn main() -> Result<(), Error> {
+///     rsa_exponent_in_fips_range(&[3])?;
+///     Ok(())
+/// }
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "the check ran and may still have answered Fail"]
+pub enum Verdict {
+    /// The checked property holds.
+    Pass,
+    /// The checked property does not hold.
+    Fail,
+}
+
+impl Verdict {
+    /// The verdict for a checked property.
+    pub const fn from_bool(holds: bool) -> Self {
+        if holds {
+            Self::Pass
+        } else {
+            Self::Fail
+        }
+    }
+
+    /// Whether the checked property holds.
+    #[must_use]
+    pub const fn passed(self) -> bool {
+        matches!(self, Self::Pass)
+    }
+}
+
+/// Decode a native 0 or 1 answer.
+pub(crate) fn verdict(value: usize) -> Result<Verdict, Error> {
+    flag(value).map(Verdict::from_bool)
+}
+
 /// Native ABI result code shared by every host module. The value is one of the
 /// `TC_FFI_*` status constants.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

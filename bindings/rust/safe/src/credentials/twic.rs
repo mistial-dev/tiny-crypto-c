@@ -78,7 +78,10 @@ impl NexgenUuid {
 
     /// Compare the three identifier fields shared by a NEXGEN UUID and a FASC-N.
     #[cfg(tc_capability = "twic-uuid-match")]
-    pub fn matches_fascn(encoded: &[u8; 16], fascn: &super::fascn::Fascn) -> Result<bool, Error> {
+    pub fn matches_fascn(
+        encoded: &[u8; 16],
+        fascn: &super::fascn::Fascn,
+    ) -> Result<crate::Verdict, Error> {
         let mut matched = 0;
         // SAFETY: The checker leaves both identifiers untouched and writes a boolean result.
         unsafe {
@@ -88,7 +91,7 @@ impl NexgenUuid {
                 &mut matched,
             ))?;
         }
-        Ok(matched != 0)
+        Ok(crate::Verdict::from_bool(matched != 0))
     }
 }
 

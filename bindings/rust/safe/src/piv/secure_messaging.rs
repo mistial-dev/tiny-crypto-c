@@ -416,12 +416,12 @@ impl<'s> Session<'s> {
     }
 
     /// Compare a candidate CVC against the exact certificate bound to this session.
-    #[must_use]
-    pub fn peer_matches(&self, certificate: &[u8]) -> bool {
+    pub fn peer_matches(&self, certificate: &[u8]) -> crate::Verdict {
         // SAFETY: both inputs remain live for the call.
-        unsafe {
-            ffi::TC_PIV_SM_peer_matches(self.lease.storage.state.as_ptr(), span(certificate)) != 0
-        }
+        let matched = unsafe {
+            ffi::TC_PIV_SM_peer_matches(self.lease.storage.state.as_ptr(), span(certificate))
+        };
+        crate::Verdict::from_bool(matched != 0)
     }
 
     /// Encrypt and authenticate a framed command, then await its response.

@@ -84,7 +84,11 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - Safe Rust keys borrow their bytes, so constructors such as `Aes128::new` take `&[u8; N]`. GCM,
   CCM and EAX open calls take the expected `TagLength`, and short tags need the `_short_tag` forms
   (NIST SP 800-38D section 5.2.1.2).
-- Safe Rust yes-or-no checks return `Verdict`, and path, CRL and OCSP results are `must_use`.
+- Safe Rust and Rust host yes-or-no security checks return `Verdict`, so a dropped answer is a
+  compiler warning. This covers certificate times, name matching, content digests, card
+  identifiers, printed expiration, LDS group digests, session peers, card report acceptance, tag
+  comparison, the FIPS exponent range and TWIC list freshness. TWIC canceled card list lookups
+  return `Listing`. Safe Rust path, CRL and OCSP results are `must_use`.
 - Safe Rust bounded operations take `&mut WorkBudget`, which replaces the `&mut usize` work
   parameters, the 32-bit public-key budget and the separate gzip and LDS budgets. The type is no
   longer `Copy`, work queries return `usize`, `SignatureBudget` is another name for it, and

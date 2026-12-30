@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_twic_ccl)]
 
+#[cfg(any(
+    tc_capability = "twic-ccl-csv-lookup",
+    tc_twic_ccl_index,
+    tc_capability = "twic-ccl-snapshot"
+))]
+use tiny_crypto_rust::twic_ccl::Listing;
 use tiny_crypto_rust::{twic_ccl::CclError, Error};
 
 #[cfg(any(
@@ -55,8 +61,8 @@ fn csv_lookup_validates_rows_after_the_match() {
     use tiny_crypto_rust::twic_ccl::contains;
     let mut csv = ROW.to_vec();
     csv.push(b'\n');
-    assert_eq!(contains(&csv, &[0xab; 25], 1), Ok(true));
-    assert_eq!(contains(&csv, &[0x10; 25], 1), Ok(false));
+    assert_eq!(contains(&csv, &[0xab; 25], 1), Ok(Listing::Listed));
+    assert_eq!(contains(&csv, &[0x10; 25], 1), Ok(Listing::Absent));
     assert_eq!(
         contains(&csv, &[0xab; 25], 0),
         Err(CclError::Library(Error::Limit))
@@ -76,8 +82,8 @@ fn packed_index_checks_order_and_bounds_binary_search() {
     image[..25].fill(0x10);
     let keys = PackedKeys::new(&image);
     let mut index = Index::from_memory(&keys, 2).unwrap();
-    assert_eq!(index.contains(&[0x10; 25], 2), Ok(true));
-    assert_eq!(index.contains(&[0x20; 25], 2), Ok(false));
+    assert_eq!(index.contains(&[0x10; 25], 2), Ok(Listing::Listed));
+    assert_eq!(index.contains(&[0x20; 25], 2), Ok(Listing::Absent));
     assert_eq!(
         index.contains(&[0x10; 25], 1),
         Err(CclError::Library(Error::Limit))
@@ -119,7 +125,7 @@ fn source_index_validates_keys_in_a_reusable_read_buffer() {
     };
     {
         let mut index = Index::from_source(&mut source, 2, 2).unwrap();
-        assert_eq!(index.contains(&[0x10; 25], 2), Ok(true));
+        assert_eq!(index.contains(&[0x10; 25], 2), Ok(Listing::Listed));
         assert_eq!(
             index.contains(&[0x10; 25], 0),
             Err(CclError::Library(Error::Limit))
@@ -184,13 +190,13 @@ fn publication_holds_retired_slots_and_preserves_current_on_failure() {
     store.prepare(&a, 1, initial).unwrap().publish(0).unwrap();
     let reader = store.acquire().unwrap();
     assert_eq!(reader.publication(), initial);
-    assert_eq!(reader.contains(&a, 1), Ok(true));
+    assert_eq!(reader.contains(&a, 1), Ok(Listing::Listed));
     let wrong_revision = store.prepare(&b, 1, updated).unwrap();
     assert_eq!(
         wrong_revision.publish(0),
         Err(CclError::Library(Error::Invalid))
     );
-    assert_eq!(reader.contains(&a, 1), Ok(true));
+    assert_eq!(reader.contains(&a, 1), Ok(Listing::Listed));
     store
         .prepare(&b, 1, updated)
         .unwrap()
@@ -209,7 +215,10 @@ fn publication_holds_retired_slots_and_preserves_current_on_failure() {
             .publish(store.revision()),
         Err(CclError::Stale)
     );
-    assert_eq!(store.acquire().unwrap().contains(&b, 1), Ok(true));
+    assert_eq!(
+        store.acquire().unwrap().contains(&b, 1),
+        Ok(Listing::Listed)
+    );
 }
 
 #[cfg(all(
@@ -220,7 +229,7 @@ mod source_snapshots {
     use super::{CclError, Error};
     use std::cell::Cell;
     use tiny_crypto_rust::twic_ccl::{
-        Fascn, KeySource, Publication, SnapshotSlot, SnapshotStore, SourceError,
+        Fascn, KeySource, Listing, Publication, SnapshotSlot, SnapshotStore, SourceError,
     };
 
     struct Source<'a> {
@@ -301,7 +310,10 @@ mod source_snapshots {
             let mut query = [0; 25];
             query[24] = value;
             reads.set(0);
-            assert_eq!(reader.contains(&query, 8), Ok(value % 2 == 0));
+            assert_eq!(
+                reader.contains(&query, 8),
+                Ok(Listing::from_bool(value % 2 == 0))
+            );
             assert!(reads.get() <= 8);
         }
         for budget in 0..8 {
@@ -315,7 +327,7 @@ mod source_snapshots {
         fail_at.set(Some(64));
         assert_eq!(reader.contains(&keys[0], 8), Err(CclError::Source));
         fail_at.set(None);
-        assert_eq!(reader.contains(&keys[0], 8), Ok(true));
+        assert_eq!(reader.contains(&keys[0], 8), Ok(Listing::Listed));
     }
 
     #[test]
@@ -349,7 +361,7 @@ mod source_snapshots {
             .unwrap();
         let first = store.acquire().unwrap();
         let second = store.acquire().unwrap();
-        assert_eq!(first.contains(&old_keys[0], 1), Ok(true));
+        assert_eq!(first.contains(&old_keys[0], 1), Ok(Listing::Listed));
         assert_eq!(old_reads.get(), 2);
         store
             .prepare_source(&mut new_source, 1, 1, NEW)
@@ -362,8 +374,8 @@ mod source_snapshots {
         assert_eq!(old_reads.get(), 2);
         let current = store.acquire().unwrap();
         assert_eq!(current.publication(), NEW);
-        assert_eq!(current.contains(&old_keys[0], 1), Ok(false));
-        assert_eq!(current.contains(&new_keys[0], 1), Ok(true));
+        assert_eq!(current.contains(&old_keys[0], 1), Ok(Listing::Absent));
+        assert_eq!(current.contains(&new_keys[0], 1), Ok(Listing::Listed));
         drop(first);
         assert!(matches!(
             store.prepare(&packed, 1, NEW),
@@ -374,10 +386,13 @@ mod source_snapshots {
             store.prepare(&packed, 1, OLD).unwrap().publish(2),
             Err(CclError::Stale)
         );
-        assert_eq!(current.contains(&new_keys[0], 1), Ok(true));
+        assert_eq!(current.contains(&new_keys[0], 1), Ok(Listing::Listed));
         store.prepare(&packed, 1, NEW).unwrap().publish(2).unwrap();
         assert_eq!(current.contains(&new_keys[0], 1), Err(CclError::Stale));
-        assert_eq!(store.acquire().unwrap().contains(&packed, 1), Ok(true));
+        assert_eq!(
+            store.acquire().unwrap().contains(&packed, 1),
+            Ok(Listing::Listed)
+        );
     }
 
     #[test]
@@ -429,7 +444,7 @@ mod source_snapshots {
             ]));
         });
         hook.set(Some(check));
-        assert_eq!(reader.contains(&[0; 25], 1), Ok(true));
+        assert_eq!(reader.contains(&[0; 25], 1), Ok(Listing::Listed));
         assert_eq!(
             observed.get(),
             Some([Err(CclError::Library(Error::Argument)); 4])

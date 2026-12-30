@@ -13,6 +13,7 @@ use super::{
     hashing::Algorithm,
     lrp,
     parse::Error,
+    parse::Verdict,
     wrap::Mode as KeyWrap,
 };
 use std::ffi::OsString;
@@ -431,10 +432,10 @@ fn rsa_representatives(
 
     assert_eq!(rsa_modulus_supported(2048), Ok(true));
     assert_eq!(rsa_modulus_supported(2049), Ok(false));
-    assert_eq!(rsa_exponent_in_fips_range(e), Ok(true));
-    assert_eq!(rsa_exponent_in_fips_range(&[0, 1, 0, 1]), Ok(true));
-    assert_eq!(rsa_exponent_in_fips_range(&[1, 0, 0]), Ok(false));
-    assert_eq!(rsa_exponent_in_fips_range(&[3]), Ok(false));
+    assert_eq!(rsa_exponent_in_fips_range(e), Ok(Verdict::Pass));
+    assert_eq!(rsa_exponent_in_fips_range(&[0, 1, 0, 1]), Ok(Verdict::Pass));
+    assert_eq!(rsa_exponent_in_fips_range(&[1, 0, 0]), Ok(Verdict::Fail));
+    assert_eq!(rsa_exponent_in_fips_range(&[3]), Ok(Verdict::Fail));
     let (size, align) = rsa_raw_public_workspace(n.len()).unwrap();
     assert!(size > 0 && align.is_power_of_two());
     assert_eq!(rsa_raw_public(n, e, v15, &mut recovered[..255]), Err(LIMIT));

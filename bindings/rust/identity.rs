@@ -4,10 +4,10 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
-pub use super::parse::{ContainerEncoding as Encoding, Error};
+pub use super::parse::{ContainerEncoding as Encoding, Error, Verdict};
 use super::{
     ffi,
-    parse::{buffer, check, span, wipe, workspace},
+    parse::{buffer, check, span, verdict, wipe, workspace},
 };
 
 /// Numeric FASC-N fields in PACS order. Encoding restores fixed decimal widths.
@@ -105,19 +105,15 @@ impl NexgenUuid {
     }
 
     /// Compare the three shared fields of a TWIC UUID and an encoded FASC-N.
-    /// Malformed encodings return an error. A valid mismatch returns `Ok(false)`.
+    /// Malformed encodings return an error. A valid mismatch returns [`Verdict::Fail`].
     pub fn matches_fascn(
         encoded: &[u8; ffi::TC_FFI_TWIC_UUID_BYTES as usize],
         fascn: &[u8; ffi::TC_FFI_FASCN_BYTES as usize],
-    ) -> Result<bool, Error> {
+    ) -> Result<Verdict, Error> {
         let mut matched = 0;
         // SAFETY: Both encodings are borrowed and the result is a separate local.
         check(unsafe { ffi::TC_FFI_twic_uuid_match(span(encoded), span(fascn), &mut matched) })?;
-        match matched {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(Error(ffi::TC_FFI_ERROR)),
-        }
+        verdict(matched as usize)
     }
 }
 

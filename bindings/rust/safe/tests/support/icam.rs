@@ -85,7 +85,7 @@ fn outcome(report: &Report<'_>, kind: Kind, id: NonZeroU16) -> &'static str {
     let requirement = Requirement::new(kind).for_container(id);
     let row = report.find(&requirement).unwrap();
     assert_eq!(
-        report.accepts(&[requirement]),
+        report.accepts(&[requirement]).passed(),
         row.outcome == Outcome::Passed
     );
     match (row.outcome, row.status, row.reason) {

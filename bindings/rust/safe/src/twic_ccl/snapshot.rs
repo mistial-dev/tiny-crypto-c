@@ -78,7 +78,7 @@ impl Default for SnapshotSlot<'_> {
 /// let replacement = lists.prepare(&verified_image, 64, publication)?;
 /// // Persist the verified image and publication floor before publishing.
 /// replacement.publish(revision)?;
-/// assert!(lists.acquire()?.contains(&verified_image, 1)?);
+/// assert!(lists.acquire()?.contains(&verified_image, 1)?.is_listed());
 /// # Ok(())
 /// # }
 /// ```
@@ -183,7 +183,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// let candidate = store.prepare_source(&mut storage, 2, 64, publication)?;
     /// // Persist the verified list and publication floor before publishing.
     /// candidate.publish(store.revision())?;
-    /// assert!(store.acquire()?.contains(&[0x11; 25], 2)?);
+    /// assert!(store.acquire()?.contains(&[0x11; 25], 2)?.is_listed());
     /// # Ok(())
     /// # }
     /// ```
@@ -322,7 +322,7 @@ crate::opaque_debug!(['store, 'slots, 'image] Snapshot<'store, 'slots, 'image>, 
 
 impl Snapshot<'_, '_, '_> {
     /// Look up one FASC-N. A retired reader returns [CclError::Stale].
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<super::Listing, CclError> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.store.begin_operation()?;
         let mut listed = 0;
@@ -335,7 +335,7 @@ impl Snapshot<'_, '_, '_> {
                 &mut listed,
             )
         })?;
-        Ok(listed != 0)
+        Ok(super::Listing::from_bool(listed != 0))
     }
 
     /// Publication metadata associated with this reader's list.

@@ -5,10 +5,12 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
-pub use super::parse::Error;
+pub use super::parse::{Error, Verdict};
 use super::{
     ffi,
-    parse::{buffer, check as status_check, field, narrow, span, spans, ParseLimits, BAD_LAYOUT},
+    parse::{
+        buffer, check as status_check, field, narrow, span, spans, verdict, ParseLimits, BAD_LAYOUT,
+    },
 };
 
 /// Parsed fields borrow the input or the joined DER storage.
@@ -105,7 +107,7 @@ impl<'a> SecurityObject<'a> {
         group: u8,
         parts: &[&[u8]],
         limits: &mut ParseLimits,
-    ) -> Result<Option<bool>, Error> {
+    ) -> Result<Option<Verdict>, Error> {
         check(self.encoded, group, parts, limits)
     }
 }
@@ -141,7 +143,7 @@ pub fn check(
     group: u8,
     parts: &[&[u8]],
     limits: &mut ParseLimits,
-) -> Result<Option<bool>, Error> {
+) -> Result<Option<Verdict>, Error> {
     if parts.len() > limits.max_elements.min(ffi::TC_FFI_LDS_MAX_PARTS as usize) {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
@@ -160,7 +162,7 @@ pub fn check(
         )
     };
     match status {
-        ffi::TC_FFI_OK => Ok(Some(matched != 0)),
+        ffi::TC_FFI_OK => verdict(matched as usize).map(Some),
         ffi::TC_FFI_END => Ok(None),
         other => Err(Error(other)),
     }

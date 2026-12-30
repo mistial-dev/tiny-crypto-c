@@ -7,10 +7,10 @@
 
 use super::{
     ffi,
-    parse::{buffer, check, span, Layout, ParseLimits, BAD_LAYOUT},
+    parse::{buffer, check, span, verdict, Layout, ParseLimits, BAD_LAYOUT},
 };
 
-pub use super::parse::{Algorithm, Error};
+pub use super::parse::{Algorithm, Error, Verdict};
 
 /// Envelope framing. Constructed OCTET STRINGs require BER.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -561,14 +561,14 @@ pub fn content_digest<'out>(
 
 impl SignedAttributes<'_> {
     /// Compare the expected content type OID contents and full digest.
-    /// A mismatch returns Ok(false). A wrong digest length is an argument error.
+    /// A mismatch returns [`Verdict::Fail`]. A wrong digest length is an argument error.
     pub fn check_content_digest(
         &self,
         expected_type: &[u8],
         algorithm: DigestAlgorithm,
         digest: &[u8],
         work: &mut usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Verdict, Error> {
         let mut matched = 0;
         // SAFETY: All borrowed slices stay valid and the scalar outputs are disjoint.
         check(unsafe {
@@ -582,11 +582,7 @@ impl SignedAttributes<'_> {
                 &mut matched,
             )
         })?;
-        match matched {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(BAD_LAYOUT),
-        }
+        verdict(matched as usize)
     }
 }
 

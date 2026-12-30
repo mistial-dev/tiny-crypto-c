@@ -130,13 +130,13 @@ impl<'a> SubjectAltName<'a> {
 
     /// Compare with an authenticated CHUID using the rules selected at read time.
     /// TWIC readers require the full FASC-N and compare any present card UUID.
-    /// A mismatch returns `Ok(false)`. Work exhaustion returns an error.
+    /// A mismatch returns [`crate::Verdict::Fail`]. Work exhaustion returns an error.
     pub fn matches_chuid(
         &self,
         fascn: &[u8; 25],
         guid: &[u8; 16],
         work: &mut crate::WorkBudget,
-    ) -> Result<bool, Error> {
+    ) -> Result<crate::Verdict, Error> {
         let work = &mut work.remaining;
         let compare = sys::TC_PIV_card_identifiers_match;
         #[cfg(tc_capability = "twic-certificate-profile")]
@@ -156,6 +156,6 @@ impl<'a> SubjectAltName<'a> {
                 &mut matched,
             )
         })?;
-        Ok(matched != 0)
+        Ok(crate::Verdict::from_bool(matched != 0))
     }
 }

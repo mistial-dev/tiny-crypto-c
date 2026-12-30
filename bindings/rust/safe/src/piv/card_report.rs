@@ -4,9 +4,12 @@
 //!
 //! ```
 //! use core::num::NonZeroU8;
-//! use tiny_crypto_rust::piv::card_report::{Kind, Report, Requirement};
+//! use tiny_crypto_rust::{
+//!     piv::card_report::{Kind, Report, Requirement},
+//!     Verdict,
+//! };
 //!
-//! fn checked_path(report: &Report<'_>, key: NonZeroU8) -> bool {
+//! fn checked_path(report: &Report<'_>, key: NonZeroU8) -> Verdict {
 //!     report.accepts(&[
 //!         Requirement::new(Kind::CertificatePath).for_key(key),
 //!         Requirement::new(Kind::Revocation).for_key(key),
@@ -245,11 +248,12 @@ impl<'a> Report<'a> {
 
     /// Require a nonempty list, at least one match per requirement and
     /// a passing outcome on every match, including duplicates.
-    pub fn accepts(&self, required: &[Requirement]) -> bool {
+    pub fn accepts(&self, required: &[Requirement]) -> crate::Verdict {
         // SAFETY: The transparent requirement array stays borrowed for the call.
-        unsafe {
-            sys::TC_PIV_card_report_accepts(self.0, required.as_ptr().cast(), required.len()) == 1
-        }
+        let accepted = unsafe {
+            sys::TC_PIV_card_report_accepts(self.0, required.as_ptr().cast(), required.len())
+        };
+        crate::Verdict::from_bool(accepted == 1)
     }
 }
 
@@ -313,11 +317,13 @@ mod tests {
         assert_eq!(denied.reason, Reason::Denied);
         assert_eq!(denied.card_status, NonZeroU16::new(0x6982));
         assert_eq!(report.find(&missing), None);
-        assert!(report.accepts(core::slice::from_ref(&authentication)));
-        assert!(!report.accepts(&[path]));
-        assert!(!report.accepts(&[authentication.clone(), proof]));
-        assert!(!report.accepts(&[authentication, missing]));
-        assert!(!report.accepts(&[]));
+        assert!(report
+            .accepts(core::slice::from_ref(&authentication))
+            .passed());
+        assert!(!report.accepts(&[path]).passed());
+        assert!(!report.accepts(&[authentication.clone(), proof]).passed());
+        assert!(!report.accepts(&[authentication, missing]).passed());
+        assert!(!report.accepts(&[]).passed());
     }
 
     #[test]

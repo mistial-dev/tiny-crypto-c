@@ -48,7 +48,7 @@ impl SignedAttributes<'_> {
     /// Compare the content-type OID value and full digest with the signed
     /// attributes (RFC 5652 section 11.2). External digests are accepted.
     ///
-    /// A mismatch returns `Ok(false)`. An empty expected OID or wrong digest
+    /// A mismatch returns [`crate::Verdict::Fail`]. An empty expected OID or wrong digest
     /// length returns `Error::Argument`. Verify the signature and trust separately.
     pub fn check_content_digest(
         &self,
@@ -56,7 +56,7 @@ impl SignedAttributes<'_> {
         algorithm: crate::DigestAlgorithm,
         digest: &[u8],
         work: &mut crate::WorkBudget,
-    ) -> Result<bool, Error> {
+    ) -> Result<crate::Verdict, Error> {
         let work = &mut work.remaining;
         // Only these two spans participate. All other fields are nullable
         // spans or integer fields that admit an empty zero value.
@@ -78,7 +78,7 @@ impl SignedAttributes<'_> {
                 &mut matched,
             )
         })?;
-        Ok(matched != 0)
+        Ok(crate::Verdict::from_bool(matched != 0))
     }
 }
 

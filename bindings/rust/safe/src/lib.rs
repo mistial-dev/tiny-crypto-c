@@ -84,6 +84,25 @@ unsafe fn take_keyed<T>(storage: &mut core::mem::MaybeUninit<T>) -> T {
 /// The answer to a yes-or-no security check.
 ///
 /// An `Ok` result only reports that the check ran, so read the verdict.
+///
+/// Under `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_rust::{constant_time_eq, Error};
+/// fn check() -> Result<(), Error> {
+///     constant_time_eq(b"tag", b"Tag");
+///     Ok(())
+/// }
+/// ```
+///
+/// Reading the verdict compiles:
+///
+/// ```
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_rust::constant_time_eq;
+/// assert!(!constant_time_eq(b"tag", b"Tag").passed());
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[must_use = "the check ran and may still have answered Fail"]
 pub enum Verdict {
@@ -192,10 +211,10 @@ mod key_material;
 /// The scan length depends on the input lengths. Use this for detached tags
 /// and other authentication values when an operation-specific verifier is
 /// unavailable.
-pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+pub fn constant_time_eq(left: &[u8], right: &[u8]) -> Verdict {
     // SAFETY: Both spans borrow readable bytes for the duration of the call.
     let result = unsafe { tiny_crypto_c_sys::TC_ct_equal(span(left), span(right)) };
-    result == tiny_crypto_c_sys::TC_result_TC_RESULT_OK
+    Verdict::from_bool(result == tiny_crypto_c_sys::TC_result_TC_RESULT_OK)
 }
 
 const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {

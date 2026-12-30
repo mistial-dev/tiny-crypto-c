@@ -3,7 +3,7 @@
 //! Borrow the identifiers encoded in a subjectAltName or certificate.
 //! Authenticate the certificate and CHUID before relying on a match.
 use super::super::{
-    parse::{flag, ParseLimits},
+    parse::{verdict, ParseLimits, Verdict},
     x509_extensions::KeyUsage,
 };
 use super::{check, ffi, span, CardProfile, Error, Layout, UtcTime};
@@ -105,7 +105,7 @@ impl<'a> Identifiers<'a> {
         guid: &[u8; 16],
         policy: Policy,
         work: &mut usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Verdict, Error> {
         let mut matched = 0;
         // SAFETY: All inputs are readable and both output locations are exclusive.
         check(unsafe {
@@ -119,7 +119,7 @@ impl<'a> Identifiers<'a> {
                 &mut matched,
             )
         })?;
-        flag(matched as usize)
+        verdict(matched as usize)
     }
 }
 

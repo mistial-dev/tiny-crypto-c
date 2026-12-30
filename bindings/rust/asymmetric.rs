@@ -19,10 +19,10 @@ use super::{
     drbg::entropy_source,
     ffi,
     hashing::Algorithm,
-    parse::{buffer, check, span, wipe, workspace, Storage, BAD_LAYOUT},
+    parse::{buffer, check, span, verdict, wipe, workspace, Storage, BAD_LAYOUT},
 };
 
-pub use super::parse::Curve;
+pub use super::parse::{Curve, Verdict};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -372,11 +372,11 @@ pub fn rsa_modulus_supported(bits: usize) -> Result<bool, Error> {
 
 /// Check the odd public exponent range in FIPS 186-5 A.1.1. The exponent
 /// is an unsigned big-endian magnitude. Leading zero bytes are ignored.
-pub fn rsa_exponent_in_fips_range(exponent: &[u8]) -> Result<bool, Error> {
+pub fn rsa_exponent_in_fips_range(exponent: &[u8]) -> Result<Verdict, Error> {
     let mut accepted = 0;
     // SAFETY: The input slice and separate output live through the call.
     check(unsafe { ffi::TC_FFI_rsa_exponent_in_fips_range(span(exponent), &mut accepted) })?;
-    Ok(accepted != 0)
+    verdict(accepted as usize)
 }
 
 /// Scratch size and alignment, both in bytes, for [`rsa_raw_public`].
