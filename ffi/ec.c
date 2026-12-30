@@ -11,6 +11,24 @@ typedef struct {
 } aligned_ecdsa_workspace;
 #endif
 
+#if TC_EC_GENERATE_MASK || TC_EC_SIGN_MASK
+/* Key generation and signing use encoded points without any point operation. */
+static int key_curve(uint32_t curve)
+{
+  static const unsigned bits[] = {
+      [TC_FFI_P192] = TC_EC_CURVE_P192_BIT,
+      [TC_FFI_P256] = TC_EC_CURVE_P256_BIT,
+      [TC_FFI_P384] = TC_EC_CURVE_P384_BIT,
+      [TC_FFI_P521] = TC_EC_CURVE_P521_BIT,
+      [TC_FFI_BRAINPOOL_P256] = TC_EC_CURVE_BRAINPOOL_P256_BIT,
+      [TC_FFI_BRAINPOOL_P384] = TC_EC_CURVE_BRAINPOOL_P384_BIT,
+      [TC_FFI_BRAINPOOL_P512] = TC_EC_CURVE_BRAINPOOL_P512_BIT,
+  };
+  return curve < sizeof bits / sizeof bits[0] &&
+         ((TC_EC_GENERATE_MASK | TC_EC_SIGN_MASK) & bits[curve]) != 0;
+}
+#endif
+
 uint32_t TC_FFI_CALL TC_FFI_ec_point_work(uint32_t curve, uint32_t operation)
 {
 #if TC_FFI_EC_OPERATIONS
@@ -35,22 +53,29 @@ uint32_t TC_FFI_CALL TC_FFI_ec_point_work(uint32_t curve, uint32_t operation)
 
 size_t TC_FFI_CALL TC_FFI_ec_point_size(uint32_t curve)
 {
+#if TC_EC_GENERATE_MASK || TC_EC_SIGN_MASK
+  if (key_curve(curve))
+    return 1 + 2 * TC_EC_coordinate_bytes(ffi_ec_curve(curve));
+#endif
 #if TC_FFI_EC_OPERATIONS
   if (TC_FFI_ec_point_work(curve, TC_FFI_EC_POINT_ADD) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_PUBLIC_KEY) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_VALIDATE) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_ECDH))
     return 1 + 2 * TC_EC_coordinate_bytes(ffi_ec_curve(curve));
-#else
-  (void)curve;
 #endif
+  (void)curve;
   return 0;
 }
 
 size_t TC_FFI_CALL TC_FFI_ec_point_workspace_size(uint32_t curve)
 {
 #if TC_FFI_EC_OPERATIONS
-  return TC_FFI_ec_point_size(curve) ? sizeof(TC_EC_workspace) : 0;
+  /* Only point operations take this scratch. */
+  for (uint32_t op = TC_FFI_EC_POINT_ADD; op <= TC_FFI_EC_ECDH; ++op)
+    if (TC_FFI_ec_point_work(curve, op))
+      return sizeof(TC_EC_workspace);
+  return 0;
 #else
   (void)curve;
   return 0;
@@ -60,7 +85,7 @@ size_t TC_FFI_CALL TC_FFI_ec_point_workspace_size(uint32_t curve)
 size_t TC_FFI_CALL TC_FFI_ec_point_workspace_alignment(uint32_t curve)
 {
 #if TC_FFI_EC_OPERATIONS
-  return TC_FFI_ec_point_size(curve) ? offsetof(aligned_ec_workspace, value) : 0;
+  return TC_FFI_ec_point_workspace_size(curve) ? offsetof(aligned_ec_workspace, value) : 0;
 #else
   (void)curve;
   return 0;

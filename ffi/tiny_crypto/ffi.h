@@ -2236,9 +2236,11 @@ enum {
   TC_FFI_EC_VALIDATE = 4,
   TC_FFI_EC_ECDH = 5
 };
-/** Return the encoded point size in bytes for the selected curve. */
+/** Return the encoded point size in bytes, or zero when the curve has no point,
+ * key generation or signing operation. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_ec_point_size(uint32_t curve);
-/** Return the workspace size in bytes for the selected curve. */
+/** Return the point operation workspace size in bytes, or zero when the curve
+ * has no point operation. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_ec_point_workspace_size(uint32_t curve);
 /** Align the start of EC point workspace to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_ec_point_workspace_alignment(uint32_t curve);
