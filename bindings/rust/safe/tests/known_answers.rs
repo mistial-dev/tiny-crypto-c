@@ -2176,17 +2176,38 @@ macro_rules! eax_prime_round_trip {
             use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
 
             let key = $key_type::new(&[0x42; $len]);
+            let header = [0x68; 17];
             let mut message = [0x17; 17];
-            let tag = key.seal_in_place(b"header", &mut message).unwrap();
+            let tag = key.seal_in_place(&header, &mut message).unwrap();
             let sealed = message;
-            key.open_in_place(b"header", &mut message, &tag).unwrap();
+            key.open_in_place(&header, &mut message, &tag).unwrap();
             assert_eq!(message, [0x17; 17]);
             let mut wrong = sealed;
             assert_eq!(
-                key.open_in_place(b"other", &mut wrong, &tag),
+                key.open_in_place(&[0x6f; 17], &mut wrong, &tag),
                 Err(Error::Invalid)
             );
             assert_eq!(wrong, [0; 17]);
+
+            for length in [0, 1, 15, 16] {
+                let short = &header[..length];
+                let mut output = [0xa5; 17];
+                assert_eq!(
+                    key.seal_into(short, &message, &mut output),
+                    Err(Error::Argument)
+                );
+                assert_eq!(
+                    key.open_into(short, &sealed, &mut output, &tag),
+                    Err(Error::Argument)
+                );
+                assert_eq!(output, [0xa5; 17]);
+                let mut payload = sealed;
+                assert_eq!(
+                    key.open_in_place(short, &mut payload, &tag),
+                    Err(Error::Argument)
+                );
+                assert_eq!(payload, sealed);
+            }
         }
     };
 }
@@ -2228,7 +2249,7 @@ fn disabled_eax_widths() {
         data: bytes.as_mut_ptr(),
         capacity: bytes.len(),
     };
-    let header = [0; 16];
+    let header = [0; 17];
     let message = [0; 16];
     let mut payload = [0xa5; 16];
     let mut tag = [0xa5; 16];

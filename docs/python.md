@@ -320,7 +320,9 @@ in bytes. A zero result indicates an unavailable operation. For packet modes,
 `can_seal` and `can_open` take a mode and the key length in bytes.
 
 For C12.22 EAX-prime, pass the authenticated header as the nonce and
-empty AAD. Use the fixed four-byte tag in both directions.
+empty AAD. Use the fixed four-byte tag in both directions. The header must be
+longer than 16 bytes, since shorter headers admit forgeries
+([EAX' header length](api.md#tag-lengths)). A shorter header raises `ValueError`.
 
 ```python
 ciphertext, tag = crypto.seal(Aead.EAX_PRIME, key, header, b"", plaintext,

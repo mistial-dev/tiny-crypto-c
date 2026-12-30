@@ -2541,7 +2541,8 @@ def check_python_guide(library):
     crypto = Crypto(library)
     names = {"__file__": str(guide), "__name__": "guide", "crypto": crypto, "Aead": Aead,
              "trust": Trust(anchors=[bytes.fromhex("3000")]), "key": bytes(16),
-             "header": b"header", "plaintext": b"message"}
+             # The EAX-prime example needs a header longer than one AES block.
+             "header": b"header longer than 16 bytes", "plaintext": b"message"}
     arguments = {"crypto": crypto, "path": str(guide), "key": bytes(32), "label": b"guide"}
     blocks = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
     scripts = re.findall(r"<<'PY'\n(.*?)^PY$", text, re.M | re.S)
@@ -5862,7 +5863,11 @@ def check_crypto_python(path, enabled, full):
         expect("EAX-prime vector", (ct, tag),
                (bytes.fromhex("8d2fbb7a0a8c4d40edaa10a46431c9b8"), bytes.fromhex("fec6d9e8")))
         expect("EAX-prime plaintext", crypto.open(*args, ct, tag, short_tag=True), message)
-        rejects(ValueError, crypto.open, prime, args[1], b"\x11", b"", ct, tag, short_tag=True)
+        rejects(ValueError, crypto.open, prime, args[1], bytes(17), b"", ct, tag, short_tag=True)
+        for length in (0, 1, 15, 16):
+            short = prime, args[1], header[:length], b""
+            rejects(ValueError, crypto.seal, *short, message, tag_length=4, short_tag=True)
+            rejects(ValueError, crypto.open, *short, ct, tag, short_tag=True)
         rejects(ValueError, crypto.open, *args, ct, tag)
         rejects(ValueError, crypto.open, *args, ct, tag[:3], short_tag=True)
         rejects(ValueError, crypto.seal, *args, b"", tag_length=4)

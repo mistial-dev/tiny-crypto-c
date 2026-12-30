@@ -39,6 +39,11 @@ EAX' now follows the ANSI C12.22 counter and tag rules. Data sealed by 4.0 fails
 `TC_AES_EAX_PRIME_decrypt`, and 4.0 peers reject 4.1 messages. Upgrade both ends together, and
 decrypt stored 4.0 data with a 4.0 build before you seal it again.
 
+`TC_AES_EAX_PRIME_encrypt` and `TC_AES_EAX_PRIME_decrypt` now require a cleartext header longer
+than 16 bytes and return `TC_ERROR` otherwise. Shorter headers admit forgeries without the key.
+C12.22 messages with such headers need a longer header on both ends. Safe Rust returns
+`Error::Argument` and the host clients report an argument error.
+
 ### SCP02 BEGIN R-MAC
 
 The card answers `BEGIN R-MAC SESSION` with `9000` alone (GPCS 2.3.1 section E.5.3.6). Remove the

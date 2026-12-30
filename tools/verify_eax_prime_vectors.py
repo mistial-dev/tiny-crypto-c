@@ -65,6 +65,10 @@ def verify(path):
             key = bytes.fromhex(vector["key"])
             cleartext = bytes.fromhex(vector["cleartext"])
             plaintext = bytes.fromhex(vector["msg"])
+            # The library refuses cleartexts of one block or less, which admit
+            # forgeries (Minematsu et al., FSE 2013).
+            if len(cleartext) <= 16:
+                raise SystemExit("EAX' vector {} has a short cleartext".format(vector["tcId"]))
             l = aes(key, bytes(16))
             d = double(l)
             q = double(d)

@@ -816,7 +816,13 @@ fn check_cipher(profile: &str) {
 
 fn check_aead<const N: usize>(mode: &str, algorithm: u32, policy: u32) {
     let key = [N as u8; 16];
-    let nonce = [algorithm as u8; 12];
+    // EAX-prime takes its header as the nonce, longer than one AES block.
+    let length = if algorithm == TC_FFI_AES_EAX_PRIME {
+        17
+    } else {
+        12
+    };
+    let nonce = vec![algorithm as u8; length];
     let mut block = [0xa5; 16];
     let mut tag = [0u8; N];
     let supported = u32::from(mode == "full");
@@ -880,6 +886,43 @@ fn check_aead<const N: usize>(mode: &str, algorithm: u32, policy: u32) {
             },
         )
     };
+    if algorithm == TC_FFI_AES_EAX_PRIME {
+        for short in [0, 1, 15, 16] {
+            let mut output = [0x5a; 16];
+            let mut proof = [0x5a; N];
+            // SAFETY: every span and buffer refers to a live array of its stated length.
+            unsafe {
+                assert_eq!(
+                    TC_FFI_aead_seal(
+                        algorithm,
+                        policy,
+                        span(&key),
+                        span(&nonce[..short]),
+                        span(&[]),
+                        span(&block),
+                        buffer(&mut output),
+                        buffer(&mut proof),
+                    ),
+                    TC_FFI_ARGUMENT
+                );
+                assert_eq!(
+                    TC_FFI_aead_open(
+                        algorithm,
+                        policy,
+                        span(&key),
+                        span(&nonce[..short]),
+                        span(&[]),
+                        span(&block),
+                        span(&tag),
+                        buffer(&mut output),
+                    ),
+                    TC_FFI_ARGUMENT
+                );
+            }
+            assert_eq!(output, [0x5a; 16]);
+            assert_eq!(proof, [0x5a; N]);
+        }
+    }
     let mut valid = block;
     assert_eq!(open(&mut valid, &tag), TC_FFI_OK);
     assert_eq!(valid, [0xa5; 16]);

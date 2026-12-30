@@ -204,6 +204,8 @@ The one-shot MAC wrappers `aes_cmac`, `des_cmac` and `des_iso9797_mac` each have
 follow the [tag length](api.md#tag-lengths) rules of their C functions. The one-shot GCM, CCM, EAX,
 EAX' and SIV wrappers take the key as `bytes` and accept the widths configured
 for each operation. By default, GCM, CCM, EAX and EAX' use `TC_AES_KEYLEN`.
+The EAX' wrappers require a cleartext header longer than 16 bytes, as
+[the C functions](api.md#tag-lengths) do.
 SIV takes two concatenated keys at the selected width.
 
 The key wrap functions `aes_kw_wrap`, `aes_kw_unwrap`, `aes_kwp_wrap` and `aes_kwp_unwrap` take the

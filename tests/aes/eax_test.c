@@ -594,9 +594,11 @@ TC_TEST(test_eax_prime_worked)
   uint8_t ciphertext[80], tag[4], output[80];
   uint8_t boundary_cleartext[80], boundary_plaintext[80];
   uint8_t boundary_ciphertext[80], boundary_output[80], boundary_tag[4];
-  static const size_t boundary_lengths[][2] = {{0, 0},   {1, 1},   {15, 16}, {16, 15},
+  /* Cleartext and plaintext lengths. test_eax_prime_short_cleartext covers
+   * the refused cleartext lengths of one block or less. */
+  static const size_t boundary_lengths[][2] = {{17, 0},  {17, 1},  {18, 16}, {19, 15},
                                                {17, 17}, {31, 32}, {32, 31}, {33, 33},
-                                               {47, 1},  {1, 47},  {64, 64}, {79, 65}};
+                                               {47, 1},  {17, 47}, {64, 64}, {79, 65}};
   size_t i;
 
 #if TC_AES_SBOX_RUNTIME_TABLES
@@ -668,19 +670,17 @@ TC_TEST(test_eax_prime_worked)
       munit_assert_true(tc_test_all_zero(boundary_output, boundary_plaintext_len));
       boundary_ciphertext[boundary_plaintext_len - 1] ^= 1;
     }
-    if (boundary_cleartext_len != 0) {
-      memcpy(boundary_output, boundary_plaintext, boundary_plaintext_len);
-      boundary_cleartext[boundary_cleartext_len - 1] ^= 1;
-      munit_assert_int(
-          TC_AES_EAX_PRIME_decrypt((TC_bytes){keys[0], TC_AES_KEYLEN},
-                                   (TC_bytes){boundary_cleartext, boundary_cleartext_len},
-                                   (TC_bytes){boundary_ciphertext, boundary_plaintext_len},
-                                   (TC_bytes){boundary_tag, TC_AES_EAX_PRIME_TAG_LEN},
-                                   (TC_buffer){boundary_output, boundary_plaintext_len}),
-          ==, TC_MISMATCH);
-      munit_assert_true(tc_test_all_zero(boundary_output, boundary_plaintext_len));
-      boundary_cleartext[boundary_cleartext_len - 1] ^= 1;
-    }
+    memcpy(boundary_output, boundary_plaintext, boundary_plaintext_len);
+    boundary_cleartext[boundary_cleartext_len - 1] ^= 1;
+    munit_assert_int(
+        TC_AES_EAX_PRIME_decrypt((TC_bytes){keys[0], TC_AES_KEYLEN},
+                                 (TC_bytes){boundary_cleartext, boundary_cleartext_len},
+                                 (TC_bytes){boundary_ciphertext, boundary_plaintext_len},
+                                 (TC_bytes){boundary_tag, TC_AES_EAX_PRIME_TAG_LEN},
+                                 (TC_buffer){boundary_output, boundary_plaintext_len}),
+        ==, TC_MISMATCH);
+    munit_assert_true(tc_test_all_zero(boundary_output, boundary_plaintext_len));
+    boundary_cleartext[boundary_cleartext_len - 1] ^= 1;
   }
   return MUNIT_OK;
 }
@@ -807,7 +807,8 @@ TC_TEST(test_eax_prime_c12_22)
                                             (TC_buffer){ciphertext, sizeof(plaintext)},
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
                    ==, TC_ERROR);
-  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, (TC_bytes){NULL, 1},
+  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN},
+                                            (TC_bytes){NULL, sizeof(cleartext)},
                                             (TC_bytes){plaintext, sizeof(plaintext)},
                                             (TC_buffer){ciphertext, sizeof(plaintext)},
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
@@ -817,21 +818,73 @@ TC_TEST(test_eax_prime_c12_22)
                                             (TC_bytes){NULL, 1}, (TC_buffer){ciphertext, 1},
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
                    ==, TC_ERROR);
-  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, (TC_bytes){NULL, 0},
+  /* An empty message is tagged by the header MAC alone. */
+  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN},
+                                            (TC_bytes){cleartext, sizeof(cleartext)},
                                             (TC_bytes){NULL, 0}, (TC_buffer){NULL, 0},
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
                    ==, TC_OK);
+  munit_assert_int(
+      TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN},
+                               (TC_bytes){cleartext, sizeof(cleartext)}, (TC_bytes){NULL, 0},
+                               (TC_bytes){tag, TC_AES_EAX_PRIME_TAG_LEN}, (TC_buffer){NULL, 0}),
+      ==, TC_OK);
+  return MUNIT_OK;
+}
+
+/* Forgery and length condition from Minematsu, Lucks, Morita and Iwata,
+ * "Attacks and Security Proofs of EAX-Prime" (FSE 2013). With a cleartext N of
+ * 16 bytes ending in 0x80, C = N without that byte and a zero tag verify under
+ * every key, because the header and ciphertext MACs cancel. */
+TC_TEST(test_eax_prime_short_cleartext)
+{
+  static const uint8_t key[TC_AES_KEYLEN] = {1, 2, 3};
+  static const size_t lengths[] = {0, 1, 15, TC_AES_BLOCKLEN};
+  uint8_t cleartext[TC_AES_BLOCKLEN], text[TC_AES_BLOCKLEN - 1], output[TC_AES_BLOCKLEN - 1];
+  uint8_t tag[TC_AES_EAX_PRIME_TAG_LEN] = {0};
+  size_t i, j;
+
+#if TC_AES_SBOX_RUNTIME_TABLES
+  TC_AES_init_sbox();
+#endif
+  memset(cleartext, 'A', sizeof(cleartext));
+  cleartext[sizeof(cleartext) - 1] = 0x80;
+  memset(text, 'A', sizeof(text));
+  memset(output, 0x5a, sizeof(output));
   munit_assert_int(TC_AES_EAX_PRIME_decrypt(
-                       (TC_bytes){key, TC_AES_KEYLEN}, (TC_bytes){NULL, 0}, (TC_bytes){NULL, 0},
-                       (TC_bytes){tag, TC_AES_EAX_PRIME_TAG_LEN}, (TC_buffer){NULL, 0}),
-                   ==, TC_OK);
+                       (TC_bytes){key, sizeof(key)}, (TC_bytes){cleartext, sizeof(cleartext)},
+                       (TC_bytes){text, sizeof(text)}, (TC_bytes){tag, sizeof(tag)},
+                       (TC_buffer){output, sizeof(output)}),
+                   ==, TC_ERROR);
+  for (j = 0; j < sizeof(output); ++j)
+    munit_assert_uint8(output[j], ==, 0x5a);
+
+  for (i = 0; i < sizeof(lengths) / sizeof(lengths[0]); ++i) {
+    const TC_bytes header = {cleartext, lengths[i]};
+    munit_assert_int(TC_AES_EAX_PRIME_encrypt(
+                         (TC_bytes){key, sizeof(key)}, header, (TC_bytes){text, sizeof(text)},
+                         (TC_buffer){output, sizeof(output)}, (TC_buffer){tag, sizeof(tag)}),
+                     ==, TC_ERROR);
+    /* In place as well: a refused decryption leaves the ciphertext intact. */
+    munit_assert_int(TC_AES_EAX_PRIME_decrypt(
+                         (TC_bytes){key, sizeof(key)}, header, (TC_bytes){text, sizeof(text)},
+                         (TC_bytes){tag, sizeof(tag)}, (TC_buffer){text, sizeof(text)}),
+                     ==, TC_ERROR);
+    for (j = 0; j < sizeof(output); ++j) {
+      munit_assert_uint8(output[j], ==, 0x5a);
+      munit_assert_uint8(text[j], ==, 'A');
+    }
+    for (j = 0; j < sizeof(tag); ++j)
+      munit_assert_uint8(tag[j], ==, 0);
+  }
   return MUNIT_OK;
 }
 
 MunitResult test_eax_prime(const MunitParameter params[], void* data)
 {
   return test_eax_prime_worked(params, data) == MUNIT_OK &&
-                 test_eax_prime_c12_22(params, data) == MUNIT_OK
+                 test_eax_prime_c12_22(params, data) == MUNIT_OK &&
+                 test_eax_prime_short_cleartext(params, data) == MUNIT_OK
              ? MUNIT_OK
              : MUNIT_FAIL;
 }

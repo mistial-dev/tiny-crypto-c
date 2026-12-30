@@ -479,6 +479,11 @@ computation. Supply the protocol’s required length when generating or verifyin
 key. EAX' uses the 4-byte tag fixed by ANSI C12.22: the last four bytes of its CMAC' sum. An empty
 message is tagged by the header MAC alone.
 
+EAX' requires a cleartext header longer than 16 bytes, one AES block. With a shorter header anyone
+can forge a message without the key. EAX' is proven secure when every header is longer than one
+block (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of EAX-Prime", FSE 2013).
+Encrypt and decrypt return `TC_ERROR` for 16 bytes or fewer and write no output.
+
 ### GCM short-tag limits
 
 Choose one tag length per key. Use `TC_AES_GCM_init_short_tag` or the one-shot

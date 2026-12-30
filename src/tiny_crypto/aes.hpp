@@ -584,7 +584,8 @@ TC_CPP_NODISCARD inline TC_status eax_decrypt_short_tag(bytes key, bytes nonce, 
 
 #if TC_AES_ENABLE_EAX_PRIME
 #if TC_AES_EAX_PRIME_SEAL_MASK
-/** Seal an ANSI C12.22 message, authenticating the cleartext and writing a four-byte tag. */
+/** Seal an ANSI C12.22 message, authenticating the cleartext and writing a four-byte tag. The
+ * cleartext must be longer than TC_AES_BLOCKLEN bytes, otherwise the result is TC_ERROR. */
 TC_CPP_NODISCARD inline TC_status
 eax_prime_encrypt(bytes key, bytes cleartext, bytes plaintext, buffer ciphertext,
                   uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN]) noexcept
@@ -594,8 +595,8 @@ eax_prime_encrypt(bytes key, bytes cleartext, bytes plaintext, buffer ciphertext
 }
 #endif
 #if TC_AES_EAX_PRIME_OPEN_MASK
-/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. Consume
- * plaintext only on TC_OK. */
+/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. A cleartext
+ * of TC_AES_BLOCKLEN bytes or fewer returns TC_ERROR. Consume plaintext only on TC_OK. */
 TC_CPP_NODISCARD inline TC_status eax_prime_decrypt(bytes key, bytes cleartext, bytes ciphertext,
                                                     const uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN],
                                                     buffer plaintext) noexcept

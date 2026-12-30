@@ -45,14 +45,14 @@ public static unsafe class Aead
     /// <summary>Encrypt one message and produce a separate authentication tag.</summary>
     /// <param name="mode">Authenticated encryption mode used by both peers.</param>
     /// <param name="key">AES key for this message.</param>
-    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header, longer than 16 bytes.</param>
     /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
     /// <param name="plaintext">Message bytes to encrypt.</param>
     /// <param name="ciphertext">Destination with room for one byte per plaintext byte.</param>
     /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
     /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
     /// <exception cref="ArgumentException">
-    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// A key, nonce, tag, buffer length or overlap violates the selected mode’s requirements.
     /// </exception>
     /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static void Seal(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
@@ -76,7 +76,7 @@ public static unsafe class Aead
     /// </summary>
     /// <param name="mode">Authenticated encryption mode used by both peers.</param>
     /// <param name="key">AES key for this message.</param>
-    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header, longer than 16 bytes.</param>
     /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
     /// <param name="ciphertext">Encrypted message without the tag.</param>
     /// <param name="tag">Tag supplied with the message, with the length required by the protocol.</param>
@@ -86,7 +86,7 @@ public static unsafe class Aead
     /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
     /// <returns>True on successful authentication. False on tag mismatch.</returns>
     /// <exception cref="ArgumentException">
-    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// A key, nonce, tag, buffer length or overlap violates the selected mode’s requirements.
     /// </exception>
     /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static bool TryOpen(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,

@@ -931,11 +931,12 @@ internal static unsafe partial class Program
     private static void CheckPacket(AeadMode mode, bool full, bool shortTag)
     {
         byte[] key = new byte[16];
-        byte[] nonce = new byte[12];
+        bool prime = mode == AeadMode.EaxPrime;
+        // EAX-prime takes its header as the nonce, longer than one AES block.
+        byte[] nonce = new byte[prime ? 17 : 12];
         nonce[0] = (byte)mode;
         key[0] = shortTag ? (byte)1 : (byte)0;
         byte[] ciphertext = new byte[4];
-        bool prime = mode == AeadMode.EaxPrime;
         byte[] aad = prime ? [] : "aad"u8.ToArray();
         byte[] tag = new byte[shortTag ? 4 : 16];
         Require(Aead.CanSeal(mode, key.Length) == full, $"Unexpected {mode} seal support.");
@@ -966,6 +967,17 @@ internal static unsafe partial class Program
         RequireArgumentError(() =>
             Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext.AsSpan(0, 3), shortTag));
         Require(Array.TrueForAll(plaintext, b => b == 0xa5), $"{mode} wrote a short destination.");
+        if (!prime)
+            return;
+        foreach (int length in new[] { 0, 1, 15, 16 })
+        {
+            byte[] refused = [0xa5, 0xa5, 0xa5, 0xa5];
+            RequireArgumentError(() =>
+                Aead.Seal(mode, key, nonce.AsSpan(0, length), aad, "text"u8, refused, tag, shortTag));
+            RequireArgumentError(() =>
+                Aead.TryOpen(mode, key, nonce.AsSpan(0, length), aad, ciphertext, tag, refused, shortTag));
+            Require(Array.TrueForAll(refused, b => b == 0xa5), $"{mode} wrote for a short header.");
+        }
     }
 
     private static byte[] StreamingMessage()

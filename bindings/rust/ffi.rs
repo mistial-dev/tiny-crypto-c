@@ -3162,7 +3162,8 @@ unsafe extern "C" {
     pub fn TC_FFI_aead_can_open(mode: u32, key_length: usize) -> u32;
     /// Use a unique nonce per key and a protocol-defined tag length. All lengths
     /// are bytes. For C12.22 EAX-prime, supply the header as nonce, empty AAD,
-    /// a four-byte tag and TC_FFI_AEAD_SHORT.
+    /// a four-byte tag and TC_FFI_AEAD_SHORT. The header must be longer than 16 bytes,
+    /// and a shorter one returns ARGUMENT.
     /// Keep inputs stable. Text buffers may alias exactly. Keep tag
     /// storage separate. A rejected nonce, tag or AAD length or an overlap returns
     /// ARGUMENT, and short output capacity returns LIMIT. On a mismatch open wipes

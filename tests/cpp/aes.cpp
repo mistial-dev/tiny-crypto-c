@@ -693,7 +693,7 @@ TEST_CASE("AES EAX wrappers round trip and preserve mismatch")
 #if TC_AES_ENABLE_EAX_PRIME
 TEST_CASE("AES EAX-prime wrappers round trip and preserve mismatch")
 {
-  const uint8_t cleartext[] = {1, 2, 3};
+  const uint8_t cleartext[TC_AES_BLOCKLEN + 1] = {1, 2, 3};
   const uint8_t plaintext[] = {4, 5, 6, 7, 8};
   uint8_t ciphertext[sizeof(plaintext)];
   uint8_t recovered[sizeof(plaintext)];
@@ -722,6 +722,13 @@ TEST_CASE("AES EAX-prime wrappers round trip and preserve mismatch")
   CHECK(tiny_crypto::eax_prime_decrypt(short_key, {cleartext, sizeof(cleartext)},
                                        {ciphertext, sizeof(ciphertext)}, tag,
                                        {untouched, sizeof(untouched)}) == TC_ERROR);
+  for (const size_t length : {0, 1, 15, TC_AES_BLOCKLEN}) {
+    CHECK(tiny_crypto::eax_prime_encrypt(key, {cleartext, length}, {plaintext, sizeof(plaintext)},
+                                         {untouched, sizeof(untouched)},
+                                         untouched_tag) == TC_ERROR);
+    CHECK(tiny_crypto::eax_prime_decrypt(key, {cleartext, length}, {ciphertext, sizeof(ciphertext)},
+                                         tag, {untouched, sizeof(untouched)}) == TC_ERROR);
+  }
   for (size_t i = 0; i < sizeof(untouched); ++i)
     CHECK(untouched[i] == 0xa5);
   for (size_t i = 0; i < sizeof(untouched_tag); ++i)

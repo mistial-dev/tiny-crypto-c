@@ -16,12 +16,13 @@ typedef struct {
   open_fn open[2];
 } aead_entry;
 
-/* C12.22 authenticates the cleartext header as the nonce. */
+/* C12.22 authenticates the cleartext header as the nonce. The native functions
+ * refuse a header of one block or less, reported here as an argument error. */
 #if TC_AES_EAX_PRIME_SEAL_MASK
 static TC_status prime_seal(TC_bytes key, TC_bytes header, TC_bytes aad, TC_bytes text,
                             TC_buffer output, TC_buffer tag)
 {
-  if (aad.length || tag.capacity != TC_AES_EAX_PRIME_TAG_LEN)
+  if (header.length <= TC_AES_BLOCKLEN || aad.length || tag.capacity != TC_AES_EAX_PRIME_TAG_LEN)
     return TC_RESULT_ARGUMENT;
   return TC_AES_EAX_PRIME_encrypt(key, header, text, output, tag);
 }
@@ -31,7 +32,7 @@ static TC_status prime_seal(TC_bytes key, TC_bytes header, TC_bytes aad, TC_byte
 static TC_status prime_open(TC_bytes key, TC_bytes header, TC_bytes aad, TC_bytes text,
                             TC_bytes tag, TC_buffer output)
 {
-  if (aad.length || tag.length != TC_AES_EAX_PRIME_TAG_LEN)
+  if (header.length <= TC_AES_BLOCKLEN || aad.length || tag.length != TC_AES_EAX_PRIME_TAG_LEN)
     return TC_RESULT_ARGUMENT;
   return TC_AES_EAX_PRIME_decrypt(key, header, text, tag, output);
 }

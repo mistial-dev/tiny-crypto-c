@@ -1365,10 +1365,12 @@ TC_TEST(test_aead_output_capacity)
                    ==, TC_ERROR);
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
-  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, input, small,
+  static const uint8_t header[TC_AES_BLOCKLEN + 1] = {2};
+  const TC_bytes cleartext = {header, sizeof header};
+  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, cleartext, input, small,
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
                    ==, TC_ERROR);
-  munit_assert_int(TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, input,
+  munit_assert_int(TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN}, cleartext, input,
                                             (TC_bytes){tag_in, TC_AES_EAX_PRIME_TAG_LEN}, small),
                    ==, TC_ERROR);
 #endif
@@ -1393,6 +1395,10 @@ static const uint8_t aead_key[2 * TC_AES_KEYLEN] = {1};
 static const uint8_t aead_nonce[12] = {2};
 static const uint8_t aead_header[8] = {5};
 static const uint8_t aead_plain[AEAD_TEXT_LEN] = {3, 4, 5, 6, 7, 8};
+#if TC_AES_ENABLE_EAX_PRIME
+/* EAX' cleartext headers are longer than one block. */
+static const uint8_t aead_prime_header[TC_AES_BLOCKLEN + 1] = {5};
+#endif
 
 static void assert_filled(const uint8_t* data, size_t length, uint8_t value)
 {
@@ -1523,7 +1529,7 @@ TC_TEST(test_aead_mismatch_wipes)
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
   {
-    const TC_bytes cleartext = {aead_header, sizeof aead_header};
+    const TC_bytes cleartext = {aead_prime_header, sizeof aead_prime_header};
     uint8_t ciphertext[AEAD_TEXT_LEN], output[AEAD_TEXT_LEN], tag[TC_AES_EAX_PRIME_TAG_LEN];
 
     munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){aead_key, TC_AES_KEYLEN}, cleartext,
@@ -1592,7 +1598,7 @@ TC_TEST(test_aead_tag_overlap)
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
   {
-    const TC_bytes cleartext = {aead_header, sizeof aead_header};
+    const TC_bytes cleartext = {aead_prime_header, sizeof aead_prime_header};
     uint8_t buffer[AEAD_TEXT_LEN + TC_AES_EAX_PRIME_TAG_LEN];
 
     memset(buffer, 0x5a, sizeof buffer);

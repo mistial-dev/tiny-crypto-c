@@ -10,6 +10,13 @@ This release changes parts of the C, C++, safe Rust, Python and .NET APIs, the E
 R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every client. See
 [Migrating to 4.1](docs/migration-4.1.md).
 
+### Security
+
+- `TC_AES_EAX_PRIME_decrypt` accepted forgeries made without the key when the cleartext was one
+  block or less, the published attack on EAX' (Minematsu, Lucks, Morita and Iwata, FSE 2013).
+  Encrypt and decrypt now refuse a cleartext of 16 bytes or fewer and write no output. The C, C++,
+  safe Rust and host bindings report it as an argument error.
+
 ### Changed
 
 - `TC_FFI_ABI_VERSION` is 5 and advances separately from the release major. The shared library is

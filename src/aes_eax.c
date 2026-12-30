@@ -210,6 +210,12 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   TC_status status = TC_ERROR;
 
   const TC_bytes tag = {decrypt ? expected_tag : output_tag, TC_AES_EAX_PRIME_TAG_LEN};
+  /* Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of
+   * EAX-Prime" (FSE 2013): a cleartext of one block or less admits forgeries
+   * without the key. EAX' is proven secure when the cleartext is always longer
+   * than one block. */
+  if (cleartext.length <= TC_AES_BLOCKLEN)
+    return TC_ERROR;
   /* The cleartext string is both the nonce and the header. */
   if (!tc_aes_aead_args_ok(key, (TC_bytes){NULL, 0}, cleartext, input_span, output_span, tag))
     return TC_ERROR;

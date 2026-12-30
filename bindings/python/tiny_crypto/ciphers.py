@@ -32,7 +32,11 @@ class Aead(IntEnum):
     CCM = 2
     EAX = 3
     EAX_PRIME = 4
-    """EAX prime profile with a four-byte tag. Distinct from conventional EAX."""
+    """EAX prime profile with a four-byte tag. Distinct from conventional EAX.
+
+    The nonce is the C12.22 cleartext header and must be longer than 16 bytes.
+    A shorter one raises ValueError.
+    """
 
 
 class StreamCipherAlgorithm(IntEnum):

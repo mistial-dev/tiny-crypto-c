@@ -3,6 +3,12 @@
 //!
 //! The cleartext header is authenticated and serves as the nonce. Follow
 //! C12.22's header construction and limits on use of each key.
+//!
+//! The header must be longer than 16 bytes. Shorter headers admit forgeries
+//! without the key, and EAX' is proven secure when every header is longer than
+//! one block (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs
+//! of EAX-Prime", FSE 2013). Sealing and opening return `Error::Argument` for a
+//! shorter header and write no output.
 
 use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
@@ -16,6 +22,14 @@ pub struct Key<const N: usize>(KeyMaterial<N>);
 
 crate::opaque_debug!([const N: usize] Key<N>, Key);
 
+/// Refuse the header lengths that admit forgeries, as the C functions do.
+fn check_header(header: &[u8]) -> Result<(), Error> {
+    if header.len() <= sys::TC_AES_BLOCKLEN as usize {
+        return Err(Error::Argument);
+    }
+    Ok(())
+}
+
 #[cfg(tc_aes_eax_prime_seal)]
 fn seal(
     key: &[u8],
@@ -23,6 +37,7 @@ fn seal(
     input: sys::TC_bytes,
     output: sys::TC_buffer,
 ) -> Result<Tag, Error> {
+    check_header(header)?;
     if input.length > output.capacity {
         return Err(Error::Limit);
     }
@@ -42,6 +57,7 @@ fn open(
     output: sys::TC_buffer,
     tag: &Tag,
 ) -> Result<(), Error> {
+    check_header(header)?;
     if input.length > output.capacity {
         return Err(Error::Limit);
     }

@@ -420,13 +420,19 @@ TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
  * no _short_tag form. The cleartext header is authenticated and serves as
  * the nonce. The tag is the last four bytes of the CMAC' sum, and an empty message is
  * tagged by the header MAC alone. Each direction accepts its configured key widths. A NULL
- * tag returns TC_ERROR. */
+ * tag returns TC_ERROR.
+ *
+ * The cleartext must be longer than TC_AES_BLOCKLEN bytes. Shorter cleartexts admit forgeries
+ * without the key, and EAX' is proven secure when every cleartext is longer than one block
+ * (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of EAX-Prime", FSE 2013).
+ * Both directions return TC_ERROR for 16 bytes or fewer and write no output. */
 TC_status TC_AES_EAX_PRIME_encrypt(TC_bytes key, TC_bytes cleartext, TC_bytes plaintext,
                                    TC_buffer ciphertext, TC_buffer tag);
 #endif
 #if TC_AES_EAX_PRIME_OPEN_MASK
-/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. Consume
- * plaintext only on TC_OK. */
+/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. The
+ * cleartext length rule of TC_AES_EAX_PRIME_encrypt applies. Consume plaintext only on
+ * TC_OK. */
 TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ciphertext,
                                    TC_bytes tag, TC_buffer plaintext);
 #endif

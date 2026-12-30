@@ -3,7 +3,8 @@
 //! Authenticated encryption with detached tags.
 //! Protect the header as associated data and use a unique nonce per message
 //! under a given key. For C12.22 EAX-prime, pass the header as the nonce, empty
-//! associated data and a four-byte tag with [`Aead::with_short_tag`].
+//! associated data and a four-byte tag with [`Aead::with_short_tag`]. The header
+//! must be longer than 16 bytes, and a shorter one is an argument error.
 //!
 //! Host modules: `ffi`, `parse`.
 //!

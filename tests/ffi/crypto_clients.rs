@@ -85,6 +85,11 @@ fn authenticated_encryption(full: bool) {
             assert_eq!(out[16], 0xa5);
         }
         let short = cipher.with_short_tag();
+        let header: &[u8] = if mode == AeadMode::EaxPrime {
+            &[1; 17]
+        } else {
+            &[1; 12]
+        };
         let aad: &[u8] = if mode == AeadMode::EaxPrime {
             &[]
         } else {
@@ -93,19 +98,33 @@ fn authenticated_encryption(full: bool) {
         let mut proof = [0; 4];
         let mut message = *b"hello";
         short
-            .seal_in_place(&[1; 12], aad, &mut message, &mut proof)
+            .seal_in_place(header, aad, &mut message, &mut proof)
             .unwrap();
         let mut altered = message;
         short
-            .open_in_place(&[1; 12], aad, &mut message, &proof)
+            .open_in_place(header, aad, &mut message, &proof)
             .unwrap();
         assert_eq!(&message, b"hello");
         proof[0] ^= 1;
         assert_eq!(
-            short.open_in_place(&[1; 12], aad, &mut altered, &proof),
+            short.open_in_place(header, aad, &mut altered, &proof),
             Err(INVALID)
         );
         assert_eq!(altered, [0; 5]);
+        if mode == AeadMode::EaxPrime {
+            for length in [0, 1, 15, 16] {
+                let mut refused = *b"hello";
+                assert_eq!(
+                    short.seal_in_place(&header[..length], aad, &mut refused, &mut proof),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(
+                    short.open_in_place(&header[..length], aad, &mut refused, &proof),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(&refused, b"hello");
+            }
+        }
     }
 }
 

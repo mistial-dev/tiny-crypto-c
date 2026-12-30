@@ -1797,6 +1797,9 @@ See the [TWIC list guide](twic-ccl.md) for row format and credential policy.
 For C12.22 EAX-prime, use `TC_FFI_AES_EAX_PRIME` (`AeadMode.EaxPrime` in .NET).
 Pass the complete cleartext header as the nonce and an empty AAD span. Both
 directions require a four-byte tag and `TC_FFI_AEAD_SHORT` (`shortTag: true`).
+The header must be longer than 16 bytes, since shorter headers admit forgeries
+([EAX' header length](api.md#tag-lengths)). A shorter header returns
+`TC_FFI_ARGUMENT` (`ArgumentException` in .NET) and writes no output.
 
 For AES-GCM, CCM and EAX, check `TC_FFI_aead_can_seal` and
 `TC_FFI_aead_can_open` for each key length in bytes. Use a unique nonce for
