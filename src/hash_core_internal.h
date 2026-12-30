@@ -180,6 +180,8 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag);
 #endif
 #if TC_HMAC_NEED_KEYED_SNAPSHOT
+/* Bytes of the keyed snapshot of an HMAC context type. */
+#define TC_HMAC_SNAPSHOT_BYTES(context_type) (2 * sizeof(((context_type*)0)->outer_state))
 /* Keyed snapshots. A freshly keyed HMAC context is described by its inner
  * and outer chaining states, 2 * state_bytes in all, which is twice the size
  * of the context's outer_state member. save copies them out of a context that

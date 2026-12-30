@@ -91,12 +91,17 @@ TC_DRBG_result tc_drbg_hmac_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
     /* Reuse the keyed HMAC state across all output blocks. */
     const tc_hash_algorithm_info* info = tc_hash_core_lookup((TC_hash_algorithm)drbg->hash);
     /* SHA-224 and SHA-384 keep the full compression state. */
-#if TC_DRBG_HMAC_FOR(SHA384) || TC_DRBG_HMAC_FOR(SHA512)
-    uint8_t keyed[2 * 64];
-#elif TC_DRBG_HMAC_FOR(SHA224) || TC_DRBG_HMAC_FOR(SHA256)
-    uint8_t keyed[2 * 32];
+    /* Sized for the largest enabled hash. */
+#if TC_DRBG_HMAC_FOR(SHA512)
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA512_ctx)];
+#elif TC_DRBG_HMAC_FOR(SHA384)
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA384_ctx)];
+#elif TC_DRBG_HMAC_FOR(SHA256)
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA256_ctx)];
+#elif TC_DRBG_HMAC_FOR(SHA224)
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA224_ctx)];
 #else
-    uint8_t keyed[2 * 20];
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA1_ctx)];
 #endif
     if (tc_hmac_core_init(info, &drbg->scratch.hmac, drbg->state.hmac.key, drbg->output_bytes) !=
         TC_OK) {

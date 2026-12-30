@@ -397,8 +397,7 @@ cleanup:
                                             .out_len = TC_##HASH##_DIGESTLEN,                      \
                                             .mac.hash = &tc_##NAME##_info}),                       \
                        struct TC_HMAC_##HASH##_ctx,                                                \
-                       2 * sizeof(((struct TC_HMAC_##HASH##_ctx*)0)->outer_state),                 \
-                       TC_##HASH##_DIGESTLEN)
+                       TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_##HASH##_ctx), TC_##HASH##_DIGESTLEN)
 
 #if TC_KBKDF_HMAC_MODE(SHA1, COUNTER)
 TC_KDF_DEFINE_HMAC(COUNTER, SHA1, sha1)
