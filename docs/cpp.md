@@ -141,8 +141,9 @@ which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
   first and clears the bound session while it exists. `PIVSM::native` returns the `TC_PIV_SM`.
   `piv_discovery_get` and `piv_vci_establish` in `piv_vci.hpp` take the `PIVLink` by reference
   under the same lifetime rule.
-- `piv_catalog_count`, `piv_catalog_at` and `piv_catalog_find` in `piv_catalog.hpp` are available
-  with the selected catalog tables. `PIVInventory` requires inventory support and wraps a
+- `piv_catalog_count`, `piv_catalog_get` and `piv_catalog_lookup` in `piv_catalog.hpp` are
+  available with the selected catalog tables. The last two copy an entry into a caller
+  `piv_object_info`. `PIVInventory` requires inventory support and wraps a
   `TC_PIV_inventory` over a caller object array. `read` takes the `PIVLink`, an optional plan,
   the pool and the work counter. `size` gives the entry count. `find` and `operator[]` return
   entries that borrow the pool. The destructor calls `TC_PIV_inventory_clear`, which wipes the

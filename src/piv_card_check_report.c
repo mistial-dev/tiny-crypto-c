@@ -144,7 +144,7 @@ const TC_PIV_object* tc_piv_check_object(const TC_PIV_inventory* inventory, uint
                                          uint8_t key_reference)
 {
   for (size_t i = 0; i < inventory->count; ++i) {
-    const TC_PIV_object_info* info = inventory->objects[i].info;
+    const TC_PIV_object_info* info = &inventory->objects[i].info;
     if (info->kind == kind && (!key_reference || info->key_reference == key_reference))
       return &inventory->objects[i];
   }

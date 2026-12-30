@@ -146,8 +146,9 @@ static void plain_copy_read(void)
                                    (TC_buffer){copy_bytes, COPY_BYTES}, &object),
                    ==, TC_PIV_OK);
   memset(&plain_copy, 0, sizeof plain_copy);
-  plain_copy.info =
-      TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){tag, sizeof tag});
+  munit_assert_int(TC_PIV_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
+                                         (TC_bytes){tag, sizeof tag}, &plain_copy.info),
+                   ==, TC_OK);
   plain_copy.encoded = object.encoded;
   plain_copy.value = object.value;
   plain_copy.status = object.status;
@@ -1117,8 +1118,8 @@ TC_TEST(arguments)
   request.inventory = &twic;
   munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   memcpy(altered, inventory.objects, sizeof altered);
-  TC_PIV_object_info forged = *altered[0].info;
-  altered[0].info = &forged;
+  altered[0].info.contactless = TC_PIV_ACCESS_ALWAYS;
+  altered[0].info.requirement = TC_PIV_OPTIONAL;
   request.inventory = &twic;
   munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   /* The report inside the inventory pool. */

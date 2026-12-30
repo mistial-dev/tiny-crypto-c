@@ -78,7 +78,8 @@ static int object_valid(const TC_PIV_object* object)
 {
   const TC_bytes encoded = object->encoded;
   const TC_bytes value = object->value;
-  if (!object->info || !tc_internal_span_valid(encoded.data, encoded.length) ||
+  if (!object->info.tag_length || object->info.tag_length > sizeof object->info.tag ||
+      !tc_internal_span_valid(encoded.data, encoded.length) ||
       !tc_internal_span_valid(value.data, value.length))
     return 0;
   if (object->state == TC_PIV_OBJECT_EMPTY)
@@ -103,8 +104,11 @@ static int objects_valid(const TC_PIV_object* objects, size_t count)
 }
 
 /* A card check consumes the complete catalog snapshot produced by
- * TC_PIV_inventory_read. Exact pointer identity also prevents callers from
- * substituting metadata with the same container number. */
+ * TC_PIV_inventory_read. Comparing each whole entry with the catalog also
+ * prevents callers from substituting metadata with the same container
+ * number. The entry has no padding, so memcmp compares its members. */
+typedef char tc_piv_object_info_unpadded[(sizeof(TC_PIV_object_info) == 14) ? 1 : -1];
+
 static int inventory_complete(const TC_PIV_inventory* inventory)
 {
   const size_t expected =
@@ -112,10 +116,13 @@ static int inventory_complete(const TC_PIV_inventory* inventory)
   if (!expected || inventory->count != expected || inventory->capacity < expected ||
       !inventory->objects || (!inventory->pool && inventory->pool_used))
     return 0;
-  for (size_t i = 0; i < expected; ++i)
-    if (inventory->objects[i].info !=
-        TC_PIV_catalog_at(inventory->link.application, inventory->link.profile, i))
+  for (size_t i = 0; i < expected; ++i) {
+    TC_PIV_object_info entry;
+    if (TC_PIV_catalog_get(inventory->link.application, inventory->link.profile, i, &entry) !=
+            TC_OK ||
+        memcmp(&inventory->objects[i].info, &entry, sizeof entry))
       return 0;
+  }
   return 1;
 }
 
@@ -222,10 +229,10 @@ static void mandatory_objects(tc_piv_check_run* run)
   const TC_PIV_inventory* inventory = run->request->inventory;
   for (size_t i = 0; i < inventory->count && run->result == TC_PIV_OK; ++i) {
     const TC_PIV_object* object = &inventory->objects[i];
-    if (object->info->requirement != TC_PIV_MANDATORY)
+    if (object->info.requirement != TC_PIV_MANDATORY)
       continue;
     TC_PIV_check check =
-        tc_piv_check_make(TC_PIV_CHECK_MANDATORY_OBJECT, object->info->container, 0);
+        tc_piv_check_make(TC_PIV_CHECK_MANDATORY_OBJECT, object->info.container, 0);
     if (object->state != TC_PIV_OBJECT_PRESENT)
       tc_piv_check_unread(run, &check, object, 1);
     tc_piv_check_add(run, &check);
@@ -244,8 +251,8 @@ static void copy_matches(tc_piv_check_run* run)
   const TC_PIV_card_check_request* request = run->request;
   for (size_t i = 0; i < request->plain_copy_count && run->result == TC_PIV_OK; ++i) {
     const TC_PIV_object* copy = &request->plain_copies[i];
-    const TC_PIV_object* object = TC_PIV_inventory_find(request->inventory, copy->info->container);
-    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_COPY_MATCH, copy->info->container, 0);
+    const TC_PIV_object* object = TC_PIV_inventory_find(request->inventory, copy->info.container);
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_COPY_MATCH, copy->info.container, 0);
     if (!read_in_full(copy))
       tc_piv_check_unread(run, &check, copy, 0);
     else if (!object)

@@ -447,8 +447,7 @@ static const TC_PIV_object* inventory_object(uint32_t tag)
   const TC_bytes name = tag_bytes(tag, storage);
   for (size_t i = 0; i < run.inventory.count; ++i) {
     const TC_PIV_object* object = &run.inventory.objects[i];
-    if (object->info->tag_length == name.length &&
-        !memcmp(object->info->tag, name.data, name.length))
+    if (object->info.tag_length == name.length && !memcmp(object->info.tag, name.data, name.length))
       return object;
   }
   return NULL;
@@ -758,11 +757,11 @@ static void dump_objects(const char* directory)
 {
   for (size_t i = 0; i < run.inventory.count; ++i) {
     const TC_PIV_object* object = &run.inventory.objects[i];
-    if (object->state != TC_PIV_OBJECT_PRESENT || object->info->flags & TC_PIV_OBJECT_SECRET)
+    if (object->state != TC_PIV_OBJECT_PRESENT || object->info.flags & TC_PIV_OBJECT_SECRET)
       continue;
     char path[TC_PIV_CARD_PATH_BYTES];
     munit_assert_true(example_dump_path(path, sizeof path, directory,
-                                        (TC_bytes){object->info->tag, object->info->tag_length}));
+                                        (TC_bytes){object->info.tag, object->info.tag_length}));
     const int file = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
     munit_assert_int(file, >=, 0);
     const ssize_t written = write(file, object->encoded.data, object->encoded.length);
@@ -788,13 +787,13 @@ TC_TEST(inventory_and_report)
       uint8_t storage[3];
       TC_PIV_object* object = &run.plain_copies[copies];
       memset(object, 0, sizeof *object);
-      object->info =
-          TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, tag_bytes(tags[i], storage));
+      const int listed = TC_PIV_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
+                                               tag_bytes(tags[i], storage), &object->info) == TC_OK;
       object->encoded = copy->object.encoded;
       object->value = copy->object.value;
       object->status = copy->object.status;
       object->state = TC_PIV_OBJECT_PRESENT;
-      copies += copy->present && object->info;
+      copies += copy->present && listed;
     }
   }
   const TC_PIV_card_check_request request = {&run.inventory,

@@ -27,7 +27,7 @@ static inline int tc_piv_inventory_refusal(uint16_t sw, TC_PIV_application_id ap
  * may answer 9000 without data. */
 static inline int tc_piv_inventory_take(TC_PIV_object* object, const TC_PIV_data_object* data)
 {
-  if (data->form == TC_PIV_FORM_NONE && object->info->requirement != TC_PIV_OPTIONAL)
+  if (data->form == TC_PIV_FORM_NONE && object->info.requirement != TC_PIV_OPTIONAL)
     return 0;
   object->encoded = data->encoded;
   object->value = data->value;

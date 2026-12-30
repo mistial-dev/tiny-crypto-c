@@ -13,6 +13,7 @@
 #include "cms_internal.h"
 #include "credential_status_internal.h"
 #include "validation_internal.h"
+#include "progmem_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
 #include "x509_revocation_internal.h"
@@ -31,51 +32,51 @@ size_t TC_validation_workspace_alignment(void)
 
 TC_result TC_validation_capacity_init(TC_validation_profile profile, TC_validation_capacity* out)
 {
-  static const TC_validation_capacity presets[] = {{.frames = 16,
-                                                    .oids = 16,
-                                                    .name_scalars = 64,
-                                                    .name_attributes = 8,
-                                                    .policy_nodes = 32,
-                                                    .policy_edges = 64,
-                                                    .policy_expected = 64,
-                                                    .policy_mappings = 16,
-                                                    .policies = 16,
-                                                    .path = 4,
-                                                    .certificates = 8,
-                                                    .signature_bytes = 384,
-                                                    .crls = 4,
-                                                    .revocation_nodes = 8},
-                                                   {.frames = 24,
-                                                    .oids = 32,
-                                                    .name_scalars = 128,
-                                                    .name_attributes = 16,
-                                                    .policy_nodes = 64,
-                                                    .policy_edges = 128,
-                                                    .policy_expected = 128,
-                                                    .policy_mappings = 32,
-                                                    .policies = 32,
-                                                    .path = 8,
-                                                    .certificates = 16,
-                                                    .signature_bytes = 384,
-                                                    .crls = 16,
-                                                    .revocation_nodes = 32},
-                                                   {.frames = 32,
-                                                    .oids = 64,
-                                                    .name_scalars = 512,
-                                                    .name_attributes = 64,
-                                                    .policy_nodes = 256,
-                                                    .policy_edges = 512,
-                                                    .policy_expected = 512,
-                                                    .policy_mappings = 128,
-                                                    .policies = 128,
-                                                    .path = 16,
-                                                    .certificates = 128,
-                                                    .signature_bytes = 512,
-                                                    .crls = 128,
-                                                    .revocation_nodes = 256}};
+  static const TC_validation_capacity presets[] TC_FLASH_STORAGE = {{.frames = 16,
+                                                                     .oids = 16,
+                                                                     .name_scalars = 64,
+                                                                     .name_attributes = 8,
+                                                                     .policy_nodes = 32,
+                                                                     .policy_edges = 64,
+                                                                     .policy_expected = 64,
+                                                                     .policy_mappings = 16,
+                                                                     .policies = 16,
+                                                                     .path = 4,
+                                                                     .certificates = 8,
+                                                                     .signature_bytes = 384,
+                                                                     .crls = 4,
+                                                                     .revocation_nodes = 8},
+                                                                    {.frames = 24,
+                                                                     .oids = 32,
+                                                                     .name_scalars = 128,
+                                                                     .name_attributes = 16,
+                                                                     .policy_nodes = 64,
+                                                                     .policy_edges = 128,
+                                                                     .policy_expected = 128,
+                                                                     .policy_mappings = 32,
+                                                                     .policies = 32,
+                                                                     .path = 8,
+                                                                     .certificates = 16,
+                                                                     .signature_bytes = 384,
+                                                                     .crls = 16,
+                                                                     .revocation_nodes = 32},
+                                                                    {.frames = 32,
+                                                                     .oids = 64,
+                                                                     .name_scalars = 512,
+                                                                     .name_attributes = 64,
+                                                                     .policy_nodes = 256,
+                                                                     .policy_edges = 512,
+                                                                     .policy_expected = 512,
+                                                                     .policy_mappings = 128,
+                                                                     .policies = 128,
+                                                                     .path = 16,
+                                                                     .certificates = 128,
+                                                                     .signature_bytes = 512,
+                                                                     .crls = 128,
+                                                                     .revocation_nodes = 256}};
   if (!out || (unsigned)profile > TC_VALIDATION_DESKTOP)
     return TC_RESULT_ARGUMENT;
-  *out = presets[profile];
+  TC_FLASH_COPY(out, &presets[profile], sizeof *out);
   return TC_RESULT_OK;
 }
 

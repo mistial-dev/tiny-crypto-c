@@ -794,7 +794,7 @@ static void inventory_check(answer_mode mode, TC_bytes source)
     require(inventory.pool == pool && inventory.pool_used <= sizeof pool);
     for (size_t i = 0; i < inventory.count; ++i) {
       const TC_PIV_object* object = &objects[i];
-      require(object->info && object->state <= TC_PIV_OBJECT_SKIPPED);
+      require(object->info.tag_length && object->state <= TC_PIV_OBJECT_SKIPPED);
       require(span_within(object->encoded, pool, inventory.pool_used) &&
               span_within(object->value, pool, inventory.pool_used));
     }

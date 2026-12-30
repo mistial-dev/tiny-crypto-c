@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Data object tags and access rules for PIV and TWIC card applications.
 
-use core::num::NonZeroU8;
+use core::{mem::MaybeUninit, num::NonZeroU8};
 use tiny_crypto_c_sys as ffi;
 
 /// The set of readable objects for one card application and profile.
@@ -147,8 +147,8 @@ impl ObjectKind {
 /// One entry in the card application catalog.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Entry {
-    /// The encoded GET DATA tag.
-    pub tag: &'static [u8],
+    tag: [u8; 3],
+    tag_length: u8,
     /// Catalog object type.
     pub kind: ObjectKind,
     /// Access policy on the contact interface.
@@ -168,9 +168,16 @@ pub struct Entry {
 }
 
 impl Entry {
-    pub(super) fn from_native(entry: &'static ffi::TC_PIV_object_info) -> Option<Self> {
+    /// The encoded GET DATA tag.
+    pub fn tag(&self) -> &[u8] {
+        &self.tag[..usize::from(self.tag_length)]
+    }
+
+    pub(super) fn from_native(entry: &ffi::TC_PIV_object_info) -> Option<Self> {
+        entry.tag.get(..usize::from(entry.tag_length))?;
         Some(Self {
-            tag: entry.tag.get(..usize::from(entry.tag_length))?,
+            tag: entry.tag,
+            tag_length: entry.tag_length,
             kind: ObjectKind::from_native(entry.kind)?,
             contact: Access::from_native(entry.contact)?,
             contactless: Access::from_native(entry.contactless)?,
@@ -225,9 +232,11 @@ impl Catalog {
     /// Read an entry by its zero-based position in the catalog.
     pub fn get(self, index: usize) -> Option<Entry> {
         let (application, profile) = self.native();
-        // SAFETY: the native function returns null or a pointer into a constant table.
-        unsafe { ffi::TC_PIV_catalog_at(application, profile, index).as_ref() }
-            .and_then(Entry::from_native)
+        let mut raw = MaybeUninit::uninit();
+        // SAFETY: the output is writable storage for one entry.
+        let status =
+            unsafe { ffi::TC_PIV_catalog_get(application, profile, index, raw.as_mut_ptr()) };
+        entry_from(status, raw)
     }
 
     #[cfg(tc_capability = "piv-federal-authenticate")]
@@ -237,12 +246,19 @@ impl Catalog {
         link: &ffi::TC_PIV_link_info,
     ) -> Option<(Entry, bool)> {
         let (application, profile) = self.native();
-        // SAFETY: Catalog lookup returns a static entry or null for an unknown target.
-        let raw =
-            unsafe { ffi::tc_piv_catalog_digest_target(application, profile, container).as_ref() }?;
-        // SAFETY: The access check reads this static descriptor without retaining new state.
-        let allowed = unsafe { ffi::tc_piv_catalog_access_met(raw, link) } != 0;
-        Some((Entry::from_native(raw)?, allowed))
+        let mut raw = MaybeUninit::uninit();
+        // SAFETY: the output is writable storage for one entry.
+        let found = unsafe {
+            ffi::tc_piv_catalog_digest_target(application, profile, container, raw.as_mut_ptr())
+        };
+        if found == 0 {
+            return None;
+        }
+        // SAFETY: a nonzero result initializes the entry.
+        let raw = unsafe { raw.assume_init() };
+        // SAFETY: The access check reads the two live records without retaining them.
+        let allowed = unsafe { ffi::tc_piv_catalog_access_met(&raw, link) } != 0;
+        Some((Entry::from_native(&raw)?, allowed))
     }
 
     /// Visit the objects in the catalog's published order.
@@ -264,8 +280,20 @@ assert_eq!(chuid.kind, ObjectKind::Chuid);
     )]
     pub fn find(self, tag: &[u8]) -> Option<Entry> {
         let (application, profile) = self.native();
-        // SAFETY: the tag borrows live bytes; the result points only into a constant table.
-        unsafe { ffi::TC_PIV_catalog_find(application, profile, crate::span(tag)).as_ref() }
-            .and_then(Entry::from_native)
+        let mut raw = MaybeUninit::uninit();
+        // SAFETY: the tag borrows live bytes and the output is writable storage.
+        let status = unsafe {
+            ffi::TC_PIV_catalog_lookup(application, profile, crate::span(tag), raw.as_mut_ptr())
+        };
+        entry_from(status, raw)
     }
+}
+
+/// Convert the result of a native copy-out catalog call.
+fn entry_from(status: ffi::TC_status, raw: MaybeUninit<ffi::TC_PIV_object_info>) -> Option<Entry> {
+    if status != ffi::TC_result_TC_RESULT_OK {
+        return None;
+    }
+    // SAFETY: TC_OK initializes the entry.
+    Entry::from_native(unsafe { &raw.assume_init() })
 }

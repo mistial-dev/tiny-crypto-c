@@ -21,10 +21,11 @@ enum {
 };
 
 #if TC_ENABLE_PIV_CARD_CHECK || TC_PIV_ENABLE_CATALOG_ACCESS
-/* Resolve a catalog entry whose GET DATA value can be checked directly. */
-const TC_PIV_object_info* tc_piv_catalog_digest_target(TC_PIV_application_id application,
-                                                       TC_PIV_card_profile profile,
-                                                       uint16_t container);
+/* Copy the catalog entry of container whose GET DATA value can be checked
+ * directly into *out. Returns 1, or 0 with *out unchanged when there is
+ * none. */
+int tc_piv_catalog_digest_target(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                                 uint16_t container, TC_PIV_object_info* out);
 #endif
 
 #if TC_PIV_NEEDS_INVENTORY || TC_PIV_ENABLE_CATALOG_ACCESS
@@ -36,7 +37,7 @@ int tc_piv_catalog_access_met(const TC_PIV_object_info* entry, const TC_PIV_link
 #define PIV_TAG(last) TAG3(0x5f, 0xc1, last)
 #if TC_PIV_HAS_TWIC_CATALOG
 /* The TWIC application catalog of profile and its entry count, or NULL
- * with count 0 for another profile. */
+ * with count 0 for another profile. The table is in flash. */
 const TC_PIV_object_info* tc_twic_catalog(TC_PIV_card_profile profile, size_t* count);
 #endif
 #endif

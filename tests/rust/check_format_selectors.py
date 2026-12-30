@@ -254,7 +254,7 @@ def expected_symbols(family, selector):
     if family == "key_challenge":
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
-        return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
+        return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_get", "TC_PIV_catalog_lookup"}
     if family == "piv_card_report":
         return COMMON | {"TC_PIV_card_report_find", "TC_PIV_card_report_accepts"}
     if family == "piv_inventory":

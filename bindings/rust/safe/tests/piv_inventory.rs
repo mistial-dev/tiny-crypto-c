@@ -178,7 +178,7 @@ mod replay {
                     Some(0x9c) => b"\x53\x02\x70\x00\x90\x00",
                     _ => b"\x6a\x82",
                 };
-                (get_data(entry.tag), reply)
+                (get_data(entry.tag()), reply)
             })
             .collect();
         let mut transcript = piv_transcript(steps);
@@ -259,7 +259,7 @@ mod replay {
                     ObjectKind::Security => b"\x69\x82",
                     _ => b"\x6a\x82",
                 };
-                (get_data(entry.tag), response)
+                (get_data(entry.tag()), response)
             })
             .collect();
         let mut transcript = piv_transcript(steps);
@@ -334,7 +334,7 @@ mod replay {
             .find(|entry| entry.contact == Access::Always)
             .unwrap();
         let mut transport = Interrupted(piv_transcript(vec![(
-            get_data(first.tag),
+            get_data(first.tag()),
             b"\x53\x02\xf0\x00\x90\x00",
         )]));
         let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
@@ -391,7 +391,7 @@ mod replay {
                         0x6012 => b"\x6a\x88",
                         _ => b"\x53\x02\x30\x00\x90\x00",
                     };
-                    (get_data(entry.tag), response)
+                    (get_data(entry.tag()), response)
                 })
                 .collect();
         }

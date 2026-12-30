@@ -105,7 +105,7 @@ pub fn generate(
         .allowlist_function("tc_piv_apply_distinct_biometric_signer_policy")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish|tc_piv_(discovery_(begin|finish)|vci_prepare|pairing_(begin|finish))")
-        .allowlist_function("TC_PIV_catalog_(count|at|find)")
+        .allowlist_function("TC_PIV_catalog_(count|get|lookup)")
         .allowlist_function("TC_PIV_inventory_(read|find|clear)|tc_piv_inventory_(init|begin|finish)")
         .allowlist_function("TC_PIV_card_(check|prove_keys|crl_targets|chuid_profile)")
         // Keep C unions and avoid generating unsafe field accessors.

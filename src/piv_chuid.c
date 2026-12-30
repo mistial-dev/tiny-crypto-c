@@ -9,6 +9,7 @@
 #include "piv_container_internal.h"
 #include "credential_text_internal.h"
 #include "piv_uuid_internal.h"
+#include "progmem_internal.h"
 #include <string.h>
 
 /* One bit per TC_PIV_CHUID_profile value. */
@@ -46,10 +47,11 @@ enum {
  * 4.6.1 and 4.6.3. The SP 800-73-4 profile adds Buffer Length, Organizational
  * Identifier and DUNS from SP 800-73-4 Part 1 Table 9 and the key map from
  * SP 800-73-2 Part 1 Table 8. */
-static const struct {
+typedef struct {
   uint8_t tag;
   uint8_t allowed, required;
-} fields[] = {
+} chuid_field;
+static const chuid_field fields[] TC_FLASH_STORAGE = {
 #if TC_PIV_CHUID_ENABLE_PIV_LEGACY
     {BUFFER_LENGTH_TAG, SP800_73_4_PROFILE, 0},
 #endif
@@ -79,9 +81,11 @@ enum { FIELD_COUNT = sizeof fields / sizeof *fields };
 static int field_find(unsigned tag, unsigned profile_bit, size_t* position)
 {
   for (; *position < FIELD_COUNT; ++*position) {
-    if (fields[*position].tag == tag && (fields[*position].allowed & profile_bit))
+    chuid_field field;
+    TC_FLASH_COPY(&field, &fields[*position], sizeof field);
+    if (field.tag == tag && (field.allowed & profile_bit))
       return 1;
-    if (fields[*position].required & profile_bit)
+    if (field.required & profile_bit)
       return 0;
   }
   return 0;

@@ -670,7 +670,7 @@ static int twic_inventory_read(TC_PIV_link* link, TC_PIV_card_profile profile, s
     if (object->state != TC_PIV_OBJECT_PRESENT && object->state != TC_PIV_OBJECT_ABSENT)
       return 0;
     if (object->state == TC_PIV_OBJECT_PRESENT)
-      present |= 1u << object->info->kind;
+      present |= 1u << object->info.kind;
   }
   unsigned required = 1u << TC_PIV_KIND_SECURITY | 1u << TC_PIV_KIND_CHUID |
                       1u << TC_PIV_KIND_UNSIGNED_CHUID | 1u << TC_PIV_KIND_FINGERPRINTS;
@@ -683,7 +683,7 @@ static int twic_inventory_read(TC_PIV_link* link, TC_PIV_card_profile profile, s
 static const TC_PIV_object* twic_object(uint8_t kind)
 {
   for (size_t i = 0; i < sensitive.inventory.count; ++i)
-    if (sensitive.inventory.objects[i].info->kind == kind &&
+    if (sensitive.inventory.objects[i].info.kind == kind &&
         sensitive.inventory.objects[i].state == TC_PIV_OBJECT_PRESENT)
       return &sensitive.inventory.objects[i];
   return NULL;
@@ -695,8 +695,8 @@ static int signed_entry(TC_PIV_object* entries, size_t* count, TC_PIV_card_profi
 {
   TC_PIV_object* entry = &entries[*count];
   memset(entry, 0, sizeof *entry);
-  entry->info = TC_PIV_catalog_find(TC_PIV_APPLICATION_TWIC, profile, (TC_bytes){tag, 3});
-  if (!entry->info)
+  if (TC_PIV_catalog_lookup(TC_PIV_APPLICATION_TWIC, profile, (TC_bytes){tag, 3}, &entry->info) !=
+      TC_OK)
     return 0;
   entry->encoded = encoded;
   entry->value = value;
@@ -851,11 +851,11 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
     TC_bytes unsigned_chuid = {NULL, 0};
     for (size_t i = 0; i < sensitive.inventory.count; ++i) {
       TC_PIV_object* object = &sensitive.inventory.objects[i];
-      if (object->state != TC_PIV_OBJECT_PRESENT || !twic_signed_kind(object->info->kind))
+      if (object->state != TC_PIV_OBJECT_PRESENT || !twic_signed_kind(object->info.kind))
         continue;
       TC_PIV_security_data* entry = &entries[count++];
-      *entry = (TC_PIV_security_data){object->info->container, &object->value, 1};
-      if (options->printed_plaintext && object->info->kind == TC_PIV_KIND_PRINTED) {
+      *entry = (TC_PIV_security_data){object->info.container, &object->value, 1};
+      if (options->printed_plaintext && object->info.kind == TC_PIV_KIND_PRINTED) {
         printed_found = 1;
 #if TC_ENABLE_AES && TC_AES_ENABLE_ECB && TC_AES_KEY_BITS == 128
         /* Both validation passes hash the same retained plaintext. */
@@ -869,7 +869,7 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
         return 0;
 #endif
       }
-      if (object->info->kind == TC_PIV_KIND_UNSIGNED_CHUID)
+      if (object->info.kind == TC_PIV_KIND_UNSIGNED_CHUID)
         unsigned_chuid = object->value;
     }
     if (options->printed_plaintext && !printed_found)

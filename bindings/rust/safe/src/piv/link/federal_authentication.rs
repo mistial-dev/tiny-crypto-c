@@ -911,7 +911,13 @@ impl<T: Transport> Link<'_, T> {
             ObjectKind::Discovery | ObjectKind::BitGroup => ObjectForm::Template,
             _ => ObjectForm::Container,
         };
-        Ok(self.read_credential_object(PIV_APPLICATION, entry.tag, container, expected, buffer)?)
+        Ok(self.read_credential_object(
+            PIV_APPLICATION,
+            entry.tag(),
+            container,
+            expected,
+            buffer,
+        )?)
     }
 }
 

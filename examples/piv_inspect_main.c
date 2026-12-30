@@ -237,7 +237,7 @@ static void dump(void* context, const TC_PIV_object* object)
   Dump* state = context;
   char path[1024];
   if (!example_dump_path(path, sizeof path, state->directory,
-                         (TC_bytes){object->info->tag, object->info->tag_length})) {
+                         (TC_bytes){object->info.tag, object->info.tag_length})) {
     fputs("Dump path is too long\n", stderr);
     state->failed = 1;
     return;

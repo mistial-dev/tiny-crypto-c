@@ -125,7 +125,7 @@ static TC_PIV_result inventory_read(Inspect* inspect)
   example_piv_print_objects(inspect->out, &storage.inventory);
   for (size_t i = 0; inspect->options->dump && i < storage.inventory.count; ++i) {
     const TC_PIV_object* object = &storage.inventory.objects[i];
-    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info->flags & TC_PIV_OBJECT_SECRET))
+    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info.flags & TC_PIV_OBJECT_SECRET))
       inspect->options->dump(inspect->options->dump_context, object);
   }
   return TC_PIV_OK;
@@ -211,12 +211,11 @@ static int plain_read(Inspect* inspect, const uint8_t tag[3], size_t index)
     return 0;
   TC_PIV_object* copy = &inspect->copies[index];
   memset(copy, 0, sizeof *copy);
-  copy->info = TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, name);
   copy->encoded = object.encoded;
   copy->value = object.value;
   copy->status = object.status;
   copy->state = TC_PIV_OBJECT_PRESENT;
-  return copy->info != NULL;
+  return TC_PIV_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, name, &copy->info) == TC_OK;
 }
 
 /* Prepare the CRLs for the certificates of inventory and print a failure.

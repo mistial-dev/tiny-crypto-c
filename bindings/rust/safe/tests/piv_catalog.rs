@@ -53,7 +53,7 @@ fn piv_tags_and_access_rules() {
     let catalog = Catalog::Piv;
     assert!(!catalog.is_empty());
     assert_eq!(catalog.entries().count(), 36);
-    assert_eq!(catalog.get(0).unwrap().tag, &[0x5f, 0xc1, 0x07]);
+    assert_eq!(catalog.get(0).unwrap().tag(), &[0x5f, 0xc1, 0x07]);
     assert_eq!(catalog.get(usize::MAX), None);
     assert_eq!(catalog.find(&[]), None);
 
@@ -70,7 +70,7 @@ fn piv_tags_and_access_rules() {
     assert_eq!(catalog.find(&[0x7e]).unwrap().kind, ObjectKind::Discovery);
     for (index, entry) in catalog.entries().enumerate() {
         assert_eq!(catalog.get(index), Some(entry));
-        assert_eq!(catalog.find(entry.tag), Some(entry));
+        assert_eq!(catalog.find(entry.tag()), Some(entry));
     }
 }
 

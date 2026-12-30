@@ -121,10 +121,7 @@ impl Inventory<'_> {
     }
 
     fn object(&self, raw: &sys::TC_PIV_object) -> Result<Object<'_>, Error> {
-        // SAFETY: The native descriptor points to a static catalog entry.
-        let entry = unsafe { raw.info.as_ref() }
-            .and_then(Entry::from_native)
-            .ok_or(Error::NativeFailure)?;
+        let entry = Entry::from_native(&raw.info).ok_or(Error::NativeFailure)?;
         let state = match sys::TC_PIV_object_state::from(raw.state) {
             sys::TC_PIV_object_state_TC_PIV_OBJECT_PRESENT => State::Present,
             sys::TC_PIV_object_state_TC_PIV_OBJECT_EMPTY => State::Empty,

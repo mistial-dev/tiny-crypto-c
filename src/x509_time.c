@@ -8,6 +8,7 @@
 #include "calendar_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
+#include "progmem_internal.h"
 
 static int time_valid(const TC_X509_time* value)
 {
@@ -35,7 +36,8 @@ static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
     TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 {
-  static const unsigned before_month[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+  static const uint16_t before_month[] TC_FLASH_STORAGE = {0,   31,  59,  90,  120, 151,
+                                                           181, 212, 243, 273, 304, 334};
   const int32_t days_to_unix_epoch = 719162, seconds_per_day = 86400;
   enum { SECONDS_PER_HOUR = 3600, SECONDS_PER_MINUTE = 60 };
   if (!value || !seconds ||
@@ -46,7 +48,8 @@ TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
   const unsigned previous_year = value->year - 1;
   /* Count complete Gregorian years, then the elapsed days in this year. */
   int64_t days = (int64_t)previous_year * 365 + previous_year / 4 - previous_year / 100 +
-                 previous_year / 400 + before_month[value->month - 1] + value->day - 1;
+                 previous_year / 400 + TC_FLASH_WORD(&before_month[value->month - 1]) + value->day -
+                 1;
   if (value->month > 2 && tc_internal_calendar_date(value->year, 2, 29))
     ++days;
   *seconds = (days - days_to_unix_epoch) * seconds_per_day +

@@ -79,12 +79,14 @@ static inline int tc_piv_check_piv(const tc_piv_check_run* run)
 }
 
 /* The key reference and container of each certificate slot, indexed by
- * TC_PIV_CARD_SLOT_*. */
+ * TC_PIV_CARD_SLOT_*. The table is in flash, so read it with
+ * tc_piv_card_slot_load. */
 typedef struct {
   uint8_t key;
   uint16_t container;
 } tc_piv_card_slot;
 extern const tc_piv_card_slot tc_piv_card_slots[TC_PIV_CARD_CERTIFICATES];
+tc_piv_card_slot tc_piv_card_slot_load(size_t slot);
 
 /* Phases in report order. Each returns early once run->result is not OK. */
 void tc_piv_check_card_certificate(tc_piv_check_run* run);

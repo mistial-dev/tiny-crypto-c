@@ -514,7 +514,7 @@ TC_TEST(required_empty)
         TC_PIV_OK);
     const TC_PIV_object* object = TC_PIV_inventory_find(&inventory, required[i].container);
     munit_assert_int(object->state, ==, TC_PIV_OBJECT_EMPTY);
-    munit_assert_int(object->info->requirement, ==, TC_PIV_MANDATORY);
+    munit_assert_int(object->info.requirement, ==, TC_PIV_MANDATORY);
     TC_PIV_inventory_clear(&inventory);
     TC_PIV_link_clear(&link);
     munit_assert_int(fclose(replay.file), ==, 0);

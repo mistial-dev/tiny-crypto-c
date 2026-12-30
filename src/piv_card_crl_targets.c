@@ -122,7 +122,7 @@ static TC_bytes object_cms(target_list* list, const TC_PIV_object* object,
                            TC_PIV_application_id application)
 {
   const TC_bytes none = {NULL, 0};
-  switch (object->info->kind) {
+  switch (object->info.kind) {
   case TC_PIV_KIND_CHUID: {
     /* The PIV application of a TWIC card keeps the SP 800-73-2 key map. */
     TC_PIV_CHUID chuid;
@@ -209,15 +209,15 @@ TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
   const TC_PIV_application_id application = inventory->link.application;
   for (size_t i = 0; i < inventory->count && list.result == TC_PIV_OK; ++i) {
     const TC_PIV_object* object = &inventory->objects[i];
-    if (!object->info || object->state != TC_PIV_OBJECT_PRESENT)
+    if (!object->info.tag_length || object->state != TC_PIV_OBJECT_PRESENT)
       continue;
-    if (object->info->kind == TC_PIV_KIND_CERTIFICATE) {
-      if (!workspace->include_retired && !is_active_card_slot(object->info->key_reference))
+    if (object->info.kind == TC_PIV_KIND_CERTIFICATE) {
+      if (!workspace->include_retired && !is_active_card_slot(object->info.key_reference))
         continue;
       container_add(&list, object,
                     tc_twic_application(application) ? TC_PIV_CERTIFICATE_TWIC
                                                      : TC_PIV_CERTIFICATE_SLOT);
-    } else if (object->info->kind == TC_PIV_KIND_SM_SIGNER)
+    } else if (object->info.kind == TC_PIV_KIND_SM_SIGNER)
       container_add(&list, object, TC_PIV_CERTIFICATE_SM_SIGNER);
     else
       cms_add(&list, object_cms(&list, object, application));

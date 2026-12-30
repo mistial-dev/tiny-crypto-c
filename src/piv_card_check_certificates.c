@@ -18,6 +18,7 @@
 #include "piv_certificate_identity_internal.h"
 #include "twic_profile_internal.h"
 #include "validation_internal.h"
+#include "progmem_internal.h"
 #include <string.h>
 
 enum { GUID_BYTES = 16 };
@@ -225,12 +226,19 @@ TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
 #if TC_ENABLE_PIV_CARD_CHECK
 /* ---- Card check phases ---- */
 
-const tc_piv_card_slot tc_piv_card_slots[TC_PIV_CARD_CERTIFICATES] = {
+const tc_piv_card_slot tc_piv_card_slots[TC_PIV_CARD_CERTIFICATES] TC_FLASH_STORAGE = {
     {KEY_PIV_AUTHENTICATION, 0x0101},
     {KEY_DIGITAL_SIGNATURE, 0x0100},
     {KEY_MANAGEMENT, 0x0102},
     {KEY_CARD_AUTHENTICATION, 0x0500},
 };
+
+tc_piv_card_slot tc_piv_card_slot_load(size_t slot)
+{
+  tc_piv_card_slot entry;
+  TC_FLASH_COPY(&entry, &tc_piv_card_slots[slot], sizeof entry);
+  return entry;
+}
 
 TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PIV_object* object,
                                               TC_PIV_certificate_profile profile,
@@ -278,10 +286,11 @@ static void slot_identifiers(tc_piv_check_run* run, size_t slot,
 {
   TC_PIV_card_report* report = run->report;
   const TC_validation_context* context = run->request->card;
+  const uint8_t key = tc_piv_card_slot_load(slot).key;
   TC_PIV_card_certificate_request request = {
-      validated->certificate.encoded, report->profile, tc_piv_card_slots[slot].key, 0, {NULL, 0}};
+      validated->certificate.encoded, report->profile, key, 0, {NULL, 0}};
   TC_PIV_card_identifiers identifiers;
-  if (tc_piv_card_slots[slot].key == KEY_PIV_AUTHENTICATION) {
+  if (key == KEY_PIV_AUTHENTICATION) {
     if (!report->has_chuid) {
       tc_piv_check_not_checkable(check, TC_PIV_REASON_DEPENDENCY);
       return;
@@ -292,7 +301,7 @@ static void slot_identifiers(tc_piv_check_run* run, size_t slot,
   TC_TLV_result status =
       san_identifiers(&validated->certificate, &request, context, run->work, &identifiers);
   int matched = 1;
-  if (status == TC_TLV_OK && tc_piv_card_slots[slot].key == KEY_PIV_AUTHENTICATION)
+  if (status == TC_TLV_OK && key == KEY_PIV_AUTHENTICATION)
     status = tc_piv_identifiers_match(&identifiers, report->chuid.object.fascn,
                                       report->chuid.object.card_uuid, run->twic_piv, run->work,
                                       &matched);
@@ -300,8 +309,7 @@ static void slot_identifiers(tc_piv_check_run* run, size_t slot,
                            status == TC_TLV_OK && !matched ? TC_CREDENTIAL_INVALID
                                                            : tc_validation_status(status)))
     return;
-  if (check->outcome == TC_PIV_CHECK_PASSED &&
-      tc_piv_card_slots[slot].key == KEY_CARD_AUTHENTICATION) {
+  if (check->outcome == TC_PIV_CHECK_PASSED && key == KEY_CARD_AUTHENTICATION) {
     report->card = identifiers;
     report->card_expiration = validated->certificate.not_after;
     report->has_card = 1;
@@ -316,12 +324,12 @@ static void slot_check(tc_piv_check_run* run, size_t slot)
   if (run->result != TC_PIV_OK)
     return;
   const TC_PIV_card_check_request* request = run->request;
-  const uint8_t key = tc_piv_card_slots[slot].key;
+  const uint8_t key = tc_piv_card_slot_load(slot).key;
   const TC_PIV_object* object =
       tc_piv_check_object(request->inventory, TC_PIV_KIND_CERTIFICATE, key);
   if (!object)
     return;
-  const uint16_t container = object->info->container;
+  const uint16_t container = object->info.container;
   slot_checks checks = {tc_piv_check_make(TC_PIV_CHECK_CERTIFICATE_PATH, container, key),
                         tc_piv_check_make(TC_PIV_CHECK_REVOCATION, container, key),
                         tc_piv_check_make(TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS, container, key),

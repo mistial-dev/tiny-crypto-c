@@ -74,7 +74,7 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
       tc_piv_check_object(run->request->inventory, TC_PIV_KIND_SM_SIGNER, 0);
   if (!object)
     return;
-  const uint16_t container = object->info->container;
+  const uint16_t container = object->info.container;
   TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_SM_SIGNER, container, 0);
   TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, container, 0);
   TC_PIV_check cvc = tc_piv_check_make(TC_PIV_CHECK_SM_CVC, container, 0);
@@ -204,13 +204,13 @@ TC_PIV_result TC_PIV_card_prove_keys(TC_PIV_link* link, const TC_PIV_card_proof_
   for (size_t i = 0; i < sizeof proofs / sizeof *proofs && run.result == TC_PIV_OK; ++i) {
     if (!(request->keys & proofs[i].bit))
       continue;
-    const tc_piv_card_slot* slot = &tc_piv_card_slots[proofs[i].slot];
-    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, slot->container, slot->key);
+    const tc_piv_card_slot slot = tc_piv_card_slot_load(proofs[i].slot);
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, slot.container, slot.key);
     if (!report->certificate_valid[proofs[i].slot])
       tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
     else {
       const TC_PIV_key_proof_request proof = {&report->certificates[proofs[i].slot],
-                                              request->policy, slot->key};
+                                              request->policy, slot.key};
       if (!proof_result(
               link,
               TC_PIV_key_prove(link, &proof, request->random, request->provider, workspace, work),

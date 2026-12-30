@@ -229,14 +229,15 @@ TC_TEST(icam)
   read_trust();
   const TC_bytes signer = read_span(signer_bytes, sizeof signer_bytes);
   for (size_t i = 0; i < inventory.count; ++i) {
-    objects[i] = (TC_PIV_object){
-        .info = TC_PIV_catalog_at(inventory.link.application, inventory.link.profile, i),
-        .state = TC_PIV_OBJECT_SKIPPED};
+    objects[i] = (TC_PIV_object){.state = TC_PIV_OBJECT_SKIPPED};
+    munit_assert_int(
+        TC_PIV_catalog_get(inventory.link.application, inventory.link.profile, i, &objects[i].info),
+        ==, TC_OK);
   }
   unsigned container;
   while ((container = number()) != 0) {
     size_t i = 0;
-    while (i < inventory.count && objects[i].info->container != container)
+    while (i < inventory.count && objects[i].info.container != container)
       ++i;
     munit_assert_size(i, <, inventory.count);
     TC_PIV_object* object = &objects[i];

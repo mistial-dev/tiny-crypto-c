@@ -38,12 +38,14 @@ TEST_CASE("PIV catalog lookup")
   CHECK(tiny_crypto::piv_catalog_count(TC_PIV_APPLICATION_PIV, TC_PIV_CARD) ==
         TC_PIV_CATALOG_PIV_OBJECTS);
   static const uint8_t tag[] = {0xdf, 0xc1, 0x01};
-  const tiny_crypto::piv_object_info* privacy_key = tiny_crypto::piv_catalog_find(
-      TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, {tag, sizeof tag});
-  REQUIRE(privacy_key != nullptr);
-  CHECK(privacy_key->contactless == TC_PIV_ACCESS_NEVER);
-  CHECK(tiny_crypto::piv_catalog_at(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, 2) ==
-        privacy_key);
+  tiny_crypto::piv_object_info privacy_key = {};
+  REQUIRE(tiny_crypto::piv_catalog_lookup(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD,
+                                          {tag, sizeof tag}, privacy_key) == TC_OK);
+  CHECK(privacy_key.contactless == TC_PIV_ACCESS_NEVER);
+  tiny_crypto::piv_object_info listed = {};
+  REQUIRE(tiny_crypto::piv_catalog_get(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, 2, listed) ==
+          TC_OK);
+  CHECK(listed.container == privacy_key.container);
 }
 
 TEST_CASE("PIV inventory lifecycle")
@@ -76,5 +78,5 @@ TEST_CASE("PIV inventory lifecycle")
   /* The destructor wiped the pool bytes and the objects. */
   for (uint8_t byte : pool)
     CHECK(byte == 0);
-  CHECK(objects[0].info == nullptr);
+  CHECK(objects[0].info.tag_length == 0);
 }

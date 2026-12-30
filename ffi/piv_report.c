@@ -80,8 +80,10 @@ static TC_result inventory_read(TC_PIV_inventory* inventory, TC_PIV_object* obje
   inventory->objects = objects;
   inventory->capacity = inventory->count = slots;
   for (size_t i = 0; i < slots; ++i) {
-    objects[i] =
-        (TC_PIV_object){.info = TC_PIV_catalog_at(app, catalog, i), .state = TC_PIV_OBJECT_SKIPPED};
+    objects[i] = (TC_PIV_object){.state = TC_PIV_OBJECT_SKIPPED};
+    const TC_result entry = TC_PIV_catalog_get(app, catalog, i, &objects[i].info);
+    if (entry != TC_RESULT_OK)
+      return entry;
   }
   for (size_t i = 0; i < count; ++i) {
     const TC_PIV_object* found = TC_PIV_inventory_find(inventory, responses[2 * i]);
@@ -93,7 +95,7 @@ static TC_result inventory_read(TC_PIV_inventory* inventory, TC_PIV_object* obje
     const TC_PIV_status status = tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, app, NULL);
     if (status == TC_PIV_SW_SUCCESS || status == TC_PIV_SW_END_OF_OBJECT) {
       TC_PIV_data_object parsed = {0};
-      const TC_bytes tag = {object->info->tag, object->info->tag_length};
+      const TC_bytes tag = {object->info.tag, object->info.tag_length};
       const TC_result result = tc_piv_object_frame(app, ffi_bytes(data[i]), sw, tag, &parsed);
       if (result != TC_RESULT_OK)
         return result;
@@ -493,7 +495,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
     for (size_t i = 0; i < inventory.count; ++i) {
       const TC_PIV_object* object = &objects[i];
       size_t* row = layout + 3 + TC_FFI_PIV_OBJECT_FIELDS * i;
-      row[0] = object->info->container;
+      row[0] = object->info.container;
       row[1] = object->state;
       row[2] = object->status;
       row[3] = object->secured;

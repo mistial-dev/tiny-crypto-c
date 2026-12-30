@@ -106,7 +106,7 @@ static void dump(void* context, const TC_PIV_object* object)
 {
   munit_assert_ptr_equal(context, &dumped);
   ++dumped.objects;
-  dumped.secret += (object->info->flags & TC_PIV_OBJECT_SECRET) != 0;
+  dumped.secret += (object->info.flags & TC_PIV_OBJECT_SECRET) != 0;
 }
 
 /* CRL bytes read through a byte source, as a file would be. */

@@ -4,6 +4,7 @@
 #include "credential_identifier_internal.h"
 #if TC_ENABLE_FASCN && (TC_FASCN_NEEDS_READ || TC_FORMAT_SELECTED(FASCN_WRITE))
 #include "internal.h"
+#include "progmem_internal.h"
 #include <string.h>
 
 enum {
@@ -18,12 +19,32 @@ enum {
 };
 /* The 10-digit person identifier is split into two 5-digit uint32_t halves so
  * encoding and decoding need no 64-bit division on constrained targets. */
-static const struct {
+typedef struct {
   uint8_t first, digits;
   uint32_t limit;
-} fields[FIELDS] = {{1, 4, 10000u},  {6, 4, 10000u},   {11, 6, 1000000u}, {18, 1, 10u},
-                    {20, 1, 10u},    {22, 5, 100000u}, {27, 5, 100000u},  {32, 1, 10u},
-                    {33, 4, 10000u}, {37, 1, 10u}};
+} fascn_field;
+static const fascn_field fields[FIELDS] TC_FLASH_STORAGE = {
+    {1, 4, 10000u},   {6, 4, 10000u},   {11, 6, 1000000u}, {18, 1, 10u},    {20, 1, 10u},
+    {22, 5, 100000u}, {27, 5, 100000u}, {32, 1, 10u},      {33, 4, 10000u}, {37, 1, 10u}};
+
+static fascn_field field_load(size_t index)
+{
+  fascn_field field;
+  TC_FLASH_COPY(&field, &fields[index], sizeof field);
+  return field;
+}
+
+/* Move *index to the first field that ends after position. Returns 1 when
+ * position is inside that field, which is then in *out. */
+static int field_at(size_t position, size_t* index, fascn_field* out)
+{
+  for (; *index < FIELDS; ++*index) {
+    *out = field_load(*index);
+    if (position < (size_t)out->first + out->digits)
+      return position >= out->first;
+  }
+  return 0;
+}
 
 #if TC_FASCN_NEEDS_READ
 static unsigned character(const uint8_t* encoded, size_t index, unsigned* parity)
@@ -82,9 +103,8 @@ TC_TLV_result tc_fascn_read(TC_bytes encoded, TC_FASCN* out)
     checksum ^= value;
     if (i == LRC_POSITION)
       break;
-    while (field < FIELDS && i >= (size_t)fields[field].first + fields[field].digits)
-      ++field;
-    if (field < FIELDS && i >= fields[field].first) {
+    fascn_field current;
+    if (field_at(i, &field, &current)) {
       if (value > 9)
         return TC_TLV_INVALID;
       values[field] = values[field] * 10u + value;
@@ -129,7 +149,7 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   /* PACS TIG v2.3 section 6.1: each field has a fixed decimal width. A wider
    * caller value is an argument error, checked before the capacity. */
   for (size_t i = 0; i < FIELDS; ++i) {
-    if (values[i] >= fields[i].limit)
+    if (values[i] >= field_load(i).limit)
       return TC_TLV_ARGUMENT;
   }
   if (out.capacity < TC_FASCN_BYTES)
@@ -139,19 +159,19 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   unsigned checksum = 0;
   size_t field = 0;
   for (size_t i = 0; i < LRC_POSITION; ++i) {
-    while (field < FIELDS && i >= (size_t)fields[field].first + fields[field].digits)
-      ++field;
-    if (field < FIELDS && i >= fields[field].first)
+    fascn_field current;
+    if (field_at(i, &field, &current))
       continue;
     const unsigned control = delimiter(i);
     put_character(out.data, i, control);
     checksum ^= control;
   }
   for (size_t i = 0; i < FIELDS; ++i) {
-    for (size_t j = fields[i].digits; j; --j) {
+    const fascn_field current = field_load(i);
+    for (size_t j = current.digits; j; --j) {
       const unsigned digit = (unsigned)(values[i] % 10u);
       values[i] /= 10u;
-      put_character(out.data, fields[i].first + j - 1, digit);
+      put_character(out.data, current.first + j - 1, digit);
       checksum ^= digit;
     }
   }

@@ -35,7 +35,7 @@ static int session_lost(const TC_PIV_link* link, const TC_PIV_link_info* info)
 static int object_readable(const TC_PIV_link* link, const TC_PIV_link_info* info, unsigned flags,
                            TC_buffer region, TC_PIV_object* object)
 {
-  const TC_PIV_object_info* entry = object->info;
+  const TC_PIV_object_info* entry = &object->info;
   if (entry->kind == TC_PIV_KIND_PAIRING_CODE && !(flags & TC_PIV_INVENTORY_PAIRING_CODE))
     object->state = TC_PIV_OBJECT_SKIPPED;
   else if (!tc_piv_catalog_access_met(entry, info))
@@ -195,9 +195,10 @@ static TC_PIV_result inventory_next(const TC_PIV_link* link, tc_piv_inventory_cu
   while (cursor->index < cursor->count) {
     if (!work_charge(cursor->work, 1))
       return inventory_abort(cursor->inventory, cursor->pool.data, cursor->touched, TC_PIV_LIMIT);
-    cursor->object = (TC_PIV_object){
-        .info = TC_PIV_catalog_at(cursor->info.application, cursor->info.profile, cursor->index),
-        .state = TC_PIV_OBJECT_SKIPPED};
+    cursor->object = (TC_PIV_object){.state = TC_PIV_OBJECT_SKIPPED};
+    if (TC_PIV_catalog_get(cursor->info.application, cursor->info.profile, cursor->index,
+                           &cursor->object.info) != TC_OK)
+      return inventory_abort(cursor->inventory, cursor->pool.data, cursor->touched, TC_PIV_ERROR);
     const size_t left = cursor->pool.capacity - cursor->used;
     cursor->region = (TC_buffer){cursor->pool.data ? cursor->pool.data + cursor->used : NULL,
                                  left < cursor->cap ? left : cursor->cap};
@@ -224,7 +225,7 @@ static TC_PIV_result inventory_next(const TC_PIV_link* link, tc_piv_inventory_cu
 
 static TC_bytes inventory_tag(const tc_piv_inventory_cursor* cursor)
 {
-  const TC_PIV_object_info* entry = cursor->object.info;
+  const TC_PIV_object_info* entry = &cursor->object.info;
   return (TC_bytes){entry->tag, entry->tag_length};
 }
 
@@ -304,7 +305,7 @@ const TC_PIV_object* TC_PIV_inventory_find(const TC_PIV_inventory* inventory, ui
   if (!inventory)
     return NULL;
   for (size_t i = 0; i < inventory->count; ++i)
-    if (inventory->objects[i].info->container == container)
+    if (inventory->objects[i].info.container == container)
       return &inventory->objects[i];
   return NULL;
 }

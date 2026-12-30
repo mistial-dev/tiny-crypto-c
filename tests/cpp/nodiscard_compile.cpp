@@ -297,11 +297,12 @@ void tiny_crypto_nodiscard_compile(uint8_t* data, size_t length)
   piv_object objects[1];
   PIVInventory inventory(objects);
   size_t inventory_work = 0;
-  inventory.read(link, nullptr, out, inventory_work);        /* DISCARDED */
-  inventory.find(0x3000);                                    /* DISCARDED */
-  piv_catalog_count(TC_PIV_APPLICATION_PIV, TC_PIV_CARD);    /* DISCARDED */
-  piv_catalog_at(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, 0);    /* DISCARDED */
-  piv_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, in); /* DISCARDED */
+  inventory.read(link, nullptr, out, inventory_work); /* DISCARDED */
+  inventory.find(0x3000);                             /* DISCARDED */
+  piv_object_info entry = {};
+  piv_catalog_count(TC_PIV_APPLICATION_PIV, TC_PIV_CARD);             /* DISCARDED */
+  piv_catalog_get(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, 0, entry);     /* DISCARDED */
+  piv_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, in, entry); /* DISCARDED */
   const TC_X509_certificate certificate = {};
   const TC_X509_signature_provider provider = {};
   piv_key_parameters parameters = {};
