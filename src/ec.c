@@ -240,7 +240,6 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
                               TC_EC_workspace* workspace, TC_work_budget* work)
 {
   const size_t bytes = operation_bytes(curve, TC_EC_PUBLIC_MASK);
-  uint8_t point[1 + 2 * TC_EC_MAX_BYTES];
   const TC_bytes spans[] = {private_key,
                             {public_key.data, public_key.capacity},
                             {(const uint8_t*)workspace, sizeof *workspace},
@@ -257,11 +256,8 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
   TC_EC_result status = charge(curve, TC_EC_OPERATION_PUBLIC_KEY, work);
   if (status != TC_EC_OK)
     return status;
-  status = key_operation(curve, private_key.data, NULL, point, workspace);
-  if (status == TC_EC_OK)
-    memcpy(public_key.data, point, 1 + 2 * bytes);
-  TC_secure_zero(point, sizeof point);
-  return status;
+  /* spans checks disjointness and key_operation writes output only on success. */
+  return key_operation(curve, private_key.data, NULL, public_key.data, workspace);
 }
 #endif
 

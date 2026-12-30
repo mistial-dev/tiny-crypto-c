@@ -1140,6 +1140,55 @@ TC_TEST(work_overlaps_public_key)
   return MUNIT_OK;
 }
 
+/* TC_EC_public_key writes the exact encoded point on success (leaving any
+ * trailing capacity untouched) and leaves the output buffer untouched on
+ * invalid scalar failure. */
+TC_TEST(public_key_output_on_success_and_failure)
+{
+  TC_EC_workspace pub_ws;
+  uint8_t scalar_buf[TC_EC_MAX_BYTES];
+  uint8_t expected_point[1 + 2 * TC_EC_MAX_BYTES];
+  uint8_t actual_point[1 + 2 * TC_EC_MAX_BYTES];
+  for (size_t idx = 0; idx < sizeof vectors / sizeof vectors[0]; ++idx) {
+    const TC_EC_curve curve_id = vectors[idx].curve;
+    const size_t width = vectors[idx].bytes;
+    const size_t point_len = 1 + 2 * width;
+    TC_work_budget budget = {UINT32_MAX};
+
+    munit_assert_size(tc_test_hex(vectors[idx].generator, expected_point, sizeof expected_point),
+                      ==, point_len);
+    memset(scalar_buf, 0, sizeof scalar_buf);
+    scalar_buf[width - 1] = 1;
+    memset(actual_point, 0xa5, sizeof actual_point);
+    memset(&pub_ws, 0x5a, sizeof pub_ws);
+    munit_assert_int(TC_EC_public_key(curve_id, (TC_bytes){scalar_buf, width},
+                                      (TC_buffer){actual_point, sizeof actual_point}, &pub_ws,
+                                      &budget),
+                     ==, TC_EC_OK);
+    munit_assert_memory_equal(point_len, actual_point, expected_point);
+    for (size_t tail = point_len; tail < sizeof actual_point; ++tail)
+      munit_assert_uint(actual_point[tail], ==, 0xa5);
+    for (size_t off = 0; off < sizeof pub_ws; ++off)
+      munit_assert_uint(((const uint8_t*)&pub_ws)[off], ==, 0);
+
+    /* Zero scalar and out-of-range scalar must fail without modifying output. */
+    for (unsigned bad = 0; bad < 2; ++bad) {
+      memset(scalar_buf, bad ? 0xff : 0x00, width);
+      memset(actual_point, 0xa5, sizeof actual_point);
+      memset(&pub_ws, 0x5a, sizeof pub_ws);
+      munit_assert_int(TC_EC_public_key(curve_id, (TC_bytes){scalar_buf, width},
+                                        (TC_buffer){actual_point, sizeof actual_point}, &pub_ws,
+                                        &budget),
+                       ==, TC_EC_INVALID);
+      for (size_t off = 0; off < sizeof actual_point; ++off)
+        munit_assert_uint(actual_point[off], ==, 0xa5);
+      for (size_t off = 0; off < sizeof pub_ws; ++off)
+        munit_assert_uint(((const uint8_t*)&pub_ws)[off], ==, 0);
+    }
+  }
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
     {"/wycheproof", wycheproof, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/known-answers", known_answers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
@@ -1160,6 +1209,8 @@ static MunitTest tests[] = {
     {"/wrapping-spans", wrapping_spans, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/work-overlaps-public-key", work_overlaps_public_key, NULL, NULL, MUNIT_TEST_OPTION_NONE,
      NULL},
+    {"/public-key-output", public_key_output_on_success_and_failure, NULL, NULL,
+     MUNIT_TEST_OPTION_NONE, NULL},
     {"/captured-answer", captured_answer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ec", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
