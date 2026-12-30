@@ -352,7 +352,8 @@ TC_SCP_result TC_SCP02_command_unprotect(TC_SCP02_session* session, TC_bytes inp
     return TC_SCP_ARGUMENT;
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
                               {(const uint8_t*)command, sizeof *command}};
-  if (!tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, outputs, 2, &input, 1))
+  if (!tc_internal_span_valid(input.data, input.length) ||
+      !tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, outputs, 2, &input, 1))
     return TC_SCP_ARGUMENT;
   if (!(session->security_level & TC_SCP_SECURITY_C_MAC))
     return TC_SCP_UNSUPPORTED;
@@ -519,8 +520,14 @@ TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session, TC_SCP_comm
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
                               {(const uint8_t*)written, sizeof *written},
                               {(const uint8_t*)sw, sizeof *sw}};
-  if (!tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, outputs, 3, inputs, 2))
+  /* Caller errors leave the session usable. Only the received bytes can
+   * abort it. */
+  if (!tc_internal_span_valid(command.data.data, command.data.length) ||
+      !tc_internal_span_valid(input.data, input.length) ||
+      !tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, outputs, 3, inputs, 2))
     return TC_SCP_ARGUMENT;
+  if (command.data.length > UINT8_MAX)
+    return TC_SCP_LIMIT;
   if (input.length < 10) {
     TC_SCP02_session_abort(session);
     return TC_SCP_INVALID;

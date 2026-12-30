@@ -1040,7 +1040,9 @@ TC_SCP_result TC_SCP02_response_protect(TC_SCP02_session* session, TC_SCP_comman
 #endif
 #if TC_SCP02_ENABLE_HOST
 /** Process the incoming response at the negotiated security level. Use the recovered data
- * only on success. */
+ * only on success. A bad descriptor returns TC_SCP_ARGUMENT, command data over 255 bytes
+ * or a short clear buffer returns TC_SCP_LIMIT, and the session stays usable. A response
+ * that fails parsing or authentication aborts the session. */
 TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session,
                                           TC_SCP_command stripped_command,
                                           TC_bytes protected_response, TC_buffer clear_data,

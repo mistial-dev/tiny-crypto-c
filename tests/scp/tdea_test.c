@@ -648,6 +648,20 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
   munit_assert_int(TC_SCP02_begin_rmac(&host_session, begin), ==, TC_SCP_OK);
   munit_assert_true(host_session.rmac_active);
   munit_assert_memory_equal(8, scp02_begin_rmac_icv, host_session.response_icv);
+  /* A caller error keeps the session and its keys. */
+  static const uint8_t oversize[256] = {0};
+  TC_SCP_command unbounded = command;
+  unbounded.data = (TC_bytes){oversize, sizeof oversize};
+  munit_assert_int(
+      TC_SCP02_response_unprotect(&host_session, unbounded, (TC_bytes){protected_response, 10},
+                                  (TC_buffer){clear, sizeof clear}, &response_length, &status),
+      ==, TC_SCP_LIMIT);
+  unbounded.data = (TC_bytes){NULL, 1};
+  munit_assert_int(
+      TC_SCP02_response_unprotect(&host_session, unbounded, (TC_bytes){protected_response, 10},
+                                  (TC_buffer){clear, sizeof clear}, &response_length, &status),
+      ==, TC_SCP_ARGUMENT);
+  munit_assert_int(host_session.state, ==, TC_SCP_SESSION_ACTIVE);
   /* Failure leaves every response result untouched and aborts the channel. */
   response_length = 11;
   status = 0xffff;
