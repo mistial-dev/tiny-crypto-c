@@ -36,12 +36,8 @@ static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 {
   static const unsigned before_month[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
-  enum {
-    DAYS_TO_UNIX_EPOCH = 719162,
-    SECONDS_PER_DAY = 86400,
-    SECONDS_PER_HOUR = 3600,
-    SECONDS_PER_MINUTE = 60
-  };
+  const int32_t days_to_unix_epoch = 719162, seconds_per_day = 86400;
+  enum { SECONDS_PER_HOUR = 3600, SECONDS_PER_MINUTE = 60 };
   if (!value || !seconds ||
       !tc_internal_ranges_disjoint(value, sizeof *value, seconds, sizeof *seconds))
     return TC_TLV_ARGUMENT;
@@ -53,7 +49,7 @@ TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
                  previous_year / 400 + before_month[value->month - 1] + value->day - 1;
   if (value->month > 2 && tc_internal_calendar_date(value->year, 2, 29))
     ++days;
-  *seconds = (days - DAYS_TO_UNIX_EPOCH) * SECONDS_PER_DAY +
+  *seconds = (days - days_to_unix_epoch) * seconds_per_day +
              (int64_t)value->hour * SECONDS_PER_HOUR + value->minute * SECONDS_PER_MINUTE +
              value->second;
   return TC_TLV_OK;

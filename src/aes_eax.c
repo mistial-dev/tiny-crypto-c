@@ -101,7 +101,7 @@ static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonc
     if (status == TC_OK)
       status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 0);
 #endif
-  } else {
+  } else if (output_tag != NULL) {
 #if TC_AES_EAX_SEAL_MASK
     memcpy(output_tag, st.message_mac, tag_len);
     status = TC_OK;
@@ -248,7 +248,7 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
     if (status == TC_OK)
       status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1);
 #endif
-  } else {
+  } else if (output_tag != NULL) {
 #if TC_AES_EAX_PRIME_SEAL_MASK
     memcpy(output_tag, st.message_mac, TC_AES_EAX_PRIME_TAG_LEN);
     status = TC_OK;

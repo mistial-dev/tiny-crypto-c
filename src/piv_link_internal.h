@@ -87,11 +87,10 @@ enum {
   TC_PIV_LINK_PIN_VERIFIED = 1u << 3
 };
 
-enum {
-  TC_PIV_SW_SUCCESS_VALUE = 0x9000,
-  TC_PIV_SW_END_OF_OBJECT_VALUE = 0x6282,
-  TC_PIV_PLAIN_CLA = 0x00
-};
+/* Status words exceed a 16-bit int, so they are unsigned macros. */
+#define TC_PIV_SW_SUCCESS_VALUE 0x9000u
+#define TC_PIV_SW_END_OF_OBJECT_VALUE 0x6282u
+#define TC_PIV_PLAIN_CLA 0x00u
 
 /* Instructions that secure messaging protects (SP 800-73-5 Part 2 4.2).
  * CHANGE REFERENCE DATA (24) is outside this library. */

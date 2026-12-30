@@ -99,7 +99,7 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
 #endif
 
 #if TC_RSA_PREPARE_PUBLIC_MASK
-enum { TC_RSA_PUBLIC_SETUP_MARKER = 0x52533250u };
+#define TC_RSA_PUBLIC_SETUP_MARKER UINT32_C(0x52533250)
 
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
                                         const TC_RSA_public_key* key, const TC_RSA_workspace* cache,

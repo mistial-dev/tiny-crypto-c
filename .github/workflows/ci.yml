@@ -826,6 +826,14 @@ jobs:
             "https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2"
           echo "8621ecc6514df50202b58b23b0f8f72f0e535ec35ee40426194e9a15c57692f6  $RUNNER_TEMP/avr-gcc.tar.bz2" | sha256sum -c
           tar -xjf "$RUNNER_TEMP/avr-gcc.tar.bz2" -C build-tools/avr-gcc
+      - name: Compile the full target for AVR without warnings
+        run: |
+          export CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
+          cmake -S . -B build-avr-full -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=avr \
+            -DCMAKE_C_FLAGS="-mmcu=atmega2560" -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DTINY_CRYPTO_TARGET=full \
+            -DTINY_CRYPTO_BUILD_TESTS=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build-avr-full --parallel 4 --target tiny-crypto-c
       - name: Checkout pinned Pico SDK
         if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

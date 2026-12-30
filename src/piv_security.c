@@ -8,7 +8,8 @@
 #include "piv_container_internal.h"
 #include "piv_security_internal.h"
 
-enum { MAPPING_RECORD_BYTES = 3, SECURITY_OBJECT_CONTAINER = 0x9000 };
+enum { MAPPING_RECORD_BYTES = 3 };
+#define SECURITY_OBJECT_CONTAINER 0x9000u
 
 static int mapping_has_records(TC_bytes mapping)
 {
