@@ -3,6 +3,9 @@
 //! Bounds for parsing borrowed data, algorithm identifiers and host errors.
 //!
 //! Host modules: `ffi`.
+// A standalone client compiles only the modules it needs, which leaves some of
+// these shared helpers unused.
+#![allow(dead_code, unused_imports, unused_macros)]
 
 use super::ffi;
 
