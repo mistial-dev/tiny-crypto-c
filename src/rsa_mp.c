@@ -43,5 +43,28 @@ int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
   bound[0] |= 1u;
   return tc_mp_subtract(other, difference, bound, h) == 0;
 }
+
+void tc_rsa_lambda(tc_mp_word* lambda, const tc_mp_word* p_minus_one, const tc_mp_word* q_minus_one,
+                   size_t h, tc_mp_word* product, tc_mp_word* gcd, tc_mp_word* remainder,
+                   tc_mp_word* gcd_scratch, tc_mp_word* div_scratch)
+{
+  const size_t n = 2 * h;
+  tc_mp_multiply(product, p_minus_one, q_minus_one, h);
+  memset(gcd, 0, n * sizeof *gcd);
+  tc_mp_gcd(gcd, p_minus_one, q_minus_one, h, gcd_scratch);
+  /* LCM(p-1, q-1) = (p-1)(q-1) / gcd(p-1, q-1). The division is exact. */
+  tc_mp_divide_words(lambda, remainder, product, n, gcd, n, div_scratch);
+}
+
+tc_mp_word tc_rsa_d_above_half_bound(const tc_mp_word* d, size_t h, tc_mp_word* bound,
+                                     tc_mp_word* scratch)
+{
+  const size_t n = 2 * h;
+  /* d > 2^(nlen/2) exactly when d - (2^(nlen/2) + 1) does not borrow. */
+  memset(bound, 0, n * sizeof *bound);
+  bound[0] = 1;
+  bound[h] = 1;
+  return tc_mp_subtract(scratch, d, bound, n);
+}
 #endif
 #endif

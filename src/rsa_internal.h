@@ -15,6 +15,19 @@
 int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
                              tc_mp_word* scratch);
 
+/* Compute lambda = LCM(p - 1, q - 1) for odd factors of h limbs (n = 2h).
+ * product, gcd and remainder hold n limbs; gcd_scratch holds 3h limbs (may
+ * start at remainder when lambda is written afterward); div_scratch holds at
+ * least n limbs. */
+void tc_rsa_lambda(tc_mp_word* lambda, const tc_mp_word* p_minus_one, const tc_mp_word* q_minus_one,
+                   size_t h, tc_mp_word* product, tc_mp_word* gcd, tc_mp_word* remainder,
+                   tc_mp_word* gcd_scratch, tc_mp_word* div_scratch);
+
+/* Returns 0 when d > 2^(nlen/2) (n = 2h limbs), or 1 when d borrows.
+ * bound and scratch each hold n limbs. */
+tc_mp_word tc_rsa_d_above_half_bound(const tc_mp_word* d, size_t h, tc_mp_word* bound,
+                                     tc_mp_word* scratch);
+
 /* Supported modulus widths for each PKCS #1 v1.5 operation and digest. */
 typedef struct {
   unsigned encode, verify, prepared, sign_full, sign_crt;

@@ -157,12 +157,8 @@ static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, 
   tc_mp_from_be(p, p_bytes, prime_length);
   tc_mp_from_be(q, q_bytes, prime_length);
   --p[0];
-  --q[0];                           /* Both primes are odd, so the decrement needs no borrow. */
-  tc_mp_multiply(modulus, p, q, h); /* phi = (p-1)(q-1) */
-  memset(gcd, 0, n * sizeof *gcd);
-  tc_mp_gcd(gcd, p, q, h, remainder);
-  /* LCM(p-1, q-1) = phi / gcd(p-1, q-1). The division is exact. */
-  tc_mp_divide_words(lambda, remainder, modulus, n, gcd, n, d);
+  --q[0]; /* Both primes are odd, so the decrement needs no borrow. */
+  tc_rsa_lambda(lambda, p, q, h, modulus, gcd, remainder, remainder, d);
   ++p[0];
   ++q[0];
   tc_mp_multiply(modulus, p, q, h);
@@ -181,10 +177,7 @@ static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, 
   }
   tc_mp_divide_u32(d, d, n + extra, TC_RSA_KEYGEN_PUBLIC_EXPONENT);
   /* d > 2^(nlen/2) exactly when d - (2^(nlen/2) + 1) does not borrow. */
-  memset(gcd, 0, n * sizeof *gcd);
-  gcd[0] = 1;
-  gcd[h] = 1;
-  const tc_mp_word small = tc_mp_subtract(remainder, d, gcd, n);
+  const tc_mp_word small = tc_rsa_d_above_half_bound(d, h, gcd, remainder);
   *modulus_out = modulus;
   *d_out = d;
   return small == 0;

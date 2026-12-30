@@ -163,15 +163,9 @@ TC_RSA_result tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* ke
   /* Both factors are odd, so the decrements need no borrow. */
   --p[0];
   --q[0];
-  tc_mp_multiply(product, p, q, h); /* phi, n limbs */
-  memset(gcd, 0, n * sizeof *gcd);
-  tc_mp_gcd(gcd, p, q, h, extra);
-  tc_mp_divide_words(lambda, remainder, product, n, gcd, n, temporary);
-  /* 2^k < d: d - (2^k + 1) does not borrow. d < lambda: d - lambda borrows. */
-  memset(gcd, 0, n * sizeof *gcd);
-  gcd[0] = 1;
-  gcd[h] = 1;
-  failed |= tc_mp_subtract(temporary, d, gcd, n);
+  tc_rsa_lambda(lambda, p, q, h, product, gcd, remainder, extra, temporary);
+  /* 2^k < d < lambda. */
+  failed |= tc_rsa_d_above_half_bound(d, h, gcd, temporary);
   failed |= (tc_mp_word)(tc_mp_subtract(temporary, d, lambda, n) ^ 1u);
   /* e d = 1 mod lambda. */
   tc_mp_from_be_padded(e, exponent, exponent_length, length);
