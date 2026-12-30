@@ -91,6 +91,9 @@ No option restores these results.
 - Composed PIV validators accept TWIC profiles only with `TC_ENABLE_TWIC`.
 - An authenticated CRL can now override an OCSP good answer.
 
+A DSA with SHA-1 signature is now `INVALID` where 4.0 reported `UNSUPPORTED`.
+`TC_X509_PATH_ALLOW_SHA1` restores `UNSUPPORTED`.
+
 ### C++ wrappers
 
 | 4.0                                    | 4.1                                             |
@@ -199,7 +202,31 @@ Here `card.transmit_into` is your function returning `Option<usize>`. `peer_matc
 with `?`. `twic_ccl` store `acquire` returns `Ok(None)` before the first publication, and `publish`
 takes `&mut self`. SCP11 `Authorize` callbacks must be `Send`.
 
+`cms::SignedData` gained `encoding`, so add the field where you build or destructure one.
+`check_digest_algorithm` applies that framing and rejects a BER `digestAlgorithms` in data read as
+DER. Read such input with the BER encoding. For a SET you hold on its own, call
+`cms::check_digest_algorithm_set`.
+
 ## Safe Rust
+
+### One work budget
+
+Bounded operations take `&mut WorkBudget`, in place of `&mut usize` and the separate public-key,
+gzip and LDS budgets. `SignatureBudget` is another name for it.
+
+```rust
+// 4.0
+let mut work = 100_000;
+let digest = cms::content_digest(encoded, algorithm, limits, &mut frames, &mut work, &mut output)?;
+
+// 4.1
+let mut work = WorkBudget::new(100_000);
+let digest = cms::content_digest(encoded, algorithm, limits, &mut frames, &mut work, &mut output)?;
+```
+
+Work queries such as `verify_work` and `raw_work` return `usize`, so change `u32` variables that
+hold them. `WorkBudget` is no longer `Copy`. Pass it by `&mut`, or call `clone` for a separate
+allowance. Public-key operations need a target with a `usize` of at least 32 bits.
 
 ### Keys are borrowed
 
@@ -289,9 +316,9 @@ has no BF20.
 | `Fingerprint { .. }` struct literal       | `Fingerprint::new(privacy_key, plaintext)`   |
 
 Entropy sources for `Drbg` and `CardPolicy` callbacks must be `Send`. TWIC live authentication
-buffer structs gained fields, so build them with their `new` constructors. Transport failures are
-`Error::Io`, and several AEAD and primitive mistakes are `Error::Limit` or `Error::Argument` where
-they were `Error::NativeFailure`. Update matches on the error.
+buffer structs gained fields, so build them with their `new` constructors. `apdu::Channel`
+transport failures are `Error::Io`, and several AEAD and primitive mistakes are `Error::Limit` or
+`Error::Argument` where they were `Error::NativeFailure`. Update matches on the error.
 
 ## Python
 
@@ -310,7 +337,8 @@ protocol.begin_host(configuration=configuration, challenges=challenges, card_cry
 ```
 
 - Pass enum members. A plain integer raises `TypeError`.
-- Catch `ValueError` for rejected key, nonce, tag and input lengths and malformed APDU responses.
+- Catch `ValueError` for rejected key, nonce, tag and input lengths, malformed APDU responses and
+  a malformed key passed to `rsa_cost`.
 - Catch `StaleRevisionError` when publishing a TWIC list against an old revision.
 - Pass `profile=TlvProfile.BER` to `cms_digest_algorithms_check` for a BER `SignedData`.
 
@@ -344,5 +372,5 @@ if (error.Status == NativeStatus.Invalid) Reject();
 ```
 
 Catch `ArgumentException` for short destinations and bad request values,
-`CryptographicException` for rejected RSA keys and `InvalidOperationException` for overlapping calls
-on one object.
+`CryptographicException` for keys and inputs that an RSA operation rejects, `OverflowException` for
+exhausted limits and `InvalidOperationException` for overlapping calls on one object.
