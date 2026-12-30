@@ -1891,7 +1891,7 @@ def check_gcm_stream(crypto, full):
     create = crypto.gcm_sealer
     expect("GCM stream support", bool(crypto.gcm_workspace_size(len(key))), full)
     expect("invalid GCM key", crypto.gcm_workspace_size(15), 0)
-    rejects(ValueError if full else NotImplementedError, create, bytes(15), nonce)
+    rejects(ValueError, create, bytes(15), nonce)
     if not full:
         rejects(NotImplementedError, create, key, nonce)
         return
