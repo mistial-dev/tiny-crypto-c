@@ -1091,7 +1091,12 @@ enum {
  * as UTC year, month, day, hour, minute and second (RFC 5280 section
  * 4.1.2.5), all zero without a certificate. Slots 52 and 53 borrow the
  * INTEGER contents of its serialNumber, SIZE_MAX/0 without one. Keep the original
- * DER unchanged through use. The caller decides which anchors to trust. */
+ * DER unchanged through use. The caller decides which anchors to trust.
+ *
+ * Key bits are the BIT STRING contents of the public key, without the
+ * SubjectPublicKeyInfo. Validation applies an anchor's name, path length, policy
+ * and name controls only when the original record is passed with
+ * TC_FFI_TRUST_ANCHOR_LISTS. Rebuilding an anchor from these fields drops them. */
 enum { TC_FFI_X509_TRUST_ANCHOR_ENTRIES = 54 };
 /** Decode trust anchor records into the caller's layout array. Choose which anchors to trust
  * separately. */

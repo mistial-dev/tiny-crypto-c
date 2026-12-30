@@ -897,6 +897,11 @@ reader has 32 nesting frames and scratch for 128 extension OIDs. Process
 records only after the entire list succeeds. A malformed final entry
 invalidates the batch.
 
+The key field holds the BIT STRING contents of the public key. To enforce a
+record's name, path length, policy and name controls, pass the original
+TrustAnchorList with `TC_FFI_TRUST_ANCHOR_LISTS`. An anchor rebuilt from the
+parsed fields carries none of them.
+
 Slot 38 marks a key that lacks the name needed for X.509 path validation.
 For an eligible anchor, keep its path controls with the public key.
 Establish the source of the list before granting trust.
