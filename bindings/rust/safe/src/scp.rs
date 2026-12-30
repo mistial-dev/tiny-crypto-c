@@ -145,6 +145,45 @@ pub(crate) fn check_output<S>(
     }
 }
 
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub(crate) type CapacityQuery = unsafe extern "C" fn(
+    sys::TC_buffer,
+    sys::TC_SCP_message_operation,
+    u16,
+    usize,
+    *mut usize,
+) -> sys::TC_SCP_result;
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) type ResponseNeQuery =
+    unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result;
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) type CommandProtect = unsafe extern "C" fn(
+    sys::TC_buffer,
+    sys::TC_SCP_command,
+    sys::TC_buffer,
+    *mut sys::TC_SCP_command,
+    *mut usize,
+) -> sys::TC_SCP_result;
+/// Protects or unprotects one response.
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub(crate) type ResponseTransform = unsafe extern "C" fn(
+    sys::TC_buffer,
+    sys::TC_bytes,
+    u16,
+    sys::TC_buffer,
+    *mut usize,
+) -> sys::TC_SCP_result;
+
 /// Native session storage of one secure messaging protocol.
 #[cfg(any(
     tc_capability = "scp03-host-core",
@@ -153,13 +192,7 @@ pub(crate) fn check_output<S>(
     tc_capability = "scp11-card-core"
 ))]
 pub(crate) trait Session {
-    const CAPACITY: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_SCP_message_operation,
-        u16,
-        usize,
-        *mut usize,
-    ) -> sys::TC_SCP_result;
+    const CAPACITY: CapacityQuery;
 
     fn words(&self) -> &[u64];
     fn native(&mut self) -> sys::TC_buffer;
@@ -167,32 +200,14 @@ pub(crate) trait Session {
 
 #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
 pub(crate) trait HostSession: Session {
-    const RESPONSE_NE: unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result;
-    const COMMAND_PROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_SCP_command,
-        sys::TC_buffer,
-        *mut sys::TC_SCP_command,
-        *mut usize,
-    ) -> sys::TC_SCP_result;
-    const RESPONSE_UNPROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_bytes,
-        u16,
-        sys::TC_buffer,
-        *mut usize,
-    ) -> sys::TC_SCP_result;
+    const RESPONSE_NE: ResponseNeQuery;
+    const COMMAND_PROTECT: CommandProtect;
+    const RESPONSE_UNPROTECT: ResponseTransform;
 }
 
 #[cfg(any(tc_capability = "scp03-card-core", tc_capability = "scp11-card-core"))]
 pub(crate) trait CardSession: Session {
-    const RESPONSE_PROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_bytes,
-        u16,
-        sys::TC_buffer,
-        *mut usize,
-    ) -> sys::TC_SCP_result;
+    const RESPONSE_PROTECT: ResponseTransform;
 }
 
 #[cfg(any(

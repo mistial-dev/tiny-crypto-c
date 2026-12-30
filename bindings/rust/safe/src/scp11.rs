@@ -468,13 +468,7 @@ struct MessagingStorage<'a> {
 }
 
 impl crate::scp::Session for MessagingStorage<'_> {
-    const CAPACITY: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_SCP_message_operation,
-        u16,
-        usize,
-        *mut usize,
-    ) -> sys::TC_SCP_result = sys::TC_SCP11_message_capacity;
+    const CAPACITY: crate::scp::CapacityQuery = sys::TC_SCP11_message_capacity;
 
     fn words(&self) -> &[u64] {
         self.words
@@ -490,33 +484,15 @@ impl crate::scp::Session for MessagingStorage<'_> {
 
 #[cfg(tc_capability = "scp11-host-core")]
 impl crate::scp::HostSession for MessagingStorage<'_> {
-    const RESPONSE_NE: unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result =
-        sys::TC_SCP11_session_response_ne;
-    const COMMAND_PROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_SCP_command,
-        sys::TC_buffer,
-        *mut sys::TC_SCP_command,
-        *mut usize,
-    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_command_protect;
-    const RESPONSE_UNPROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_bytes,
-        u16,
-        sys::TC_buffer,
-        *mut usize,
-    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_response_unprotect;
+    const RESPONSE_NE: crate::scp::ResponseNeQuery = sys::TC_SCP11_session_response_ne;
+    const COMMAND_PROTECT: crate::scp::CommandProtect = sys::TC_SCP11_session_command_protect;
+    const RESPONSE_UNPROTECT: crate::scp::ResponseTransform =
+        sys::TC_SCP11_session_response_unprotect;
 }
 
 #[cfg(tc_capability = "scp11-card-core")]
 impl crate::scp::CardSession for MessagingStorage<'_> {
-    const RESPONSE_PROTECT: unsafe extern "C" fn(
-        sys::TC_buffer,
-        sys::TC_bytes,
-        u16,
-        sys::TC_buffer,
-        *mut usize,
-    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_response_protect;
+    const RESPONSE_PROTECT: crate::scp::ResponseTransform = sys::TC_SCP11_session_response_protect;
 }
 
 impl Drop for MessagingStorage<'_> {
