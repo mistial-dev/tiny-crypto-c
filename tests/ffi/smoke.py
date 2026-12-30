@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bindings" / "pytho
 from tiny_crypto._session import (
     ABI_VERSION, _Span as ByteSpan, _Workspace as Workspace, _Limits, _Trust,
     _ValidationReport, _CardCertificateRequest, _CmsRequest, _Entropy,
+    _Buffer, _PackedSpan, _PackedBuffer, _packing,
 )
 from tiny_crypto_scp_tdea import (
     _SIGNATURES as TDEA_SIGNATURES, _Configuration as TdeaConfiguration,
@@ -114,8 +115,9 @@ def check_layouts(library):
                Scp11CardRequest, Scp11Policy, Scp03Configuration, Scp03Challenges, TdeaConfiguration, TdeaChallenges,
                TdeaCommand, Workspace, _Limits, _Trust, _ValidationReport, _CardCertificateRequest,
                _CmsRequest, _Entropy)
+    identified = [*enumerate(records, start=1), (20, _Buffer)]
     layout = library.TC_FFI_layout_matches
-    for record, struct in enumerate(records, start=1):
+    for record, struct in identified:
         offsets = (ctypes.c_size_t * len(struct._fields_))(
             *(getattr(struct, field).offset for field, _ in struct._fields_)
         )
@@ -210,7 +212,7 @@ def configure_abi(library):
         ),
         "TC_FFI_scp03_card_external_accept": (
             status, [ctypes.POINTER(Workspace), ctypes.c_uint8, ctypes.c_uint8,
-                     ctypes.c_uint8, ctypes.c_uint8, byte_pointer, size],
+                     ctypes.c_uint8, ctypes.c_uint8, _PackedSpan],
         ),
         "TC_FFI_scp03_host_external_finish": (
             status, [ctypes.POINTER(Workspace), ctypes.c_uint16],
@@ -218,16 +220,15 @@ def configure_abi(library):
         **{
             f"TC_FFI_{protocol}_command_{operation}": (
                 status, [ctypes.POINTER(Workspace), byte_pointer, ctypes.c_uint8, ctypes.c_uint8,
-                         ctypes.c_uint8, byte_pointer, size, byte_pointer, size,
-                         ctypes.POINTER(size)],
+                         ctypes.c_uint8, _PackedSpan, _PackedBuffer, ctypes.POINTER(size)],
             )
             for protocol in ("scp03", "scp11")
             for operation in ("protect", "unprotect")
         },
         **{
             f"TC_FFI_{protocol}_response_{operation}": (
-                status, [ctypes.POINTER(Workspace), ctypes.c_uint16, byte_pointer, size,
-                         byte_pointer, size, ctypes.POINTER(size)],
+                status, [ctypes.POINTER(Workspace), ctypes.c_uint16, _PackedSpan, _PackedBuffer,
+                         ctypes.POINTER(size)],
             )
             for protocol in ("scp03", "scp11")
             for operation in ("protect", "unprotect")
@@ -236,7 +237,7 @@ def configure_abi(library):
     for name, (result, arguments) in signatures.items():
         function = getattr(library, name)
         function.restype = result
-        function.argtypes = arguments
+        setattr(library, name, _packing(function, arguments))
     return set(signatures)
 
 
@@ -1853,7 +1854,7 @@ def check_cipher_vector(crypto, mode, key, iv, message, expected, *, bits=None, 
 def check_des_modes(crypto):
     from tiny_crypto import CipherDirection as Direction, CipherMode as Mode
 
-    rejects(ValueError if full else NotImplementedError, crypto.cipher, Mode.AES_CBC,
+    rejects(ValueError, crypto.cipher, Mode.AES_CBC,
             Direction.ENCRYPT, bytes(17))
     vectors = CLIENTS.parent / "vectors" / "des" / "edge_cases.json"
     for group in json.loads(vectors.read_bytes())["testGroups"]:

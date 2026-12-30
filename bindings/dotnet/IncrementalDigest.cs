@@ -44,8 +44,8 @@ public sealed unsafe class IncrementalDigest : IDisposable
     {
         state = IncrementalState.Create(algorithm, GetSize(algorithm),
             NativeCrypto.TC_FFI_hash_workspace_size(algorithm),
-            default, static (id, _, _, workspace) => NativeCrypto.TC_FFI_hash_init(id, workspace),
-            static (ws, _, output, size) => NativeCrypto.TC_FFI_hash_final(ws, output, size),
+            default, static (id, _, workspace) => NativeCrypto.TC_FFI_hash_init(id, workspace),
+            static (ws, _, output) => NativeCrypto.TC_FFI_hash_final(ws, output),
             NativeCrypto.TC_FFI_hash_clear);
     }
 
@@ -74,9 +74,9 @@ public sealed unsafe class IncrementalDigest : IDisposable
         NativeAbi.CheckAbi();
         state = IncrementalState.Create((algorithm, digestLength), digestLength,
             NativeCrypto.TC_FFI_blake2_workspace_size(algorithm), key,
-            static (config, bytes, length, workspace) => NativeCrypto.TC_FFI_blake2_init(
-                config.algorithm, (nuint)config.digestLength, bytes, length, workspace),
-            static (ws, _, output, size) => NativeCrypto.TC_FFI_hash_final(ws, output, size),
+            static (config, keyBytes, workspace) => NativeCrypto.TC_FFI_blake2_init(
+                config.algorithm, (nuint)config.digestLength, keyBytes, workspace),
+            static (ws, _, output) => NativeCrypto.TC_FFI_hash_final(ws, output),
             NativeCrypto.TC_FFI_hash_clear);
     }
 
@@ -121,7 +121,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_blake2_init(Blake2Algorithm algorithm, nuint digestLength,
-        byte* key, nuint keyLength, NativeWorkspace* workspace);
+        NativeBytes key, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -133,11 +133,11 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hash_update(NativeWorkspace* workspace, byte* input, nuint length);
+    internal static partial int TC_FFI_hash_update(NativeWorkspace* workspace, NativeBytes input);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hash_final(NativeWorkspace* workspace, byte* digest, nuint capacity);
+    internal static partial int TC_FFI_hash_final(NativeWorkspace* workspace, NativeBuffer digest);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

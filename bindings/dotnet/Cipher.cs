@@ -90,8 +90,8 @@ public sealed unsafe class Cipher : IDisposable
     {
         state = IncrementalState.Create((mode, direction), fixedSize: null,
             WorkspaceSize(mode, direction, key.Length), key,
-            static (config, data, length, ws) => NativeCrypto.TC_FFI_cipher_init(
-                config.mode, config.direction, data, length, ws),
+            static (config, keyBytes, ws) => NativeCrypto.TC_FFI_cipher_init(
+                config.mode, config.direction, keyBytes, ws),
             finish: null, NativeCrypto.TC_FFI_cipher_clear);
     }
 
@@ -129,9 +129,9 @@ public sealed unsafe class Cipher : IDisposable
         state.Transform(data, (nuint)bitLength, Transform);
     }
 
-    private static int Transform(NativeWorkspace* workspace, byte* data, nuint length, nuint? bits) =>
-        bits.HasValue ? NativeCrypto.TC_FFI_cipher_update_bits(workspace, data, length, bits.Value)
-                      : NativeCrypto.TC_FFI_cipher_update(workspace, data, length);
+    private static int Transform(NativeWorkspace* workspace, NativeBuffer data, nuint? bits) =>
+        bits.HasValue ? NativeCrypto.TC_FFI_cipher_update_bits(workspace, data, bits.Value)
+                      : NativeCrypto.TC_FFI_cipher_update(workspace, data);
 
     /// <summary>Wipe key and message state. Repeated calls are safe.</summary>
     public void Dispose() => state.Dispose();
@@ -147,20 +147,19 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cipher_init(BlockCipherMode mode, CipherDirection direction,
-        byte* key, nuint keyLength, NativeWorkspace* workspace);
+        NativeBytes key, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_set_iv(NativeWorkspace* workspace, byte* iv, nuint ivLength);
+    internal static partial int TC_FFI_cipher_set_iv(NativeWorkspace* workspace, NativeBytes iv);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_update(NativeWorkspace* workspace, byte* data, nuint length);
+    internal static partial int TC_FFI_cipher_update(NativeWorkspace* workspace, NativeBuffer data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_update_bits(NativeWorkspace* workspace, byte* data,
-        nuint capacity, nuint bitLength);
+    internal static partial int TC_FFI_cipher_update_bits(NativeWorkspace* workspace, NativeBuffer data, nuint bitLength);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

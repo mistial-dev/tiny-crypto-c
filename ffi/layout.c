@@ -90,6 +90,8 @@ uint32_t TC_FFI_CALL TC_FFI_layout_matches(uint32_t record, size_t size, size_t 
     CHECK_LAYOUT(TC_FFI_piv_card_evidence, FIELD(content_trust), FIELD(content_validation),
                  FIELD(plain_responses), FIELD(plain_data), FIELD(plain_count),
                  FIELD(ocsp_responses), FIELD(ocsp_max_responses), FIELD(ocsp_max_certificates))
+  case TC_FFI_LAYOUT_BUFFER:
+    CHECK_LAYOUT(TC_FFI_buffer, FIELD(data), FIELD(capacity))
   default:
     return 0;
   }

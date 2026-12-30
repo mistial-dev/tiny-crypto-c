@@ -70,8 +70,8 @@ public readonly unsafe ref struct LdsSecurityObject
         nuint work = limits.Work;
         fixed (byte* input = encoded)
         fixed (byte* output = joined)
-            Check(NativeCrypto.TC_FFI_lds_read(input, (nuint)encoded.Length, content ? 1u : 0u,
-                limits.Native, &work, output, (nuint)joined.Length, layout, LayoutEntries));
+            Check(NativeCrypto.TC_FFI_lds_read(new NativeBytes(input, encoded.Length), content ? 1u : 0u,
+                limits.Native, &work, new NativeBuffer(output, joined.Length), layout, LayoutEntries));
         return new LdsSecurityObject(layout[0] == 0 ? encoded : joined, layout);
     }
 
@@ -94,7 +94,7 @@ public readonly unsafe ref struct LdsSecurityObject
         nuint work = limits.Work;
         fixed (byte* der = encoded)
         {
-            int status = NativeCrypto.TC_FFI_lds_hash_find(der, (nuint)encoded.Length, group,
+            int status = NativeCrypto.TC_FFI_lds_hash_find(new NativeBytes(der, encoded.Length), group,
                 limits.Native, &work, range, 2);
             if (status == FfiStatus.End)
                 return default;
@@ -130,7 +130,7 @@ public readonly unsafe ref struct LdsSecurityObject
         fixed (NativeBytes* descriptors = pins.Descriptors)
         fixed (byte* der = encoded)
         {
-            int status = NativeCrypto.TC_FFI_lds_hash_check(der, (nuint)encoded.Length, group,
+            int status = NativeCrypto.TC_FFI_lds_hash_check(new NativeBytes(der, encoded.Length), group,
                 descriptors, (nuint)parts.Length, limits.Native, &work, &matched);
             if (status == FfiStatus.End)
                 return null;
@@ -147,16 +147,16 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_lds_read(byte* input, nuint length, uint content,
-        Limits limits, nuint* work, byte* joined, nuint capacity, nuint* layout, nuint entries);
+    internal static partial int TC_FFI_lds_read(NativeBytes input, uint content,
+        Limits limits, nuint* work, NativeBuffer joined, nuint* layout, nuint entries);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_lds_hash_find(byte* der, nuint length, uint group,
+    internal static partial int TC_FFI_lds_hash_find(NativeBytes der, uint group,
         Limits limits, nuint* work, nuint* range, nuint entries);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_lds_hash_check(byte* der, nuint length, uint group,
+    internal static partial int TC_FFI_lds_hash_check(NativeBytes der, uint group,
         NativeBytes* parts, nuint count, Limits limits, nuint* work, uint* matched);
 }

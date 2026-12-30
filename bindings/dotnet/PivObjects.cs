@@ -90,7 +90,7 @@ public static unsafe class PivOids
     {
         NativeAbi.CheckAbi();
         fixed (byte* output = destination)
-            FfiStatus.Check(NativeCrypto.TC_FFI_piv_civ_content_signing_policy(output, (nuint)destination.Length),
+            FfiStatus.Check(NativeCrypto.TC_FFI_piv_civ_content_signing_policy(new NativeBuffer(output, destination.Length)),
                 "CIV content signing policy", outputLimit: true);
     }
 }
@@ -740,7 +740,7 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_piv_civ_content_signing_policy(byte* output, nuint capacity);
+    internal static partial int TC_FFI_piv_civ_content_signing_policy(NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

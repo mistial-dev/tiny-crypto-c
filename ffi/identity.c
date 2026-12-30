@@ -65,13 +65,12 @@ typedef char fascn_bytes_match[(int)TC_FFI_FASCN_BYTES == (int)TC_FASCN_BYTES ? 
 typedef char fascn_field_count_matches[TC_FFI_FASCN_FIELDS == 9 ? 1 : -1];
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_fascn_read(const uint8_t* input, size_t length, uint64_t* fields,
-                                      size_t field_capacity)
+int32_t TC_FFI_CALL TC_FFI_fascn_read(TC_FFI_bytes input, uint64_t* fields, size_t field_capacity)
 {
 #if TC_ENABLE_FASCN && TC_FORMAT_SELECTED(FASCN_READ)
   if (field_capacity < TC_FFI_FASCN_FIELDS)
     return TC_FFI_LIMIT;
-  const TC_bytes wire = {input, length};
+  const TC_bytes wire = ffi_bytes(input);
   const TC_bytes output = {(const uint8_t*)fields, TC_FFI_FASCN_FIELDS * sizeof *fields};
   if (!tc_internal_writes_disjoint(&output, 1, &wire, 1))
     return TC_FFI_ARGUMENT;
@@ -91,19 +90,18 @@ int32_t TC_FFI_CALL TC_FFI_fascn_read(const uint8_t* input, size_t length, uint6
   return ffi_result(status);
 #else
   (void)input;
-  (void)length;
   (void)fields;
   (void)field_capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_fascn_write(const uint64_t* fields, size_t field_count, uint8_t* output,
-                                       size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_fascn_write(const uint64_t* fields, size_t field_count,
+                                       TC_FFI_buffer output)
 {
 #if TC_ENABLE_FASCN && TC_FORMAT_SELECTED(FASCN_WRITE)
   const TC_bytes source = {(const uint8_t*)fields, TC_FFI_FASCN_FIELDS * sizeof *fields};
-  const TC_bytes wire = {output, capacity};
+  const TC_bytes wire = {output.data, output.capacity};
   if (field_count != TC_FFI_FASCN_FIELDS || !tc_internal_writes_disjoint(&wire, 1, &source, 1))
     return TC_FFI_ARGUMENT;
   /* Reject narrowing here. The native writer enforces decimal widths. */
@@ -120,12 +118,11 @@ int32_t TC_FFI_CALL TC_FFI_fascn_write(const uint64_t* fields, size_t field_coun
                           .category = (uint8_t)fields[6],
                           .organization = (uint16_t)fields[7],
                           .association = (uint8_t)fields[8]};
-  return ffi_result(TC_FASCN_write(&value, (TC_buffer){output, capacity}));
+  return ffi_result(TC_FASCN_write(&value, ffi_output(output)));
 #else
   (void)fields;
   (void)field_count;
   (void)output;
-  (void)capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
@@ -198,8 +195,8 @@ static const struct {
 };
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_piv_chuid_read(const uint8_t* input, size_t length, uint32_t wrapped,
-                                          uint32_t profile, size_t* layout, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_piv_chuid_read(TC_FFI_bytes input, uint32_t wrapped, uint32_t profile,
+                                          size_t* layout, size_t capacity)
 {
 #if TC_ENABLE_PIV_CHUID
   if (wrapped > 1 || profile >= sizeof profiles / sizeof profiles[0])
@@ -208,7 +205,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_chuid_read(const uint8_t* input, size_t length, u
     return TC_FFI_UNSUPPORTED;
   if (capacity < TC_FFI_CHUID_LAYOUT_ENTRIES)
     return TC_FFI_LIMIT;
-  const TC_bytes wire = {input, length};
+  const TC_bytes wire = ffi_bytes(input);
   const TC_bytes output = {(const uint8_t*)layout, TC_FFI_CHUID_LAYOUT_ENTRIES * sizeof *layout};
   if (!tc_internal_writes_disjoint(&output, 1, &wire, 1))
     return TC_FFI_ARGUMENT;
@@ -226,11 +223,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_chuid_read(const uint8_t* input, size_t length, u
                              parsed.authentication_key_map,
                              parsed.signed_content[0],
                              parsed.signed_content[1]};
-  ffi_fields(input, fields, sizeof fields / sizeof fields[0], layout);
+  ffi_fields(input.data, fields, sizeof fields / sizeof fields[0], layout);
   return TC_FFI_OK;
 #else
   (void)input;
-  (void)length;
   (void)wrapped;
   (void)profile;
   (void)layout;

@@ -102,7 +102,7 @@ BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD
 ```
 
 On Windows, place `tiny-crypto-c-ffi.dll` beside the application. The binding
-checks host ABI 4 and native record layouts on first use. A mismatch raises
+checks host ABI 5 and native record layouts on first use. A mismatch raises
 `PlatformNotSupportedException`.
 
 The package contains the managed assembly. Deploy a native library built for the target

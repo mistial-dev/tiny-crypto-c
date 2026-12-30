@@ -78,7 +78,7 @@ public static unsafe class Rsa
         {
             int status = NativeCrypto.TC_FFI_rsa_raw_public(new NativeBytes(n, modulus.Length),
                 new NativeBytes(e, exponent.Length), new NativeBytes(source, input.Length),
-                destination, (nuint)output.Length, &workspace);
+                new NativeBuffer(destination, output.Length), &workspace);
             FfiStatus.CheckEncoding(status, "RSA public operation", outputLimit: true);
         }
         return modulus.Length;
@@ -112,7 +112,7 @@ public static unsafe class Rsa
         {
             int status = NativeCrypto.TC_FFI_rsa_encode_digest(scheme, hash, mgfHash,
                 new NativeBytes(d, digest.Length), new NativeBytes(s, salt.Length),
-                destination, (nuint)encoded.Length);
+                new NativeBuffer(destination, encoded.Length));
             FfiStatus.CheckEncoding(status, "RSA digest");
         }
     }
@@ -172,8 +172,8 @@ public static unsafe class Rsa
         fixed (byte* s = signature)
         {
             int status = NativeCrypto.TC_FFI_rsa_verify_digest(scheme, hash, mgfHash, saltLength,
-                n, length, e, (nuint)exponent.Length, d, (nuint)digest.Length,
-                s, (nuint)signature.Length, &workspace);
+                new NativeBytes(n, length), new NativeBytes(e, exponent.Length), new NativeBytes(d, digest.Length),
+                new NativeBytes(s, signature.Length), &workspace);
             return FfiStatus.TryResult(status, "RSA verification");
         }
     }
@@ -341,12 +341,12 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_rsa_raw_public(NativeBytes modulus, NativeBytes exponent,
-        NativeBytes input, byte* output, nuint capacity, NativeWorkspace* workspace);
+        NativeBytes input, NativeBuffer output, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_rsa_encode_digest(uint scheme, DigestAlgorithm hash,
-        DigestAlgorithm mgfHash, NativeBytes digest, NativeBytes salt, byte* encoded, nuint modulusLength);
+        DigestAlgorithm mgfHash, NativeBytes digest, NativeBytes salt, NativeBuffer encoded);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -359,7 +359,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_rsa_verify_digest(uint scheme, DigestAlgorithm hash,
-        DigestAlgorithm mgfHash, nuint saltLength, byte* modulus, nuint modulusLength,
-        byte* exponent, nuint exponentLength, byte* digest, nuint digestLength,
-        byte* signature, nuint signatureLength, NativeWorkspace* workspace);
+        DigestAlgorithm mgfHash, nuint saltLength, NativeBytes modulus,
+        NativeBytes exponent, NativeBytes digest,
+        NativeBytes signature, NativeWorkspace* workspace);
 }

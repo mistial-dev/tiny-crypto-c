@@ -14,22 +14,30 @@ TC_TEST(rejected_arguments)
     return MUNIT_SKIP;
   /* A tag length of the other policy, a missing nonce and overlapping tag
    * storage are argument errors. */
-  munit_assert_int(TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, key, sizeof key, nonce, 12,
-                                    aad, sizeof aad, text, sizeof text, output, sizeof output, tag,
-                                    5),
-                   ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, key, sizeof key, nonce, 0,
-                                    aad, sizeof aad, text, sizeof text, output, sizeof output, tag,
-                                    sizeof tag),
-                   ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, key, sizeof key, nonce, 12,
-                                    aad, sizeof aad, text, sizeof text, output, sizeof output,
-                                    output, sizeof output),
-                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(
+      TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, (TC_FFI_bytes){key, sizeof key},
+                       (TC_FFI_bytes){nonce, 12}, (TC_FFI_bytes){aad, sizeof aad},
+                       (TC_FFI_bytes){text, sizeof text}, (TC_FFI_buffer){output, sizeof output},
+                       (TC_FFI_buffer){tag, 5}),
+      ==, TC_FFI_ARGUMENT);
+  munit_assert_int(
+      TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, (TC_FFI_bytes){key, sizeof key},
+                       (TC_FFI_bytes){nonce, 0}, (TC_FFI_bytes){aad, sizeof aad},
+                       (TC_FFI_bytes){text, sizeof text}, (TC_FFI_buffer){output, sizeof output},
+                       (TC_FFI_buffer){tag, sizeof tag}),
+      ==, TC_FFI_ARGUMENT);
+  munit_assert_int(
+      TC_FFI_aead_seal(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, (TC_FFI_bytes){key, sizeof key},
+                       (TC_FFI_bytes){nonce, 12}, (TC_FFI_bytes){aad, sizeof aad},
+                       (TC_FFI_bytes){text, sizeof text}, (TC_FFI_buffer){output, sizeof output},
+                       (TC_FFI_buffer){output, sizeof output}),
+      ==, TC_FFI_ARGUMENT);
   if (TC_FFI_aead_can_open(TC_FFI_AES_GCM, sizeof key))
-    munit_assert_int(TC_FFI_aead_open(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT, key, sizeof key, nonce,
-                                      12, aad, sizeof aad, text, sizeof text, tag, 5, output,
-                                      sizeof output),
+    munit_assert_int(TC_FFI_aead_open(TC_FFI_AES_GCM, TC_FFI_AEAD_DEFAULT,
+                                      (TC_FFI_bytes){key, sizeof key}, (TC_FFI_bytes){nonce, 12},
+                                      (TC_FFI_bytes){aad, sizeof aad},
+                                      (TC_FFI_bytes){text, sizeof text}, (TC_FFI_bytes){tag, 5},
+                                      (TC_FFI_buffer){output, sizeof output}),
                      ==, TC_FFI_ARGUMENT);
   return MUNIT_OK;
 }
@@ -56,9 +64,10 @@ TC_TEST(gcm_reinit)
   munit_assert_int(
       TC_FFI_gcm_init(TC_FFI_AEAD_DEFAULT, key_span, (TC_FFI_bytes){nonce, 0}, 16, &workspace), ==,
       TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_gcm_aad_update(&workspace, NULL, 0), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_gcm_update(&workspace, data, sizeof data), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_gcm_finish(&workspace, tag, sizeof tag), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_gcm_aad_update(&workspace, (TC_FFI_bytes){NULL, 0}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_gcm_update(&workspace, (TC_FFI_buffer){data, sizeof data}), ==,
+                   TC_FFI_OK);
+  munit_assert_int(TC_FFI_gcm_finish(&workspace, (TC_FFI_buffer){tag, sizeof tag}), ==, TC_FFI_OK);
   return MUNIT_OK;
 }
 

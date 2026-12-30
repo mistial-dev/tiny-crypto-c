@@ -7,7 +7,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, span, wipe, workspace},
+    parse::{buffer, check, span, wipe, workspace},
 };
 
 /// Numeric FASC-N fields in PACS order. Encoding restores fixed decimal widths.
@@ -42,14 +42,7 @@ impl Fascn {
     pub fn read(encoded: &[u8]) -> Result<Self, Error> {
         let mut fields = [0u64; ffi::TC_FFI_FASCN_FIELDS as usize];
         // SAFETY: The input slice and separate output array stay live for this call.
-        check(unsafe {
-            ffi::TC_FFI_fascn_read(
-                encoded.as_ptr(),
-                encoded.len(),
-                fields.as_mut_ptr(),
-                fields.len(),
-            )
-        })?;
+        check(unsafe { ffi::TC_FFI_fascn_read(span(encoded), fields.as_mut_ptr(), fields.len()) })?;
         Ok(Self {
             agency: narrow(fields[0])?,
             system: narrow(fields[1])?,
@@ -79,12 +72,7 @@ impl Fascn {
         let mut bytes = [0; ffi::TC_FFI_FASCN_BYTES as usize];
         // SAFETY: Both arrays are local and disjoint.
         check(unsafe {
-            ffi::TC_FFI_fascn_write(
-                fields.as_ptr(),
-                fields.len(),
-                bytes.as_mut_ptr(),
-                bytes.len(),
-            )
+            ffi::TC_FFI_fascn_write(fields.as_ptr(), fields.len(), buffer(&mut bytes))
         })?;
         Ok(bytes)
     }
@@ -261,8 +249,7 @@ impl ChuidProfile {
         // SAFETY: The native parser writes offset/length pairs into a separate array.
         check(unsafe {
             ffi::TC_FFI_piv_chuid_read(
-                encoded.as_ptr(),
-                encoded.len(),
+                span(encoded),
                 encoding as u32,
                 self as u32,
                 layout.as_mut_ptr(),

@@ -7,13 +7,13 @@ namespace OpenPhysical.TinyCryptoNet;
 // Shared lifecycle for byte-aligned digest, MAC and cipher workspaces.
 internal sealed unsafe class IncrementalState : IDisposable
 {
-    internal delegate int Initialize<TConfig>(TConfig config, byte* key, nuint keyLength,
+    internal delegate int Initialize<TConfig>(TConfig config, NativeBytes key,
         NativeWorkspace* workspace);
-    internal delegate int DataOperation(NativeWorkspace* workspace, byte* data, nuint length);
-    internal delegate int TransformOperation(NativeWorkspace* workspace, byte* data,
-        nuint capacity, nuint? bitLength);
+    internal delegate int DataOperation(NativeWorkspace* workspace, NativeBytes data);
+    internal delegate int TransformOperation(NativeWorkspace* workspace, NativeBuffer data,
+        nuint? bitLength);
     internal delegate int FinishOperation(NativeWorkspace* workspace, uint policy,
-        byte* output, nuint length);
+        NativeBuffer output);
 
     private readonly NativeWorkspaceStorage storage;
     private readonly FinishOperation? finish;
@@ -43,7 +43,7 @@ internal sealed unsafe class IncrementalState : IDisposable
         {
             var workspace = state.storage.View();
             fixed (byte* data = key)
-                Check(initialize(config, data, (nuint)key.Length, &workspace));
+                Check(initialize(config, new NativeBytes(data, key.Length), &workspace));
             return state;
         }
         catch
@@ -59,7 +59,7 @@ internal sealed unsafe class IncrementalState : IDisposable
         {
             var workspace = GetWorkspace();
             fixed (byte* data = input)
-                Check(operation(&workspace, data, (nuint)input.Length));
+                Check(operation(&workspace, new NativeBytes(data, input.Length)));
         }
     }
 
@@ -69,7 +69,7 @@ internal sealed unsafe class IncrementalState : IDisposable
         {
             var workspace = GetWorkspace();
             fixed (byte* bytes = data)
-                Check(operation(&workspace, bytes, (nuint)data.Length, bitLength));
+                Check(operation(&workspace, new NativeBuffer(bytes, data.Length), bitLength));
         }
     }
 
@@ -96,7 +96,7 @@ internal sealed unsafe class IncrementalState : IDisposable
             }
             int status;
             fixed (byte* output = destination)
-                status = finish!(&workspace, shortTag ? 1u : 0u, output, (nuint)destination.Length);
+                status = finish!(&workspace, shortTag ? 1u : 0u, new NativeBuffer(output, destination.Length));
             // Native ISO 9797 also consumes the stream on a padding failure.
             if (status == FfiStatus.Ok || status == FfiStatus.Error)
                 storage.Dispose();

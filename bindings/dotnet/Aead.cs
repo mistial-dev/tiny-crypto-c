@@ -67,8 +67,8 @@ public static unsafe class Aead
         fixed (byte* c = ciphertext)
         fixed (byte* t = tag)
             Check(NativeCrypto.TC_FFI_aead_seal(mode, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, n, (nuint)nonce.Length, a, (nuint)aad.Length,
-                p, (nuint)plaintext.Length, c, (nuint)ciphertext.Length, t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(n, nonce.Length), new NativeBytes(a, aad.Length),
+                new NativeBytes(p, plaintext.Length), new NativeBuffer(c, ciphertext.Length), new NativeBuffer(t, tag.Length)));
     }
 
     /// <summary>
@@ -102,8 +102,8 @@ public static unsafe class Aead
         fixed (byte* t = tag)
         {
             int status = NativeCrypto.TC_FFI_aead_open(mode, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, n, (nuint)nonce.Length, a, (nuint)aad.Length,
-                c, (nuint)ciphertext.Length, t, (nuint)tag.Length, p, (nuint)plaintext.Length);
+                new NativeBytes(k, key.Length), new NativeBytes(n, nonce.Length), new NativeBytes(a, aad.Length),
+                new NativeBytes(c, ciphertext.Length), new NativeBytes(t, tag.Length), new NativeBuffer(p, plaintext.Length));
             return FfiStatus.TryResult(status, "AEAD open", outputLimit: true);
         }
     }
@@ -125,12 +125,12 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_aead_seal(AeadMode mode, uint policy,
-        byte* key, nuint keyLength, byte* nonce, nuint nonceLength, byte* aad, nuint aadLength,
-        byte* plaintext, nuint length, byte* ciphertext, nuint capacity, byte* tag, nuint tagLength);
+        NativeBytes key, NativeBytes nonce, NativeBytes aad,
+        NativeBytes plaintext, NativeBuffer ciphertext, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_aead_open(AeadMode mode, uint policy,
-        byte* key, nuint keyLength, byte* nonce, nuint nonceLength, byte* aad, nuint aadLength,
-        byte* ciphertext, nuint length, byte* tag, nuint tagLength, byte* plaintext, nuint capacity);
+        NativeBytes key, NativeBytes nonce, NativeBytes aad,
+        NativeBytes ciphertext, NativeBytes tag, NativeBuffer plaintext);
 }

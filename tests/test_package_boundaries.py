@@ -248,20 +248,22 @@ class PackageTests(unittest.TestCase):
     def test_host_abi_versions(self):
         abi = read_match("ffi/tiny_crypto/ffi.h",
                          r"^#define TC_FFI_ABI_VERSION UINT32_C\(([0-9]+)\)$")
-        self.assertEqual(abi, read_match("src/tiny_crypto/common.h", r"^#define TC_VERSION_MAJOR ([0-9]+)$"))
+        major = read_match("src/tiny_crypto/common.h", r"^#define TC_VERSION_MAJOR ([0-9]+)$")
         version = read_match("CMakeLists.txt", r"^project\(tiny-crypto-c VERSION (\S+)")
         python = read_match("bindings/python/pyproject.toml", r'^name = "([^"]+)"$')
         row = read_match("docs/ffi.md", r"^\| (\d+\.\d+\.\d+\s*\|[^\n]+)\|$")
         self.assertEqual([cell.strip() for cell in row.split("|")],
                          [version, abi, f"{python} {version}", f"{DOTNET_PACKAGE} {version}"])
         guide = (ROOT / "docs/ffi.md").read_text()
-        for pattern in (r"ABI major (\d+)", r"ffi\.so\.(\d+)", r"ffi\.(\d+)\.dylib",
-                        r"`TC_FFI_abi_version`\s+returns (\d+)", r"ABI version (\d+)"):
-            with self.subTest(guide=pattern):
-                self.assertEqual(set(re.findall(pattern, guide)), {abi})
+        for expected, patterns in (
+                (major, (r"library major (\d+)", r"ffi\.so\.(\d+)", r"ffi\.(\d+)\.dylib")),
+                (abi, (r"`TC_FFI_abi_version`\s+returns (\d+)", r"ABI version (\d+)"))):
+            for pattern in patterns:
+                with self.subTest(guide=pattern):
+                    self.assertEqual(set(re.findall(pattern, guide)), {expected})
         clients = {
             "bindings/python/tiny_crypto/_session.py": r"^ABI_VERSION = ([0-9]+)$",
-            "bindings/dotnet/SecureChannel.cs": r"\bconst uint AbiVersion = ([0-9]+);",
+            "bindings/dotnet/Constants.cs": r"^    public const int AbiVersion = ([0-9]+);$",
             "bindings/rust/ffi.rs": r"^pub const TC_FFI_ABI_VERSION: u32 = ([0-9]+);",
         }
         for path, pattern in clients.items():

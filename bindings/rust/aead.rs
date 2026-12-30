@@ -26,7 +26,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{buffers, check, BAD_LAYOUT},
+    parse::{buffer, buffers, check, span, BAD_LAYOUT},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -121,18 +121,18 @@ impl<'a> Aead<'a> {
             ffi::TC_FFI_aead_seal(
                 self.mode as u32,
                 self.policy,
-                self.key.as_ptr(),
-                self.key.len(),
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                src,
-                len,
-                dest,
-                capacity,
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(self.key),
+                span(nonce),
+                span(aad),
+                ffi::TC_FFI_bytes {
+                    data: src,
+                    length: len,
+                },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
+                buffer(tag),
             )
         })
     }
@@ -177,18 +177,18 @@ impl<'a> Aead<'a> {
             ffi::TC_FFI_aead_open(
                 self.mode as u32,
                 self.policy,
-                self.key.as_ptr(),
-                self.key.len(),
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                src,
-                len,
-                tag.as_ptr(),
-                tag.len(),
-                dest,
-                capacity,
+                span(self.key),
+                span(nonce),
+                span(aad),
+                ffi::TC_FFI_bytes {
+                    data: src,
+                    length: len,
+                },
+                span(tag),
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
             )
         })
     }

@@ -217,14 +217,14 @@ static TC_status schedule(family kind, cipher_state* state, TC_bytes key)
   }
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, const uint8_t* key,
-                                       size_t key_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, TC_FFI_bytes key,
+                                       const TC_FFI_workspace* workspace)
 {
   const cipher_entry* entry = find_cipher(mode, direction);
-  size_t size = entry ? state_size(entry, key_length) : 0;
+  size_t size = entry ? state_size(entry, key.length) : 0;
   if (!size)
     return TC_FFI_UNSUPPORTED;
-  if (!ffi_workspace_disjoint(workspace, key, key_length))
+  if (!ffi_workspace_disjoint(workspace, key.data, key.length))
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < HEADER + size)
     return TC_FFI_LIMIT;
@@ -232,10 +232,10 @@ int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, const 
   TC_secure_zero(storage, workspace->capacity);
   cipher_state state;
   memset(&state, 0, sizeof state);
-  TC_status result = schedule(entry->kind, &state, (TC_bytes){key, key_length});
+  TC_status result = schedule(entry->kind, &state, ffi_bytes(key));
   if (result == TC_OK) {
     storage[0] = (uint8_t)(CIPHER_TAG + (entry - ciphers));
-    storage[1] = (uint8_t)key_length;
+    storage[1] = (uint8_t)key.length;
     memcpy(storage + HEADER, &state, size);
   }
   TC_secure_zero(&state, sizeof state);
@@ -460,22 +460,21 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
   return result;
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_set_iv(const TC_FFI_workspace* workspace, const uint8_t* iv,
-                                         size_t iv_length)
+int32_t TC_FFI_CALL TC_FFI_cipher_set_iv(const TC_FFI_workspace* workspace, TC_FFI_bytes iv)
 {
-  return apply(workspace, &(TC_bytes){iv, iv_length}, (TC_buffer){NULL, 0}, 0, 0);
+  const TC_bytes value = ffi_bytes(iv);
+  return apply(workspace, &value, (TC_buffer){NULL, 0}, 0, 0);
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_update(const TC_FFI_workspace* workspace, uint8_t* data,
-                                         size_t length)
+int32_t TC_FFI_CALL TC_FFI_cipher_update(const TC_FFI_workspace* workspace, TC_FFI_buffer data)
 {
-  return apply(workspace, NULL, (TC_buffer){data, length}, 0, 0);
+  return apply(workspace, NULL, ffi_output(data), 0, 0);
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_update_bits(const TC_FFI_workspace* workspace, uint8_t* data,
-                                              size_t capacity, size_t bit_length)
+int32_t TC_FFI_CALL TC_FFI_cipher_update_bits(const TC_FFI_workspace* workspace, TC_FFI_buffer data,
+                                              size_t bit_length)
 {
-  return apply(workspace, NULL, (TC_buffer){data, capacity}, 1, bit_length);
+  return apply(workspace, NULL, ffi_output(data), 1, bit_length);
 }
 
 int32_t TC_FFI_CALL TC_FFI_cipher_clear(const TC_FFI_workspace* workspace)

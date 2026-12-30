@@ -127,42 +127,36 @@ uint32_t TC_FFI_CALL TC_FFI_aead_can_open(uint32_t mode, size_t key_length)
   return TC_AES_WIDTH_ALLOWED(widths, key_length) ? 1u : 0u;
 }
 
-int32_t TC_FFI_CALL TC_FFI_aead_seal(uint32_t mode, uint32_t policy, const uint8_t* key,
-                                     size_t key_length, const uint8_t* nonce, size_t nonce_length,
-                                     const uint8_t* aad, size_t aad_length,
-                                     const uint8_t* plaintext, size_t length, uint8_t* ciphertext,
-                                     size_t capacity, uint8_t* tag, size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_aead_seal(uint32_t mode, uint32_t policy, TC_FFI_bytes key,
+                                     TC_FFI_bytes nonce, TC_FFI_bytes aad, TC_FFI_bytes plaintext,
+                                     TC_FFI_buffer ciphertext, TC_FFI_buffer tag)
 {
   const aead_entry* entry = find_mode(mode);
-  if (!TC_AES_WIDTH_ALLOWED(entry->seal_widths, key_length))
+  if (!TC_AES_WIDTH_ALLOWED(entry->seal_widths, key.length))
     return TC_FFI_UNSUPPORTED;
   if (policy > TC_FFI_AEAD_SHORT || !entry->seal[policy])
     return TC_FFI_ARGUMENT;
-  if (capacity < length)
+  if (ciphertext.capacity < plaintext.length)
     return TC_FFI_LIMIT;
-  return aead_result(
-      entry->seal[policy]((TC_bytes){key, key_length}, (TC_bytes){nonce, nonce_length},
-                          (TC_bytes){aad, aad_length}, (TC_bytes){plaintext, length},
-                          (TC_buffer){ciphertext, capacity}, (TC_buffer){tag, tag_length}));
+  return aead_result(entry->seal[policy](ffi_bytes(key), ffi_bytes(nonce), ffi_bytes(aad),
+                                         ffi_bytes(plaintext), ffi_output(ciphertext),
+                                         ffi_output(tag)));
 }
 
-int32_t TC_FFI_CALL TC_FFI_aead_open(uint32_t mode, uint32_t policy, const uint8_t* key,
-                                     size_t key_length, const uint8_t* nonce, size_t nonce_length,
-                                     const uint8_t* aad, size_t aad_length,
-                                     const uint8_t* ciphertext, size_t length, const uint8_t* tag,
-                                     size_t tag_length, uint8_t* plaintext, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_aead_open(uint32_t mode, uint32_t policy, TC_FFI_bytes key,
+                                     TC_FFI_bytes nonce, TC_FFI_bytes aad, TC_FFI_bytes ciphertext,
+                                     TC_FFI_bytes tag, TC_FFI_buffer plaintext)
 {
   const aead_entry* entry = find_mode(mode);
-  if (!TC_AES_WIDTH_ALLOWED(entry->open_widths, key_length))
+  if (!TC_AES_WIDTH_ALLOWED(entry->open_widths, key.length))
     return TC_FFI_UNSUPPORTED;
   if (policy > TC_FFI_AEAD_SHORT || !entry->open[policy])
     return TC_FFI_ARGUMENT;
-  if (capacity < length)
+  if (plaintext.capacity < ciphertext.length)
     return TC_FFI_LIMIT;
-  return aead_result(
-      entry->open[policy]((TC_bytes){key, key_length}, (TC_bytes){nonce, nonce_length},
-                          (TC_bytes){aad, aad_length}, (TC_bytes){ciphertext, length},
-                          (TC_bytes){tag, tag_length}, (TC_buffer){plaintext, capacity}));
+  return aead_result(entry->open[policy](ffi_bytes(key), ffi_bytes(nonce), ffi_bytes(aad),
+                                         ffi_bytes(ciphertext), ffi_bytes(tag),
+                                         ffi_output(plaintext)));
 }
 
 /* Separate from hash and MAC selectors and the cipher tags in cipher.c.
@@ -276,22 +270,19 @@ done:
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_gcm_aad_update(const TC_FFI_workspace* workspace, const uint8_t* aad,
-                                          size_t length)
+int32_t TC_FFI_CALL TC_FFI_gcm_aad_update(const TC_FFI_workspace* workspace, TC_FFI_bytes aad)
 {
-  return gcm_apply(workspace, GCM_AAD, (TC_bytes){aad, length}, (TC_buffer){NULL, 0});
+  return gcm_apply(workspace, GCM_AAD, ffi_bytes(aad), (TC_buffer){NULL, 0});
 }
 
-int32_t TC_FFI_CALL TC_FFI_gcm_update(const TC_FFI_workspace* workspace, uint8_t* data,
-                                      size_t length)
+int32_t TC_FFI_CALL TC_FFI_gcm_update(const TC_FFI_workspace* workspace, TC_FFI_buffer data)
 {
-  return gcm_apply(workspace, GCM_TEXT, (TC_bytes){NULL, 0}, (TC_buffer){data, length});
+  return gcm_apply(workspace, GCM_TEXT, (TC_bytes){NULL, 0}, ffi_output(data));
 }
 
-int32_t TC_FFI_CALL TC_FFI_gcm_finish(const TC_FFI_workspace* workspace, uint8_t* tag,
-                                      size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_gcm_finish(const TC_FFI_workspace* workspace, TC_FFI_buffer tag)
 {
-  return gcm_apply(workspace, GCM_FINISH, (TC_bytes){NULL, 0}, (TC_buffer){tag, capacity});
+  return gcm_apply(workspace, GCM_FINISH, (TC_bytes){NULL, 0}, ffi_output(tag));
 }
 
 int32_t TC_FFI_CALL TC_FFI_gcm_clear(const TC_FFI_workspace* workspace)

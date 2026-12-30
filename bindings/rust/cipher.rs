@@ -19,7 +19,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace, Storage},
+    parse::{buffer, check, span, workspace, Storage},
 };
 
 /// DES modes also select two-key or three-key TDEA through key length.
@@ -101,8 +101,7 @@ impl Cipher {
             ffi::TC_FFI_cipher_init(
                 mode as u32,
                 direction as u32,
-                key.as_ptr(),
-                key.len(),
+                span(key),
                 &cipher.workspace(),
             )
         })?;
@@ -117,16 +116,14 @@ impl Cipher {
     /// assign disjoint counter ranges to messages encrypted under one key.
     pub fn set_iv(&mut self, iv: &[u8]) -> Result<(), Error> {
         // SAFETY: the borrowed IV is distinct from private cipher state.
-        check(unsafe { ffi::TC_FFI_cipher_set_iv(&self.workspace(), iv.as_ptr(), iv.len()) })
+        check(unsafe { ffi::TC_FFI_cipher_set_iv(&self.workspace(), span(iv)) })
     }
 
     /// Process the entire slice. ECB and AES dynamic block take one block.
     /// CBC takes whole blocks and leaves padding to the caller.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
         // SAFETY: data and state are exclusive and disjoint for the call.
-        check(unsafe {
-            ffi::TC_FFI_cipher_update(&self.workspace(), data.as_mut_ptr(), data.len())
-        })
+        check(unsafe { ffi::TC_FFI_cipher_update(&self.workspace(), buffer(data)) })
     }
 
     /// For DES CFB1 only, process the first `bits` bits, most significant bit
@@ -134,9 +131,7 @@ impl Cipher {
     pub fn update_bits(&mut self, data: &mut [u8], bits: usize) -> Result<(), Error> {
         // SAFETY: the ABI receives the full available byte count along with
         // the requested bit count. It checks capacity before touching data.
-        check(unsafe {
-            ffi::TC_FFI_cipher_update_bits(&self.workspace(), data.as_mut_ptr(), data.len(), bits)
-        })
+        check(unsafe { ffi::TC_FFI_cipher_update_bits(&self.workspace(), buffer(data), bits) })
     }
 }
 

@@ -499,7 +499,7 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
   writes[0] = (TC_bytes){workspace->data, workspace->capacity};
   const TC_bytes inputs[] = {{(const uint8_t*)workspace, sizeof *workspace},
                              {(const uint8_t*)trust, sizeof *trust},
-                             {encoded.data, encoded.length},
+                             ffi_bytes(encoded),
                              {trust->purpose.data, trust->purpose.length}};
   if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, inputs, 4) ||
       !inputs_valid(writes, trust->anchors, trust->anchor_count, 0) ||

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run GlobalPlatform SCP03 through a trusted ABI 4 library.
+"""Run GlobalPlatform SCP03 through a trusted ABI 5 library.
 
 Use Scp03.begin_host() or begin_card() for a stateful exchange. The
 application transports each command and response. For protocols that
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from ._session import (
     _strict_enums, Command, Proof, Status, _NativeSession, _StatusError, _SecureSession,
-    _temporary_output, _output_bytes, _Span, _Workspace, _bind_library, _buffer_view, _input,
+    _temporary_output, _output_bytes, _PackedSpan, _Span, _Workspace, _bind_library, _buffer_view, _input,
     _check_layouts, _messaging_operations, _unsigned, StrPath,
 )
 
@@ -90,7 +90,7 @@ class Scp03:
 
     def __init__(self, library_path: StrPath) -> None:
         bind = _bind_library(library_path)
-        size, pointer = ffi.c_size_t, ffi.c_void_p
+        size = ffi.c_size_t
         status, byte, short = ffi.c_int32, ffi.c_uint8, ffi.c_uint16
         workspace, count = ffi.POINTER(_Workspace), ffi.POINTER(size)
         configuration, challenges = ffi.POINTER(_Configuration), ffi.POINTER(_Challenges)
@@ -115,7 +115,7 @@ class Scp03:
             ),
             "external_accept": bind(
                 "scp03_card_external_accept", status, workspace, byte, byte, byte, byte,
-                pointer, size,
+                _PackedSpan,
             ),
             "external_finish": bind("scp03_host_external_finish", status, workspace, short),
         }

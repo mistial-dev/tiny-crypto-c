@@ -19,7 +19,7 @@ use super::{
     drbg::entropy_source,
     ffi,
     hashing::Algorithm,
-    parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
+    parse::{buffer, check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
 
 pub use super::parse::Curve;
@@ -197,12 +197,9 @@ impl Curve {
         check(unsafe {
             ffi::TC_FFI_ecdsa_verify(
                 self as u32,
-                key.as_ptr(),
-                key.len(),
-                digest.as_ptr(),
-                digest.len(),
-                signature.as_ptr(),
-                signature.len(),
+                span(key),
+                span(digest),
+                span(signature),
                 &workspace(storage.as_mut_slice()),
             )
         })
@@ -412,8 +409,7 @@ pub fn rsa_raw_public<'a>(
             span(modulus),
             span(exponent),
             span(input),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
             &workspace(storage.as_mut_slice()),
         )
     })?;
@@ -581,8 +577,7 @@ impl RsaScheme {
                 mgf,
                 span(digest),
                 span(salt),
-                encoded.as_mut_ptr(),
-                encoded.len(),
+                buffer(encoded),
             )
         })
     }
@@ -608,14 +603,10 @@ impl RsaScheme {
                 hash as u32,
                 mgf,
                 salt,
-                modulus.as_ptr(),
-                modulus.len(),
-                exponent.as_ptr(),
-                exponent.len(),
-                digest.as_ptr(),
-                digest.len(),
-                signature.as_ptr(),
-                signature.len(),
+                span(modulus),
+                span(exponent),
+                span(digest),
+                span(signature),
                 &workspace(storage.as_mut_slice()),
             )
         })

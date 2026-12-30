@@ -1333,7 +1333,7 @@ public static class NativeConstants
 public static class HostConstants
 {
     /// <summary>Expected host ABI major version. Check it before sharing records. See <c>TC_FFI_ABI_VERSION</c>.</summary>
-    public const int AbiVersion = 4;
+    public const int AbiVersion = 5;
     /// <summary>Use the standard tag length range for the selected authenticated cipher. See <c>TC_FFI_AEAD_DEFAULT</c>.</summary>
     public const int AeadDefault = 0;
     /// <summary>Explicitly allow short authentication tags where supported. See <c>TC_FFI_AEAD_SHORT</c>.</summary>
@@ -1644,6 +1644,8 @@ public static class HostConstants
     public const int KbkdfPipeline = 3;
     /// <summary>Maximum number of ordered input segments in one derivation. See <c>TC_FFI_KDF_MAX_PARTS</c>.</summary>
     public const int KdfMaxParts = 128;
+    /// <summary>Identify the buffer record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_BUFFER</c>.</summary>
+    public const int LayoutBuffer = 20;
     /// <summary>Identify the bytes record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_BYTES</c>.</summary>
     public const int LayoutBytes = 1;
     /// <summary>Identify the card certificate request record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_CARD_CERTIFICATE_REQUEST</c>.</summary>

@@ -24,7 +24,7 @@ use super::{
     ffi,
     hashing::Algorithm,
     mac,
-    parse::{check, spans, BAD_LAYOUT},
+    parse::{buffer, check, span, spans, BAD_LAYOUT},
 };
 
 /// Maximum number of borrowed input slices in one multipart HKDF or SSKDF call.
@@ -70,17 +70,7 @@ pub fn hkdf_extract<'a>(
 ) -> Result<&'a [u8], Error> {
     let size = hkdf_size(hash, HkdfStep::Extract).ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
     // SAFETY: Input slices remain live and output is exclusive for the call.
-    check(unsafe {
-        ffi::TC_FFI_hkdf_extract(
-            hash as u32,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
-    })?;
+    check(unsafe { ffi::TC_FFI_hkdf_extract(hash as u32, span(salt), span(ikm), buffer(output)) })?;
     output.get(..size).ok_or(BAD_LAYOUT)
 }
 
@@ -99,12 +89,10 @@ pub fn hkdf_extract_parts<'a>(
     check(unsafe {
         ffi::TC_FFI_hkdf_extract_parts(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
+            span(salt),
             parts.as_ptr(),
             parts.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })?;
     output.get(..size).ok_or(BAD_LAYOUT)
@@ -119,17 +107,7 @@ pub fn hkdf_expand(
     output: &mut [u8],
 ) -> Result<(), Error> {
     // SAFETY: All slices remain live and the destination is exclusively borrowed.
-    check(unsafe {
-        ffi::TC_FFI_hkdf_expand(
-            hash as u32,
-            prk.as_ptr(),
-            prk.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
-    })
+    check(unsafe { ffi::TC_FFI_hkdf_expand(hash as u32, span(prk), span(info), buffer(output)) })
 }
 
 /// Extract and expand in one call. The native library wipes the intermediate key.
@@ -144,14 +122,10 @@ pub fn hkdf_derive(
     check(unsafe {
         ffi::TC_FFI_hkdf_derive(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            span(salt),
+            span(ikm),
+            span(info),
+            buffer(output),
         )
     })
 }
@@ -172,14 +146,11 @@ pub fn hkdf_derive_parts(
     check(unsafe {
         ffi::TC_FFI_hkdf_derive_parts(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
+            span(salt),
             parts.as_ptr(),
             parts.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            span(info),
+            buffer(output),
         )
     })
 }
@@ -206,14 +177,11 @@ pub fn pbkdf2(
     check(unsafe {
         ffi::TC_FFI_pbkdf2_derive_bounded(
             hash as u32,
-            password.as_ptr(),
-            password.len(),
-            salt.as_ptr(),
-            salt.len(),
+            span(password),
+            span(salt),
             iterations,
             max_hmac_calls,
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })
 }
@@ -230,15 +198,7 @@ pub fn sskdf_size(hash: Algorithm) -> Option<usize> {
 pub fn sskdf(hash: Algorithm, secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), Error> {
     // SAFETY: The destination is exclusively borrowed and disjoint from both inputs.
     check(unsafe {
-        ffi::TC_FFI_sskdf_derive(
-            hash as u32,
-            secret.as_ptr(),
-            secret.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
+        ffi::TC_FFI_sskdf_derive(hash as u32, span(secret), span(info), buffer(output))
     })
 }
 
@@ -270,12 +230,10 @@ pub fn sskdf_parts(
     check(unsafe {
         ffi::TC_FFI_sskdf_derive_parts(
             hash as u32,
-            secret.as_ptr(),
-            secret.len(),
+            span(secret),
             parts.as_ptr(),
             parts.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })
 }
@@ -311,15 +269,7 @@ impl An10922 {
         let size = self.key_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         // SAFETY: Each slice lives through the call. The output is exclusive.
         check(unsafe {
-            ffi::TC_FFI_an10922_diversify(
-                self as u32,
-                master.as_ptr(),
-                master.len(),
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
-            )
+            ffi::TC_FFI_an10922_diversify(self as u32, span(master), span(input), buffer(output))
         })?;
         output.get(..size).ok_or(BAD_LAYOUT)
     }
@@ -423,14 +373,10 @@ impl Kbkdf<'_> {
                 self.mode(),
                 bits,
                 location,
-                key.as_ptr(),
-                key.len(),
-                first.as_ptr(),
-                first.len(),
-                fixed.as_ptr(),
-                fixed.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(key),
+                span(first),
+                span(fixed),
+                buffer(output),
             )
         })
     }
@@ -447,15 +393,7 @@ pub fn kbkdf_fixed_input<'a>(
     // SAFETY: The label and context stay borrowed for the call. The output
     // is exclusive and the native implementation checks its capacity.
     check(unsafe {
-        ffi::TC_FFI_kbkdf_fixed_input(
-            label.as_ptr(),
-            label.len(),
-            context.as_ptr(),
-            context.len(),
-            derived_bytes,
-            output.as_mut_ptr(),
-            output.len(),
-        )
+        ffi::TC_FFI_kbkdf_fixed_input(span(label), span(context), derived_bytes, buffer(output))
     })?;
     let length = label
         .len()

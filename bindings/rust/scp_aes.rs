@@ -30,7 +30,7 @@ pub use super::parse::Error;
 pub use super::scp_tdea::Proof;
 use super::{
     ffi,
-    parse::{check, span, workspace, Storage, BAD_LAYOUT},
+    parse::{buffer, check, span, workspace, Storage, BAD_LAYOUT},
     scp11::Policy,
 };
 
@@ -347,19 +347,15 @@ type CommandFn = unsafe extern "C" fn(
     u8,
     u8,
     u8,
-    *const u8,
-    usize,
-    *mut u8,
-    usize,
+    ffi::TC_FFI_bytes,
+    ffi::TC_FFI_buffer,
     *mut usize,
 ) -> i32;
 type ResponseFn = unsafe extern "C" fn(
     *const ffi::TC_FFI_workspace,
     u16,
-    *const u8,
-    usize,
-    *mut u8,
-    usize,
+    ffi::TC_FFI_bytes,
+    ffi::TC_FFI_buffer,
     *mut usize,
 ) -> i32;
 
@@ -432,15 +428,7 @@ impl<'a> Session<'a> {
     ) -> Result<(), Error> {
         // SAFETY: The body is borrowed for the call and disjoint from the session.
         check(unsafe {
-            ffi::TC_FFI_scp03_card_external_accept(
-                &self.scp03()?,
-                cla,
-                ins,
-                p1,
-                p2,
-                body.as_ptr(),
-                body.len(),
-            )
+            ffi::TC_FFI_scp03_card_external_accept(&self.scp03()?, cla, ins, p1, p2, span(body))
         })
     }
 
@@ -544,10 +532,8 @@ impl<'a> Session<'a> {
                 ins,
                 p1,
                 p2,
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(input),
+                buffer(output),
                 &mut count,
             )
         })?;
@@ -608,10 +594,8 @@ impl<'a> Session<'a> {
             call(
                 &self.workspace(),
                 status_word,
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(input),
+                buffer(output),
                 &mut count,
             )
         })?;

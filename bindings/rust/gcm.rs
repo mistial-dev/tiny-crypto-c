@@ -8,7 +8,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, span, workspace},
+    parse::{buffer, check, span, workspace},
 };
 
 /// A single message. Finishing or abandoning the stream wipes its workspace.
@@ -61,17 +61,13 @@ impl GcmSealer {
     /// Supply associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
         // SAFETY: The stream is exclusively borrowed and the input stays live for the call.
-        check(unsafe {
-            ffi::TC_FFI_gcm_aad_update(&workspace(&mut self.storage), aad.as_ptr(), aad.len())
-        })
+        check(unsafe { ffi::TC_FFI_gcm_aad_update(&workspace(&mut self.storage), span(aad)) })
     }
 
     /// Encrypt in place. Even an empty update ends the associated data phase.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
         // SAFETY: The stream and the text are exclusively borrowed for the call.
-        check(unsafe {
-            ffi::TC_FFI_gcm_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
-        })
+        check(unsafe { ffi::TC_FFI_gcm_update(&workspace(&mut self.storage), buffer(data)) })
     }
 
     /// Consume the stream and return its authentication tag.
@@ -79,9 +75,7 @@ impl GcmSealer {
         // Initialization checked the tag length against the selected policy.
         let mut tag = vec![0; self.tag_length];
         // SAFETY: The tag buffer has the checked length and is separate from the stream.
-        check(unsafe {
-            ffi::TC_FFI_gcm_finish(&workspace(&mut self.storage), tag.as_mut_ptr(), tag.len())
-        })?;
+        check(unsafe { ffi::TC_FFI_gcm_finish(&workspace(&mut self.storage), buffer(&mut tag)) })?;
         Ok(tag)
     }
 }

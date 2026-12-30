@@ -13,7 +13,7 @@ from threading import RLock
 from typing import TypeVar, Callable, NoReturn, SupportsIndex, Union, get_args
 
 
-ABI_VERSION = 4
+ABI_VERSION = 5
 """Native ABI version checked before resolving protocol operations."""
 
 
@@ -236,6 +236,44 @@ class _Span(ffi.Structure):
         return cls.borrow(data) if isinstance(data, bytes) else cls(data, length)
 
 
+class _Buffer(ffi.Structure):
+    _fields_ = [("data", ffi.POINTER(ffi.c_uint8)), ("capacity", ffi.c_size_t)]
+
+
+class _PackedSpan(_Span):
+    """A TC_FFI_bytes argument that callers pass as data and length."""
+
+
+class _PackedBuffer(_Buffer):
+    """A TC_FFI_buffer argument that callers pass as data and capacity."""
+
+
+def _packing(function, args):
+    """Declare function with args and join each data and size pair into its record."""
+    records = {_PackedSpan: _Span, _PackedBuffer: _Buffer}
+    function.argtypes = tuple(records.get(kind, kind) for kind in args)
+    packed = [(position, records[kind]) for position, kind in enumerate(args) if kind in records]
+    if not packed:
+        return function
+    def call(*values):
+        joined = list(values)
+        for position, record in packed:
+            data, size = joined[position:position + 2]
+            joined[position:position + 2] = [record(_address(data), size)]
+        return function(*joined)
+
+    return call
+
+
+def _address(data):
+    """A record field value for data. The call arguments keep its storage alive."""
+    # A uint8 array assigns directly. cast() of an array makes a reference cycle
+    # that would hold a borrowed bytearray until collection.
+    if data is None or (isinstance(data, ffi.Array) and data._type_ is ffi.c_uint8):
+        return data
+    return ffi.cast(data, ffi.POINTER(ffi.c_uint8))
+
+
 _EntropyFill = ffi.CFUNCTYPE(ffi.c_int32, ffi.c_void_p, ffi.POINTER(ffi.c_uint8), ffi.c_size_t)
 
 
@@ -306,15 +344,14 @@ def _bind_library(path):
     def bind(name, result, *args):
         function = getattr(library, f"TC_FFI_{name}")
         function.restype = result
-        function.argtypes = args
-        return function
+        return _packing(function, args)
 
     version = bind("abi_version", ffi.c_uint32)
     if version() != ABI_VERSION:
         raise RuntimeError("incompatible tiny-crypto-c host ABI")
     _check_layouts(bind, ((1, _Span), (12, _Workspace), (13, _Limits), (14, _Trust),
                           (15, _ValidationReport), (16, _CardCertificateRequest), (17, _CmsRequest),
-                          (18, _Entropy)))
+                          (18, _Entropy), (20, _Buffer)))
     return bind
 
 
@@ -333,7 +370,7 @@ def _messaging_operations(bind, prefix):
     size = ffi.c_size_t
     workspace, count = ffi.POINTER(_Workspace), ffi.POINTER(size)
     status, byte = ffi.c_int32, ffi.c_uint8
-    payload = (ffi.c_void_p, size, ffi.POINTER(byte), size, count)
+    payload = (_PackedSpan, _PackedBuffer, count)
     operations = {
         "session_response_ne": bind(
             f"{prefix}_session_response_ne", status, workspace, ffi.c_uint32, ffi.POINTER(ffi.c_uint32),

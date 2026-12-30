@@ -58,20 +58,18 @@ size_t TC_FFI_CALL TC_FFI_pbkdf2_size(uint32_t algorithm)
   return entry->password ? entry->size : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_pbkdf2_derive_bounded(uint32_t algorithm, const uint8_t* password,
-                                                 size_t password_length, const uint8_t* salt,
-                                                 size_t salt_length, uint32_t iterations,
-                                                 uint32_t max_hmac_calls, uint8_t* output,
-                                                 size_t length)
+int32_t TC_FFI_CALL TC_FFI_pbkdf2_derive_bounded(uint32_t algorithm, TC_FFI_bytes password,
+                                                 TC_FFI_bytes salt, uint32_t iterations,
+                                                 uint32_t max_hmac_calls, TC_FFI_buffer output)
 {
   const kdf_entry* entry = find_kdf(algorithm);
   if (!entry->password)
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes inputs[] = {{password, password_length}, {salt, salt_length}};
-  if (!iterations || !valid_counter_output(entry, (TC_buffer){output, length}, inputs))
+  const TC_bytes inputs[] = {ffi_bytes(password), ffi_bytes(salt)};
+  if (!iterations || !valid_counter_output(entry, ffi_output(output), inputs))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->password(inputs[0], inputs[1], iterations, max_hmac_calls,
-                                    (TC_buffer){output, length}));
+  return ffi_result(
+      entry->password(inputs[0], inputs[1], iterations, max_hmac_calls, ffi_output(output)));
 }
 
 /* The caller bounds count and validates the descriptor array before
@@ -90,22 +88,21 @@ size_t TC_FFI_CALL TC_FFI_sskdf_size(uint32_t algorithm)
   return entry->single_step ? entry->size : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_sskdf_derive(uint32_t algorithm, const uint8_t* z, size_t z_length,
-                                        const uint8_t* info, size_t info_length, uint8_t* output,
-                                        size_t length)
+int32_t TC_FFI_CALL TC_FFI_sskdf_derive(uint32_t algorithm, TC_FFI_bytes z, TC_FFI_bytes info,
+                                        TC_FFI_buffer output)
 {
   const kdf_entry* entry = find_kdf(algorithm);
   if (!entry->single_step)
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes inputs[] = {{z, z_length}, {info, info_length}};
-  if (!z_length || !valid_counter_output(entry, (TC_buffer){output, length}, inputs))
+  const TC_bytes inputs[] = {ffi_bytes(z), ffi_bytes(info)};
+  if (!z.length || !valid_counter_output(entry, ffi_output(output), inputs))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->single_step(inputs[0], &inputs[1], 1, (TC_buffer){output, length}));
+  return ffi_result(entry->single_step(inputs[0], &inputs[1], 1, ffi_output(output)));
 }
 
-int32_t TC_FFI_CALL TC_FFI_sskdf_derive_parts(uint32_t algorithm, const uint8_t* z, size_t z_length,
+int32_t TC_FFI_CALL TC_FFI_sskdf_derive_parts(uint32_t algorithm, TC_FFI_bytes z,
                                               const TC_FFI_bytes* info, size_t count,
-                                              uint8_t* output, size_t length)
+                                              TC_FFI_buffer output)
 {
   const kdf_entry* entry = find_kdf(algorithm);
   if (!entry->single_step)
@@ -113,11 +110,11 @@ int32_t TC_FFI_CALL TC_FFI_sskdf_derive_parts(uint32_t algorithm, const uint8_t*
   if (count > TC_FFI_KDF_MAX_PARTS)
     return TC_FFI_LIMIT;
   TC_bytes parts[TC_FFI_KDF_MAX_PARTS];
-  const TC_bytes inputs[] = {{z, z_length}, {(const uint8_t*)info, count * sizeof *info}};
-  if (!z_length || !valid_counter_output(entry, (TC_buffer){output, length}, inputs) ||
-      !read_parts(info, count, parts, (TC_bytes){output, length}))
+  const TC_bytes inputs[] = {ffi_bytes(z), {(const uint8_t*)info, count * sizeof *info}};
+  if (!z.length || !valid_counter_output(entry, ffi_output(output), inputs) ||
+      !read_parts(info, count, parts, (TC_bytes){output.data, output.capacity}))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->single_step(inputs[0], parts, count, (TC_buffer){output, length}));
+  return ffi_result(entry->single_step(inputs[0], parts, count, ffi_output(output)));
 }
 
 size_t TC_FFI_CALL TC_FFI_hkdf_size(uint32_t algorithm, uint32_t operation)
@@ -138,17 +135,16 @@ static int valid_output(const kdf_entry* entry, TC_buffer output, const TC_bytes
          tc_internal_writes_disjoint(&destination, 1, inputs, count);
 }
 
-int32_t TC_FFI_CALL TC_FFI_hkdf_expand(uint32_t algorithm, const uint8_t* prk, size_t prk_length,
-                                       const uint8_t* info, size_t info_length, uint8_t* output,
-                                       size_t length)
+int32_t TC_FFI_CALL TC_FFI_hkdf_expand(uint32_t algorithm, TC_FFI_bytes prk, TC_FFI_bytes info,
+                                       TC_FFI_buffer output)
 {
   const kdf_entry* entry = find_kdf(algorithm);
   if (!entry->expand)
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes input[] = {{prk, prk_length}, {info, info_length}};
-  if (prk_length < entry->size || !valid_output(entry, (TC_buffer){output, length}, input, 2))
+  const TC_bytes input[] = {ffi_bytes(prk), ffi_bytes(info)};
+  if (prk.length < entry->size || !valid_output(entry, ffi_output(output), input, 2))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->expand(input[0], input[1], (TC_buffer){output, length}));
+  return ffi_result(entry->expand(input[0], input[1], ffi_output(output)));
 }
 
 /* Convert only the descriptors. Keep the larger array off the contiguous
@@ -173,41 +169,38 @@ static int32_t hkdf_input(const kdf_entry* entry, uint32_t operation, TC_bytes s
   return ffi_result(entry->derive(salt, parts, count, info, output));
 }
 
-int32_t TC_FFI_CALL TC_FFI_hkdf_extract(uint32_t algorithm, const uint8_t* salt, size_t salt_length,
-                                        const uint8_t* ikm, size_t ikm_length, uint8_t* prk,
-                                        size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_hkdf_extract(uint32_t algorithm, TC_FFI_bytes salt, TC_FFI_bytes ikm,
+                                        TC_FFI_buffer prk)
 {
   TC_bytes part;
-  const TC_FFI_bytes input = {ikm, ikm_length};
-  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_EXTRACT, (TC_bytes){salt, salt_length}, &input,
-                    1, (TC_bytes){0}, (TC_buffer){prk, capacity}, &part);
+  const TC_FFI_bytes input = ikm;
+  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_EXTRACT, ffi_bytes(salt), &input, 1,
+                    (TC_bytes){0}, ffi_output(prk), &part);
 }
 
-int32_t TC_FFI_CALL TC_FFI_hkdf_extract_parts(uint32_t algorithm, const uint8_t* salt,
-                                              size_t salt_length, const TC_FFI_bytes* ikm,
-                                              size_t count, uint8_t* prk, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_hkdf_extract_parts(uint32_t algorithm, TC_FFI_bytes salt,
+                                              const TC_FFI_bytes* ikm, size_t count,
+                                              TC_FFI_buffer prk)
 {
   TC_bytes parts[TC_FFI_KDF_MAX_PARTS];
-  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_EXTRACT, (TC_bytes){salt, salt_length}, ikm,
-                    count, (TC_bytes){0}, (TC_buffer){prk, capacity}, parts);
+  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_EXTRACT, ffi_bytes(salt), ikm, count,
+                    (TC_bytes){0}, ffi_output(prk), parts);
 }
 
-int32_t TC_FFI_CALL TC_FFI_hkdf_derive(uint32_t algorithm, const uint8_t* salt, size_t salt_length,
-                                       const uint8_t* ikm, size_t ikm_length, const uint8_t* info,
-                                       size_t info_length, uint8_t* output, size_t length)
+int32_t TC_FFI_CALL TC_FFI_hkdf_derive(uint32_t algorithm, TC_FFI_bytes salt, TC_FFI_bytes ikm,
+                                       TC_FFI_bytes info, TC_FFI_buffer output)
 {
   TC_bytes part;
-  const TC_FFI_bytes input = {ikm, ikm_length};
-  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_DERIVE, (TC_bytes){salt, salt_length}, &input,
-                    1, (TC_bytes){info, info_length}, (TC_buffer){output, length}, &part);
+  const TC_FFI_bytes input = ikm;
+  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_DERIVE, ffi_bytes(salt), &input, 1,
+                    ffi_bytes(info), ffi_output(output), &part);
 }
 
-int32_t TC_FFI_CALL TC_FFI_hkdf_derive_parts(uint32_t algorithm, const uint8_t* salt,
-                                             size_t salt_length, const TC_FFI_bytes* ikm,
-                                             size_t count, const uint8_t* info, size_t info_length,
-                                             uint8_t* output, size_t length)
+int32_t TC_FFI_CALL TC_FFI_hkdf_derive_parts(uint32_t algorithm, TC_FFI_bytes salt,
+                                             const TC_FFI_bytes* ikm, size_t count,
+                                             TC_FFI_bytes info, TC_FFI_buffer output)
 {
   TC_bytes parts[TC_FFI_KDF_MAX_PARTS];
-  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_DERIVE, (TC_bytes){salt, salt_length}, ikm,
-                    count, (TC_bytes){info, info_length}, (TC_buffer){output, length}, parts);
+  return hkdf_input(find_kdf(algorithm), TC_FFI_HKDF_DERIVE, ffi_bytes(salt), ikm, count,
+                    ffi_bytes(info), ffi_output(output), parts);
 }

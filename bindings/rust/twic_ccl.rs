@@ -19,16 +19,8 @@ pub type Fascn = [u8; KEY_BYTES];
 pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, Error> {
     let mut listed = 0;
     // SAFETY: The input slices outlive the synchronous scan and the result is separate.
-    let status = unsafe {
-        ffi::TC_FFI_twic_ccl_contains(
-            csv.as_ptr(),
-            csv.len(),
-            fascn.as_ptr(),
-            fascn.len(),
-            max_records,
-            &mut listed,
-        )
-    };
+    let status =
+        unsafe { ffi::TC_FFI_twic_ccl_contains(span(csv), span(fascn), max_records, &mut listed) };
     match status {
         ffi::TC_FFI_OK => Ok(listed != 0),
         other => Err(Error(other)),

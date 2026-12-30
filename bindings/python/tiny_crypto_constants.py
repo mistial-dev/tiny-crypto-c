@@ -1332,7 +1332,7 @@ class Native:
 class Host:
     """Host constants from the installed interface."""
 
-    ABI_VERSION = 4
+    ABI_VERSION = 5
     """Expected host ABI major version. Check it before sharing records."""
     AEAD_DEFAULT = 0
     """Use the standard tag length range for the selected authenticated cipher."""
@@ -1644,6 +1644,8 @@ class Host:
     """Use double-pipeline iteration with an empty first input."""
     KDF_MAX_PARTS = 128
     """Maximum number of ordered input segments in one derivation."""
+    LAYOUT_BUFFER = 20
+    """Identify the buffer record when checking the host ABI layout."""
     LAYOUT_BYTES = 1
     """Identify the bytes record when checking the host ABI layout."""
     LAYOUT_CARD_CERTIFICATE_REQUEST = 16

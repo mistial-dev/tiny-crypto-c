@@ -4,12 +4,11 @@
 #include "internal_ffi.h"
 #include <string.h>
 
-int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(const uint8_t* csv, size_t csv_length,
-                                             const uint8_t* fascn, size_t fascn_length,
+int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(TC_FFI_bytes csv, TC_FFI_bytes fascn,
                                              size_t max_records, uint32_t* listed)
 {
 #if TC_CCL_SELECTED(CSV_LOOKUP)
-  const TC_bytes inputs[] = {{csv, csv_length}, {fascn, fascn_length}};
+  const TC_bytes inputs[] = {ffi_bytes(csv), ffi_bytes(fascn)};
   const TC_bytes output = {(const uint8_t*)listed, sizeof *listed};
   int found;
   if (!tc_internal_writes_disjoint(&output, 1, inputs, 2))
@@ -20,9 +19,7 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(const uint8_t* csv, size_t csv_leng
   return ffi_result(result);
 #else
   (void)csv;
-  (void)csv_length;
   (void)fascn;
-  (void)fascn_length;
   (void)max_records;
   (void)listed;
   return TC_FFI_UNSUPPORTED;

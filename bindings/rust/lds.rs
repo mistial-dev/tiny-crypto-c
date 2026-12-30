@@ -8,7 +8,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check as status_check, field, narrow, spans, ParseLimits, BAD_LAYOUT},
+    parse::{buffer, check as status_check, field, narrow, span, spans, ParseLimits, BAD_LAYOUT},
 };
 
 /// Parsed fields borrow the input or the joined DER storage.
@@ -57,13 +57,11 @@ fn decode<'a>(
     // SAFETY: all four buffers are disjoint and live for this synchronous call.
     let status = unsafe {
         ffi::TC_FFI_lds_read(
-            input.as_ptr(),
-            input.len(),
+            span(input),
             content,
             limits.native(),
             &mut work,
-            scratch.as_mut_ptr(),
-            scratch.len(),
+            buffer(scratch),
             layout.as_mut_ptr(),
             layout.len(),
         )
@@ -120,8 +118,7 @@ pub fn hash(der: &[u8], group: u8, limits: ParseLimits) -> Result<Option<&[u8]>,
     // SAFETY: inputs remain borrowed and both output regions are separate.
     let status = unsafe {
         ffi::TC_FFI_lds_hash_find(
-            der.as_ptr(),
-            der.len(),
+            span(der),
             group.into(),
             limits.native(),
             &mut work,
@@ -152,8 +149,7 @@ pub fn check(
     // SAFETY: all slices and descriptors stay live until return.
     let status = unsafe {
         ffi::TC_FFI_lds_hash_check(
-            der.as_ptr(),
-            der.len(),
+            span(der),
             group.into(),
             spans.as_ptr(),
             spans.len(),

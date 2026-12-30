@@ -79,8 +79,8 @@ public static unsafe class TwicCcl
         fixed (byte* id = fascn)
         {
             uint listed;
-            int status = NativeCrypto.TC_FFI_twic_ccl_contains(rows, (nuint)csv.Length,
-                id, (nuint)fascn.Length, (nuint)maxRecords, &listed);
+            int status = NativeCrypto.TC_FFI_twic_ccl_contains(new NativeBytes(rows, csv.Length),
+                new NativeBytes(id, fascn.Length), (nuint)maxRecords, &listed);
             return status switch
             {
                 FfiStatus.Ok => listed != 0,
@@ -121,8 +121,7 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_twic_ccl_contains(byte* csv, nuint csvLength, byte* fascn,
-        nuint fascnLength, nuint maxRecords, uint* listed);
+    internal static partial int TC_FFI_twic_ccl_contains(NativeBytes csv, NativeBytes fascn, nuint maxRecords, uint* listed);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

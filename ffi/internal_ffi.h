@@ -44,6 +44,11 @@ static inline void ffi_bytes_list(const TC_FFI_bytes* input, size_t count, TC_by
     output[i] = ffi_bytes(input[i]);
 }
 
+static inline TC_buffer ffi_output(TC_FFI_buffer output)
+{
+  return (TC_buffer){output.data, output.capacity};
+}
+
 static inline TC_buffer ffi_buffer(TC_FFI_workspace workspace)
 {
   return (TC_buffer){workspace.data, workspace.capacity};

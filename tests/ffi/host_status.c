@@ -28,12 +28,14 @@ TC_TEST(cleared_cipher)
     return MUNIT_SKIP;
   munit_assert_size(size, <=, sizeof storage.bytes);
   const TC_FFI_workspace workspace = {storage.bytes, size};
-  munit_assert_int(
-      TC_FFI_cipher_init(TC_FFI_AES_DYNAMIC_CBC, TC_FFI_ENCRYPT, key, sizeof key, &workspace), ==,
-      TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&workspace, data, sizeof data), ==, TC_FFI_STATE);
+  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_DYNAMIC_CBC, TC_FFI_ENCRYPT,
+                                      (TC_FFI_bytes){key, sizeof key}, &workspace),
+                   ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&workspace, (TC_FFI_buffer){data, sizeof data}), ==,
+                   TC_FFI_STATE);
   munit_assert_int(TC_FFI_cipher_clear(&workspace), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&workspace, data, sizeof data), ==, TC_FFI_STATE);
+  munit_assert_int(TC_FFI_cipher_update(&workspace, (TC_FFI_buffer){data, sizeof data}), ==,
+                   TC_FFI_STATE);
   return MUNIT_OK;
 }
 
@@ -66,12 +68,14 @@ TC_TEST(kbkdf_capacity)
   uint8_t fixed[6];
   if (!TC_FFI_kbkdf_available(TC_FFI_HMAC_SHA256, TC_FFI_KBKDF_COUNTER))
     return MUNIT_SKIP;
-  munit_assert_int(TC_FFI_kbkdf_derive(TC_FFI_HMAC_SHA256, TC_FFI_KBKDF_COUNTER, 8, 0, key,
-                                       sizeof key, NULL, 0, label, sizeof label, output,
-                                       sizeof output),
+  munit_assert_int(TC_FFI_kbkdf_derive(TC_FFI_HMAC_SHA256, TC_FFI_KBKDF_COUNTER, 8, 0,
+                                       (TC_FFI_bytes){key, sizeof key}, (TC_FFI_bytes){NULL, 0},
+                                       (TC_FFI_bytes){label, sizeof label},
+                                       (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_LIMIT);
-  const int32_t short_input =
-      TC_FFI_kbkdf_fixed_input(label, sizeof label, label, sizeof label, 32, fixed, sizeof fixed);
+  const int32_t short_input = TC_FFI_kbkdf_fixed_input((TC_FFI_bytes){label, sizeof label},
+                                                       (TC_FFI_bytes){label, sizeof label}, 32,
+                                                       (TC_FFI_buffer){fixed, sizeof fixed});
   if (short_input != TC_FFI_UNSUPPORTED)
     munit_assert_int(short_input, ==, TC_FFI_LIMIT);
   return MUNIT_OK;

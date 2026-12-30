@@ -189,10 +189,9 @@ size_t TC_FFI_CALL TC_FFI_ecdsa_workspace_alignment(uint32_t curve)
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_key,
-                                        size_t public_key_length, const uint8_t* digest,
-                                        size_t digest_length, const uint8_t* signature,
-                                        size_t signature_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, TC_FFI_bytes public_key,
+                                        TC_FFI_bytes digest, TC_FFI_bytes signature,
+                                        const TC_FFI_workspace* workspace)
 {
 #if TC_EC_VERIFY_MASK
   const TC_EC_curve selected = ffi_ec_curve(curve);
@@ -200,15 +199,15 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_ke
   TC_work_budget work = {TC_EC_operation_work(selected, TC_EC_OPERATION_VERIFY)};
   if (!work.remaining)
     return TC_FFI_UNSUPPORTED;
-  if (!workspace || !workspace->data || (uintptr_t)workspace->data % alignment || !public_key ||
-      !digest || !digest_length || !signature ||
+  if (!workspace || !workspace->data || (uintptr_t)workspace->data % alignment ||
+      !public_key.data || !digest.data || !digest.length || !signature.data ||
       !tc_internal_span_valid(workspace->data, workspace->capacity))
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < sizeof(TC_ECDSA_workspace))
     return TC_FFI_LIMIT;
-  const TC_bytes inputs[] = {{public_key, public_key_length},
-                             {digest, digest_length},
-                             {signature, signature_length},
+  const TC_bytes inputs[] = {ffi_bytes(public_key),
+                             ffi_bytes(digest),
+                             ffi_bytes(signature),
                              {(const uint8_t*)workspace, sizeof *workspace}};
   const TC_bytes scratch = {workspace->data, sizeof(TC_ECDSA_workspace)};
   if (!tc_internal_writes_disjoint(&scratch, 1, inputs, sizeof inputs / sizeof *inputs))
@@ -219,11 +218,8 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_ke
 #else
   (void)curve;
   (void)public_key;
-  (void)public_key_length;
   (void)digest;
-  (void)digest_length;
   (void)signature;
-  (void)signature_length;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif

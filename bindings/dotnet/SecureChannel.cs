@@ -19,6 +19,20 @@ internal unsafe struct NativeBytes(byte* data, int length)
 {
     internal byte* Data = data;
     internal nuint Length = (nuint)length;
+
+    internal NativeBytes(byte* data, nuint length)
+        : this(data, 0) => Length = length;
+}
+
+/// <summary>Writable bytes passed by value to the native library.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeBuffer(byte* data, int capacity)
+{
+    internal byte* Data = data;
+    internal nuint Capacity = (nuint)capacity;
+
+    internal NativeBuffer(byte* data, nuint capacity)
+        : this(data, 0) => Capacity = capacity;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -91,7 +105,9 @@ internal static unsafe partial class NativeAbi
             nameof(NativeCardEvidence.ContentValidation), nameof(NativeCardEvidence.PlainResponses),
             nameof(NativeCardEvidence.PlainData), nameof(NativeCardEvidence.PlainCount),
             nameof(NativeCardEvidence.OcspResponses), nameof(NativeCardEvidence.OcspMaxResponses),
-            nameof(NativeCardEvidence.OcspMaxCertificates)));
+            nameof(NativeCardEvidence.OcspMaxCertificates)) &&
+        CheckLayout<NativeBuffer>(HostConstants.LayoutBuffer, nameof(NativeBuffer.Data),
+            nameof(NativeBuffer.Capacity)));
 
     internal static void CheckAbi()
     {
@@ -164,10 +180,10 @@ internal sealed unsafe class SecureChannelSession(
     : IDisposable
 {
     internal delegate int CommandOperation(NativeWorkspace* workspace, byte* cla, byte ins,
-        byte p1, byte p2, byte* input, nuint length, byte* output, nuint capacity, nuint* written);
+        byte p1, byte p2, NativeBytes input, NativeBuffer output, nuint* written);
 
     internal delegate int ResponseOperation(NativeWorkspace* workspace, ushort statusWord,
-        byte* input, nuint length, byte* output, nuint capacity, nuint* written);
+        NativeBytes input, NativeBuffer output, nuint* written);
 
     internal delegate int SessionOperation(NativeWorkspace* workspace);
 
@@ -249,7 +265,8 @@ internal sealed unsafe class SecureChannelSession(
             fixed (byte* data = input, result = output)
             {
                 int status = operation(&workspace, &cla, header.Ins, header.P1, header.P2,
-                    data, (nuint)input.Length, result, (nuint)output.Length, &written);
+                    new NativeBytes(data, input.Length),
+                    new NativeBuffer(result, output.Length), &written);
                 Check(status, description);
             }
             header = header with { Cla = cla };
@@ -265,8 +282,8 @@ internal sealed unsafe class SecureChannelSession(
             var workspace = GetWorkspace();
             nuint written;
             fixed (byte* data = input, result = output)
-                Check(operation(&workspace, statusWord, data, (nuint)input.Length,
-                    result, (nuint)output.Length, &written), description);
+                Check(operation(&workspace, statusWord, new NativeBytes(data, input.Length),
+                    new NativeBuffer(result, output.Length), &written), description);
             return checked((int)written);
         }
     }

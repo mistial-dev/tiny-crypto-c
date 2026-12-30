@@ -152,6 +152,14 @@ pub(crate) fn span(input: &[u8]) -> ffi::TC_FFI_bytes {
     }
 }
 
+// Keep the destination borrowed exclusively through the native call.
+pub(crate) fn buffer(output: &mut [u8]) -> ffi::TC_FFI_buffer {
+    ffi::TC_FFI_buffer {
+        data: output.as_mut_ptr(),
+        capacity: output.len(),
+    }
+}
+
 // Keep the original slices alive through every use of these descriptors.
 pub(crate) fn spans(input: &[&[u8]]) -> Vec<ffi::TC_FFI_bytes> {
     input.iter().map(|bytes| span(bytes)).collect()

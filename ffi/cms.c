@@ -34,12 +34,12 @@ static void signed_data_layout(const uint8_t* input, const TC_CMS_signed_data* d
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_cms_signed_data_read(const uint8_t* input, size_t length,
-                                                uint32_t profile, TC_FFI_limits limits,
-                                                size_t* work, size_t* layout, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_cms_signed_data_read(TC_FFI_bytes input, uint32_t profile,
+                                                TC_FFI_limits limits, size_t* work, size_t* layout,
+                                                size_t capacity)
 {
 #if TC_CMS_EXPOSE_SIGNED_DATA
-  const TC_bytes encoded = {input, length};
+  const TC_bytes encoded = ffi_bytes(input);
   TC_CMS_verification_policy policy = {0};
   if (!cms_arguments(encoded, profile, work, layout, capacity, NULL, &policy))
     return TC_FFI_ARGUMENT;
@@ -52,11 +52,10 @@ int32_t TC_FFI_CALL TC_FFI_cms_signed_data_read(const uint8_t* input, size_t len
       encoded, &policy, &bounds, (TC_TLV_frames){frames, TC_FFI_FRAME_COUNT}, work, &data);
   if (status != TC_TLV_OK)
     return ffi_result(status);
-  signed_data_layout(input, &data, layout);
+  signed_data_layout(input.data, &data, layout);
   return TC_FFI_OK;
 #else
   (void)input;
-  (void)length;
   (void)profile;
   (void)limits;
   (void)work;
@@ -86,12 +85,12 @@ static void signer_layout(const uint8_t* base, const TC_CMS_signer_info* signer,
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_cms_signer_info_read(const uint8_t* input, size_t length,
-                                                uint32_t profile, TC_FFI_limits limits,
-                                                size_t* work, size_t* layout, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_cms_signer_info_read(TC_FFI_bytes input, uint32_t profile,
+                                                TC_FFI_limits limits, size_t* work, size_t* layout,
+                                                size_t capacity)
 {
 #if TC_CMS_EXPOSE_SIGNERS
-  const TC_bytes encoded = {input, length};
+  const TC_bytes encoded = ffi_bytes(input);
   TC_CMS_verification_policy policy = {0};
   if (!cms_arguments(encoded, profile, work, layout, capacity, NULL, &policy))
     return TC_FFI_ARGUMENT;
@@ -104,11 +103,10 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_info_read(const uint8_t* input, size_t len
       encoded, &policy, &bounds, (TC_TLV_frames){frames, TC_FFI_FRAME_COUNT}, work, &signer);
   if (status != TC_TLV_OK)
     return ffi_result(status);
-  signer_layout(input, &signer, layout);
+  signer_layout(input.data, &signer, layout);
   return TC_FFI_OK;
 #else
   (void)input;
-  (void)length;
   (void)profile;
   (void)limits;
   (void)work;
@@ -118,12 +116,12 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_info_read(const uint8_t* input, size_t len
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_cms_signers_read(const uint8_t* input, size_t length, uint32_t profile,
+int32_t TC_FFI_CALL TC_FFI_cms_signers_read(TC_FFI_bytes input, uint32_t profile,
                                             TC_FFI_limits limits, size_t* work, size_t* layout,
                                             size_t capacity, size_t* count)
 {
 #if TC_CMS_EXPOSE_SIGNERS
-  const TC_bytes encoded = {input, length};
+  const TC_bytes encoded = ffi_bytes(input);
   TC_CMS_verification_policy policy = {0};
   if (!count || !cms_arguments(encoded, profile, work, layout, capacity, count, &policy))
     return TC_FFI_ARGUMENT;
@@ -147,12 +145,11 @@ int32_t TC_FFI_CALL TC_FFI_cms_signers_read(const uint8_t* input, size_t length,
       return ffi_result(status);
     if (n == capacity / TC_FFI_CMS_SIGNER_ENTRIES)
       return TC_FFI_LIMIT;
-    signer_layout(input, &signer, layout + n * TC_FFI_CMS_SIGNER_ENTRIES);
+    signer_layout(input.data, &signer, layout + n * TC_FFI_CMS_SIGNER_ENTRIES);
     ++n;
   }
 #else
   (void)input;
-  (void)length;
   (void)profile;
   (void)limits;
   (void)work;
@@ -275,13 +272,13 @@ int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes encoded, uint
 }
 
 int32_t TC_FFI_CALL TC_FFI_cms_content_digest(TC_FFI_bytes encoded, uint32_t algorithm,
-                                              TC_FFI_limits limits, size_t* work, uint8_t* digest,
-                                              size_t capacity, size_t* written)
+                                              TC_FFI_limits limits, size_t* work,
+                                              TC_FFI_buffer digest, size_t* written)
 {
 #if TC_CMS_NEEDS_VERIFY_CONTENT
   const TC_bytes input = ffi_bytes(encoded);
   const TC_bytes writes[] = {{(const uint8_t*)work, sizeof *work},
-                             {digest, capacity},
+                             {digest.data, digest.capacity},
                              {(const uint8_t*)written, sizeof *written}};
   if (!tc_internal_writes_disjoint(writes, 3, &input, 1))
     return TC_FFI_ARGUMENT;
@@ -291,9 +288,8 @@ int32_t TC_FFI_CALL TC_FFI_cms_content_digest(TC_FFI_bytes encoded, uint32_t alg
     return TC_FFI_UNSUPPORTED;
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];
   const TC_TLV_limits bounds = ffi_limits(limits);
-  const TC_TLV_result result =
-      TC_CMS_content_digest(input, hash, &bounds, (TC_TLV_frames){frames, TC_FFI_FRAME_COUNT}, work,
-                            (TC_buffer){digest, capacity});
+  const TC_TLV_result result = TC_CMS_content_digest(
+      input, hash, &bounds, (TC_TLV_frames){frames, TC_FFI_FRAME_COUNT}, work, ffi_output(digest));
   if (result == TC_TLV_OK)
     *written = info.digest_length;
   return ffi_result(result);
@@ -303,7 +299,6 @@ int32_t TC_FFI_CALL TC_FFI_cms_content_digest(TC_FFI_bytes encoded, uint32_t alg
   (void)limits;
   (void)work;
   (void)digest;
-  (void)capacity;
   (void)written;
   return TC_FFI_UNSUPPORTED;
 #endif

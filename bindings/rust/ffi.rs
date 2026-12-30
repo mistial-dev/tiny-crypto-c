@@ -1416,6 +1416,24 @@ pub const TC_FFI_BRAINPOOL_P384: u32 = 1384;
 /// Select the brainpoolP512r1 elliptic curve.
 pub const TC_FFI_BRAINPOOL_P512: u32 = 1512;
 
+/// Borrowed bytes. A null pointer is permitted for an empty span.
+#[repr(C)]
+pub struct TC_FFI_bytes {
+    /// Readable bytes. Keep the allocation alive while C holds this descriptor.
+    pub data: *const u8,
+    /// Number of readable bytes.
+    pub length: usize,
+}
+
+/// Borrowed writable bytes. A null pointer is permitted for an empty buffer.
+#[repr(C)]
+pub struct TC_FFI_buffer {
+    /// Writable bytes. Keep the allocation exclusive while C holds this descriptor.
+    pub data: *mut u8,
+    /// Writable byte count at the supplied pointer.
+    pub capacity: usize,
+}
+
 /// Apply DER tag and length rules.
 pub const TC_FFI_TLV_DER: u32 = 0;
 /// Read ISO 7816 data objects without skipping padding.
@@ -1456,15 +1474,6 @@ pub struct TC_FFI_limits {
     pub max_elements: usize,
     /// Largest count of intermediates below the anchor, read when has_max_depth is 1.
     pub max_depth: usize,
-}
-
-/// Borrowed bytes. A null pointer is permitted for an empty span.
-#[repr(C)]
-pub struct TC_FFI_bytes {
-    /// Readable bytes. Keep the allocation alive while C holds this descriptor.
-    pub data: *const u8,
-    /// Number of readable bytes.
-    pub length: usize,
 }
 
 /// Identify the universal class in the high bits of the first tag byte.
@@ -2137,6 +2146,8 @@ pub const TC_FFI_LAYOUT_CMS_REQUEST: u32 = 17;
 pub const TC_FFI_LAYOUT_ENTROPY: u32 = 18;
 /// Identify the PIV card evidence record when checking the host ABI layout.
 pub const TC_FFI_LAYOUT_PIV_CARD_EVIDENCE: u32 = 19;
+/// Identify the buffer record when checking the host ABI layout.
+pub const TC_FFI_LAYOUT_BUFFER: u32 = 20;
 
 /// Select ECB with AES.
 pub const TC_FFI_AES_ECB: u32 = 1;
@@ -2476,7 +2487,7 @@ pub const TC_FFI_PIV_PEER_BYTES: u32 = 317;
 pub const TC_FFI_PIV_POLICY_BYTES: u32 = 14;
 
 /// Expected host ABI major version. Check it before sharing records.
-pub const TC_FFI_ABI_VERSION: u32 = 4;
+pub const TC_FFI_ABI_VERSION: u32 = 5;
 
 unsafe extern "C" {
     /// Update a raw CRC register. Keep it disjoint from input. A failed call
@@ -2485,13 +2496,13 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_crc16_update(crc: *mut u16, data: *const u8, length: usize) -> i32;
+    pub fn TC_FFI_crc16_update(crc: *mut u16, data: TC_FFI_bytes) -> i32;
     /// Extend the caller's CRC-32 register with length bytes. Keep crc disjoint from data.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_crc32_update(crc: *mut u32, data: *const u8, length: usize) -> i32;
+    pub fn TC_FFI_crc32_update(crc: *mut u32, data: TC_FFI_bytes) -> i32;
     /// Size one definite-length element with a complete encoded tag and up to
     /// 0xFFFFFF value bytes. Keep size separate from tag. Only OK writes size.
     ///
@@ -2500,8 +2511,7 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_tlv_encoded_size(
         profile: u32,
-        tag: *const u8,
-        tag_length: usize,
+        tag: TC_FFI_bytes,
         value_length: usize,
         size: *mut usize,
     ) -> i32;
@@ -2514,12 +2524,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_tlv_encode(
         profile: u32,
-        tag: *const u8,
-        tag_length: usize,
-        value: *const u8,
-        value_length: usize,
-        output: *mut u8,
-        capacity: usize,
+        tag: TC_FFI_bytes,
+        value: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// FASC-N fields in PACS order: agency, system, credential, series, issue,
@@ -2530,23 +2537,14 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_fascn_read(
-        input: *const u8,
-        length: usize,
-        fields: *mut u64,
-        field_capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_fascn_read(input: TC_FFI_bytes, fields: *mut u64, field_capacity: usize) -> i32;
     /// Pack the PACS fields in catalog order into a 25-byte FASC-N.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_fascn_write(
-        fields: *const u64,
-        field_count: usize,
-        output: *mut u8,
-        capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_fascn_write(fields: *const u64, field_count: usize, output: TC_FFI_buffer)
+        -> i32;
     /// Schema only. Select a profile and pass wrapped=1 for a 53 container or
     /// 0 for contents. On OK layout holds eight offset/length pairs: FASC-N,
     /// card UUID, cardholder UUID, expiration, signature, authentication key map,
@@ -2558,8 +2556,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_piv_chuid_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         wrapped: u32,
         profile: u32,
         layout: *mut usize,
@@ -2620,8 +2617,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_piv_security_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         wrapped: u32,
         layout: *mut usize,
         capacity: usize,
@@ -2633,8 +2629,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_piv_security_group_find(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         wrapped: u32,
         container: u32,
         group: *mut u32,
@@ -2653,8 +2648,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cms_signed_data_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         profile: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
@@ -2671,8 +2665,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cms_signer_info_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         profile: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
@@ -2689,8 +2682,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cms_signers_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         profile: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
@@ -2708,10 +2700,8 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_twic_ccl_contains(
-        csv: *const u8,
-        csv_length: usize,
-        fascn: *const u8,
-        fascn_length: usize,
+        csv: TC_FFI_bytes,
+        fascn: TC_FFI_bytes,
         max_records: usize,
         listed: *mut u32,
     ) -> i32;
@@ -2740,14 +2730,11 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_pbkdf2_derive_bounded(
         algorithm: u32,
-        password: *const u8,
-        password_length: usize,
-        salt: *const u8,
-        salt_length: usize,
+        password: TC_FFI_bytes,
+        salt: TC_FFI_bytes,
         iterations: u32,
         max_hmac_calls: u32,
-        output: *mut u8,
-        length: usize,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// SP 800-56C Rev. 2 section 4.1, option 1. Digest size in bytes, zero
     /// when unavailable. Supply a nonempty secret and contiguous FixedInfo.
@@ -2761,12 +2748,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_sskdf_derive(
         algorithm: u32,
-        z: *const u8,
-        z_length: usize,
-        info: *const u8,
-        info_length: usize,
-        output: *mut u8,
-        length: usize,
+        z: TC_FFI_bytes,
+        info: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Borrow up to TC_FFI_KDF_MAX_PARTS ordered FixedInfo spans. A zero count
     /// supplies empty FixedInfo. Keep output separate from the secret, spans and
@@ -2777,12 +2761,10 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_sskdf_derive_parts(
         algorithm: u32,
-        z: *const u8,
-        z_length: usize,
+        z: TC_FFI_bytes,
         info: *const TC_FFI_bytes,
         count: usize,
-        output: *mut u8,
-        length: usize,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// NXP AN10922 section 2.1. Master and derived key size in bytes, zero for
     /// an unavailable algorithm. Borrow 1 to 31 input bytes for AES or 1 to 15
@@ -2798,12 +2780,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_an10922_diversify(
         algorithm: u32,
-        master_key: *const u8,
-        master_key_length: usize,
-        input: *const u8,
-        input_length: usize,
-        output: *mut u8,
-        capacity: usize,
+        master_key: TC_FFI_bytes,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// SP 800-108r1 sections 4.1 to 4.3. Query the MAC and mode independently
     /// of standalone MAC support. CMAC key widths depend on the build.
@@ -2824,14 +2803,10 @@ unsafe extern "C" {
         mode: u32,
         bits: u32,
         location: u32,
-        key: *const u8,
-        key_length: usize,
-        first: *const u8,
-        first_length: usize,
-        fixed: *const u8,
-        fixed_length: usize,
-        output: *mut u8,
-        length: usize,
+        key: TC_FFI_bytes,
+        first: TC_FFI_bytes,
+        fixed: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Write label || 00 || context || \[derived_bytes * 8\]_32, exactly five
     /// bytes longer than label and context combined. A smaller capacity returns
@@ -2841,13 +2816,10 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_kbkdf_fixed_input(
-        label: *const u8,
-        label_length: usize,
-        context: *const u8,
-        context_length: usize,
+        label: TC_FFI_bytes,
+        context: TC_FFI_bytes,
         derived_bytes: usize,
-        output: *mut u8,
-        capacity: usize,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// RFC 5869 sections 2.2 and 2.3. Query HashLen in bytes for each SHA
     /// operation. Zero means unavailable. Keep output separate from every
@@ -2860,12 +2832,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_hkdf_extract(
         algorithm: u32,
-        salt: *const u8,
-        salt_length: usize,
-        ikm: *const u8,
-        ikm_length: usize,
-        prk: *mut u8,
-        capacity: usize,
+        salt: TC_FFI_bytes,
+        ikm: TC_FFI_bytes,
+        prk: TC_FFI_buffer,
     ) -> i32;
     /// Supply a PRK of at least HashLen bytes. Both expand and derive require
     /// 1..255 * HashLen output bytes. Derive clears its intermediate PRK.
@@ -2875,12 +2844,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_hkdf_expand(
         algorithm: u32,
-        prk: *const u8,
-        prk_length: usize,
-        info: *const u8,
-        info_length: usize,
-        output: *mut u8,
-        length: usize,
+        prk: TC_FFI_bytes,
+        info: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Extract from ikm using salt, then expand with info to exactly length bytes.
     ///
@@ -2889,14 +2855,10 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_hkdf_derive(
         algorithm: u32,
-        salt: *const u8,
-        salt_length: usize,
-        ikm: *const u8,
-        ikm_length: usize,
-        info: *const u8,
-        info_length: usize,
-        output: *mut u8,
-        length: usize,
+        salt: TC_FFI_bytes,
+        ikm: TC_FFI_bytes,
+        info: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Borrow up to TC_FFI_KDF_MAX_PARTS spans for the duration of the call.
     /// Their bytes form one input in order. Zero spans represent empty input.
@@ -2907,12 +2869,10 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_hkdf_extract_parts(
         algorithm: u32,
-        salt: *const u8,
-        salt_length: usize,
+        salt: TC_FFI_bytes,
         ikm: *const TC_FFI_bytes,
         count: usize,
-        prk: *mut u8,
-        capacity: usize,
+        prk: TC_FFI_buffer,
     ) -> i32;
     /// Apply HKDF to count input spans in order without first concatenating the key material.
     ///
@@ -2921,14 +2881,11 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_hkdf_derive_parts(
         algorithm: u32,
-        salt: *const u8,
-        salt_length: usize,
+        salt: TC_FFI_bytes,
         ikm: *const TC_FFI_bytes,
         count: usize,
-        info: *const u8,
-        info_length: usize,
-        output: *mut u8,
-        length: usize,
+        info: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// SP 800-38F sections 5.3.1 and 5.3.2. Size queries take byte counts and
     /// return zero for invalid lengths. Unwrap requires the full working area,
@@ -2951,12 +2908,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_key_wrap(
         mode: u32,
-        kek: *const u8,
-        kek_length: usize,
-        data: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        kek: TC_FFI_bytes,
+        data: TC_FFI_bytes,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Check key integrity and recover the wrapped bytes. Use written for the actual length after
     /// padding removal.
@@ -2966,12 +2920,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_key_unwrap(
         mode: u32,
-        kek: *const u8,
-        kek_length: usize,
-        data: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        kek: TC_FFI_bytes,
+        data: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// AAMVA 2025 Annex D. Use uppercase ASCII codes of two bytes for subfiles or
@@ -3128,8 +3079,7 @@ unsafe extern "C" {
         algorithm: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
-        digest: *mut u8,
-        capacity: usize,
+        digest: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Compare parsed signed content type and message digest values against
@@ -3162,13 +3112,11 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_lds_read(
-        input: *const u8,
-        length: usize,
+        input: TC_FFI_bytes,
         content: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
-        joined: *mut u8,
-        capacity: usize,
+        joined: TC_FFI_buffer,
         layout: *mut usize,
         entries: usize,
     ) -> i32;
@@ -3179,8 +3127,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_lds_hash_find(
-        der: *const u8,
-        length: usize,
+        der: TC_FFI_bytes,
         group: u32,
         limits: TC_FFI_limits,
         work: *mut usize,
@@ -3195,8 +3142,7 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_lds_hash_check(
-        der: *const u8,
-        length: usize,
+        der: TC_FFI_bytes,
         group: u32,
         parts: *const TC_FFI_bytes,
         count: usize,
@@ -3222,18 +3168,12 @@ unsafe extern "C" {
     pub fn TC_FFI_aead_seal(
         mode: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        nonce: *const u8,
-        nonce_length: usize,
-        aad: *const u8,
-        aad_length: usize,
-        plaintext: *const u8,
-        length: usize,
-        ciphertext: *mut u8,
-        capacity: usize,
-        tag: *mut u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        nonce: TC_FFI_bytes,
+        aad: TC_FFI_bytes,
+        plaintext: TC_FFI_bytes,
+        ciphertext: TC_FFI_buffer,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// Authenticate the ciphertext and associated data with the supplied tag. Consume plaintext
     /// only on success.
@@ -3244,18 +3184,12 @@ unsafe extern "C" {
     pub fn TC_FFI_aead_open(
         mode: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        nonce: *const u8,
-        nonce_length: usize,
-        aad: *const u8,
-        aad_length: usize,
-        ciphertext: *const u8,
-        length: usize,
-        tag: *const u8,
-        tag_length: usize,
-        plaintext: *mut u8,
-        capacity: usize,
+        key: TC_FFI_bytes,
+        nonce: TC_FFI_bytes,
+        aad: TC_FFI_bytes,
+        ciphertext: TC_FFI_bytes,
+        tag: TC_FFI_bytes,
+        plaintext: TC_FFI_buffer,
     ) -> i32;
     /// RFC 5297 sections 2.6 and 2.7. Supply the combined CMAC || CTR key length
     /// in bytes (32, 48 or 64). Each direction selects its own key widths.
@@ -3272,16 +3206,12 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_siv_seal(
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         ad: *const TC_FFI_bytes,
         ad_count: usize,
-        plaintext: *const u8,
-        length: usize,
-        ciphertext: *mut u8,
-        capacity: usize,
-        tag: *mut u8,
-        tag_length: usize,
+        plaintext: TC_FFI_bytes,
+        ciphertext: TC_FFI_buffer,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// Open a synthetic-IV message with the original ordered list of associated data items.
     /// Preserve item boundaries.
@@ -3290,16 +3220,12 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_siv_open(
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         ad: *const TC_FFI_bytes,
         ad_count: usize,
-        ciphertext: *const u8,
-        length: usize,
-        tag: *const u8,
-        tag_length: usize,
-        plaintext: *mut u8,
-        capacity: usize,
+        ciphertext: TC_FFI_bytes,
+        tag: TC_FFI_bytes,
+        plaintext: TC_FFI_buffer,
     ) -> i32;
     /// Return the full tag length in bytes, or zero for an unavailable direction.
     /// Key widths follow the native build. Pin the tag length in the protocol.
@@ -3311,7 +3237,7 @@ unsafe extern "C" {
     /// when no one-shot direction supports it. Query direction separately.
     /// HMAC and CMAC streams always emit full tags.
     pub fn TC_FFI_mac_minimum_size(algorithm: u32, policy: u32) -> usize;
-    /// Write exactly tag_length bytes. Keep output separate from both inputs.
+    /// Write exactly tag.capacity bytes. Keep tag separate from both inputs.
     /// The caller owns all buffers for the duration of the call.
     ///
     /// # Safety
@@ -3320,12 +3246,9 @@ unsafe extern "C" {
     pub fn TC_FFI_mac_generate(
         algorithm: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        tag: *mut u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// INVALID means tag mismatch. ARGUMENT covers an invalid policy or tag length.
     ///
@@ -3335,12 +3258,9 @@ unsafe extern "C" {
     pub fn TC_FFI_mac_verify(
         algorithm: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        tag: *const u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        tag: TC_FFI_bytes,
     ) -> i32;
     /// Start with ten zero size_t entries. Keep input, profile, limits and child
     /// fixed and pass the updated cursor unchanged to the next call. child=0
@@ -4592,7 +4512,7 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_piv_civ_content_signing_policy(output: *mut u8, capacity: usize) -> i32;
+    pub fn TC_FFI_piv_civ_content_signing_policy(output: TC_FFI_buffer) -> i32;
     /// Classify SW by command and application. Return TC_PIV_SW_* followed by
     /// retries, or SIZE_MAX when the response carried no count.
     ///
@@ -5208,8 +5128,7 @@ unsafe extern "C" {
     pub fn TC_FFI_cipher_init(
         mode: u32,
         direction: u32,
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Set the mode's initialization vector before processing the next message.
@@ -5217,21 +5136,13 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_cipher_set_iv(
-        workspace: *const TC_FFI_workspace,
-        iv: *const u8,
-        iv_length: usize,
-    ) -> i32;
+    pub fn TC_FFI_cipher_set_iv(workspace: *const TC_FFI_workspace, iv: TC_FFI_bytes) -> i32;
     /// Transform length bytes in place, continuing from the current cipher state.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_cipher_update(
-        workspace: *const TC_FFI_workspace,
-        data: *mut u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_cipher_update(workspace: *const TC_FFI_workspace, data: TC_FFI_buffer) -> i32;
     /// Transform bit_length bits in place. Specify buffer capacity in bytes.
     ///
     /// # Safety
@@ -5239,8 +5150,7 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cipher_update_bits(
         workspace: *const TC_FFI_workspace,
-        data: *mut u8,
-        capacity: usize,
+        data: TC_FFI_buffer,
         bit_length: usize,
     ) -> i32;
     /// Clear the cipher state before releasing or reusing its storage.
@@ -5256,7 +5166,6 @@ unsafe extern "C" {
     /// @param nibbles 0 to 32.
     /// @param finalize 1 applies the final step, 0 omits it. Other values are rejected.
     /// @param output Exactly 16 bytes, disjoint from key and input.
-    /// @param capacity Size of output, 16.
     /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
     /// TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
     ///
@@ -5269,8 +5178,7 @@ unsafe extern "C" {
         input: TC_FFI_bytes,
         nibbles: usize,
         finalize: u32,
-        output: *mut u8,
-        capacity: usize,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// @brief LRICB over complete blocks in place (AN12304 algorithms 4 and 5).
     /// @param key AES-128 key of exactly 16 bytes, disjoint from data.
@@ -5278,7 +5186,6 @@ unsafe extern "C" {
     /// @param counter Counter of the first block. Never reuse a value under one key.
     /// @param direction TC_FFI_ENCRYPT or TC_FFI_DECRYPT.
     /// @param data A multiple of 16 bytes. May be empty.
-    /// @param length Size of data.
     /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_LIMIT when a block would
     /// need a counter above 2^32 - 1, or TC_FFI_UNSUPPORTED without TC_ENABLE_LRP. These
     /// leave data unchanged. TC_FFI_ERROR if AES fails, with data wiped.
@@ -5291,15 +5198,13 @@ unsafe extern "C" {
         index: u32,
         counter: u32,
         direction: u32,
-        data: *mut u8,
-        length: usize,
+        data: TC_FFI_buffer,
     ) -> i32;
     /// @brief Full 16-byte LRP-CMAC (AN12304 algorithm 6).
     /// @param key AES-128 key of exactly 16 bytes.
     /// @param index Updated key index, 0 to 3.
     /// @param message Bytes to authenticate, any length.
     /// @param output Exactly 16 bytes, disjoint from key and message.
-    /// @param capacity Size of output, 16.
     /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
     /// TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
     ///
@@ -5310,8 +5215,7 @@ unsafe extern "C" {
         key: TC_FFI_bytes,
         index: u32,
         message: TC_FFI_bytes,
-        output: *mut u8,
-        capacity: usize,
+        output: TC_FFI_buffer,
     ) -> i32;
     /// Streaming GCM encryption (SP 800-38D sections 7.1 and 8). Use a unique
     /// nonce for every message under a key. The size query takes key bytes and
@@ -5346,32 +5250,20 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_gcm_aad_update(
-        workspace: *const TC_FFI_workspace,
-        aad: *const u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_gcm_aad_update(workspace: *const TC_FFI_workspace, aad: TC_FFI_bytes) -> i32;
     /// Encrypt plaintext in place and include the resulting ciphertext in the running tag.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_gcm_update(
-        workspace: *const TC_FFI_workspace,
-        data: *mut u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_gcm_update(workspace: *const TC_FFI_workspace, data: TC_FFI_buffer) -> i32;
     /// Finish the message and write the authentication tag of the length selected at
     /// initialization.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_gcm_finish(
-        workspace: *const TC_FFI_workspace,
-        tag: *mut u8,
-        capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_gcm_finish(workspace: *const TC_FFI_workspace, tag: TC_FFI_buffer) -> i32;
     /// Clear the GCM state before releasing or reusing its storage.
     ///
     /// # Safety
@@ -5411,13 +5303,7 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_digest(
-        algorithm: u32,
-        input: *const u8,
-        length: usize,
-        digest: *mut u8,
-        capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_digest(algorithm: u32, input: TC_FFI_bytes, digest: TC_FFI_buffer) -> i32;
     /// Streaming selection is independent of one-shot digest selection. Both
     /// queries return bytes, or zero when the stream algorithm is unavailable.
     pub fn TC_FFI_hash_size(algorithm: u32) -> usize;
@@ -5440,21 +5326,13 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_hash_update(
-        workspace: *const TC_FFI_workspace,
-        input: *const u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_hash_update(workspace: *const TC_FFI_workspace, input: TC_FFI_bytes) -> i32;
     /// Finish the hash and write the digest into capacity bytes of caller storage.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_hash_final(
-        workspace: *const TC_FFI_workspace,
-        digest: *mut u8,
-        capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_hash_final(workspace: *const TC_FFI_workspace, digest: TC_FFI_buffer) -> i32;
     /// Clear the hash state before releasing or reusing its storage.
     ///
     /// # Safety
@@ -5477,8 +5355,7 @@ unsafe extern "C" {
     pub fn TC_FFI_blake2_init(
         algorithm: u32,
         digest_length: usize,
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Full-tag HMAC and CMAC generation. Both queries return bytes or zero
@@ -5497,8 +5374,7 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_mac_stream_init(
         algorithm: u32,
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Optional CMAC chaining block, 16 bytes for AES or 8 for DES. Set before
@@ -5509,31 +5385,20 @@ unsafe extern "C" {
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_mac_stream_set_iv(
-        workspace: *const TC_FFI_workspace,
-        iv: *const u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_mac_stream_set_iv(workspace: *const TC_FFI_workspace, iv: TC_FFI_bytes) -> i32;
     /// Append the next message fragment to the current MAC calculation.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_mac_stream_update(
-        workspace: *const TC_FFI_workspace,
-        input: *const u8,
-        length: usize,
-    ) -> i32;
+    pub fn TC_FFI_mac_stream_update(workspace: *const TC_FFI_workspace, input: TC_FFI_bytes)
+        -> i32;
     /// Complete the MAC and write its tag into the caller's output buffer.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
-    pub fn TC_FFI_mac_stream_final(
-        workspace: *const TC_FFI_workspace,
-        tag: *mut u8,
-        capacity: usize,
-    ) -> i32;
+    pub fn TC_FFI_mac_stream_final(workspace: *const TC_FFI_workspace, tag: TC_FFI_buffer) -> i32;
     /// Clear the MAC stream state before releasing or reusing its storage.
     ///
     /// # Safety
@@ -5548,21 +5413,17 @@ unsafe extern "C" {
     /// Minimum tag length in bytes for any enabled KMAC256 operation, or zero
     /// for an unsupported policy or disabled algorithm.
     pub fn TC_FFI_kmac256_minimum_size(policy: u32) -> usize;
-    /// Compute a tag of tag_length bytes using the specified customization string and tag policy.
+    /// Fill tag with a tag of tag.capacity bytes using the specified customization string and tag policy.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_kmac256_generate(
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        custom: *const u8,
-        custom_length: usize,
-        tag: *mut u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        custom: TC_FFI_bytes,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// Check a KMAC256 tag with the same customization string and output length used for
     /// generation.
@@ -5572,14 +5433,10 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_kmac256_verify(
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        custom: *const u8,
-        custom_length: usize,
-        tag: *const u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        custom: TC_FFI_bytes,
+        tag: TC_FFI_bytes,
     ) -> i32;
     /// Use mac_stream_update and mac_stream_clear with this workspace. Pass
     /// the exact requested tag length to kmac256_final. An invalid policy or
@@ -5591,10 +5448,8 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_kmac256_init(
-        key: *const u8,
-        key_length: usize,
-        custom: *const u8,
-        custom_length: usize,
+        key: TC_FFI_bytes,
+        custom: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Bind the requested output length to the computation and write the tag under the selected
@@ -5606,8 +5461,7 @@ unsafe extern "C" {
     pub fn TC_FFI_kmac256_final(
         workspace: *const TC_FFI_workspace,
         policy: u32,
-        tag: *mut u8,
-        tag_length: usize,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// ISO 9797-1 legacy TDEA profiles. Query exact operation, algorithm,
     /// padding and key bytes. ALG1 accepts 16 or 24 bytes, ALG3 accepts 16,
@@ -5629,12 +5483,9 @@ unsafe extern "C" {
         algorithm: u32,
         padding: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        tag: *mut u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        tag: TC_FFI_buffer,
     ) -> i32;
     /// Check the supplied tag using the sender's ISO 9797 algorithm and padding rule.
     ///
@@ -5645,12 +5496,9 @@ unsafe extern "C" {
         algorithm: u32,
         padding: u32,
         policy: u32,
-        key: *const u8,
-        key_length: usize,
-        message: *const u8,
-        message_length: usize,
-        tag: *const u8,
-        tag_length: usize,
+        key: TC_FFI_bytes,
+        message: TC_FFI_bytes,
+        tag: TC_FFI_bytes,
     ) -> i32;
     /// Use mac_stream_update, mac_stream_final and mac_stream_clear. Final
     /// requires space for eight bytes. With PAD_NONE an empty or unaligned
@@ -5664,8 +5512,7 @@ unsafe extern "C" {
     pub fn TC_FFI_iso9797_init(
         algorithm: u32,
         padding: u32,
-        key: *const u8,
-        key_length: usize,
+        key: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Return the encoded point size in bytes, or zero when the curve has no point,
@@ -5718,12 +5565,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_ecdsa_verify(
         curve: u32,
-        public_key: *const u8,
-        public_key_length: usize,
-        digest: *const u8,
-        digest_length: usize,
-        signature: *const u8,
-        signature_length: usize,
+        public_key: TC_FFI_bytes,
+        digest: TC_FFI_bytes,
+        signature: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Width is in bits. The exponent is an unsigned big-endian magnitude.
@@ -5757,11 +5601,10 @@ unsafe extern "C" {
         modulus: TC_FFI_bytes,
         exponent: TC_FFI_bytes,
         input: TC_FFI_bytes,
-        output: *mut u8,
-        capacity: usize,
+        output: TC_FFI_buffer,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
-    /// Encode one precomputed digest into exactly modulus_length bytes. V15
+    /// Encode one precomputed digest into exactly encoded.capacity bytes, the modulus length. V15
     /// requires mgf_hash zero and empty salt. For PSS supply the MGF1 hash and
     /// fresh random salt of the protocol's required length. Keep output disjoint
     /// from the digest and salt. A PSS hash failure wipes the output.
@@ -5775,8 +5618,7 @@ unsafe extern "C" {
         mgf_hash: u32,
         digest: TC_FFI_bytes,
         salt: TC_FFI_bytes,
-        encoded: *mut u8,
-        modulus_length: usize,
+        encoded: TC_FFI_buffer,
     ) -> i32;
     /// Size and alignment in bytes for this scheme and modulus length in bytes.
     /// Zero means unavailable. The enabled hashes can vary by scheme and width.
@@ -5799,14 +5641,10 @@ unsafe extern "C" {
         hash: u32,
         mgf_hash: u32,
         salt_length: usize,
-        modulus: *const u8,
-        modulus_length: usize,
-        exponent: *const u8,
-        exponent_length: usize,
-        digest: *const u8,
-        digest_length: usize,
-        signature: *const u8,
-        signature_length: usize,
+        modulus: TC_FFI_bytes,
+        exponent: TC_FFI_bytes,
+        digest: TC_FFI_bytes,
+        signature: TC_FFI_bytes,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
     /// Repeated verification with one public key. Sizes are in bytes. Zero means
@@ -6065,8 +5903,7 @@ unsafe extern "C" {
         ins: u8,
         p1: u8,
         p2: u8,
-        data: *const u8,
-        length: usize,
+        data: TC_FFI_bytes,
     ) -> i32;
     /// Query the output capacity for the current session state without advancing it.
     /// A decrypt buffer includes encrypted padding until authentication completes.
@@ -6107,10 +5944,8 @@ unsafe extern "C" {
         ins: u8,
         p1: u8,
         p2: u8,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Check the SCP03 command and recover its data. Use only the first written bytes on success.
@@ -6124,10 +5959,8 @@ unsafe extern "C" {
         ins: u8,
         p1: u8,
         p2: u8,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Protect or verify response data with the separate status word. The input
@@ -6139,10 +5972,8 @@ unsafe extern "C" {
     pub fn TC_FFI_scp03_response_protect(
         workspace: *const TC_FFI_workspace,
         status_word: u16,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Check the SCP03 response and recover its data. Use only the first written bytes on
@@ -6154,10 +5985,8 @@ unsafe extern "C" {
     pub fn TC_FFI_scp03_response_unprotect(
         workspace: *const TC_FFI_workspace,
         status_word: u16,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// SCP11 session and EC scratch requirements. Key length is in bytes.
@@ -6537,10 +6366,8 @@ unsafe extern "C" {
         ins: u8,
         p1: u8,
         p2: u8,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Check the SCP11 command and recover its data. Use only the first written bytes on success.
@@ -6554,10 +6381,8 @@ unsafe extern "C" {
         ins: u8,
         p1: u8,
         p2: u8,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Protect the response data and bind the status word to the exchange. Read written for the
@@ -6569,10 +6394,8 @@ unsafe extern "C" {
     pub fn TC_FFI_scp11_response_protect(
         workspace: *const TC_FFI_workspace,
         status_word: u16,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Check the SCP11 response and recover its data. Use only the first written bytes on
@@ -6584,10 +6407,8 @@ unsafe extern "C" {
     pub fn TC_FFI_scp11_response_unprotect(
         workspace: *const TC_FFI_workspace,
         status_word: u16,
-        input: *const u8,
-        length: usize,
-        output: *mut u8,
-        capacity: usize,
+        input: TC_FFI_bytes,
+        output: TC_FFI_buffer,
         written: *mut usize,
     ) -> i32;
     /// Check the implementation byte before starting a session.
@@ -7469,6 +7290,20 @@ pub fn layouts_match() -> bool {
     }
 
     (unsafe { TC_FFI_abi_version() } == TC_FFI_ABI_VERSION)
+        && matches::<TC_FFI_bytes>(
+            TC_FFI_LAYOUT_BYTES,
+            &[
+                offset_of!(TC_FFI_bytes, data),
+                offset_of!(TC_FFI_bytes, length),
+            ],
+        )
+        && matches::<TC_FFI_buffer>(
+            TC_FFI_LAYOUT_BUFFER,
+            &[
+                offset_of!(TC_FFI_buffer, data),
+                offset_of!(TC_FFI_buffer, capacity),
+            ],
+        )
         && matches::<TC_FFI_limits>(
             TC_FFI_LAYOUT_LIMITS,
             &[
@@ -7476,13 +7311,6 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_limits, max_value),
                 offset_of!(TC_FFI_limits, max_elements),
                 offset_of!(TC_FFI_limits, max_depth),
-            ],
-        )
-        && matches::<TC_FFI_bytes>(
-            TC_FFI_LAYOUT_BYTES,
-            &[
-                offset_of!(TC_FFI_bytes, data),
-                offset_of!(TC_FFI_bytes, length),
             ],
         )
         && matches::<TC_FFI_workspace>(

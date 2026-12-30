@@ -15,38 +15,45 @@ TC_TEST(cipher_state)
   munit_assert_size(size, >, 0);
   munit_assert_size(size, <, sizeof raw);
   TC_FFI_workspace state = {raw + 1, size - 1};
-  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, key, 16, &state), ==,
-                   TC_FFI_LIMIT);
+  munit_assert_int(
+      TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){key, 16}, &state), ==,
+      TC_FFI_LIMIT);
   state.capacity = size;
-  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, raw + 1, 16, &state), ==,
+  munit_assert_int(
+      TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){raw + 1, 16}, &state), ==,
+      TC_FFI_ARGUMENT);
+  munit_assert_int(
+      TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){key, 16}, &state), ==,
+      TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), !=, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_set_iv(&state, (TC_FFI_bytes){counter, 16}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){(uint8_t*)&state, 1}), ==,
                    TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, key, 16, &state), ==,
-                   TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), !=, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_set_iv(&state, counter, 16), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, (uint8_t*)&state, 1), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_cipher_update(&state, raw + 2, 1), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hash_update(&state, buf, 1), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_cipher_update_bits(&state, buf, 1, 7), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){raw + 2, 1}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){buf, 1}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_cipher_update_bits(&state, (TC_FFI_buffer){buf, 1}, 7), ==,
+                   TC_FFI_ARGUMENT);
   /* An unsupported key length leaves the active stream intact. */
-  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, key, 15, &state), ==,
-                   TC_FFI_UNSUPPORTED);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 17), !=, TC_FFI_OK);
+  munit_assert_int(
+      TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){key, 15}, &state), ==,
+      TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 17}), !=, TC_FFI_OK);
   for (size_t i = 0; i < sizeof buf; ++i)
     munit_assert_uint8(buf[i], ==, 0);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf + 1, 15), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), !=, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf + 1, 15}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), !=, TC_FFI_OK);
   counter[0] = 0;
-  munit_assert_int(TC_FFI_cipher_set_iv(&state, counter, 16), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, key, 16, &state), ==,
-                   TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), ==, TC_FFI_ERROR);
+  munit_assert_int(TC_FFI_cipher_set_iv(&state, (TC_FFI_bytes){counter, 16}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_OK);
+  munit_assert_int(
+      TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){key, 16}, &state), ==,
+      TC_FFI_OK);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_ERROR);
   munit_assert_int(TC_FFI_cipher_clear(&state), ==, TC_FFI_OK);
   for (size_t i = 0; i < sizeof raw; ++i)
     munit_assert_uint8(raw[i], ==, 0);
-  munit_assert_int(TC_FFI_cipher_update(&state, buf, 1), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_ARGUMENT);
   return MUNIT_OK;
 }
 
@@ -61,23 +68,24 @@ TC_TEST(stream_selection)
   memset(storage, 0x55, sizeof storage);
   TC_FFI_workspace state = {storage + 1, sizeof storage - 2};
   munit_assert_size(TC_FFI_digest_size(TC_FFI_SHA256), ==, 0);
-  munit_assert_int(TC_FFI_digest(TC_FFI_SHA256, abc, sizeof abc, digest, sizeof digest), ==,
-                   TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_digest(TC_FFI_SHA256, (TC_FFI_bytes){abc, sizeof abc},
+                                 (TC_FFI_buffer){digest, sizeof digest}),
+                   ==, TC_FFI_UNSUPPORTED);
   munit_assert_size(TC_FFI_hash_size(TC_FFI_SHA256), ==, sizeof digest);
   munit_assert_size(TC_FFI_digest_size(TC_FFI_SHA384), ==, 48);
   munit_assert_size(TC_FFI_hash_size(TC_FFI_SHA384), ==, 0);
   munit_assert_size(TC_FFI_hash_workspace_size(TC_FFI_SHA384), ==, 0);
   munit_assert_int(TC_FFI_hash_init(TC_FFI_SHA384, &state), ==, TC_FFI_UNSUPPORTED);
   munit_assert_int(TC_FFI_hash_init(TC_FFI_SHA256, &state), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_update(&state, abc, 1), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_update(&state, NULL, 0), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_update(&state, abc + 1, 2), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_final(&state, digest, 31), ==, TC_FFI_LIMIT);
-  munit_assert_int(TC_FFI_hash_final(&state, digest, 32), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){abc, 1}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){NULL, 0}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){abc + 1, 2}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_hash_final(&state, (TC_FFI_buffer){digest, 31}), ==, TC_FFI_LIMIT);
+  munit_assert_int(TC_FFI_hash_final(&state, (TC_FFI_buffer){digest, 32}), ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof digest, digest, expected);
   for (size_t i = 0; i < sizeof storage; i++)
     munit_assert_uint8(storage[i], ==, i == 0 || i == sizeof storage - 1 ? 0x55 : 0);
-  munit_assert_int(TC_FFI_hash_update(&state, NULL, 0), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){NULL, 0}), ==, TC_FFI_ARGUMENT);
   munit_assert_int(TC_FFI_hash_clear(&state), ==, TC_FFI_OK);
   return MUNIT_OK;
 }
@@ -99,13 +107,18 @@ TC_TEST(mac_stream_selection)
   munit_assert_size(TC_FFI_mac_minimum_size(TC_FFI_HMAC_SHA384, TC_FFI_MAC_SHORT), ==, 4);
   munit_assert_size(TC_FFI_mac_generate_size(TC_FFI_HMAC_SHA384), ==, 48);
   munit_assert_size(TC_FFI_mac_stream_size(TC_FFI_HMAC_SHA384), ==, 0);
-  munit_assert_int(TC_FFI_mac_stream_init(TC_FFI_HMAC_SHA384, key, sizeof key, &state), ==,
-                   TC_FFI_UNSUPPORTED);
-  munit_assert_int(TC_FFI_mac_stream_init(TC_FFI_HMAC_SHA256, key, sizeof key, &state), ==,
+  munit_assert_int(
+      TC_FFI_mac_stream_init(TC_FFI_HMAC_SHA384, (TC_FFI_bytes){key, sizeof key}, &state), ==,
+      TC_FFI_UNSUPPORTED);
+  munit_assert_int(
+      TC_FFI_mac_stream_init(TC_FFI_HMAC_SHA256, (TC_FFI_bytes){key, sizeof key}, &state), ==,
+      TC_FFI_OK);
+  munit_assert_int(TC_FFI_hash_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==,
+                   TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_mac_stream_update(&state, (TC_FFI_bytes){(const uint8_t*)"Hi There", 8}),
+                   ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_mac_stream_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==,
                    TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_final(&state, tag, sizeof tag), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_mac_stream_update(&state, (const uint8_t*)"Hi There", 8), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_mac_stream_final(&state, tag, sizeof tag), ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof tag, tag, expected);
   for (size_t i = 1; i < sizeof storage; ++i)
     munit_assert_uint8(storage[i], ==, 0);
@@ -123,12 +136,16 @@ TC_TEST(custom_mac_selection)
   munit_assert_false(TC_FFI_kmac256_available(TC_FFI_MAC_GENERATE));
   munit_assert_true(TC_FFI_kmac256_available(TC_FFI_MAC_STREAM));
   munit_assert_true(TC_FFI_kmac256_available(TC_FFI_MAC_VERIFY));
-  munit_assert_int(TC_FFI_kmac256_generate(0, key, 16, NULL, 0, NULL, 0, tag, 32), ==,
-                   TC_FFI_UNSUPPORTED);
-  munit_assert_int(TC_FFI_kmac256_init(key, 16, NULL, 0, &state), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_kmac256_final(&state, 0, tag, 7), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_kmac256_final(&state, 0, tag, 32), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_kmac256_verify(0, key, 16, NULL, 0, NULL, 0, tag, 32), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_kmac256_generate(0, (TC_FFI_bytes){key, 16}, (TC_FFI_bytes){NULL, 0},
+                                           (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){tag, 32}),
+                   ==, TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_kmac256_init((TC_FFI_bytes){key, 16}, (TC_FFI_bytes){NULL, 0}, &state),
+                   ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_kmac256_final(&state, 0, (TC_FFI_buffer){tag, 7}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_kmac256_final(&state, 0, (TC_FFI_buffer){tag, 32}), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_kmac256_verify(0, (TC_FFI_bytes){key, 16}, (TC_FFI_bytes){NULL, 0},
+                                         (TC_FFI_bytes){NULL, 0}, (TC_FFI_bytes){tag, 32}),
+                   ==, TC_FFI_OK);
   /* Limit two-key retail MAC streaming to method 2. */
   const uint32_t alg = TC_FFI_ISO9797_ALG3;
   munit_assert_true(TC_FFI_iso9797_available(TC_FFI_MAC_VERIFY, alg, 1, 16));
@@ -136,10 +153,14 @@ TC_TEST(custom_mac_selection)
   munit_assert_false(TC_FFI_iso9797_available(TC_FFI_MAC_STREAM, alg, 2, 24));
   munit_assert_false(TC_FFI_iso9797_available(TC_FFI_MAC_STREAM, alg, UINT32_MAX, 16));
   munit_assert_false(TC_FFI_iso9797_available(TC_FFI_MAC_STREAM, 0x10003, 2, 16));
-  munit_assert_int(TC_FFI_iso9797_init(alg, 1, key, 16, &state), ==, TC_FFI_UNSUPPORTED);
-  munit_assert_int(TC_FFI_iso9797_init(alg, 2, key, 16, &state), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_mac_stream_final(&state, tag, sizeof tag), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_iso9797_verify(alg, 2, 0, key, 16, NULL, 0, tag, 8), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_iso9797_init(alg, 1, (TC_FFI_bytes){key, 16}, &state), ==,
+                   TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_iso9797_init(alg, 2, (TC_FFI_bytes){key, 16}, &state), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_mac_stream_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==,
+                   TC_FFI_OK);
+  munit_assert_int(TC_FFI_iso9797_verify(alg, 2, 0, (TC_FFI_bytes){key, 16},
+                                         (TC_FFI_bytes){NULL, 0}, (TC_FFI_bytes){tag, 8}),
+                   ==, TC_FFI_OK);
   return MUNIT_OK;
 }
 
@@ -151,18 +172,24 @@ TC_TEST(primitive_arguments)
   memcpy(unchanged, output, sizeof output);
 
   /* The digest takes an output capacity. MAC generation requests an exact tag length. */
-  munit_assert_int(TC_FFI_digest(TC_FFI_SHA384, NULL, 1, output, sizeof output), ==,
-                   TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_digest(TC_FFI_SHA384, NULL, 0, output, sizeof output - 1), ==,
-                   TC_FFI_LIMIT);
-  munit_assert_int(TC_FFI_mac_generate(TC_FFI_HMAC_SHA384, TC_FFI_MAC_DEFAULT, key, sizeof key,
-                                       NULL, 0, output, 1),
+  munit_assert_int(
+      TC_FFI_digest(TC_FFI_SHA384, (TC_FFI_bytes){NULL, 1}, (TC_FFI_buffer){output, sizeof output}),
+      ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_digest(TC_FFI_SHA384, (TC_FFI_bytes){NULL, 0},
+                                 (TC_FFI_buffer){output, sizeof output - 1}),
+                   ==, TC_FFI_LIMIT);
+  munit_assert_int(TC_FFI_mac_generate(TC_FFI_HMAC_SHA384, TC_FFI_MAC_DEFAULT,
+                                       (TC_FFI_bytes){key, sizeof key}, (TC_FFI_bytes){NULL, 0},
+                                       (TC_FFI_buffer){output, 1}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_mac_verify(TC_FFI_HMAC_SHA384, TC_FFI_MAC_DEFAULT, key, sizeof key, NULL,
-                                     0, output, 1),
+  munit_assert_int(TC_FFI_mac_verify(TC_FFI_HMAC_SHA384, TC_FFI_MAC_DEFAULT,
+                                     (TC_FFI_bytes){key, sizeof key}, (TC_FFI_bytes){NULL, 0},
+                                     (TC_FFI_bytes){output, 1}),
                    ==, TC_FFI_ARGUMENT);
   munit_assert_memory_equal(sizeof output, output, unchanged);
-  munit_assert_int(TC_FFI_digest(TC_FFI_SHA384, NULL, 0, output, sizeof output), ==, TC_FFI_OK);
+  munit_assert_int(
+      TC_FFI_digest(TC_FFI_SHA384, (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, sizeof output}),
+      ==, TC_FFI_OK);
   return MUNIT_OK;
 }
 
@@ -303,14 +330,16 @@ TC_TEST(twic_uuid)
   uint8_t encoded[TC_FFI_FASCN_BYTES];
   const TC_FFI_bytes fascn = {encoded, sizeof encoded};
   uint32_t matched = 7;
-  munit_assert_int(TC_FFI_fascn_write(fields, TC_FFI_FASCN_FIELDS, encoded, sizeof encoded), ==,
-                   TC_FFI_OK);
+  munit_assert_int(
+      TC_FFI_fascn_write(fields, TC_FFI_FASCN_FIELDS, (TC_FFI_buffer){encoded, sizeof encoded}), ==,
+      TC_FFI_OK);
   munit_assert_memory_equal(sizeof encoded, encoded, test_card_fascn);
   munit_assert_int(TC_FFI_twic_uuid_match(wire, fascn, &matched), ==, TC_FFI_OK);
   munit_assert_uint32(matched, ==, 1);
   ++fields[2];
-  munit_assert_int(TC_FFI_fascn_write(fields, TC_FFI_FASCN_FIELDS, encoded, sizeof encoded), ==,
-                   TC_FFI_OK);
+  munit_assert_int(
+      TC_FFI_fascn_write(fields, TC_FFI_FASCN_FIELDS, (TC_FFI_buffer){encoded, sizeof encoded}), ==,
+      TC_FFI_OK);
   munit_assert_int(TC_FFI_twic_uuid_match(wire, fascn, &matched), ==, TC_FFI_OK);
   munit_assert_uint32(matched, ==, 0);
   matched = 7;
@@ -354,41 +383,60 @@ TC_TEST(an10922)
   tc_test_fill_incrementing(input, sizeof input);
   memset(sentinel, 0xa5, sizeof sentinel);
   munit_assert_size(TC_FFI_an10922_size(UINT32_MAX), ==, 0);
-  munit_assert_int(TC_FFI_an10922_diversify(UINT32_MAX, NULL, 0, NULL, 0, NULL, 0), ==,
-                   TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_an10922_diversify(UINT32_MAX, (TC_FFI_bytes){NULL, 0},
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){NULL, 0}),
+                   ==, TC_FFI_UNSUPPORTED);
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
     const uint32_t id = cases[i].selector;
     const size_t width = cases[i].width, maximum = cases[i].maximum;
     munit_assert_size(TC_FFI_an10922_size(id), ==, width);
     memcpy(output, sentinel, sizeof output);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width, input, 1, output, width - 1), ==,
-                     TC_FFI_LIMIT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width - 1, input, 1, output, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width, input, 0, output, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width, input, maximum + 1, output, width),
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){input, 1},
+                                              (TC_FFI_buffer){output, width - 1}),
+                     ==, TC_FFI_LIMIT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width - 1},
+                                              (TC_FFI_bytes){input, 1},
+                                              (TC_FFI_buffer){output, width}),
                      ==, TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, NULL, width, input, 1, output, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width, NULL, 1, output, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, master, width, input, 1, NULL, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_an10922_diversify(id, output, width, input, 1, output + 1, width), ==,
-                     TC_FFI_ARGUMENT);
-    munit_assert_int(
-        TC_FFI_an10922_diversify(id, master, width, output + width - 1, 1, output, width), ==,
-        TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){input, 0},
+                                              (TC_FFI_buffer){output, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){input, maximum + 1},
+                                              (TC_FFI_buffer){output, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){NULL, width},
+                                              (TC_FFI_bytes){input, 1},
+                                              (TC_FFI_buffer){output, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){NULL, 1},
+                                              (TC_FFI_buffer){output, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){input, 1},
+                                              (TC_FFI_buffer){NULL, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){output, width},
+                                              (TC_FFI_bytes){input, 1},
+                                              (TC_FFI_buffer){output + 1, width}),
+                     ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                              (TC_FFI_bytes){output + width - 1, 1},
+                                              (TC_FFI_buffer){output, width}),
+                     ==, TC_FFI_ARGUMENT);
     munit_assert_memory_equal(sizeof output, output, sentinel);
     for (size_t length = 1; length <= maximum; ++length) {
       munit_assert_int(TC_AN10922_diversify(cases[i].native, (TC_bytes){master, width},
                                             (TC_bytes){input, length},
                                             (TC_buffer){expected, sizeof expected}),
                        ==, TC_OK);
-      munit_assert_int(
-          TC_FFI_an10922_diversify(id, master, width, input, length, output, sizeof output), ==,
-          TC_FFI_OK);
+      munit_assert_int(TC_FFI_an10922_diversify(id, (TC_FFI_bytes){master, width},
+                                                (TC_FFI_bytes){input, length},
+                                                (TC_FFI_buffer){output, sizeof output}),
+                       ==, TC_FFI_OK);
       munit_assert_memory_equal(width, output, expected);
       munit_assert_memory_equal(sizeof output - width, output + width, sentinel + width);
     }
@@ -548,7 +596,7 @@ TC_TEST(result_codes)
       {TC_RESULT_SOURCE_ERROR, 21},
       {TC_RESULT_REVOCATION_UNKNOWN, 22},
   };
-  munit_assert_uint32(TC_FFI_ABI_VERSION, ==, 4);
+  munit_assert_uint32(TC_FFI_ABI_VERSION, ==, 5);
   munit_assert_int(TC_FFI_STATE, ==, 6);
   munit_assert_int(TC_FFI_AUTH, ==, 7);
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i)

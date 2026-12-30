@@ -241,17 +241,17 @@ size_t TC_FFI_CALL TC_FFI_blake2_workspace_size(uint32_t algorithm)
   return stream ? stream->workspace_size : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_blake2_init(uint32_t algorithm, size_t digest_length, const uint8_t* key,
-                                       size_t key_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_blake2_init(uint32_t algorithm, size_t digest_length, TC_FFI_bytes key,
+                                       const TC_FFI_workspace* workspace)
 {
   const stream_entry* stream = blake2_find(algorithm);
   if (!stream)
     return TC_FFI_UNSUPPORTED;
   /* RFC 7693 section 2.1 gives each variant equal key and digest maxima. */
-  if (!digest_length || digest_length > stream->output_size || key_length > stream->output_size)
+  if (!digest_length || digest_length > stream->output_size || key.length > stream->output_size)
     return TC_FFI_ARGUMENT;
   const stream_options options = {.digest_length = digest_length};
-  return stream_init(stream, (TC_bytes){key, key_length}, &options, workspace);
+  return stream_init(stream, ffi_bytes(key), &options, workspace);
 }
 
 size_t TC_FFI_CALL TC_FFI_hash_size(uint32_t algorithm)
@@ -271,16 +271,14 @@ int32_t TC_FFI_CALL TC_FFI_hash_init(uint32_t algorithm, const TC_FFI_workspace*
   return stream_init(stream_find(0, algorithm), (TC_bytes){NULL, 0}, NULL, workspace);
 }
 
-int32_t TC_FFI_CALL TC_FFI_hash_update(const TC_FFI_workspace* workspace, const uint8_t* input,
-                                       size_t length)
+int32_t TC_FFI_CALL TC_FFI_hash_update(const TC_FFI_workspace* workspace, TC_FFI_bytes input)
 {
-  return stream_apply(workspace, 0, UPDATE, (TC_bytes){input, length}, (TC_buffer){NULL, 0});
+  return stream_apply(workspace, 0, UPDATE, ffi_bytes(input), (TC_buffer){NULL, 0});
 }
 
-int32_t TC_FFI_CALL TC_FFI_hash_final(const TC_FFI_workspace* workspace, uint8_t* output,
-                                      size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_hash_final(const TC_FFI_workspace* workspace, TC_FFI_buffer output)
 {
-  return stream_apply(workspace, 0, FINAL, (TC_bytes){NULL, 0}, (TC_buffer){output, capacity});
+  return stream_apply(workspace, 0, FINAL, (TC_bytes){NULL, 0}, ffi_output(output));
 }
 
 int32_t TC_FFI_CALL TC_FFI_hash_clear(const TC_FFI_workspace* workspace)
@@ -300,28 +298,25 @@ size_t TC_FFI_CALL TC_FFI_mac_stream_workspace_size(uint32_t algorithm)
   return stream ? stream->workspace_size : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_stream_init(uint32_t algorithm, const uint8_t* key,
-                                           size_t key_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_mac_stream_init(uint32_t algorithm, TC_FFI_bytes key,
+                                           const TC_FFI_workspace* workspace)
 {
-  return stream_init(stream_find(1, algorithm), (TC_bytes){key, key_length}, NULL, workspace);
+  return stream_init(stream_find(1, algorithm), ffi_bytes(key), NULL, workspace);
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_stream_set_iv(const TC_FFI_workspace* workspace, const uint8_t* iv,
-                                             size_t length)
+int32_t TC_FFI_CALL TC_FFI_mac_stream_set_iv(const TC_FFI_workspace* workspace, TC_FFI_bytes iv)
 {
-  return stream_apply(workspace, 1, SET_IV, (TC_bytes){iv, length}, (TC_buffer){NULL, 0});
+  return stream_apply(workspace, 1, SET_IV, ffi_bytes(iv), (TC_buffer){NULL, 0});
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_stream_update(const TC_FFI_workspace* workspace,
-                                             const uint8_t* input, size_t length)
+int32_t TC_FFI_CALL TC_FFI_mac_stream_update(const TC_FFI_workspace* workspace, TC_FFI_bytes input)
 {
-  return stream_apply(workspace, 1, UPDATE, (TC_bytes){input, length}, (TC_buffer){NULL, 0});
+  return stream_apply(workspace, 1, UPDATE, ffi_bytes(input), (TC_buffer){NULL, 0});
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_stream_final(const TC_FFI_workspace* workspace, uint8_t* output,
-                                            size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_mac_stream_final(const TC_FFI_workspace* workspace, TC_FFI_buffer output)
 {
-  return stream_apply(workspace, 1, FINAL, (TC_bytes){NULL, 0}, (TC_buffer){output, capacity});
+  return stream_apply(workspace, 1, FINAL, (TC_bytes){NULL, 0}, ffi_output(output));
 }
 
 int32_t TC_FFI_CALL TC_FFI_mac_stream_clear(const TC_FFI_workspace* workspace)
@@ -338,35 +333,32 @@ size_t TC_FFI_CALL TC_FFI_kmac256_workspace_size(void)
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_kmac256_init(const uint8_t* key, size_t key_length,
-                                        const uint8_t* custom, size_t custom_length,
+int32_t TC_FFI_CALL TC_FFI_kmac256_init(TC_FFI_bytes key, TC_FFI_bytes custom,
                                         const TC_FFI_workspace* workspace)
 {
 #if TC_KMAC256_CAN_GENERATE_STREAM
-  if (!tc_kmac_length(key_length) || !tc_kmac_length(custom_length) ||
-      !ffi_workspace_disjoint(workspace, custom, custom_length))
+  if (!tc_kmac_length(key.length) || !tc_kmac_length(custom.length) ||
+      !ffi_workspace_disjoint(workspace, custom.data, custom.length))
     return TC_FFI_ARGUMENT;
-  const stream_options options = {.custom = {custom, custom_length}};
-  return stream_init(&kmac_stream, (TC_bytes){key, key_length}, &options, workspace);
+  const stream_options options = {.custom = {custom.data, custom.length}};
+  return stream_init(&kmac_stream, ffi_bytes(key), &options, workspace);
 #else
   (void)key;
-  (void)key_length;
   (void)custom;
-  (void)custom_length;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
 
 int32_t TC_FFI_CALL TC_FFI_kmac256_final(const TC_FFI_workspace* workspace, uint32_t policy,
-                                         uint8_t* tag, size_t tag_length)
+                                         TC_FFI_buffer tag)
 {
   if (!TC_KMAC256_CAN_GENERATE_STREAM)
     return TC_FFI_UNSUPPORTED;
-  if (!ffi_kmac_tag_valid(policy, tag, tag_length))
+  if (!ffi_kmac_tag_valid(policy, tag.data, tag.capacity))
     return TC_FFI_ARGUMENT;
   return stream_apply(workspace, 1, policy == TC_FFI_MAC_SHORT ? KMAC_SHORT : KMAC_FINAL,
-                      (TC_bytes){NULL, 0}, (TC_buffer){tag, tag_length});
+                      (TC_bytes){NULL, 0}, ffi_output(tag));
 }
 
 size_t TC_FFI_CALL TC_FFI_iso9797_workspace_size(void)
@@ -378,19 +370,18 @@ size_t TC_FFI_CALL TC_FFI_iso9797_workspace_size(void)
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_iso9797_init(uint32_t algorithm, uint32_t padding, const uint8_t* key,
-                                        size_t key_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_iso9797_init(uint32_t algorithm, uint32_t padding, TC_FFI_bytes key,
+                                        const TC_FFI_workspace* workspace)
 {
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_STREAM)
-  if (!TC_FFI_iso9797_available(TC_FFI_MAC_STREAM, algorithm, padding, key_length))
+  if (!TC_FFI_iso9797_available(TC_FFI_MAC_STREAM, algorithm, padding, key.length))
     return TC_FFI_UNSUPPORTED;
   const stream_options options = {.algorithm = algorithm, .padding = padding};
-  return stream_init(&iso_stream, (TC_bytes){key, key_length}, &options, workspace);
+  return stream_init(&iso_stream, ffi_bytes(key), &options, workspace);
 #else
   (void)algorithm;
   (void)padding;
   (void)key;
-  (void)key_length;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif

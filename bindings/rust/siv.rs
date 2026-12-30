@@ -9,7 +9,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{buffers, check, spans, BAD_LAYOUT},
+    parse::{buffer, buffers, check, span, spans, BAD_LAYOUT},
 };
 
 /// The detached synthetic IV.
@@ -48,16 +48,15 @@ fn seal_to(
     // SAFETY: Text is disjoint or exactly in place. The local tag and descriptors are separate.
     let status = unsafe {
         ffi::TC_FFI_siv_seal(
-            key.as_ptr(),
-            key.len(),
+            span(key),
             parts.as_ptr(),
             parts.len(),
-            src,
-            length,
-            dest,
-            capacity,
-            tag.as_mut_ptr(),
-            tag.len(),
+            ffi::TC_FFI_bytes { data: src, length },
+            ffi::TC_FFI_buffer {
+                data: dest,
+                capacity,
+            },
+            buffer(&mut tag),
         )
     };
     check(status).map(|()| tag)
@@ -90,16 +89,15 @@ fn open_to<'a>(
     // SAFETY: Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.
     let status = unsafe {
         ffi::TC_FFI_siv_open(
-            key.as_ptr(),
-            key.len(),
+            span(key),
             parts.as_ptr(),
             parts.len(),
-            src,
-            length,
-            tag.as_ptr(),
-            tag.len(),
-            dest,
-            capacity,
+            ffi::TC_FFI_bytes { data: src, length },
+            span(tag),
+            ffi::TC_FFI_buffer {
+                data: dest,
+                capacity,
+            },
         )
     };
     check(status)?;

@@ -144,7 +144,7 @@ def dotnet_type(native):
     if native.endswith(" *"):
         return dotnet_type(native[:-2].removeprefix("const ")) + "*"
     if native.startswith("TC_FFI_"):
-        prefix = "Native" if native in ("TC_FFI_bytes", "TC_FFI_workspace",
+        prefix = "Native" if native in ("TC_FFI_bytes", "TC_FFI_buffer", "TC_FFI_workspace",
                                         "TC_FFI_trust", "TC_FFI_validation_report") else ""
         return prefix + struct_name(native)
     return {"int32_t": "int", "uint8_t": "byte", "uint16_t": "ushort",

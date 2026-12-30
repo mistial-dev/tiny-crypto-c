@@ -53,8 +53,8 @@ public static unsafe class Digest
         fixed (byte* data = input)
         fixed (byte* result = output)
         {
-            int status = NativeCrypto.TC_FFI_digest(algorithm, data, (nuint)input.Length,
-                result, (nuint)output.Length);
+            int status = NativeCrypto.TC_FFI_digest(algorithm, new NativeBytes(data, input.Length),
+                new NativeBuffer(result, output.Length));
             FfiStatus.Check(status, "Digest", outputLimit: true);
         }
         return size;
@@ -113,8 +113,8 @@ public static unsafe partial class Ecdsa
         fixed (byte* hash = digest)
         fixed (byte* rawSignature = signature)
         {
-            int status = NativeCrypto.TC_FFI_ecdsa_verify(curve, key, (nuint)publicKey.Length,
-                hash, (nuint)digest.Length, rawSignature, (nuint)signature.Length, &workspace);
+            int status = NativeCrypto.TC_FFI_ecdsa_verify(curve, new NativeBytes(key, publicKey.Length),
+                new NativeBytes(hash, digest.Length), new NativeBytes(rawSignature, signature.Length), &workspace);
             return FfiStatus.TryResult(status, "ECDSA verification");
         }
     }
@@ -131,7 +131,7 @@ public static unsafe class Crc
     {
         NativeAbi.CheckAbi();
         fixed (byte* input = data)
-            Check(NativeCrypto.TC_FFI_crc16_update(&crc, input, (nuint)data.Length));
+            Check(NativeCrypto.TC_FFI_crc16_update(&crc, new NativeBytes(input, data.Length)));
         return crc;
     }
 
@@ -143,7 +143,7 @@ public static unsafe class Crc
     {
         NativeAbi.CheckAbi();
         fixed (byte* input = data)
-            Check(NativeCrypto.TC_FFI_crc32_update(&crc, input, (nuint)data.Length));
+            Check(NativeCrypto.TC_FFI_crc32_update(&crc, new NativeBytes(input, data.Length)));
         return crc;
     }
 
@@ -155,11 +155,11 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_crc16_update(ushort* crc, byte* data, nuint length);
+    internal static partial int TC_FFI_crc16_update(ushort* crc, NativeBytes data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_crc32_update(uint* crc, byte* data, nuint length);
+    internal static partial int TC_FFI_crc32_update(uint* crc, NativeBytes data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -167,8 +167,7 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_digest(DigestAlgorithm algorithm, byte* data,
-        nuint size, byte* output, nuint capacity);
+    internal static partial int TC_FFI_digest(DigestAlgorithm algorithm, NativeBytes data, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -180,7 +179,5 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_ecdsa_verify(EcCurve curve, byte* publicKey,
-        nuint publicKeySize, byte* digest, nuint digestSize, byte* signature,
-        nuint signatureSize, NativeWorkspace* workspace);
+    internal static partial int TC_FFI_ecdsa_verify(EcCurve curve, NativeBytes publicKey, NativeBytes digest, NativeBytes signature, NativeWorkspace* workspace);
 }

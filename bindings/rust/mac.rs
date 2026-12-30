@@ -26,7 +26,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace},
+    parse::{buffer, check, span, workspace},
 };
 
 /// The host can build each direction independently.
@@ -113,12 +113,9 @@ impl Algorithm {
             ffi::TC_FFI_mac_generate(
                 self as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                buffer(tag),
             )
         })
     }
@@ -136,12 +133,9 @@ impl Algorithm {
             ffi::TC_FFI_mac_verify(
                 self as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(tag),
             )
         })
     }
@@ -153,7 +147,7 @@ impl Algorithm {
             .ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         Stream::new(self.workspace_size(), Some(len), |state| {
             // SAFETY: the input and fresh workspace are live and disjoint.
-            unsafe { ffi::TC_FFI_mac_stream_init(self as u32, key.as_ptr(), key.len(), state) }
+            unsafe { ffi::TC_FFI_mac_stream_init(self as u32, span(key), state) }
         })
     }
 }
@@ -198,14 +192,10 @@ impl Kmac256<'_> {
         check(unsafe {
             ffi::TC_FFI_kmac256_generate(
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                self.customization.as_ptr(),
-                self.customization.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(self.customization),
+                buffer(tag),
             )
         })
     }
@@ -222,14 +212,10 @@ impl Kmac256<'_> {
         check(unsafe {
             ffi::TC_FFI_kmac256_verify(
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                self.customization.as_ptr(),
-                self.customization.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(self.customization),
+                span(tag),
             )
         })
     }
@@ -238,15 +224,7 @@ impl Kmac256<'_> {
     pub fn stream(self, key: &[u8]) -> Result<Stream, Error> {
         Stream::new(self.workspace_size(), None, |state| {
             // SAFETY: both slices remain live and separate from the new workspace.
-            unsafe {
-                ffi::TC_FFI_kmac256_init(
-                    key.as_ptr(),
-                    key.len(),
-                    self.customization.as_ptr(),
-                    self.customization.len(),
-                    state,
-                )
-            }
+            unsafe { ffi::TC_FFI_kmac256_init(span(key), span(self.customization), state) }
         })
     }
 }
@@ -318,12 +296,9 @@ impl Iso9797 {
                 self.algorithm as u32,
                 self.padding as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                buffer(tag),
             )
         })
     }
@@ -342,12 +317,9 @@ impl Iso9797 {
                 self.algorithm as u32,
                 self.padding as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(tag),
             )
         })
     }
@@ -363,8 +335,7 @@ impl Iso9797 {
                     ffi::TC_FFI_iso9797_init(
                         self.algorithm as u32,
                         self.padding as u32,
-                        key.as_ptr(),
-                        key.len(),
+                        span(key),
                         state,
                     )
                 }
@@ -401,21 +372,13 @@ impl Stream {
     /// Use 16 bytes for AES or eight for DES. Other algorithms reject this call.
     pub fn set_iv(&mut self, iv: &[u8]) -> Result<(), Error> {
         // SAFETY: the workspace is exclusively owned and separate from the IV.
-        check(unsafe {
-            ffi::TC_FFI_mac_stream_set_iv(&workspace(&mut self.storage), iv.as_ptr(), iv.len())
-        })
+        check(unsafe { ffi::TC_FFI_mac_stream_set_iv(&workspace(&mut self.storage), span(iv)) })
     }
 
     /// Append the next chunk in wire order. An empty chunk leaves the message unchanged.
     pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
         // SAFETY: the input stays readable while native code updates the owned state.
-        check(unsafe {
-            ffi::TC_FFI_mac_stream_update(
-                &workspace(&mut self.storage),
-                chunk.as_ptr(),
-                chunk.len(),
-            )
-        })
+        check(unsafe { ffi::TC_FFI_mac_stream_update(&workspace(&mut self.storage), span(chunk)) })
     }
 
     /// Write the complete tag and return its byte count. For KMAC256, `tag.len()`
@@ -428,11 +391,7 @@ impl Stream {
         if let Some(len) = self.fixed_len {
             // SAFETY: the native length check precedes any write into the output slice.
             check(unsafe {
-                ffi::TC_FFI_mac_stream_final(
-                    &workspace(&mut self.storage),
-                    tag.as_mut_ptr(),
-                    tag.len(),
-                )
+                ffi::TC_FFI_mac_stream_final(&workspace(&mut self.storage), buffer(tag))
             })?;
             Ok(len)
         } else {
@@ -452,12 +411,7 @@ impl Stream {
     fn finish_kmac(&mut self, policy: TagPolicy, tag: &mut [u8]) -> Result<usize, Error> {
         // SAFETY: the native call receives separate live storage for state and tag.
         check(unsafe {
-            ffi::TC_FFI_kmac256_final(
-                &workspace(&mut self.storage),
-                policy as u32,
-                tag.as_mut_ptr(),
-                tag.len(),
-            )
+            ffi::TC_FFI_kmac256_final(&workspace(&mut self.storage), policy as u32, buffer(tag))
         })?;
         Ok(tag.len())
     }

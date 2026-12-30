@@ -26,7 +26,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{buffers, check, BAD_LAYOUT},
+    parse::{buffers, check, span, BAD_LAYOUT},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,12 +97,12 @@ impl Mode {
         check(unsafe {
             ffi::TC_FFI_key_wrap(
                 self as u32,
-                kek.as_ptr(),
-                kek.len(),
-                src,
-                length,
-                dest,
-                capacity,
+                span(kek),
+                ffi::TC_FFI_bytes { data: src, length },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
             )
         })?;
         let count = self.wrapped_size(length).ok_or(BAD_LAYOUT)?;
@@ -138,12 +138,12 @@ impl Mode {
         check(unsafe {
             ffi::TC_FFI_key_unwrap(
                 self as u32,
-                kek.as_ptr(),
-                kek.len(),
-                src,
-                length,
-                dest,
-                capacity,
+                span(kek),
+                ffi::TC_FFI_bytes { data: src, length },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
                 &mut written,
             )
         })?;

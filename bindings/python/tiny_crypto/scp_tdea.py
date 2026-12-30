@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run GlobalPlatform SCP01 or SCP02 with an installed ABI 4 library.
+"""Run GlobalPlatform SCP01 or SCP02 with an installed ABI 5 library.
 
 For explicit initiation, use the challenges from one INITIALIZE UPDATE
 exchange. Implicit SCP02 initiation uses the sequence counter and application
@@ -156,7 +156,7 @@ _SIGNATURES = _signatures()
 
 @_strict_enums
 class ScpTdea:
-    """Load a trusted ABI 4 library for SCP01 and SCP02 exchanges."""
+    """Load a trusted ABI 5 library for SCP01 and SCP02 exchanges."""
 
     def __init__(self, path: StrPath) -> None:
         bind = _bind_library(path)

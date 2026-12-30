@@ -6,12 +6,12 @@ import sys
 
 from tiny_crypto_constants import Host as _Host
 from ._session import (
-    _CardCertificateRequest, _CmsRequest, _Entropy, _Limits, _Span, _Trust, _ValidationReport,
-    _Workspace,
+    _CardCertificateRequest, _CmsRequest, _Entropy, _Limits, _PackedBuffer, _PackedSpan, _Span,
+    _Trust, _ValidationReport, _Workspace,
 )
 
 
-_INPUT = (ffi.c_void_p, ffi.c_size_t)
+_INPUT = (_PackedSpan,)
 
 
 _RSA_OPTIONS = (ffi.c_uint32, ffi.POINTER(_Span), ffi.c_size_t, ffi.c_uint32, ffi.c_uint32,
@@ -102,7 +102,7 @@ _SIV_TAG_LENGTH = 16
 _SIV_MAX_AD = 126
 
 
-_OUTPUT = (ffi.POINTER(ffi.c_uint8), ffi.c_size_t)
+_OUTPUT = (_PackedBuffer,)
 
 
 _CIPHER = (ffi.c_uint32, ffi.c_uint32)

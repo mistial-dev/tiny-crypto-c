@@ -99,8 +99,8 @@ public static unsafe class Kbkdf
         fixed (byte* l = label)
         fixed (byte* c = context)
         fixed (byte* result = destination)
-            Check(NativeCrypto.TC_FFI_kbkdf_fixed_input(l, (nuint)label.Length, c, (nuint)context.Length,
-                (nuint)derivedBytes, result, (nuint)destination.Length));
+            Check(NativeCrypto.TC_FFI_kbkdf_fixed_input(new NativeBytes(l, label.Length), new NativeBytes(c, context.Length),
+                (nuint)derivedBytes, new NativeBuffer(result, destination.Length)));
         return size;
     }
 
@@ -164,8 +164,8 @@ public static unsafe class Kbkdf
         fixed (byte* input = fixedInput)
         fixed (byte* result = output)
             Check(NativeCrypto.TC_FFI_kbkdf_derive(algorithm, mode, counterWidth, counterLocation,
-                k, (nuint)key.Length, prefix, (nuint)first.Length, input, (nuint)fixedInput.Length,
-                result, (nuint)output.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(prefix, first.Length), new NativeBytes(input, fixedInput.Length),
+                new NativeBuffer(result, output.Length)));
     }
 
     private static void Check(int status) =>
@@ -180,13 +180,12 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_kbkdf_fixed_input(byte* label, nuint labelLength,
-        byte* context, nuint contextLength, nuint derivedBytes, byte* output, nuint capacity);
+    internal static partial int TC_FFI_kbkdf_fixed_input(NativeBytes label,
+        NativeBytes context, nuint derivedBytes, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_kbkdf_derive(MacAlgorithm algorithm, KbkdfMode mode,
-        KbkdfCounterWidth counterWidth, KbkdfCounterLocation counterLocation, byte* key,
-        nuint keyLength, byte* first, nuint firstLength, byte* fixedInput, nuint fixedLength,
-        byte* output, nuint length);
+        KbkdfCounterWidth counterWidth, KbkdfCounterLocation counterLocation, NativeBytes key, NativeBytes first, NativeBytes fixedInput,
+        NativeBuffer output);
 }

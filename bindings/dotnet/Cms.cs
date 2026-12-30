@@ -105,7 +105,7 @@ public readonly unsafe ref struct CmsSignedData
         fixed (byte* data = input)
         fixed (nuint* row = layout)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_signed_data_read(
-                data, (nuint)input.Length, (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
+                new NativeBytes(data, input.Length), (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
         return new CmsSignedData(input, layout, profile);
     }
 
@@ -228,7 +228,7 @@ public readonly unsafe ref struct CmsSignerInfo
         fixed (byte* data = input)
         fixed (nuint* row = layout)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_signer_info_read(
-                data, (nuint)input.Length, (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
+                new NativeBytes(data, input.Length), (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
         return new CmsSignerInfo(input, layout);
     }
 }
@@ -268,7 +268,7 @@ public readonly unsafe ref struct CmsSigners
         nuint work = limits.Work, count;
         fixed (byte* data = input)
         fixed (nuint* rows = layout)
-            CmsLayout.Check(NativeCrypto.TC_FFI_cms_signers_read(data, (nuint)input.Length,
+            CmsLayout.Check(NativeCrypto.TC_FFI_cms_signers_read(new NativeBytes(data, input.Length),
                 (uint)profile, limits.Native, &work, rows, (nuint)layout.Length, &count));
         return new CmsSigners(input, layout.AsSpan(0, checked((int)count * CmsLayout.SignerEntries)));
     }
@@ -420,7 +420,7 @@ public static unsafe class CmsContent
         fixed (byte* output = destination)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_content_digest(
                 new NativeBytes(data, encoded.Length), (uint)algorithm, limits.Native, &work,
-                output, (nuint)destination.Length, &written));
+                new NativeBuffer(output, destination.Length), &written));
         return checked((int)written);
     }
 }
@@ -523,17 +523,17 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signed_data_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signed_data_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signer_info_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signer_info_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signers_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signers_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity, nuint* count);
 
     [LibraryImport(NativeAbi.Library)]
@@ -561,7 +561,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_content_digest(NativeBytes encoded, uint algorithm,
-        Limits limits, nuint* work, byte* digest, nuint capacity, nuint* written);
+        Limits limits, nuint* work, NativeBuffer digest, nuint* written);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

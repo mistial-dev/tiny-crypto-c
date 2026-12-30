@@ -47,8 +47,7 @@ public static unsafe class An10922
         fixed (byte* key = masterKey)
         fixed (byte* data = input)
         fixed (byte* result = output)
-            FfiStatus.Check(NativeCrypto.TC_FFI_an10922_diversify(algorithm, key,
-                (nuint)masterKey.Length, data, (nuint)input.Length, result, (nuint)output.Length),
+            FfiStatus.Check(NativeCrypto.TC_FFI_an10922_diversify(algorithm, new NativeBytes(key, masterKey.Length), new NativeBytes(data, input.Length), new NativeBuffer(result, output.Length)),
                 "AN10922", outputLimit: true);
         return size;
     }
@@ -63,6 +62,6 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_an10922_diversify(An10922Algorithm algorithm,
-        byte* masterKey, nuint masterKeyLength, byte* input, nuint inputLength,
-        byte* output, nuint capacity);
+        NativeBytes masterKey, NativeBytes input,
+        NativeBuffer output);
 }

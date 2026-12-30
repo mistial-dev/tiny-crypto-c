@@ -8,7 +8,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, span, workspace},
+    parse::{buffer, check, span, workspace},
 };
 
 /// Select the nonce and counter layout used by the protocol.
@@ -65,9 +65,7 @@ impl StreamCipher {
     /// XOR in place. Counter exhaustion returns LIMIT before processing any bytes.
     pub fn apply_keystream(&mut self, data: &mut [u8]) -> Result<(), Error> {
         // SAFETY: The private workspace and input are exclusively borrowed for this call.
-        check(unsafe {
-            ffi::TC_FFI_cipher_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
-        })
+        check(unsafe { ffi::TC_FFI_cipher_update(&workspace(&mut self.storage), buffer(data)) })
     }
 }
 

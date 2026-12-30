@@ -41,64 +41,53 @@ static int32_t siv_prepare(TC_bytes* parts, const TC_FFI_bytes* ad, size_t count
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_siv_seal(const uint8_t* key, size_t key_length, const TC_FFI_bytes* ad,
-                                    size_t ad_count, const uint8_t* plaintext, size_t length,
-                                    uint8_t* ciphertext, size_t capacity, uint8_t* tag,
-                                    size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_siv_seal(TC_FFI_bytes key, const TC_FFI_bytes* ad, size_t ad_count,
+                                    TC_FFI_bytes plaintext, TC_FFI_buffer ciphertext,
+                                    TC_FFI_buffer tag)
 {
 #if TC_AES_SIV_SEAL_MASK
-  if (!TC_FFI_siv_can_seal(key_length))
+  if (!TC_FFI_siv_can_seal(key.length))
     return TC_FFI_UNSUPPORTED;
   TC_bytes parts[TC_AES_SIV_MAX_AD];
-  const TC_bytes compound = {key, key_length}, input = {plaintext, length};
-  const TC_buffer output = {ciphertext, capacity};
-  const int32_t status =
-      siv_prepare(parts, ad, ad_count, compound, input, output, (TC_bytes){tag, tag_length}, 1);
+  const TC_bytes compound = ffi_bytes(key), input = ffi_bytes(plaintext);
+  const TC_buffer output = ffi_output(ciphertext);
+  const int32_t status = siv_prepare(parts, ad, ad_count, compound, input, output,
+                                     (TC_bytes){tag.data, tag.capacity}, 1);
   if (status != TC_FFI_OK)
     return status;
-  return ffi_result(
-      TC_AES_SIV_encrypt(compound, parts, ad_count, input, (TC_buffer){tag, tag_length}, output));
+  return ffi_result(TC_AES_SIV_encrypt(compound, parts, ad_count, input, ffi_output(tag), output));
 #else
   (void)key;
-  (void)key_length;
   (void)ad;
   (void)ad_count;
   (void)plaintext;
-  (void)length;
   (void)ciphertext;
-  (void)capacity;
   (void)tag;
-  (void)tag_length;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_siv_open(const uint8_t* key, size_t key_length, const TC_FFI_bytes* ad,
-                                    size_t ad_count, const uint8_t* ciphertext, size_t length,
-                                    const uint8_t* tag, size_t tag_length, uint8_t* plaintext,
-                                    size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_siv_open(TC_FFI_bytes key, const TC_FFI_bytes* ad, size_t ad_count,
+                                    TC_FFI_bytes ciphertext, TC_FFI_bytes tag,
+                                    TC_FFI_buffer plaintext)
 {
 #if TC_AES_SIV_OPEN_MASK
-  if (!TC_FFI_siv_can_open(key_length))
+  if (!TC_FFI_siv_can_open(key.length))
     return TC_FFI_UNSUPPORTED;
   TC_bytes parts[TC_AES_SIV_MAX_AD];
-  const TC_bytes compound = {key, key_length}, input = {ciphertext, length}, iv = {tag, tag_length};
-  const TC_buffer output = {plaintext, capacity};
+  const TC_bytes compound = ffi_bytes(key), input = ffi_bytes(ciphertext), iv = ffi_bytes(tag);
+  const TC_buffer output = ffi_output(plaintext);
   const int32_t status = siv_prepare(parts, ad, ad_count, compound, input, output, iv, 0);
   if (status != TC_FFI_OK)
     return status;
   return ffi_result(TC_AES_SIV_decrypt(compound, parts, ad_count, iv, input, output));
 #else
   (void)key;
-  (void)key_length;
   (void)ad;
   (void)ad_count;
   (void)ciphertext;
-  (void)length;
   (void)tag;
-  (void)tag_length;
   (void)plaintext;
-  (void)capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }

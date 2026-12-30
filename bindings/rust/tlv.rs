@@ -32,6 +32,7 @@
 //! # }
 //! ```
 
+use super::parse::buffer;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi,
@@ -209,13 +210,7 @@ impl Profile {
         let mut size = 0;
         // SAFETY: The tag stays borrowed and the output count is separate.
         let status = unsafe {
-            ffi::TC_FFI_tlv_encoded_size(
-                self as u32,
-                tag.as_ptr(),
-                tag.len(),
-                value_length,
-                &mut size,
-            )
+            ffi::TC_FFI_tlv_encoded_size(self as u32, span(tag), value_length, &mut size)
         };
         check(status)?;
         Ok(size)
@@ -233,12 +228,9 @@ impl Profile {
         let status = unsafe {
             ffi::TC_FFI_tlv_encode(
                 self as u32,
-                tag.as_ptr(),
-                tag.len(),
-                value.as_ptr(),
-                value.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(tag),
+                span(value),
+                buffer(output),
                 &mut written,
             )
         };

@@ -71,7 +71,7 @@ public static unsafe class Iso9797
         fixed (byte* m = message)
         fixed (byte* t = tag)
             Mac.Check(NativeCrypto.TC_FFI_iso9797_generate(algorithm, padding, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, m, (nuint)message.Length, t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(m, message.Length), new NativeBuffer(t, tag.Length)));
     }
 
     /// <summary>Return false for a tag mismatch. Invalid lengths raise an argument exception.</summary>
@@ -93,7 +93,7 @@ public static unsafe class Iso9797
         fixed (byte* m = message)
         fixed (byte* t = tag)
             return Mac.CheckVerification(NativeCrypto.TC_FFI_iso9797_verify(algorithm, padding,
-                shortTag ? 1u : 0u, k, (nuint)key.Length, m, (nuint)message.Length, t, (nuint)tag.Length));
+                shortTag ? 1u : 0u, new NativeBytes(k, key.Length), new NativeBytes(m, message.Length), new NativeBytes(t, tag.Length)));
     }
 }
 
@@ -107,14 +107,12 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_iso9797_generate(Iso9797Algorithm algorithm,
-        Iso9797Padding padding, uint policy, byte* key, nuint keyLength, byte* message,
-        nuint messageLength, byte* tag, nuint tagLength);
+        Iso9797Padding padding, uint policy, NativeBytes key, NativeBytes message, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_iso9797_verify(Iso9797Algorithm algorithm,
-        Iso9797Padding padding, uint policy, byte* key, nuint keyLength, byte* message,
-        nuint messageLength, byte* tag, nuint tagLength);
+        Iso9797Padding padding, uint policy, NativeBytes key, NativeBytes message, NativeBytes tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -123,5 +121,5 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_iso9797_init(Iso9797Algorithm algorithm, Iso9797Padding padding,
-        byte* key, nuint keyLength, NativeWorkspace* workspace);
+        NativeBytes key, NativeWorkspace* workspace);
 }

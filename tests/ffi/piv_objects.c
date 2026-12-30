@@ -34,10 +34,13 @@ TC_TEST(oid_roles)
   uint8_t output[TC_FFI_PIV_CIV_POLICY_BYTES + 1] = {0};
   size_t role = SIZE_MAX;
   munit_assert_size(TC_FFI_PIV_CIV_POLICY_BYTES, ==, sizeof civ);
-  munit_assert_int(TC_FFI_piv_civ_content_signing_policy(NULL, sizeof civ), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_piv_civ_content_signing_policy(output, sizeof civ - 1), ==, TC_FFI_LIMIT);
+  munit_assert_int(TC_FFI_piv_civ_content_signing_policy((TC_FFI_buffer){NULL, sizeof civ}), ==,
+                   TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_piv_civ_content_signing_policy((TC_FFI_buffer){output, sizeof civ - 1}),
+                   ==, TC_FFI_LIMIT);
   munit_assert_uint8(output[0], ==, 0);
-  munit_assert_int(TC_FFI_piv_civ_content_signing_policy(output, sizeof output), ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_piv_civ_content_signing_policy((TC_FFI_buffer){output, sizeof output}),
+                   ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof civ, output, civ);
   munit_assert_uint8(output[sizeof civ], ==, 0);
   const TC_FFI_bytes policy = {output, sizeof civ};

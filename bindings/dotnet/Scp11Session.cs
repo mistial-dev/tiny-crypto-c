@@ -206,26 +206,26 @@ internal static unsafe partial class Scp11Native
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_scp11_command_protect(
-        NativeWorkspace* workspace, byte* cla, byte ins, byte p1, byte p2, byte* input, nuint length,
-        byte* output, nuint capacity, nuint* written);
+        NativeWorkspace* workspace, byte* cla, byte ins, byte p1, byte p2, NativeBytes input,
+        NativeBuffer output, nuint* written);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_scp11_response_protect(
-        NativeWorkspace* workspace, ushort statusWord, byte* input, nuint length,
-        byte* output, nuint capacity, nuint* written);
+        NativeWorkspace* workspace, ushort statusWord, NativeBytes input,
+        NativeBuffer output, nuint* written);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_scp11_command_unprotect(
-        NativeWorkspace* workspace, byte* cla, byte ins, byte p1, byte p2, byte* input, nuint length,
-        byte* output, nuint capacity, nuint* written);
+        NativeWorkspace* workspace, byte* cla, byte ins, byte p1, byte p2, NativeBytes input,
+        NativeBuffer output, nuint* written);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_scp11_response_unprotect(
-        NativeWorkspace* workspace, ushort statusWord, byte* input, nuint length,
-        byte* output, nuint capacity, nuint* written);
+        NativeWorkspace* workspace, ushort statusWord, NativeBytes input,
+        NativeBuffer output, nuint* written);
 
     private static readonly Lazy<bool> LayoutsMatch = new(CheckLayouts);
 

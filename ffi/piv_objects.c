@@ -120,21 +120,20 @@ int32_t TC_FFI_CALL TC_FFI_piv_oid_identify(TC_FFI_bytes oid, uint32_t profile, 
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_piv_civ_content_signing_policy(uint8_t* output, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_piv_civ_content_signing_policy(TC_FFI_buffer output)
 {
 #if TC_ENABLE_PIV_OIDS
-  if (!output)
+  if (!output.data)
     return TC_FFI_ARGUMENT;
   const TC_bytes policy = TC_PIV_civ_content_signing_policy();
   if (policy.length != TC_FFI_PIV_CIV_POLICY_BYTES)
     return TC_FFI_ERROR;
-  if (capacity < policy.length)
+  if (output.capacity < policy.length)
     return TC_FFI_LIMIT;
-  memcpy(output, policy.data, policy.length);
+  memcpy(output.data, policy.data, policy.length);
   return TC_FFI_OK;
 #else
   (void)output;
-  (void)capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }

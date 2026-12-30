@@ -86,7 +86,7 @@ public static unsafe class Mac
         fixed (byte* m = message)
         fixed (byte* t = tag)
             Check(NativeCrypto.TC_FFI_mac_generate(algorithm, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, m, (nuint)message.Length, t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(m, message.Length), new NativeBuffer(t, tag.Length)));
     }
 
     /// <summary>Return false for a mismatched tag. Check the protocol length before calling.</summary>
@@ -107,7 +107,7 @@ public static unsafe class Mac
         fixed (byte* m = message)
         fixed (byte* t = tag)
             return CheckVerification(NativeCrypto.TC_FFI_mac_verify(algorithm, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, m, (nuint)message.Length, t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(m, message.Length), new NativeBytes(t, tag.Length)));
     }
 
     internal static bool CheckVerification(int status) =>
@@ -134,10 +134,10 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_mac_generate(MacAlgorithm algorithm, uint policy,
-        byte* key, nuint keyLength, byte* message, nuint messageLength, byte* tag, nuint tagLength);
+        NativeBytes key, NativeBytes message, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_mac_verify(MacAlgorithm algorithm, uint policy,
-        byte* key, nuint keyLength, byte* message, nuint messageLength, byte* tag, nuint tagLength);
+        NativeBytes key, NativeBytes message, NativeBytes tag);
 }

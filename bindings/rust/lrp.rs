@@ -5,7 +5,7 @@
 use super::{
     cipher::Direction,
     ffi,
-    parse::{check, span, Error},
+    parse::{buffer, check, span, Error},
 };
 
 /// Evaluate high-first packed nibbles into a 16-byte result.
@@ -29,8 +29,7 @@ pub fn eval(
             span(input),
             nibbles,
             finalize.into(),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(&mut output),
         )
     })?;
     Ok(output)
@@ -52,14 +51,7 @@ pub fn crypt(
 ) -> Result<(), Error> {
     // SAFETY: the exclusive writable payload and key are disjoint.
     check(unsafe {
-        ffi::TC_FFI_lrp_crypt(
-            span(key),
-            index,
-            counter,
-            direction as u32,
-            data.as_mut_ptr(),
-            data.len(),
-        )
+        ffi::TC_FFI_lrp_crypt(span(key), index, counter, direction as u32, buffer(data))
     })
 }
 
@@ -71,14 +63,6 @@ pub fn crypt(
 pub fn cmac(key: &[u8; 16], index: u32, data: &[u8]) -> Result<[u8; 16], Error> {
     let mut output = [0; 16];
     // SAFETY: borrowed input and writable output live through this call.
-    check(unsafe {
-        ffi::TC_FFI_lrp_cmac(
-            span(key),
-            index,
-            span(data),
-            output.as_mut_ptr(),
-            output.len(),
-        )
-    })?;
+    check(unsafe { ffi::TC_FFI_lrp_cmac(span(key), index, span(data), buffer(&mut output)) })?;
     Ok(output)
 }

@@ -46,8 +46,8 @@ public sealed unsafe class StreamCipher : IDisposable
         {
             var config = (algorithm, nonce: new NativeBytes(bytes, nonce.Length), counter);
             state = IncrementalState.Create(config, fixedSize: null, WorkspaceSize(algorithm), key,
-                static (c, data, length, ws) => NativeCrypto.TC_FFI_stream_cipher_init(
-                    c.algorithm, new NativeBytes(data, checked((int)length)), c.nonce, c.counter, ws),
+                static (c, keyBytes, ws) => NativeCrypto.TC_FFI_stream_cipher_init(
+                    c.algorithm, keyBytes, c.nonce, c.counter, ws),
                 finish: null, NativeCrypto.TC_FFI_cipher_clear);
         }
     }
@@ -58,7 +58,7 @@ public sealed unsafe class StreamCipher : IDisposable
     /// The request exceeds the final counter. The data and stream remain unchanged.
     /// </exception>
     public void Update(Span<byte> data) => state.Transform(data, null,
-        static (ws, buffer, length, _) => NativeCrypto.TC_FFI_cipher_update(ws, buffer, length));
+        static (ws, buffer, _) => NativeCrypto.TC_FFI_cipher_update(ws, buffer));
 
     /// <summary>Wipe key and cached keystream. Repeated calls are safe.</summary>
     public void Dispose() => state.Dispose();

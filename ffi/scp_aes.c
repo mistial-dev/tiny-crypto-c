@@ -268,39 +268,36 @@ int32_t TC_FFI_CALL TC_FFI_scp03_message_capacity(const TC_FFI_workspace* worksp
 
 int32_t TC_FFI_CALL TC_FFI_scp03_command_protect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                  uint8_t ins, uint8_t p1, uint8_t p2,
-                                                 const uint8_t* input, size_t length,
-                                                 uint8_t* output, size_t capacity, size_t* written)
+                                                 TC_FFI_bytes input, TC_FFI_buffer output,
+                                                 size_t* written)
 {
-  return command(&scp03, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp03, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_command_unprotect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                    uint8_t ins, uint8_t p1, uint8_t p2,
-                                                   const uint8_t* input, size_t length,
-                                                   uint8_t* output, size_t capacity,
+                                                   TC_FFI_bytes input, TC_FFI_buffer output,
                                                    size_t* written)
 {
-  return command(&scp03, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp03, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_response_protect(const TC_FFI_workspace* workspace,
-                                                  uint16_t status_word, const uint8_t* input,
-                                                  size_t length, uint8_t* output, size_t capacity,
-                                                  size_t* written)
+                                                  uint16_t status_word, TC_FFI_bytes input,
+                                                  TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp03, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp03, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_response_unprotect(const TC_FFI_workspace* workspace,
-                                                    uint16_t status_word, const uint8_t* input,
-                                                    size_t length, uint8_t* output, size_t capacity,
-                                                    size_t* written)
+                                                    uint16_t status_word, TC_FFI_bytes input,
+                                                    TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp03, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp03, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 size_t TC_FFI_CALL TC_FFI_scp11_session_size(size_t key_length)
@@ -338,37 +335,34 @@ int32_t TC_FFI_CALL TC_FFI_scp11_message_capacity(const TC_FFI_workspace* worksp
 
 int32_t TC_FFI_CALL TC_FFI_scp11_command_protect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                  uint8_t ins, uint8_t p1, uint8_t p2,
-                                                 const uint8_t* input, size_t length,
-                                                 uint8_t* output, size_t capacity, size_t* written)
+                                                 TC_FFI_bytes input, TC_FFI_buffer output,
+                                                 size_t* written)
 {
-  return command(&scp11, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp11, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_command_unprotect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                    uint8_t ins, uint8_t p1, uint8_t p2,
-                                                   const uint8_t* input, size_t length,
-                                                   uint8_t* output, size_t capacity,
+                                                   TC_FFI_bytes input, TC_FFI_buffer output,
                                                    size_t* written)
 {
-  return command(&scp11, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp11, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_response_protect(const TC_FFI_workspace* workspace,
-                                                  uint16_t status_word, const uint8_t* input,
-                                                  size_t length, uint8_t* output, size_t capacity,
-                                                  size_t* written)
+                                                  uint16_t status_word, TC_FFI_bytes input,
+                                                  TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp11, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp11, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_response_unprotect(const TC_FFI_workspace* workspace,
-                                                    uint16_t status_word, const uint8_t* input,
-                                                    size_t length, uint8_t* output, size_t capacity,
-                                                    size_t* written)
+                                                    uint16_t status_word, TC_FFI_bytes input,
+                                                    TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp11, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp11, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }

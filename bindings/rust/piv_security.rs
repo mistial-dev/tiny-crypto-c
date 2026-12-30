@@ -7,7 +7,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, field, narrow, BAD_LAYOUT},
+    parse::{check, field, narrow, span, BAD_LAYOUT},
 };
 
 /// Select the outer 53 container or its contents.
@@ -37,8 +37,7 @@ impl Encoding {
         // SAFETY: the input and disjoint output stay live for the synchronous call.
         let status = unsafe {
             ffi::TC_FFI_piv_security_read(
-                encoded.as_ptr(),
-                encoded.len(),
+                span(encoded),
                 self as u32,
                 layout.as_mut_ptr(),
                 layout.len(),
@@ -60,8 +59,7 @@ impl Encoding {
         // SAFETY: the input stays live and group is a separate writable value.
         let status = unsafe {
             ffi::TC_FFI_piv_security_group_find(
-                encoded.as_ptr(),
-                encoded.len(),
+                span(encoded),
                 self as u32,
                 container.into(),
                 &mut group,

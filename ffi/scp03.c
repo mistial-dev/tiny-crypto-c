@@ -180,11 +180,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_finish(const TC_FFI_workspace* wo
 
 int32_t TC_FFI_CALL TC_FFI_scp03_card_external_accept(const TC_FFI_workspace* workspace,
                                                       uint8_t cla, uint8_t ins, uint8_t p1,
-                                                      uint8_t p2, const uint8_t* data,
-                                                      size_t length)
+                                                      uint8_t p2, TC_FFI_bytes data)
 {
 #if TC_SCP03_ENABLE_CARD
-  const TC_bytes body = {data, length};
+  const TC_bytes body = ffi_bytes(data);
   if (!ffi_scp03_workspace_valid(workspace) ||
       !tc_internal_writes_disjoint(&(TC_bytes){workspace->data, workspace->capacity}, 1, &body, 1))
     return TC_FFI_ARGUMENT;
@@ -197,7 +196,6 @@ int32_t TC_FFI_CALL TC_FFI_scp03_card_external_accept(const TC_FFI_workspace* wo
   (void)p1;
   (void)p2;
   (void)data;
-  (void)length;
   return TC_FFI_UNSUPPORTED;
 #endif
 }

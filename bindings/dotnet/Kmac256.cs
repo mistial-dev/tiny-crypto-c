@@ -52,8 +52,8 @@ public static unsafe class Kmac256
         fixed (byte* m = message)
         fixed (byte* c = customization)
         fixed (byte* t = tag)
-            Mac.Check(NativeCrypto.TC_FFI_kmac256_generate(shortTag ? 1u : 0u, k, (nuint)key.Length,
-                m, (nuint)message.Length, c, (nuint)customization.Length, t, (nuint)tag.Length));
+            Mac.Check(NativeCrypto.TC_FFI_kmac256_generate(shortTag ? 1u : 0u, new NativeBytes(k, key.Length),
+                new NativeBytes(m, message.Length), new NativeBytes(c, customization.Length), new NativeBuffer(t, tag.Length)));
     }
 
     /// <summary>Return false for a tag mismatch. Invalid lengths raise an argument exception.</summary>
@@ -77,8 +77,8 @@ public static unsafe class Kmac256
         fixed (byte* c = customization)
         fixed (byte* t = tag)
             return Mac.CheckVerification(NativeCrypto.TC_FFI_kmac256_verify(shortTag ? 1u : 0u,
-                k, (nuint)key.Length, m, (nuint)message.Length, c, (nuint)customization.Length,
-                t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(m, message.Length), new NativeBytes(c, customization.Length),
+                new NativeBytes(t, tag.Length)));
     }
 }
 
@@ -99,8 +99,7 @@ public sealed unsafe class IncrementalKmac256 : IDisposable
         fixed (byte* custom = customization)
             state = IncrementalState.Create(new NativeBytes(custom, customization.Length), null,
                 NativeCrypto.TC_FFI_kmac256_workspace_size(), key,
-                static (c, data, length, ws) => NativeCrypto.TC_FFI_kmac256_init(
-                    data, length, c.Data, c.Length, ws),
+                static (c, keyBytes, ws) => NativeCrypto.TC_FFI_kmac256_init(keyBytes, c, ws),
                 NativeCrypto.TC_FFI_kmac256_final, NativeCrypto.TC_FFI_mac_stream_clear);
     }
 
@@ -136,13 +135,13 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_kmac256_generate(uint policy, byte* key, nuint keyLength,
-        byte* message, nuint messageLength, byte* custom, nuint customLength, byte* tag, nuint tagLength);
+    internal static partial int TC_FFI_kmac256_generate(uint policy, NativeBytes key,
+        NativeBytes message, NativeBytes custom, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_kmac256_verify(uint policy, byte* key, nuint keyLength,
-        byte* message, nuint messageLength, byte* custom, nuint customLength, byte* tag, nuint tagLength);
+    internal static partial int TC_FFI_kmac256_verify(uint policy, NativeBytes key,
+        NativeBytes message, NativeBytes custom, NativeBytes tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -150,11 +149,10 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_kmac256_init(byte* key, nuint keyLength, byte* custom,
-        nuint customLength, NativeWorkspace* workspace);
+    internal static partial int TC_FFI_kmac256_init(NativeBytes key, NativeBytes custom, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_kmac256_final(NativeWorkspace* workspace, uint policy,
-        byte* tag, nuint tagLength);
+        NativeBuffer tag);
 }

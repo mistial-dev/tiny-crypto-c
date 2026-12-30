@@ -40,9 +40,9 @@ public sealed unsafe class GcmSealer : IDisposable
             var config = (policy: shortTag ? 1u : 0u, nonce: new NativeBytes(bytes, nonce.Length),
                 length: (nuint)tagLength);
             state = IncrementalState.Create(config, tagLength, WorkspaceSize(key.Length), key,
-                static (c, data, length, ws) => NativeCrypto.TC_FFI_gcm_init(c.policy,
-                    new NativeBytes(data, checked((int)length)), c.nonce, c.length, ws),
-                static (ws, _, tag, capacity) => NativeCrypto.TC_FFI_gcm_finish(ws, tag, capacity),
+                static (c, keyBytes, ws) => NativeCrypto.TC_FFI_gcm_init(c.policy, keyBytes, c.nonce,
+                    c.length, ws),
+                static (ws, _, tag) => NativeCrypto.TC_FFI_gcm_finish(ws, tag),
                 NativeCrypto.TC_FFI_gcm_clear);
         }
     }
@@ -55,7 +55,7 @@ public sealed unsafe class GcmSealer : IDisposable
     /// <summary>Encrypt in place. An empty update also ends the associated data phase.</summary>
     /// <param name="data">Plaintext replaced in place by ciphertext.</param>
     public void Update(Span<byte> data) => state.Transform(data, null,
-        static (ws, buffer, length, _) => NativeCrypto.TC_FFI_gcm_update(ws, buffer, length));
+        static (ws, buffer, _) => NativeCrypto.TC_FFI_gcm_update(ws, buffer));
 
     /// <summary>Finalize the message and write the authentication tag.</summary>
     /// <param name="destination">Space for the complete authentication tag.</param>
@@ -88,15 +88,15 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_gcm_aad_update(NativeWorkspace* workspace, byte* aad, nuint length);
+    internal static partial int TC_FFI_gcm_aad_update(NativeWorkspace* workspace, NativeBytes aad);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_gcm_update(NativeWorkspace* workspace, byte* data, nuint length);
+    internal static partial int TC_FFI_gcm_update(NativeWorkspace* workspace, NativeBuffer data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_gcm_finish(NativeWorkspace* workspace, byte* tag, nuint capacity);
+    internal static partial int TC_FFI_gcm_finish(NativeWorkspace* workspace, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

@@ -45,35 +45,31 @@ size_t TC_FFI_CALL TC_FFI_an10922_size(uint32_t algorithm)
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_an10922_diversify(uint32_t algorithm, const uint8_t* master_key,
-                                             size_t master_key_length, const uint8_t* input,
-                                             size_t input_length, uint8_t* output, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_an10922_diversify(uint32_t algorithm, TC_FFI_bytes master_key,
+                                             TC_FFI_bytes input, TC_FFI_buffer output)
 {
 #if TC_ENABLE_AN10922
   const an10922_parameters params = parameters(algorithm);
   if (params.key_size == 0)
     return TC_FFI_UNSUPPORTED;
-  if (master_key_length != params.key_size ||
-      !tc_internal_span_valid(master_key, master_key_length) || input_length == 0 ||
-      input_length > params.input_max || !tc_internal_span_valid(input, input_length) ||
-      !tc_internal_span_valid(output, capacity))
+  if (master_key.length != params.key_size ||
+      !tc_internal_span_valid(master_key.data, master_key.length) || input.length == 0 ||
+      input.length > params.input_max || !tc_internal_span_valid(input.data, input.length) ||
+      !tc_internal_span_valid(output.data, output.capacity))
     return TC_FFI_ARGUMENT;
-  if (capacity < params.key_size)
+  if (output.capacity < params.key_size)
     return TC_FFI_LIMIT;
-  if (!tc_internal_ranges_disjoint(output, params.key_size, master_key, master_key_length) ||
-      !tc_internal_ranges_disjoint(output, params.key_size, input, input_length))
+  if (!tc_internal_ranges_disjoint(output.data, params.key_size, master_key.data,
+                                   master_key.length) ||
+      !tc_internal_ranges_disjoint(output.data, params.key_size, input.data, input.length))
     return TC_FFI_ARGUMENT;
-  return ffi_result(
-      TC_AN10922_diversify(params.algorithm, (TC_bytes){master_key, master_key_length},
-                           (TC_bytes){input, input_length}, (TC_buffer){output, capacity}));
+  return ffi_result(TC_AN10922_diversify(params.algorithm, ffi_bytes(master_key), ffi_bytes(input),
+                                         ffi_output(output)));
 #else
   (void)algorithm;
   (void)master_key;
-  (void)master_key_length;
   (void)input;
-  (void)input_length;
   (void)output;
-  (void)capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }

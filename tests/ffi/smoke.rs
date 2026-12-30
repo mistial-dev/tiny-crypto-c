@@ -3,6 +3,7 @@
 
 #[path = "../../bindings/rust/host.rs"]
 pub mod host;
+use host::parse::{buffer, span};
 use host::*;
 
 mod crl_prepare_clients;
@@ -40,15 +41,7 @@ const SHA256_ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff
 fn check_digest(enabled: bool) {
     let input = b"abc";
     let mut output = [0xa5; 32];
-    let digest = |out: &mut [u8]| unsafe {
-        TC_FFI_digest(
-            TC_FFI_SHA256,
-            input.as_ptr(),
-            input.len(),
-            out.as_mut_ptr(),
-            out.len(),
-        )
-    };
+    let digest = |out: &mut [u8]| unsafe { TC_FFI_digest(TC_FFI_SHA256, span(input), buffer(out)) };
     let size = unsafe { TC_FFI_digest_size(TC_FFI_SHA256) };
     if !enabled {
         assert_eq!(size, 0);
@@ -72,7 +65,15 @@ fn check_blake2(full: bool) {
         let size = unsafe { TC_FFI_blake2_workspace_size(algorithm) };
         assert_eq!(size != 0, full);
         let init = |scratch: &TC_FFI_workspace| unsafe {
-            TC_FFI_blake2_init(algorithm, 16, b"key".as_ptr(), 3, scratch)
+            TC_FFI_blake2_init(
+                algorithm,
+                16,
+                ffi::TC_FFI_bytes {
+                    data: b"key".as_ptr(),
+                    length: 3,
+                },
+                scratch,
+            )
         };
         if !full {
             check_unavailable_init(init);
@@ -90,26 +91,78 @@ fn check_blake2(full: bool) {
         assert_eq!(init(&scratch), TC_FFI_OK);
         unsafe {
             assert_eq!(
-                TC_FFI_blake2_init(algorithm, 16, data, 3, &scratch),
+                TC_FFI_blake2_init(
+                    algorithm,
+                    16,
+                    ffi::TC_FFI_bytes {
+                        data: data,
+                        length: 3
+                    },
+                    &scratch
+                ),
                 TC_FFI_ARGUMENT
             );
             assert_eq!(
-                TC_FFI_blake2_init(algorithm, usize::MAX, std::ptr::null(), 0, &scratch),
+                TC_FFI_blake2_init(
+                    algorithm,
+                    usize::MAX,
+                    ffi::TC_FFI_bytes {
+                        data: std::ptr::null(),
+                        length: 0
+                    },
+                    &scratch
+                ),
                 TC_FFI_ARGUMENT
             );
             assert_eq!(
-                TC_FFI_mac_stream_update(&scratch, b"abc".as_ptr(), 3),
+                TC_FFI_mac_stream_update(
+                    &scratch,
+                    ffi::TC_FFI_bytes {
+                        data: b"abc".as_ptr(),
+                        length: 3
+                    }
+                ),
                 TC_FFI_ARGUMENT
             );
-            assert_eq!(TC_FFI_hash_update(&scratch, b"abc".as_ptr(), 3), TC_FFI_OK);
-            assert_eq!(TC_FFI_hash_final(&scratch, data, 16), TC_FFI_ARGUMENT);
             assert_eq!(
-                TC_FFI_hash_final(&scratch, output.as_mut_ptr(), 15),
+                TC_FFI_hash_update(
+                    &scratch,
+                    ffi::TC_FFI_bytes {
+                        data: b"abc".as_ptr(),
+                        length: 3
+                    }
+                ),
+                TC_FFI_OK
+            );
+            assert_eq!(
+                TC_FFI_hash_final(
+                    &scratch,
+                    ffi::TC_FFI_buffer {
+                        data: data,
+                        capacity: 16
+                    }
+                ),
+                TC_FFI_ARGUMENT
+            );
+            assert_eq!(
+                TC_FFI_hash_final(
+                    &scratch,
+                    ffi::TC_FFI_buffer {
+                        data: output.as_mut_ptr(),
+                        capacity: 15
+                    }
+                ),
                 TC_FFI_LIMIT
             );
             assert_eq!(output, [0xa5; 17]);
             assert_eq!(
-                TC_FFI_hash_final(&scratch, output.as_mut_ptr(), 17),
+                TC_FFI_hash_final(
+                    &scratch,
+                    ffi::TC_FFI_buffer {
+                        data: output.as_mut_ptr(),
+                        capacity: 17
+                    }
+                ),
                 TC_FFI_OK
             );
             assert_eq!(&output[..16], decode_hex(expected));
@@ -117,7 +170,13 @@ fn check_blake2(full: bool) {
             assert_eq!(storage[0], 0xa5);
             assert!(storage[1..].iter().all(|&n| n == 0));
             assert_eq!(
-                TC_FFI_hash_update(&scratch, b"abc".as_ptr(), 3),
+                TC_FFI_hash_update(
+                    &scratch,
+                    ffi::TC_FFI_bytes {
+                        data: b"abc".as_ptr(),
+                        length: 3
+                    }
+                ),
                 TC_FFI_ARGUMENT
             );
             assert_eq!(init(&scratch), TC_FFI_OK);
@@ -185,9 +244,24 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
     // its contents are live during the native calls.
     unsafe {
         assert_eq!(TC_FFI_hash_init(algorithm, null()), TC_FFI_ARGUMENT);
-        assert_eq!(TC_FFI_hash_update(null(), null(), 0), TC_FFI_ARGUMENT);
         assert_eq!(
-            TC_FFI_hash_final(null(), digest.as_mut_ptr(), len),
+            TC_FFI_hash_update(
+                null(),
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_hash_final(
+                null(),
+                ffi::TC_FFI_buffer {
+                    data: digest.as_mut_ptr(),
+                    capacity: len
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(TC_FFI_hash_clear(null()), TC_FFI_ARGUMENT);
@@ -196,46 +270,127 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
         scratch.capacity = size;
         assert_eq!(TC_FFI_hash_init(algorithm, &scratch), TC_FFI_OK);
         let discarded = [0x42; 129];
-        assert_eq!(
-            TC_FFI_hash_update(&scratch, discarded.as_ptr(), discarded.len()),
-            TC_FFI_OK
-        );
+        assert_eq!(TC_FFI_hash_update(&scratch, span(&discarded)), TC_FFI_OK);
         // Reinitialization replaces a live stream, including any buffered tail.
         assert_eq!(TC_FFI_hash_init(algorithm, &scratch), TC_FFI_OK);
-        assert_eq!(TC_FFI_hash_update(&scratch, b"a".as_ptr(), 1), TC_FFI_OK);
-        assert_eq!(TC_FFI_hash_update(&scratch, null(), 0), TC_FFI_OK);
-        assert_eq!(TC_FFI_hash_update(&scratch, null(), 1), TC_FFI_ARGUMENT);
-        assert_eq!(TC_FFI_hash_update(&scratch, data, 1), TC_FFI_ARGUMENT);
-        let descriptor = std::ptr::from_ref(&scratch).cast();
-        assert_eq!(TC_FFI_hash_update(&scratch, descriptor, 1), TC_FFI_ARGUMENT);
-        assert_eq!(TC_FFI_hash_update(&scratch, b"bc".as_ptr(), 2), TC_FFI_OK);
         assert_eq!(
-            TC_FFI_hash_final(&scratch, null_mut(), len),
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"a".as_ptr(),
+                    length: 1
+                }
+            ),
+            TC_FFI_OK
+        );
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                }
+            ),
+            TC_FFI_OK
+        );
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
-        assert_eq!(TC_FFI_hash_final(&scratch, data, len), TC_FFI_ARGUMENT);
         assert_eq!(
-            TC_FFI_hash_final(&scratch, digest.as_mut_ptr(), len - 1),
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: data,
+                    length: 1
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        let descriptor = std::ptr::from_ref(&scratch).cast();
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: descriptor,
+                    length: 1
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"bc".as_ptr(),
+                    length: 2
+                }
+            ),
+            TC_FFI_OK
+        );
+        assert_eq!(
+            TC_FFI_hash_final(
+                &scratch,
+                ffi::TC_FFI_buffer {
+                    data: null_mut(),
+                    capacity: len
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_hash_final(
+                &scratch,
+                ffi::TC_FFI_buffer {
+                    data: data,
+                    capacity: len
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_hash_final(
+                &scratch,
+                ffi::TC_FFI_buffer {
+                    data: digest.as_mut_ptr(),
+                    capacity: len - 1
+                }
+            ),
             TC_FFI_LIMIT
         );
         assert_eq!(digest, [0xa5; 65]);
 
         // All preflight failures above leave the same stream available for retry.
-        assert_eq!(
-            TC_FFI_hash_final(&scratch, digest.as_mut_ptr(), digest.len()),
-            TC_FFI_OK
-        );
+        assert_eq!(TC_FFI_hash_final(&scratch, buffer(&mut digest)), TC_FFI_OK);
         assert_eq!(&digest[..len], expected);
         assert!(digest[len..].iter().all(|&byte| byte == 0xa5));
         assert_eq!(storage[0], 0xa5);
         assert!(storage[1..=size].iter().all(|&byte| byte == 0));
         assert!(storage[size + 1..].iter().all(|&byte| byte == 0xa5));
         assert_eq!(
-            TC_FFI_hash_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(
-            TC_FFI_hash_final(&scratch, digest.as_mut_ptr(), len),
+            TC_FFI_hash_final(
+                &scratch,
+                ffi::TC_FFI_buffer {
+                    data: digest.as_mut_ptr(),
+                    capacity: len
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(&digest[..len], expected);
@@ -245,12 +400,27 @@ fn check_hash_stream(algorithm: u32, size: usize, expected: &[u8]) {
         assert_eq!(TC_FFI_hash_clear(&scratch), TC_FFI_OK);
         assert!(storage[1..=capacity].iter().all(|&byte| byte == 0));
         assert_eq!(TC_FFI_hash_init(algorithm, &scratch), TC_FFI_OK);
-        assert_eq!(TC_FFI_hash_update(&scratch, b"x".as_ptr(), 1), TC_FFI_OK);
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
+            TC_FFI_OK
+        );
         assert_eq!(TC_FFI_hash_clear(&scratch), TC_FFI_OK);
         assert!(storage[1..=capacity].iter().all(|&byte| byte == 0));
         assert_eq!(TC_FFI_hash_clear(&scratch), TC_FFI_OK);
         assert_eq!(
-            TC_FFI_hash_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(storage[0], 0xa5);
@@ -318,24 +488,90 @@ fn check_gcm_stream(full: bool) {
             TC_FFI_gcm_init(TC_FFI_AEAD_DEFAULT, inside, bytes(&iv), 16, &ws),
             TC_FFI_ARGUMENT
         );
-        assert_eq!(TC_FFI_gcm_update(&ws, alias, 1), TC_FFI_ARGUMENT);
-        assert_eq!(TC_FFI_gcm_aad_update(&ws, alias, 1), TC_FFI_ARGUMENT);
-        assert_eq!(TC_FFI_gcm_finish(&ws, alias, 16), TC_FFI_ARGUMENT);
         assert_eq!(
-            TC_FFI_cipher_update(&ws, tag.as_mut_ptr(), 16),
+            TC_FFI_gcm_update(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: alias,
+                    capacity: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
-        assert_ne!(TC_FFI_hash_update(&ws, tag.as_ptr(), 16), TC_FFI_OK);
-        assert_eq!(TC_FFI_gcm_finish(&ws, tag.as_mut_ptr(), 15), TC_FFI_LIMIT);
+        assert_eq!(
+            TC_FFI_gcm_aad_update(
+                &ws,
+                ffi::TC_FFI_bytes {
+                    data: alias,
+                    length: 1
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_gcm_finish(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: alias,
+                    capacity: 16
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_cipher_update(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: 16
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_ne!(
+            TC_FFI_hash_update(
+                &ws,
+                ffi::TC_FFI_bytes {
+                    data: tag.as_ptr(),
+                    length: 16
+                }
+            ),
+            TC_FFI_OK
+        );
+        assert_eq!(
+            TC_FFI_gcm_finish(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: 15
+                }
+            ),
+            TC_FFI_LIMIT
+        );
         assert_eq!(tag, [0xa5; 16]);
-        assert_eq!(TC_FFI_gcm_finish(&ws, tag.as_mut_ptr(), 16), TC_FFI_OK);
+        assert_eq!(
+            TC_FFI_gcm_finish(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: 16
+                }
+            ),
+            TC_FFI_OK
+        );
         assert_eq!(
             tag.as_slice(),
             decode_hex("58e2fccefa7e3061367f1d57a4e7455a")
         );
         assert!(arena[1..=size].iter().all(|b| *b == 0));
         assert_eq!(
-            TC_FFI_gcm_update(&ws, tag.as_mut_ptr(), 16),
+            TC_FFI_gcm_update(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: 16
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(init(&ws), TC_FFI_OK);
@@ -346,7 +582,13 @@ fn check_gcm_stream(full: bool) {
         assert!(arena[1..=size].iter().all(|b| *b == 0));
         assert_eq!(TC_FFI_hash_init(TC_FFI_SHA256, &ws), TC_FFI_OK);
         assert_eq!(
-            TC_FFI_gcm_update(&ws, tag.as_mut_ptr(), 16),
+            TC_FFI_gcm_update(
+                &ws,
+                ffi::TC_FFI_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: 16
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(TC_FFI_hash_clear(&ws), TC_FFI_OK);
@@ -413,16 +655,38 @@ fn check_stream_ciphers(full: bool) {
                 TC_FFI_stream_cipher_init(id, alias, bytes(&nonce), last, &ws),
                 TC_FFI_ARGUMENT
             );
-            assert_eq!(TC_FFI_cipher_update(&ws, ptr, 1), TC_FFI_ARGUMENT);
             assert_eq!(
-                TC_FFI_cipher_set_iv(&ws, nonce.as_ptr(), nonce.len()),
+                TC_FFI_cipher_update(
+                    &ws,
+                    ffi::TC_FFI_buffer {
+                        data: ptr,
+                        capacity: 1
+                    }
+                ),
+                TC_FFI_ARGUMENT
+            );
+            assert_eq!(TC_FFI_cipher_set_iv(&ws, span(&nonce)), TC_FFI_ARGUMENT);
+            assert_eq!(
+                TC_FFI_cipher_update_bits(
+                    &ws,
+                    ffi::TC_FFI_buffer {
+                        data: data.as_mut_ptr(),
+                        capacity: 1
+                    },
+                    1
+                ),
                 TC_FFI_ARGUMENT
             );
             assert_eq!(
-                TC_FFI_cipher_update_bits(&ws, data.as_mut_ptr(), 1, 1),
-                TC_FFI_ARGUMENT
+                TC_FFI_cipher_update(
+                    &ws,
+                    ffi::TC_FFI_buffer {
+                        data: data.as_mut_ptr(),
+                        capacity: 64
+                    }
+                ),
+                TC_FFI_OK
             );
-            assert_eq!(TC_FFI_cipher_update(&ws, data.as_mut_ptr(), 64), TC_FFI_OK);
             assert_eq!(data, [0; 65]);
             assert_eq!(
                 TC_FFI_stream_cipher_init(id, bytes(&key[1..]), bytes(&nonce), last, &ws),
@@ -434,7 +698,13 @@ fn check_stream_ciphers(full: bool) {
             assert!(storage[1..=ws.capacity].iter().all(|b| *b == 0));
             assert_eq!((storage[0], storage[ws.capacity + 1]), (0xa5, 0xa5));
             assert_eq!(
-                TC_FFI_cipher_update(&ws, data.as_mut_ptr(), 1),
+                TC_FFI_cipher_update(
+                    &ws,
+                    ffi::TC_FFI_buffer {
+                        data: data.as_mut_ptr(),
+                        capacity: 1
+                    }
+                ),
                 TC_FFI_ARGUMENT
             );
         }
@@ -454,27 +724,58 @@ fn check_cipher(profile: &str) {
             };
             // The descriptor, key, IV, mutable text and private storage are disjoint.
             unsafe {
-                let result = TC_FFI_cipher_init(mode, TC_FFI_ENCRYPT, key.as_ptr(), key.len(), &ws);
+                let result = TC_FFI_cipher_init(mode, TC_FFI_ENCRYPT, span(&key), &ws);
                 if !enabled {
                     assert_eq!(result, TC_FFI_UNSUPPORTED);
                     return;
                 }
                 assert_eq!(result, TC_FFI_OK);
                 if !iv.is_empty() {
-                    assert_eq!(TC_FFI_cipher_set_iv(&ws, iv.as_ptr(), iv.len()), TC_FFI_OK);
+                    assert_eq!(TC_FFI_cipher_set_iv(&ws, span(&iv)), TC_FFI_OK);
                 }
                 let data = text.as_mut_ptr();
                 if iv.is_empty() {
-                    assert_eq!(TC_FFI_cipher_update(&ws, data, text.len()), TC_FFI_OK);
-                } else if bits == 0 {
-                    assert_eq!(TC_FFI_cipher_update(&ws, data, 3), TC_FFI_OK);
                     assert_eq!(
-                        TC_FFI_cipher_update(&ws, data.add(3), text.len() - 3),
+                        TC_FFI_cipher_update(
+                            &ws,
+                            ffi::TC_FFI_buffer {
+                                data: data,
+                                capacity: text.len()
+                            }
+                        ),
+                        TC_FFI_OK
+                    );
+                } else if bits == 0 {
+                    assert_eq!(
+                        TC_FFI_cipher_update(
+                            &ws,
+                            ffi::TC_FFI_buffer {
+                                data: data,
+                                capacity: 3
+                            }
+                        ),
+                        TC_FFI_OK
+                    );
+                    assert_eq!(
+                        TC_FFI_cipher_update(
+                            &ws,
+                            ffi::TC_FFI_buffer {
+                                data: data.add(3),
+                                capacity: text.len() - 3
+                            }
+                        ),
                         TC_FFI_OK
                     );
                 } else {
                     assert_eq!(
-                        TC_FFI_cipher_update_bits(&ws, data, text.len(), bits),
+                        TC_FFI_cipher_update_bits(
+                            &ws,
+                            ffi::TC_FFI_buffer {
+                                data: data,
+                                capacity: text.len()
+                            },
+                            bits
+                        ),
                         TC_FFI_OK
                     );
                 }
@@ -535,18 +836,21 @@ fn check_aead<const N: usize>(mode: &str, algorithm: u32, policy: u32) {
         TC_FFI_aead_seal(
             algorithm,
             policy,
-            key.as_ptr(),
-            key.len(),
-            nonce.as_ptr(),
-            nonce.len(),
-            std::ptr::null(),
-            0,
-            text,
-            block.len(),
-            text,
-            capacity,
-            tag.as_mut_ptr(),
-            tag.len(),
+            span(&key),
+            span(&nonce),
+            ffi::TC_FFI_bytes {
+                data: std::ptr::null(),
+                length: 0,
+            },
+            ffi::TC_FFI_bytes {
+                data: text,
+                length: block.len(),
+            },
+            ffi::TC_FFI_buffer {
+                data: text,
+                capacity: capacity,
+            },
+            buffer(tag),
         )
     };
     assert_eq!(seal(&mut block, &mut tag, 15), TC_FFI_LIMIT);
@@ -558,18 +862,21 @@ fn check_aead<const N: usize>(mode: &str, algorithm: u32, policy: u32) {
         TC_FFI_aead_open(
             algorithm,
             policy,
-            key.as_ptr(),
-            key.len(),
-            nonce.as_ptr(),
-            nonce.len(),
-            std::ptr::null(),
-            0,
-            text,
-            block.len(),
-            tag.as_ptr(),
-            tag.len(),
-            text,
-            block.len(),
+            span(&key),
+            span(&nonce),
+            ffi::TC_FFI_bytes {
+                data: std::ptr::null(),
+                length: 0,
+            },
+            ffi::TC_FFI_bytes {
+                data: text,
+                length: block.len(),
+            },
+            span(&tag),
+            ffi::TC_FFI_buffer {
+                data: text,
+                capacity: block.len(),
+            },
         )
     };
     let mut valid = block;
@@ -603,7 +910,18 @@ fn check_key_wrap(mode: &str) {
         let mut block = [0xa5u8; 24];
         let data = block.as_mut_ptr();
         let wrap = |capacity| unsafe {
-            TC_FFI_key_wrap(algorithm, kek.as_ptr(), kek.len(), data, 16, data, capacity)
+            TC_FFI_key_wrap(
+                algorithm,
+                span(&kek),
+                ffi::TC_FFI_bytes {
+                    data: data,
+                    length: 16,
+                },
+                ffi::TC_FFI_buffer {
+                    data: data,
+                    capacity: capacity,
+                },
+            )
         };
         assert_eq!(wrap(23), TC_FFI_LIMIT);
         assert_eq!(block, [0xa5; 24]);
@@ -613,12 +931,15 @@ fn check_key_wrap(mode: &str) {
         let result = unsafe {
             TC_FFI_key_unwrap(
                 algorithm,
-                kek.as_ptr(),
-                kek.len(),
-                data,
-                24,
-                data,
-                16,
+                span(&kek),
+                ffi::TC_FFI_bytes {
+                    data: data,
+                    length: 24,
+                },
+                ffi::TC_FFI_buffer {
+                    data: data,
+                    capacity: 16,
+                },
                 &mut written,
             )
         };
@@ -658,17 +979,7 @@ fn check_an10922(full: bool) {
             // SAFETY: Inputs are live prefixes and disjoint from the writable output.
             let master = &key[..size];
             let data = &input[..length];
-            unsafe {
-                TC_FFI_an10922_diversify(
-                    algorithm,
-                    master.as_ptr(),
-                    master.len(),
-                    data.as_ptr(),
-                    data.len(),
-                    out.as_mut_ptr(),
-                    out.len(),
-                )
-            }
+            unsafe { TC_FFI_an10922_diversify(algorithm, span(&master), span(&data), buffer(out)) }
         };
         let mut output = [0xa5; 25];
         if full {
@@ -695,14 +1006,20 @@ fn check_pbkdf2(full: bool) {
         let derive = |password, length, rounds, size| {
             TC_FFI_pbkdf2_derive_bounded(
                 algorithm,
-                password,
-                length,
-                b"s\0t".as_ptr(),
-                3,
+                ffi::TC_FFI_bytes {
+                    data: password,
+                    length: length,
+                },
+                ffi::TC_FFI_bytes {
+                    data: b"s\0t".as_ptr(),
+                    length: 3,
+                },
                 rounds,
                 3,
-                ptr,
-                size,
+                ffi::TC_FFI_buffer {
+                    data: ptr,
+                    capacity: size,
+                },
             )
         };
         let invalid = if full {
@@ -795,15 +1112,7 @@ fn check_hkdf(mode: &str) {
         );
     }
     let extract = |prk: &mut [u8]| unsafe {
-        TC_FFI_hkdf_extract(
-            algorithm,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            prk.as_mut_ptr(),
-            prk.len(),
-        )
+        TC_FFI_hkdf_extract(algorithm, span(&salt), span(&ikm), buffer(prk))
     };
     if mode != "full" {
         assert_eq!(extract(&mut prk), TC_FFI_UNSUPPORTED);
@@ -829,31 +1138,18 @@ fn check_hkdf(mode: &str) {
     let expected = decode_hex(
         "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
     );
-    let expand = unsafe {
-        TC_FFI_hkdf_expand(
-            algorithm,
-            prk.as_ptr(),
-            prk.len(),
-            info.as_ptr(),
-            info.len(),
-            out.as_mut_ptr(),
-            out.len(),
-        )
-    };
+    let expand =
+        unsafe { TC_FFI_hkdf_expand(algorithm, span(&prk), span(&info), buffer(&mut out)) };
     assert_eq!(expand, TC_FFI_OK);
     assert_eq!(out.as_slice(), expected);
     out.fill(0);
     let derive = unsafe {
         TC_FFI_hkdf_derive(
             algorithm,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            info.as_ptr(),
-            info.len(),
-            out.as_mut_ptr(),
-            out.len(),
+            span(&salt),
+            span(&ikm),
+            span(&info),
+            buffer(&mut out),
         )
     };
     assert_eq!(derive, TC_FFI_OK);
@@ -961,12 +1257,15 @@ fn check_mac_streams(mode: &str) {
                 TC_FFI_mac_verify(
                     dynamic,
                     policy,
-                    key.as_ptr(),
-                    key.len(),
-                    message.as_ptr(),
-                    message_len,
-                    tag.as_ptr(),
-                    length,
+                    span(&key),
+                    ffi::TC_FFI_bytes {
+                        data: message.as_ptr(),
+                        length: message_len,
+                    },
+                    ffi::TC_FFI_bytes {
+                        data: tag.as_ptr(),
+                        length: length,
+                    },
                 )
             };
             if mode == "full" {
@@ -1043,9 +1342,7 @@ fn check_unavailable_mac_stream(algorithm: u32) {
     unsafe {
         assert_eq!(TC_FFI_mac_stream_size(algorithm), 0);
         assert_eq!(TC_FFI_mac_stream_workspace_size(algorithm), 0);
-        check_unavailable_init(|scratch| {
-            TC_FFI_mac_stream_init(algorithm, key.as_ptr(), key.len(), scratch)
-        });
+        check_unavailable_init(|scratch| TC_FFI_mac_stream_init(algorithm, span(&key), scratch));
     }
 }
 
@@ -1061,35 +1358,48 @@ fn check_hash_rejects_mac_calls() {
         };
         let mut output = [0xa5; 64];
         assert_eq!(TC_FFI_hash_init(TC_FFI_SHA256, &scratch), TC_FFI_OK);
-        assert_eq!(TC_FFI_hash_update(&scratch, b"abc".as_ptr(), 3), TC_FFI_OK);
+        assert_eq!(
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"abc".as_ptr(),
+                    length: 3
+                }
+            ),
+            TC_FFI_OK
+        );
         let before = storage.clone();
         assert_eq!(
-            TC_FFI_mac_stream_update(&scratch, b"x".as_ptr(), 1),
-            TC_FFI_ARGUMENT
-        );
-        assert_eq!(
-            TC_FFI_mac_stream_set_iv(&scratch, [1; 16].as_ptr(), 16),
-            TC_FFI_ARGUMENT
-        );
-        assert_eq!(
-            TC_FFI_mac_stream_final(&scratch, output.as_mut_ptr(), output.len()),
-            TC_FFI_ARGUMENT
-        );
-        assert_eq!(
-            TC_FFI_kmac256_final(
+            TC_FFI_mac_stream_update(
                 &scratch,
-                TC_FFI_MAC_DEFAULT,
-                output.as_mut_ptr(),
-                output.len()
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
             ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_mac_stream_set_iv(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: [1; 16].as_ptr(),
+                    length: 16
+                }
+            ),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_mac_stream_final(&scratch, buffer(&mut output)),
+            TC_FFI_ARGUMENT
+        );
+        assert_eq!(
+            TC_FFI_kmac256_final(&scratch, TC_FFI_MAC_DEFAULT, buffer(&mut output)),
             TC_FFI_ARGUMENT
         );
         assert_eq!(storage, before);
         assert_eq!(output, [0xa5; 64]);
-        assert_eq!(
-            TC_FFI_hash_final(&scratch, output.as_mut_ptr(), output.len()),
-            TC_FFI_OK
-        );
+        assert_eq!(TC_FFI_hash_final(&scratch, buffer(&mut output)), TC_FFI_OK);
         assert_eq!(&output[..32], decode_hex(SHA256_ABC));
     }
 }
@@ -1133,15 +1443,31 @@ fn check_mac_stream(
     // Keep even the deliberately overlapping spans inside the allocation.
     unsafe {
         let init_with = |input, workspace| match stream {
-            MacStream::Fixed(algorithm) => {
-                TC_FFI_mac_stream_init(algorithm, input, key.len(), workspace)
-            }
-            MacStream::Kmac { custom, .. } => {
-                TC_FFI_kmac256_init(input, key.len(), custom.as_ptr(), custom.len(), workspace)
-            }
-            MacStream::Iso9797 { algorithm, padding } => {
-                TC_FFI_iso9797_init(algorithm, padding, input, key.len(), workspace)
-            }
+            MacStream::Fixed(algorithm) => TC_FFI_mac_stream_init(
+                algorithm,
+                ffi::TC_FFI_bytes {
+                    data: input,
+                    length: key.len(),
+                },
+                workspace,
+            ),
+            MacStream::Kmac { custom, .. } => TC_FFI_kmac256_init(
+                ffi::TC_FFI_bytes {
+                    data: input,
+                    length: key.len(),
+                },
+                span(&custom),
+                workspace,
+            ),
+            MacStream::Iso9797 { algorithm, padding } => TC_FFI_iso9797_init(
+                algorithm,
+                padding,
+                ffi::TC_FFI_bytes {
+                    data: input,
+                    length: key.len(),
+                },
+                workspace,
+            ),
         };
         let init = |workspace| init_with(key_ptr, workspace);
         assert_eq!(init(&scratch), TC_FFI_LIMIT);
@@ -1150,14 +1476,45 @@ fn check_mac_stream(
         if !key.is_empty() {
             assert_eq!(init_with(data, &scratch), TC_FFI_ARGUMENT);
         }
-        let update = |input, length| TC_FFI_mac_stream_update(&scratch, input, length);
-        let set_iv = |input, length| TC_FFI_mac_stream_set_iv(&scratch, input, length);
-        let finish = |tag, capacity| TC_FFI_mac_stream_final(&scratch, tag, capacity);
+        let update = |input, length| {
+            TC_FFI_mac_stream_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: input,
+                    length: length,
+                },
+            )
+        };
+        let set_iv = |input, length| {
+            TC_FFI_mac_stream_set_iv(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: input,
+                    length: length,
+                },
+            )
+        };
+        let finish = |tag, capacity| {
+            TC_FFI_mac_stream_final(
+                &scratch,
+                ffi::TC_FFI_buffer {
+                    data: tag,
+                    capacity: capacity,
+                },
+            )
+        };
         assert_eq!(init(&scratch), TC_FFI_OK);
         assert_eq!(update(b"discard".as_ptr(), 7), TC_FFI_OK);
         if let MacStream::Fixed(TC_FFI_AES_DYNAMIC_CMAC) = stream {
             assert_eq!(
-                TC_FFI_mac_stream_init(TC_FFI_AES_DYNAMIC_CMAC, key_ptr, key.len() - 1, &scratch),
+                TC_FFI_mac_stream_init(
+                    TC_FFI_AES_DYNAMIC_CMAC,
+                    ffi::TC_FFI_bytes {
+                        data: key_ptr,
+                        length: key.len() - 1
+                    },
+                    &scratch
+                ),
                 TC_FFI_ARGUMENT
             );
             assert!(storage[1..=size].iter().all(|&b| b == 0));
@@ -1189,16 +1546,31 @@ fn check_mac_stream(
 
         let before = storage.clone();
         assert_eq!(
-            TC_FFI_hash_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_hash_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(
-            TC_FFI_hash_final(&scratch, output.as_mut_ptr(), output.len()),
+            TC_FFI_hash_final(&scratch, buffer(&mut output)),
             TC_FFI_ARGUMENT
         );
         assert_eq!(update(null(), 1), TC_FFI_ARGUMENT);
         assert_eq!(update(data, 1), TC_FFI_ARGUMENT);
-        let kmac_final = |policy, tag, length| TC_FFI_kmac256_final(&scratch, policy, tag, length);
+        let kmac_final = |policy, tag, length| {
+            TC_FFI_kmac256_final(
+                &scratch,
+                policy,
+                ffi::TC_FFI_buffer {
+                    data: tag,
+                    capacity: length,
+                },
+            )
+        };
         if let MacStream::Kmac { policy, .. } = stream {
             // KMAC binds the requested length into the tag. Any valid
             // length consumes the stream, including short tags.
@@ -1247,14 +1619,26 @@ fn check_mac_stream(
         scratch.capacity = storage.len() - 2;
         assert_eq!(init(&scratch), TC_FFI_OK);
         assert_eq!(
-            TC_FFI_mac_stream_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_mac_stream_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_OK
         );
         assert_eq!(TC_FFI_mac_stream_clear(&scratch), TC_FFI_OK);
         assert!(storage[1..=scratch.capacity].iter().all(|&b| b == 0));
         assert_eq!(TC_FFI_mac_stream_clear(&scratch), TC_FFI_OK);
         assert_eq!(
-            TC_FFI_mac_stream_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_mac_stream_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(storage[0], 0xa5);
@@ -1337,28 +1721,20 @@ fn check_kmac256(enabled: bool) {
         let generate = |policy, key_ptr, tag, length| {
             TC_FFI_kmac256_generate(
                 policy,
-                key_ptr,
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                custom.as_ptr(),
-                custom.len(),
-                tag,
-                length,
+                ffi::TC_FFI_bytes {
+                    data: key_ptr,
+                    length: key.len(),
+                },
+                span(&message),
+                span(custom),
+                ffi::TC_FFI_buffer {
+                    data: tag,
+                    capacity: length,
+                },
             )
         };
         let verify = |policy, tag: &[u8]| {
-            TC_FFI_kmac256_verify(
-                policy,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                custom.as_ptr(),
-                custom.len(),
-                tag.as_ptr(),
-                tag.len(),
-            )
+            TC_FFI_kmac256_verify(policy, span(&key), span(&message), span(custom), span(&tag))
         };
         check_mac_tags(
             enabled,
@@ -1370,13 +1746,7 @@ fn check_kmac256(enabled: bool) {
         );
         if !enabled {
             check_unavailable_init(|scratch| {
-                TC_FFI_kmac256_init(
-                    key.as_ptr(),
-                    key.len(),
-                    custom.as_ptr(),
-                    custom.len(),
-                    scratch,
-                )
+                TC_FFI_kmac256_init(span(&key), span(custom), scratch)
             });
             return;
         }
@@ -1385,28 +1755,38 @@ fn check_kmac256(enabled: bool) {
         assert_eq!(
             TC_FFI_kmac256_generate(
                 TC_FFI_MAC_DEFAULT,
-                null(),
-                0,
-                null(),
-                0,
-                null(),
-                0,
-                empty.as_mut_ptr(),
-                empty.len()
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                buffer(&mut empty)
             ),
             TC_FFI_OK
         );
         assert_eq!(
             TC_FFI_kmac256_verify(
                 TC_FFI_MAC_DEFAULT,
-                null(),
-                0,
-                null(),
-                0,
-                null(),
-                0,
-                empty.as_ptr(),
-                empty.len()
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                ffi::TC_FFI_bytes {
+                    data: null(),
+                    length: 0
+                },
+                span(&empty)
             ),
             TC_FFI_OK
         );
@@ -1452,7 +1832,15 @@ fn check_iso9797(enabled: bool) {
             assert_eq!(unsafe { TC_FFI_iso9797_available(op, alg, pad, width) }, 0);
         }
         check_unavailable_init(|scratch| unsafe {
-            TC_FFI_iso9797_init(alg, pad, keys.as_ptr(), width, scratch)
+            TC_FFI_iso9797_init(
+                alg,
+                pad,
+                ffi::TC_FFI_bytes {
+                    data: keys.as_ptr(),
+                    length: width,
+                },
+                scratch,
+            )
         });
     }
     // OpenSSL DES-EDE-CBC and DES-EDE3-CBC final blocks for Algorithm 1.
@@ -1501,12 +1889,15 @@ fn check_iso9797(enabled: bool) {
                     algorithm,
                     padding,
                     policy,
-                    key_ptr,
-                    key.len(),
-                    input.as_ptr(),
-                    input.len(),
-                    tag,
-                    length,
+                    ffi::TC_FFI_bytes {
+                        data: key_ptr,
+                        length: key.len(),
+                    },
+                    span(&input),
+                    ffi::TC_FFI_buffer {
+                        data: tag,
+                        capacity: length,
+                    },
                 )
             };
             let verify = |policy, tag: &[u8]| {
@@ -1514,18 +1905,15 @@ fn check_iso9797(enabled: bool) {
                     algorithm,
                     padding,
                     policy,
-                    key.as_ptr(),
-                    key.len(),
-                    input.as_ptr(),
-                    input.len(),
-                    tag.as_ptr(),
-                    tag.len(),
+                    span(&key),
+                    span(&input),
+                    span(&tag),
                 )
             };
             check_mac_tags(enabled, key, generate, verify, &tag, [&tag[..4], &tag[..7]]);
             if !enabled {
                 check_unavailable_init(|scratch| {
-                    TC_FFI_iso9797_init(algorithm, padding, key.as_ptr(), key.len(), scratch)
+                    TC_FFI_iso9797_init(algorithm, padding, span(&key), scratch)
                 });
                 continue;
             }
@@ -1561,24 +1949,29 @@ fn check_iso9797_padding_error(size: usize, key: &[u8], message: &[u8]) {
             TC_FFI_iso9797_init(
                 TC_FFI_ISO9797_ALG3,
                 TC_FFI_ISO9797_PAD_NONE,
-                key.as_ptr(),
-                key.len(),
+                span(&key),
                 &scratch
             ),
             TC_FFI_OK
         );
         assert_eq!(
-            TC_FFI_mac_stream_update(&scratch, message.as_ptr(), message.len()),
+            TC_FFI_mac_stream_update(&scratch, span(&message)),
             TC_FFI_OK
         );
         assert_eq!(
-            TC_FFI_mac_stream_final(&scratch, tag.as_mut_ptr(), tag.len()),
+            TC_FFI_mac_stream_final(&scratch, buffer(&mut tag)),
             TC_FFI_ERROR
         );
         assert_eq!(tag, [0xa5; 8]);
         assert!(storage.iter().all(|&byte| byte == 0));
         assert_eq!(
-            TC_FFI_mac_stream_update(&scratch, b"x".as_ptr(), 1),
+            TC_FFI_mac_stream_update(
+                &scratch,
+                ffi::TC_FFI_bytes {
+                    data: b"x".as_ptr(),
+                    length: 1
+                }
+            ),
             TC_FFI_ARGUMENT
         );
     }
@@ -1592,16 +1985,7 @@ fn check_mac(mode: &str) {
 fn check_one_shot_mac(mode: &str, algorithm: u32, key: &[u8], message: &[u8], expected: &[u8]) {
     let mut output = [0xa5; 32];
     let generate = |policy, tag: &mut [u8]| unsafe {
-        TC_FFI_mac_generate(
-            algorithm,
-            policy,
-            key.as_ptr(),
-            key.len(),
-            message.as_ptr(),
-            message.len(),
-            tag.as_mut_ptr(),
-            tag.len(),
-        )
+        TC_FFI_mac_generate(algorithm, policy, span(&key), span(&message), buffer(tag))
     };
     if mode == "disabled" {
         assert_eq!(unsafe { TC_FFI_mac_generate_size(algorithm) }, 0);
@@ -1625,12 +2009,9 @@ fn check_one_shot_mac(mode: &str, algorithm: u32, key: &[u8], message: &[u8], ex
             TC_FFI_mac_verify(
                 algorithm,
                 TC_FFI_MAC_DEFAULT,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(&key),
+                span(&message),
+                span(&tag),
             )
         };
         assert_eq!(verify(output), TC_FFI_OK);
@@ -1650,12 +2031,9 @@ fn check_ecdsa(enabled: bool, key: &[u8], digest: &[u8], mut signature: Vec<u8>)
         unsafe {
             TC_FFI_ecdsa_verify(
                 TC_FFI_P256,
-                key.as_ptr(),
-                key.len(),
-                digest.as_ptr(),
-                digest.len(),
-                signature.as_ptr(),
-                signature.len(),
+                span(&key),
+                span(&digest),
+                span(&signature),
                 &workspace,
             )
         }
@@ -1887,14 +2265,10 @@ fn check_rsa(full: bool, fixture: &[std::ffi::OsString]) {
                 TC_FFI_SHA256,
                 mgf,
                 salt,
-                n.as_ptr(),
-                n.len(),
-                e.as_ptr(),
-                e.len(),
-                hash.as_ptr(),
-                hash.len(),
-                signature.as_ptr(),
-                signature.len(),
+                span(&n),
+                span(&e),
+                span(&hash),
+                span(&signature),
                 workspace,
             )
         };
@@ -2068,16 +2442,15 @@ fn check_siv(full: bool) {
         assert_eq!(
             unsafe {
                 TC_FFI_siv_seal(
-                    key.as_ptr(),
-                    key.len(),
+                    span(&key),
                     core::ptr::null(),
                     count,
-                    plain.as_ptr(),
-                    plain.len(),
-                    raw_output.as_mut_ptr(),
-                    raw_output.len(),
-                    raw_tag.as_mut_ptr(),
-                    size,
+                    span(&plain),
+                    buffer(&mut raw_output),
+                    ffi::TC_FFI_buffer {
+                        data: raw_tag.as_mut_ptr(),
+                        capacity: size,
+                    },
                 )
             },
             status
@@ -2446,23 +2819,26 @@ fn check_tlv(enabled: bool, full: bool) {
     let profile = TC_FFI_TLV_ISO7816;
     unsafe {
         assert_eq!(
-            TC_FFI_tlv_encoded_size(u32::MAX, tag.as_ptr(), tag.len(), 0, &mut count),
+            TC_FFI_tlv_encoded_size(u32::MAX, span(tag), 0, &mut count),
             TC_FFI_ARGUMENT
         );
         assert_eq!(
-            TC_FFI_tlv_encoded_size(profile, tag.as_ptr(), tag.len(), 0, core::ptr::null_mut()),
+            TC_FFI_tlv_encoded_size(profile, span(tag), 0, core::ptr::null_mut()),
             TC_FFI_ARGUMENT
         );
         let bytes = output.as_mut_ptr();
         assert_eq!(
             TC_FFI_tlv_encode(
                 profile,
-                tag.as_ptr(),
-                tag.len(),
-                bytes,
-                1,
-                bytes,
-                5,
+                span(tag),
+                ffi::TC_FFI_bytes {
+                    data: bytes,
+                    length: 1
+                },
+                ffi::TC_FFI_buffer {
+                    data: bytes,
+                    capacity: 5
+                },
                 &mut count
             ),
             TC_FFI_ARGUMENT
@@ -2470,12 +2846,15 @@ fn check_tlv(enabled: bool, full: bool) {
         assert_eq!(
             TC_FFI_tlv_encode(
                 profile,
-                tag.as_ptr(),
-                tag.len(),
-                tag.as_ptr(),
-                2,
-                bytes,
-                4,
+                span(tag),
+                ffi::TC_FFI_bytes {
+                    data: tag.as_ptr(),
+                    length: 2
+                },
+                ffi::TC_FFI_buffer {
+                    data: bytes,
+                    capacity: 4
+                },
                 &mut count
             ),
             TC_FFI_LIMIT
@@ -2929,35 +3308,69 @@ fn check_identity(full: bool) {
     unsafe {
         let ptr = scratch.as_mut_ptr();
         assert_eq!(
-            TC_FFI_fascn_read(encoded.as_ptr(), 25, ptr, 8),
+            TC_FFI_fascn_read(
+                ffi::TC_FFI_bytes {
+                    data: encoded.as_ptr(),
+                    length: 25
+                },
+                ptr,
+                8
+            ),
             TC_FFI_LIMIT
         );
-        assert_eq!(TC_FFI_fascn_read(ptr.cast(), 25, ptr, 9), TC_FFI_ARGUMENT);
+        assert_eq!(
+            TC_FFI_fascn_read(
+                ffi::TC_FFI_bytes {
+                    data: ptr.cast(),
+                    length: 25
+                },
+                ptr,
+                9
+            ),
+            TC_FFI_ARGUMENT
+        );
         assert_eq!(scratch, [u64::MAX; 9]);
         scratch = [0; 9];
         scratch[0] = 1 << 16;
         assert_eq!(
-            TC_FFI_fascn_write(scratch.as_ptr(), 9, wire.as_mut_ptr(), 25),
+            TC_FFI_fascn_write(
+                scratch.as_ptr(),
+                9,
+                ffi::TC_FFI_buffer {
+                    data: wire.as_mut_ptr(),
+                    capacity: 25
+                }
+            ),
             TC_FFI_ARGUMENT
         );
         scratch[0] = 0;
         assert_eq!(
-            TC_FFI_fascn_write(scratch.as_ptr(), 9, wire.as_mut_ptr(), 24),
+            TC_FFI_fascn_write(
+                scratch.as_ptr(),
+                9,
+                ffi::TC_FFI_buffer {
+                    data: wire.as_mut_ptr(),
+                    capacity: 24
+                }
+            ),
             TC_FFI_LIMIT
         );
         assert_eq!(wire, [0xa5; 25]);
         let ptr = layout.as_mut_ptr();
         let read = TC_FFI_piv_chuid_read;
+        assert_eq!(read(span(&signed), 0, 1, ptr, 15), TC_FFI_LIMIT);
+        assert_eq!(read(span(&signed), 0, u32::MAX, ptr, 16), TC_FFI_ARGUMENT);
         assert_eq!(
-            read(signed.as_ptr(), signed.len(), 0, 1, ptr, 15),
-            TC_FFI_LIMIT
-        );
-        assert_eq!(
-            read(signed.as_ptr(), signed.len(), 0, u32::MAX, ptr, 16),
-            TC_FFI_ARGUMENT
-        );
-        assert_eq!(
-            read(ptr.cast(), signed.len(), 0, 1, ptr, 16),
+            read(
+                ffi::TC_FFI_bytes {
+                    data: ptr.cast(),
+                    length: signed.len()
+                },
+                0,
+                1,
+                ptr,
+                16
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(layout, [usize::MAX; 16]);
@@ -3011,8 +3424,7 @@ fn check_lds(full: bool) {
     unsafe {
         assert_eq!(
             TC_FFI_lds_hash_find(
-                der.as_ptr(),
-                der.len(),
+                span(&der),
                 2,
                 limits.native(),
                 &mut remaining,
@@ -3024,8 +3436,7 @@ fn check_lds(full: bool) {
         assert_eq!(range, [usize::MAX; 2]);
         assert_eq!(
             TC_FFI_lds_hash_check(
-                der.as_ptr(),
-                der.len(),
+                span(&der),
                 1,
                 core::ptr::null(),
                 1,
@@ -3042,16 +3453,7 @@ fn check_lds(full: bool) {
         };
         let saved = remaining;
         assert_eq!(
-            TC_FFI_lds_hash_check(
-                der.as_ptr(),
-                der.len(),
-                1,
-                &part,
-                1,
-                limits.native(),
-                ptr,
-                &mut matched
-            ),
+            TC_FFI_lds_hash_check(span(&der), 1, &part, 1, limits.native(), ptr, &mut matched),
             TC_FFI_ARGUMENT
         );
         assert_eq!(matched, 99);
@@ -4078,35 +4480,37 @@ fn check_piv_security(full: bool) {
     let mut layout = [0usize; 5];
     unsafe {
         assert_eq!(
-            TC_FFI_piv_security_group_find(data.as_ptr(), data.len(), 1, 0x3002, &mut group),
+            TC_FFI_piv_security_group_find(span(&data), 1, 0x3002, &mut group),
             TC_FFI_END
         );
         assert_eq!(
-            TC_FFI_piv_security_group_find(data.as_ptr(), data.len(), 1, 0x13000, &mut group),
+            TC_FFI_piv_security_group_find(span(&data), 1, 0x13000, &mut group),
             TC_FFI_ARGUMENT
         );
         assert_eq!(
-            TC_FFI_piv_security_group_find(
-                data.as_ptr(),
-                data.len(),
-                1,
-                0x3000,
-                core::ptr::null_mut()
-            ),
+            TC_FFI_piv_security_group_find(span(&data), 1, 0x3000, core::ptr::null_mut()),
             TC_FFI_ARGUMENT
         );
         assert_eq!(group, 99);
         assert_eq!(
-            TC_FFI_piv_security_read(data.as_ptr(), data.len(), 2, layout.as_mut_ptr(), 5),
+            TC_FFI_piv_security_read(span(&data), 2, layout.as_mut_ptr(), 5),
             TC_FFI_ARGUMENT
         );
         assert_eq!(
-            TC_FFI_piv_security_read(data.as_ptr(), data.len(), 1, layout.as_mut_ptr(), 4),
+            TC_FFI_piv_security_read(span(&data), 1, layout.as_mut_ptr(), 4),
             TC_FFI_LIMIT
         );
         let ptr = layout.as_mut_ptr();
         assert_eq!(
-            TC_FFI_piv_security_read(ptr.cast(), data.len(), 1, ptr, 5),
+            TC_FFI_piv_security_read(
+                ffi::TC_FFI_bytes {
+                    data: ptr.cast(),
+                    length: data.len()
+                },
+                1,
+                ptr,
+                5
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(layout, [0; 5]);
@@ -4308,8 +4712,7 @@ fn check_cms(full: bool) {
         let parse = TC_FFI_cms_signed_data_read;
         assert_eq!(
             parse(
-                data.as_ptr(),
-                data.len(),
+                span(&data),
                 0,
                 limits.native(),
                 &mut work,
@@ -4320,8 +4723,7 @@ fn check_cms(full: bool) {
         );
         assert_eq!(
             parse(
-                data.as_ptr(),
-                data.len(),
+                span(&data),
                 1,
                 limits.native(),
                 &mut work,
@@ -4332,8 +4734,7 @@ fn check_cms(full: bool) {
         );
         assert_eq!(
             parse(
-                data.as_ptr(),
-                data.len(),
+                span(&data),
                 0,
                 limits.native(),
                 output.as_mut_ptr(),
@@ -4344,8 +4745,10 @@ fn check_cms(full: bool) {
         );
         assert_eq!(
             parse(
-                output.as_ptr().cast(),
-                8,
+                ffi::TC_FFI_bytes {
+                    data: output.as_ptr().cast(),
+                    length: 8
+                },
                 0,
                 limits.native(),
                 &mut work,
@@ -4360,8 +4763,7 @@ fn check_cms(full: bool) {
         let input = envelope.signers;
         assert_eq!(
             TC_FFI_cms_signers_read(
-                input.as_ptr(),
-                input.len(),
+                span(&input),
                 0,
                 limits.native(),
                 &mut work,
@@ -4485,7 +4887,9 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
         let digest = content_digest(octets, algorithm, limits, &mut output).unwrap();
         assert_eq!(digest, decode_hex(SHA256_ABC));
         assert_eq!(
-            attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut { limits.work }),
+            attrs.check_content_digest(envelope.content_type, algorithm, digest, &mut {
+                limits.work
+            }),
             Ok(true)
         );
         assert_eq!(
@@ -4497,16 +4901,15 @@ fn check_cms_attributes(full: bool, limits: parse::ParseLimits) {
             Err(limit)
         );
         assert_eq!(
-            attrs.check_content_digest(
-                envelope.content_type,
-                algorithm,
-                &digest[..31],
-                &mut { limits.work }
-            ),
+            attrs.check_content_digest(envelope.content_type, algorithm, &digest[..31], &mut {
+                limits.work
+            }),
             Err(Error(TC_FFI_ARGUMENT))
         );
         assert_eq!(
-            attrs.check_content_digest(envelope.content_type, algorithm, &[0; 32], &mut { limits.work }),
+            attrs.check_content_digest(envelope.content_type, algorithm, &[0; 32], &mut {
+                limits.work
+            }),
             Ok(false)
         );
         assert!(output[32..].iter().all(|&byte| byte == 0xa5));
@@ -4678,8 +5081,10 @@ fn check_cms_raw(full: bool, limits: parse::ParseLimits) {
                 TC_FFI_SHA256,
                 limits.native(),
                 budget,
-                output,
-                TC_FFI_CMS_MAX_DIGEST as usize,
+                ffi::TC_FFI_buffer {
+                    data: output,
+                    capacity: TC_FFI_CMS_MAX_DIGEST as usize,
+                },
                 count,
             )
         };
@@ -4950,33 +5355,27 @@ fn check_twic_ccl(full: bool) {
     let mut listed = u32::MAX;
     unsafe {
         assert_eq!(
-            TC_FFI_twic_ccl_contains(
-                bad.as_ptr(),
-                bad.len(),
-                key.as_ptr(),
-                key.len(),
-                2,
-                &mut listed
-            ),
+            TC_FFI_twic_ccl_contains(span(&bad), span(&key), 2, &mut listed),
             TC_FFI_INVALID
         );
         assert_eq!(listed, u32::MAX);
         let mut shared = [0u32; 7];
         let output = shared.as_mut_ptr();
         assert_eq!(
-            TC_FFI_twic_ccl_contains(row.as_ptr(), row.len(), output.cast(), 25, 1, output),
+            TC_FFI_twic_ccl_contains(
+                span(row),
+                ffi::TC_FFI_bytes {
+                    data: output.cast(),
+                    length: 25
+                },
+                1,
+                output
+            ),
             TC_FFI_ARGUMENT
         );
         assert_eq!(shared[0], 0);
         assert_eq!(
-            TC_FFI_twic_ccl_contains(
-                row.as_ptr(),
-                row.len(),
-                key.as_ptr(),
-                key.len(),
-                1,
-                core::ptr::null_mut()
-            ),
+            TC_FFI_twic_ccl_contains(span(row), span(&key), 1, core::ptr::null_mut()),
             TC_FFI_ARGUMENT
         );
     }
@@ -5065,17 +5464,17 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
     let message = b"123456789";
     let expected = if full { TC_FFI_OK } else { TC_FFI_UNSUPPORTED };
     unsafe {
-        assert_eq!(
-            TC_FFI_crc16_update(&mut a, message.as_ptr(), message.len()),
-            expected
-        );
-        assert_eq!(
-            TC_FFI_crc32_update(&mut b, message.as_ptr(), message.len()),
-            expected
-        );
+        assert_eq!(TC_FFI_crc16_update(&mut a, span(message)), expected);
+        assert_eq!(TC_FFI_crc32_update(&mut b, span(message)), expected);
         if full {
             assert_eq!(
-                TC_FFI_crc32_update(&mut b, std::ptr::null(), 1),
+                TC_FFI_crc32_update(
+                    &mut b,
+                    ffi::TC_FFI_bytes {
+                        data: std::ptr::null(),
+                        length: 1
+                    }
+                ),
                 TC_FFI_ERROR
             );
         }
@@ -5094,12 +5493,15 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
         assert_eq!(
             TC_FFI_sskdf_derive(
                 TC_FFI_SHA256,
-                b"z".as_ptr(),
-                1,
-                std::ptr::null(),
-                0,
-                output.as_mut_ptr(),
-                output.len()
+                ffi::TC_FFI_bytes {
+                    data: b"z".as_ptr(),
+                    length: 1
+                },
+                ffi::TC_FFI_bytes {
+                    data: std::ptr::null(),
+                    length: 0
+                },
+                buffer(&mut output)
             ),
             expected
         );
@@ -5107,12 +5509,15 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
             assert_eq!(
                 TC_FFI_sskdf_derive(
                     TC_FFI_SHA256,
-                    output.as_ptr(),
-                    1,
-                    std::ptr::null(),
-                    0,
-                    output.as_mut_ptr(),
-                    output.len()
+                    ffi::TC_FFI_bytes {
+                        data: output.as_ptr(),
+                        length: 1
+                    },
+                    ffi::TC_FFI_bytes {
+                        data: std::ptr::null(),
+                        length: 0
+                    },
+                    buffer(&mut output)
                 ),
                 TC_FFI_ARGUMENT
             );
@@ -5138,14 +5543,16 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
                 TC_FFI_KBKDF_COUNTER,
                 bits,
                 TC_FFI_KBKDF_NONE,
-                key.as_ptr(),
-                key.len(),
-                std::ptr::null(),
-                0,
-                b"abc".as_ptr(),
-                3,
-                output.as_mut_ptr(),
-                output.len(),
+                span(&key),
+                ffi::TC_FFI_bytes {
+                    data: std::ptr::null(),
+                    length: 0,
+                },
+                ffi::TC_FFI_bytes {
+                    data: b"abc".as_ptr(),
+                    length: 3,
+                },
+                buffer(output),
             )
         };
         let invalid = if full {
@@ -5163,14 +5570,19 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
                 TC_FFI_KBKDF_COUNTER,
                 8,
                 TC_FFI_KBKDF_NONE,
-                b"key".as_ptr(),
-                3,
-                std::ptr::null(),
-                1,
-                std::ptr::null(),
-                0,
-                kdf.as_mut_ptr(),
-                kdf.len(),
+                ffi::TC_FFI_bytes {
+                    data: b"key".as_ptr(),
+                    length: 3
+                },
+                ffi::TC_FFI_bytes {
+                    data: std::ptr::null(),
+                    length: 1
+                },
+                ffi::TC_FFI_bytes {
+                    data: std::ptr::null(),
+                    length: 0
+                },
+                buffer(&mut kdf)
             ),
             invalid
         );
@@ -5184,26 +5596,38 @@ fn check_profile(args: &[std::ffi::OsString], mode: &str) {
         }
         assert_eq!(
             TC_FFI_kbkdf_fixed_input(
-                b"a".as_ptr(),
-                1,
-                std::ptr::null(),
-                0,
+                ffi::TC_FFI_bytes {
+                    data: b"a".as_ptr(),
+                    length: 1
+                },
+                ffi::TC_FFI_bytes {
+                    data: std::ptr::null(),
+                    length: 0
+                },
                 16,
-                kdf.as_mut_ptr(),
-                8
+                ffi::TC_FFI_buffer {
+                    data: kdf.as_mut_ptr(),
+                    capacity: 8
+                }
             ),
             expected
         );
         if full {
             assert_eq!(
                 TC_FFI_kbkdf_fixed_input(
-                    b"a".as_ptr(),
-                    1,
-                    std::ptr::null(),
-                    0,
+                    ffi::TC_FFI_bytes {
+                        data: b"a".as_ptr(),
+                        length: 1
+                    },
+                    ffi::TC_FFI_bytes {
+                        data: std::ptr::null(),
+                        length: 0
+                    },
                     16,
-                    kdf.as_mut_ptr(),
-                    5
+                    ffi::TC_FFI_buffer {
+                        data: kdf.as_mut_ptr(),
+                        capacity: 5
+                    }
                 ),
                 TC_FFI_ARGUMENT
             );

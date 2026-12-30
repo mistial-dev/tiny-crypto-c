@@ -19,7 +19,7 @@
 
 use super::{
     ffi::{self, constants},
-    parse::{check, layout_enum, narrow, span, Layout, BAD_LAYOUT},
+    parse::{buffer, check, layout_enum, narrow, span, Layout, BAD_LAYOUT},
     validation::UtcTime,
 };
 pub use super::{parse::Error, validation::CardProfile};
@@ -106,7 +106,7 @@ pub fn civ_content_signing_policy_oid(
 ) -> Result<[u8; ffi::TC_FFI_PIV_CIV_POLICY_BYTES as usize], Error> {
     let mut bytes = [0; ffi::TC_FFI_PIV_CIV_POLICY_BYTES as usize];
     // SAFETY: The policy accessor receives exactly the writable array capacity.
-    check(unsafe { ffi::TC_FFI_piv_civ_content_signing_policy(bytes.as_mut_ptr(), bytes.len()) })?;
+    check(unsafe { ffi::TC_FFI_piv_civ_content_signing_policy(buffer(&mut bytes)) })?;
     Ok(bytes)
 }
 

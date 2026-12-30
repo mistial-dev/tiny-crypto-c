@@ -162,7 +162,7 @@ public static unsafe partial class Tlv
         fixed (byte* tagBytes = tag)
         {
             nuint size = 0;
-            int status = NativeCrypto.TC_FFI_tlv_encoded_size(profile, tagBytes, (nuint)tag.Length,
+            int status = NativeCrypto.TC_FFI_tlv_encoded_size(profile, new NativeBytes(tagBytes, tag.Length),
                 (nuint)valueLength, &size);
             return Count(status, size);
         }
@@ -190,8 +190,8 @@ public static unsafe partial class Tlv
         fixed (byte* output = destination)
         {
             nuint written = 0;
-            int status = NativeCrypto.TC_FFI_tlv_encode(profile, tagBytes, (nuint)tag.Length,
-                data, (nuint)value.Length, output, (nuint)destination.Length, &written);
+            int status = NativeCrypto.TC_FFI_tlv_encode(profile, new NativeBytes(tagBytes, tag.Length),
+                new NativeBytes(data, value.Length), new NativeBuffer(output, destination.Length), &written);
             return Count(status, written);
         }
     }
@@ -223,11 +223,10 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_tlv_encoded_size(TlvProfile profile, byte* tag,
-        nuint tagLength, nuint valueLength, nuint* size);
+    internal static partial int TC_FFI_tlv_encoded_size(TlvProfile profile, NativeBytes tag, nuint valueLength, nuint* size);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_tlv_encode(TlvProfile profile, byte* tag, nuint tagLength,
-        byte* value, nuint valueLength, byte* output, nuint capacity, nuint* written);
+    internal static partial int TC_FFI_tlv_encode(TlvProfile profile, NativeBytes tag,
+        NativeBytes value, NativeBuffer output, nuint* written);
 }

@@ -24,7 +24,7 @@
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace, Storage, BAD_LAYOUT},
+    parse::{buffer, check, span, workspace, Storage, BAD_LAYOUT},
 };
 
 /// A fixed-length digest. Choose the algorithm specified by the file or protocol.
@@ -57,15 +57,7 @@ impl Algorithm {
     pub fn digest<'a>(self, input: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
         let size = self.digest_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         // SAFETY: Both slices remain live and output is uniquely borrowed.
-        check(unsafe {
-            ffi::TC_FFI_digest(
-                self as u32,
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
-            )
-        })?;
+        check(unsafe { ffi::TC_FFI_digest(self as u32, span(input), buffer(output)) })?;
         output.get(..size).ok_or(BAD_LAYOUT)
     }
 
@@ -117,13 +109,7 @@ impl Blake2 {
         let mut stream = Stream::new(self.workspace_size(), digest_length)?;
         // SAFETY: The key is borrowed only for this call and disjoint from storage.
         check(unsafe {
-            ffi::TC_FFI_blake2_init(
-                self as u32,
-                digest_length,
-                key.as_ptr(),
-                key.len(),
-                &stream.workspace(),
-            )
+            ffi::TC_FFI_blake2_init(self as u32, digest_length, span(key), &stream.workspace())
         })?;
         Ok(stream)
     }
@@ -150,16 +136,14 @@ impl Stream {
     /// Append a chunk. The native library consumes all input before returning.
     pub fn update(&mut self, input: &[u8]) -> Result<(), Error> {
         // SAFETY: The exclusive stream owns storage disjoint from the input.
-        check(unsafe { ffi::TC_FFI_hash_update(&self.workspace(), input.as_ptr(), input.len()) })
+        check(unsafe { ffi::TC_FFI_hash_update(&self.workspace(), span(input)) })
     }
 
     /// Return the digest and wipe the stream. A short output yields
     /// `TC_FFI_LIMIT` and allows another attempt with a larger buffer.
     pub fn finish<'a>(&mut self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
         // SAFETY: The stream and output have disjoint exclusive borrows.
-        check(unsafe {
-            ffi::TC_FFI_hash_final(&self.workspace(), output.as_mut_ptr(), output.len())
-        })?;
+        check(unsafe { ffi::TC_FFI_hash_final(&self.workspace(), buffer(output)) })?;
         output.get(..self.digest_length).ok_or(BAD_LAYOUT)
     }
 
@@ -179,7 +163,7 @@ impl Drop for Stream {
 /// Return the updated 16-bit register. Start CRC_A with `0x6363`.
 pub fn crc16_update(mut register: u16, data: &[u8]) -> Result<u16, Error> {
     // SAFETY: The local register cannot overlap the borrowed data.
-    check(unsafe { ffi::TC_FFI_crc16_update(&mut register, data.as_ptr(), data.len()) })?;
+    check(unsafe { ffi::TC_FFI_crc16_update(&mut register, span(data)) })?;
     Ok(register)
 }
 
@@ -187,6 +171,6 @@ pub fn crc16_update(mut register: u16, data: &[u8]) -> Result<u16, Error> {
 /// `u32::MAX` and complement the result once after the last chunk.
 pub fn crc32_update(mut register: u32, data: &[u8]) -> Result<u32, Error> {
     // SAFETY: The local register cannot overlap the borrowed data.
-    check(unsafe { ffi::TC_FFI_crc32_update(&mut register, data.as_ptr(), data.len()) })?;
+    check(unsafe { ffi::TC_FFI_crc32_update(&mut register, span(data)) })?;
     Ok(register)
 }

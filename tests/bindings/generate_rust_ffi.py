@@ -60,6 +60,7 @@ def enum_items(declaration):
 TYPE_DOCS = {
     "limits": "Inclusive parser limits. Zero allows zero units.",
     "bytes": "Borrowed bytes. A null pointer is permitted for an empty span.",
+    "buffer": "Borrowed writable bytes. A null pointer is permitted for an empty buffer.",
     "workspace": "Caller-owned writable storage. Use the operation's size and alignment queries.",
     "trust": "Trust inputs for one validation. Keep all DER arrays stable throughout the call.",
     "validation_report": "Selected anchor and revocation outcome after successful validation.",
@@ -231,7 +232,9 @@ def outputs():
             module.extend(["#[repr(C)]", f"pub struct {name} {{"])
             for field, kind in fields:
                 note = FIELD_DOCS[field]
-                if name == "TC_FFI_workspace" and field == "data":
+                if name == "TC_FFI_buffer" and field == "data":
+                    note = "Writable bytes. Keep the allocation exclusive while C holds this descriptor."
+                elif name == "TC_FFI_workspace" and field == "data":
                     note = "Exclusive writable storage aligned for the native operation."
                 elif name == "TC_FFI_scp_tdea_command" and field == "data":
                     note = "Plaintext command data, excluding header and length bytes."

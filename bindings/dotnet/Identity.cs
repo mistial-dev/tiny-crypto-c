@@ -32,7 +32,7 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
         ulong* fields = stackalloc ulong[FieldCount];
         fixed (byte* input = encoded)
             NativeCrypto.CheckIdentity(NativeCrypto.TC_FFI_fascn_read(
-                input, (nuint)encoded.Length, fields, FieldCount));
+                new NativeBytes(input, encoded.Length), fields, FieldCount));
         checked
         {
             return new((ushort)fields[0], (ushort)fields[1], (uint)fields[2], (byte)fields[3],
@@ -49,7 +49,7 @@ public readonly unsafe record struct Fascn(ushort Agency, ushort System, uint Cr
             { Agency, System, Credential, Series, Issue, Person, Category, Organization, Association };
         fixed (byte* output = destination)
             NativeCrypto.CheckIdentity(NativeCrypto.TC_FFI_fascn_write(
-                fields, FieldCount, output, (nuint)destination.Length));
+                fields, FieldCount, new NativeBuffer(output, destination.Length)));
     }
 
     /// <summary>Describe the FASC-N without revealing the identifier fields.</summary>
@@ -119,7 +119,7 @@ public readonly unsafe ref struct Chuid
         fixed (byte* input = encoded)
         fixed (nuint* row = layout)
             NativeCrypto.CheckIdentity(NativeCrypto.TC_FFI_piv_chuid_read(
-                input, (nuint)encoded.Length, wrapped ? 1u : 0u, profile, row, LayoutEntries));
+                new NativeBytes(input, encoded.Length), wrapped ? 1u : 0u, profile, row, LayoutEntries));
         return new Chuid(encoded, layout);
     }
 }
@@ -131,14 +131,14 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_fascn_read(byte* input, nuint length, ulong* fields, nuint count);
+    internal static partial int TC_FFI_fascn_read(NativeBytes input, ulong* fields, nuint count);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_fascn_write(ulong* fields, nuint count, byte* output, nuint capacity);
+    internal static partial int TC_FFI_fascn_write(ulong* fields, nuint count, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_piv_chuid_read(byte* input, nuint length, uint wrapped,
+    internal static partial int TC_FFI_piv_chuid_read(NativeBytes input, uint wrapped,
         ChuidProfile profile, nuint* layout, nuint capacity);
 }

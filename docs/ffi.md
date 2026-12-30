@@ -16,7 +16,7 @@ See [calling conventions](#call-the-abi) for layout checks and ownership.
 
 | Library | Host ABI | Python distribution      | .NET package and assembly        |
 | ------- | -------- | ------------------------ | -------------------------------- |
-| 4.0.0   | 4        | tiny-crypto-python 4.0.0 | OpenPhysical.TinyCryptoNet 4.0.0 |
+| 4.0.0   | 5        | tiny-crypto-python 4.0.0 | OpenPhysical.TinyCryptoNet 4.0.0 |
 
 The shared library exposes the operations in the [host header](../ffi/tiny_crypto/ffi.h).
 The native build selects available operations. The [C API](api.md) and
@@ -24,7 +24,7 @@ The native build selects available operations. The [C API](api.md) and
 
 Choose the interface by the operation you need.
 
-| Task         | Host ABI 4                                                                                                                                            | Direct native API                                                                                     |
+| Task         | Host ABI 5                                                                                                                                            | Direct native API                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | EC and RSA   | [Signature verification](#digests-and-signature-verification), EC key generation, ECDSA signing, point arithmetic, RSA encoding and public operations | [EC](ec.md) and [RSA](rsa.md)                                                                         |
 | Data formats | [TLV readers](#tlv-readers), [encoding](#definite-length-tlv-encoding), [DER readers](#der-readers)                                                   | [TLV parsing and encoding](tlv.md)                                                                    |
@@ -34,7 +34,7 @@ Choose the interface by the operation you need.
 The [Rust host module](#rust-host-abi) declares the ABI directly. Its convenience wrappers
 cover selected operations. The safe crate builds from source with its own Cargo features.
 
-ABI version 4 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
+ABI version 5 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
 
 For [elliptic curves](ec.md#keys-and-ecdh), call `TC_FFI_ec_point_work` with the curve and
 operation first. A zero cost means the selection is unavailable. A build can enable ECDH
@@ -187,13 +187,13 @@ The install adds `tiny_crypto/ffi.h` and the native shared library. Look for
 `libtiny-crypto-c-ffi.so` on Linux, `libtiny-crypto-c-ffi.dylib` on macOS, or
 `tiny-crypto-c-ffi.dll` and its linker import library on Windows. Load a library built for the
 process architecture. The Linux and macOS linker names resolve to the installed library
-with ABI major 4 (`libtiny-crypto-c-ffi.so.4` or `libtiny-crypto-c-ffi.4.dylib`).
+with library major 4 (`libtiny-crypto-c-ffi.so.4` or `libtiny-crypto-c-ffi.4.dylib`).
 The host shared library is opt-in. Firmware builds use the native C API.
 
 ## Call the ABI
 
-The host ABI uses the release major as a 32-bit unsigned integer. A breaking ABI
-change requires a new major release. Check that `TC_FFI_abi_version` returns 4
+The host ABI version is a 32-bit unsigned integer that changes with every
+incompatible ABI change. Check that `TC_FFI_abi_version` returns 5
 before making other calls. Use the C calling
 convention, signed 32-bit results, unsigned 32-bit identifiers, and native-width `size_t`
 lengths. Before passing a record, call `TC_FFI_layout_matches` with its
@@ -205,7 +205,13 @@ Python checks the common records when loading the library. .NET caches the commo
 checks on first use. Both check protocol records when opening the corresponding
 session. In standalone Rust, call `ffi::layouts_match()` once after loading the
 library to check the version and every record. Rebuild clients and the shared
-library from the same ABI 4 source revision.
+library from the same ABI 5 source revision.
+
+Byte spans pass by value. `TC_FFI_bytes` holds readable data and its length.
+`TC_FFI_buffer` holds writable data and its capacity, including data transformed
+in place and tags written by the library. A null pointer is valid with a zero
+count where the operation accepts empty data. Callbacks receive a pointer and a
+length as separate arguments.
 
 An operation on an object in the wrong state returns `TC_FFI_STATE`, a failed
 entropy source `TC_FFI_ENTROPY` and an exhausted limit or short output

@@ -7,7 +7,7 @@
 
 use super::{
     ffi,
-    parse::{check, span, Layout, ParseLimits, BAD_LAYOUT},
+    parse::{buffer, check, span, Layout, ParseLimits, BAD_LAYOUT},
 };
 
 pub use super::parse::{Algorithm, Error};
@@ -190,8 +190,7 @@ impl Encoding {
         // SAFETY: The input is immutable and the two writable regions are disjoint.
         check(unsafe {
             ffi::TC_FFI_cms_signed_data_read(
-                input.as_ptr(),
-                input.len(),
+                span(input),
                 self as u32,
                 limits.native(),
                 &mut work,
@@ -226,8 +225,7 @@ impl Encoding {
         // SAFETY: All pointers remain valid for this call. Only offsets survive it.
         check(unsafe {
             ffi::TC_FFI_cms_signer_info_read(
-                input.as_ptr(),
-                input.len(),
+                span(input),
                 self as u32,
                 limits.native(),
                 &mut work,
@@ -251,8 +249,7 @@ impl Encoding {
         // SAFETY: SignerSlot is transparent over a contiguous array of WIDTH size_t entries.
         check(unsafe {
             ffi::TC_FFI_cms_signers_read(
-                input.as_ptr(),
-                input.len(),
+                span(input),
                 self as u32,
                 limits.native(),
                 &mut work,
@@ -507,8 +504,7 @@ pub fn content_digest<'out>(
             algorithm as u32,
             limits.native(),
             &mut work,
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
             &mut written,
         )
     })?;

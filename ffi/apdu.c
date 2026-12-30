@@ -1,5 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
+#include <tiny_crypto/apdu.h>
+
 #include "internal_ffi.h"
 
 #if TC_APDU_ENABLE_COMMAND

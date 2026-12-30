@@ -173,33 +173,31 @@ static int valid_tag(const mac_entry* entry, uint32_t policy, TC_bytes tag)
          tag.length <= entry->maximum;
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_generate(uint32_t algorithm, uint32_t policy, const uint8_t* key,
-                                        size_t key_length, const uint8_t* message,
-                                        size_t message_length, uint8_t* tag, size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_mac_generate(uint32_t algorithm, uint32_t policy, TC_FFI_bytes key,
+                                        TC_FFI_bytes message, TC_FFI_buffer tag)
 {
   const mac_entry* entry = find_mac(algorithm);
   if (!entry || !entry->generate[0])
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes inputs[] = {{key, key_length}, {message, message_length}};
-  const TC_bytes output = {tag, tag_length};
+  const TC_bytes inputs[] = {ffi_bytes(key), ffi_bytes(message)};
+  const TC_bytes output = {tag.data, tag.capacity};
   if (!valid_tag(entry, policy, output) || !tc_internal_writes_disjoint(&output, 1, inputs, 2))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->generate[policy](inputs[0], inputs[1], (TC_buffer){tag, tag_length}));
+  return ffi_result(entry->generate[policy](inputs[0], inputs[1], ffi_output(tag)));
 }
 
-int32_t TC_FFI_CALL TC_FFI_mac_verify(uint32_t algorithm, uint32_t policy, const uint8_t* key,
-                                      size_t key_length, const uint8_t* message,
-                                      size_t message_length, const uint8_t* tag, size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_mac_verify(uint32_t algorithm, uint32_t policy, TC_FFI_bytes key,
+                                      TC_FFI_bytes message, TC_FFI_bytes tag)
 {
   const mac_entry* entry = find_mac(algorithm);
   if (!entry || !entry->verify[0])
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes expected = {tag, tag_length};
+  const TC_bytes expected = ffi_bytes(tag);
   if (!valid_tag(entry, policy, expected) || !entry->verify[policy] ||
-      !tc_internal_span_valid(key, key_length) || !tc_internal_span_valid(message, message_length))
+      !tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_span_valid(message.data, message.length))
     return TC_FFI_ARGUMENT;
-  return ffi_result(entry->verify[policy]((TC_bytes){key, key_length},
-                                          (TC_bytes){message, message_length}, expected));
+  return ffi_result(entry->verify[policy](ffi_bytes(key), ffi_bytes(message), expected));
 }
 
 uint32_t TC_FFI_CALL TC_FFI_kmac256_available(uint32_t operation)
@@ -225,20 +223,18 @@ size_t TC_FFI_CALL TC_FFI_kmac256_minimum_size(uint32_t policy)
   return policy == TC_FFI_MAC_DEFAULT ? TC_MIN_TAG_LEN : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_kmac256_generate(uint32_t policy, const uint8_t* key, size_t key_length,
-                                            const uint8_t* message, size_t message_length,
-                                            const uint8_t* custom, size_t custom_length,
-                                            uint8_t* tag, size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_kmac256_generate(uint32_t policy, TC_FFI_bytes key, TC_FFI_bytes message,
+                                            TC_FFI_bytes custom, TC_FFI_buffer tag)
 {
   if (!TC_KMAC256_CAN_GENERATE_ONESHOT)
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes inputs[] = {{key, key_length}, {message, message_length}, {custom, custom_length}};
-  const TC_bytes output = {tag, tag_length};
-  if (!ffi_kmac_tag_valid(policy, tag, tag_length) || !tc_kmac_length(key_length) ||
-      !tc_kmac_length(custom_length) || !tc_internal_writes_disjoint(&output, 1, inputs, 3))
+  const TC_bytes inputs[] = {ffi_bytes(key), ffi_bytes(message), ffi_bytes(custom)};
+  const TC_bytes output = {tag.data, tag.capacity};
+  if (!ffi_kmac_tag_valid(policy, tag.data, tag.capacity) || !tc_kmac_length(key.length) ||
+      !tc_kmac_length(custom.length) || !tc_internal_writes_disjoint(&output, 1, inputs, 3))
     return TC_FFI_ARGUMENT;
 #if TC_KMAC256_CAN_GENERATE_ONESHOT
-  const TC_buffer result = {tag, tag_length};
+  const TC_buffer result = ffi_output(tag);
   return ffi_result(policy == TC_FFI_MAC_SHORT
                         ? TC_KMAC256_digest_short_tag(inputs[0], inputs[1], inputs[2], result)
                         : TC_KMAC256_digest(inputs[0], inputs[1], inputs[2], result));
@@ -247,19 +243,18 @@ int32_t TC_FFI_CALL TC_FFI_kmac256_generate(uint32_t policy, const uint8_t* key,
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_kmac256_verify(uint32_t policy, const uint8_t* key, size_t key_length,
-                                          const uint8_t* message, size_t message_length,
-                                          const uint8_t* custom, size_t custom_length,
-                                          const uint8_t* tag, size_t tag_length)
+int32_t TC_FFI_CALL TC_FFI_kmac256_verify(uint32_t policy, TC_FFI_bytes key, TC_FFI_bytes message,
+                                          TC_FFI_bytes custom, TC_FFI_bytes tag)
 {
   if (!TC_KMAC256_CAN_VERIFY)
     return TC_FFI_UNSUPPORTED;
-  if (!ffi_kmac_tag_valid(policy, tag, tag_length) || !tc_kmac_span(key, key_length) ||
-      !tc_kmac_span(custom, custom_length) || !tc_internal_span_valid(message, message_length))
+  if (!ffi_kmac_tag_valid(policy, tag.data, tag.length) || !tc_kmac_span(key.data, key.length) ||
+      !tc_kmac_span(custom.data, custom.length) ||
+      !tc_internal_span_valid(message.data, message.length))
     return TC_FFI_ARGUMENT;
 #if TC_KMAC256_CAN_VERIFY
-  const TC_bytes secret = {key, key_length}, data = {message, message_length},
-                 label = {custom, custom_length}, expected = {tag, tag_length};
+  const TC_bytes secret = ffi_bytes(key), data = ffi_bytes(message), label = ffi_bytes(custom),
+                 expected = ffi_bytes(tag);
   return ffi_result(policy == TC_FFI_MAC_SHORT
                         ? TC_KMAC256_verify_short_tag(secret, data, label, expected)
                         : TC_KMAC256_verify(secret, data, label, expected));
@@ -297,20 +292,19 @@ uint32_t TC_FFI_CALL TC_FFI_iso9797_available(uint32_t operation, uint32_t algor
 }
 
 int32_t TC_FFI_CALL TC_FFI_iso9797_generate(uint32_t algorithm, uint32_t padding, uint32_t policy,
-                                            const uint8_t* key, size_t key_length,
-                                            const uint8_t* message, size_t message_length,
-                                            uint8_t* tag, size_t tag_length)
+                                            TC_FFI_bytes key, TC_FFI_bytes message,
+                                            TC_FFI_buffer tag)
 {
-  if (!TC_FFI_iso9797_available(TC_FFI_MAC_GENERATE, algorithm, padding, key_length))
+  if (!TC_FFI_iso9797_available(TC_FFI_MAC_GENERATE, algorithm, padding, key.length))
     return TC_FFI_UNSUPPORTED;
-  const TC_bytes inputs[] = {{key, key_length}, {message, message_length}};
-  const TC_bytes output = {tag, tag_length};
+  const TC_bytes inputs[] = {ffi_bytes(key), ffi_bytes(message)};
+  const TC_bytes output = {tag.data, tag.capacity};
   if (policy > TC_FFI_MAC_SHORT ||
-      !tc_des_iso9797_tag_length(tag_length, policy == TC_FFI_MAC_SHORT) ||
+      !tc_des_iso9797_tag_length(tag.capacity, policy == TC_FFI_MAC_SHORT) ||
       !tc_internal_writes_disjoint(&output, 1, inputs, 2))
     return TC_FFI_ARGUMENT;
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
-  const TC_buffer result = {tag, tag_length};
+  const TC_buffer result = ffi_output(tag);
   const TC_DES_ISO9797_algorithm alg = (TC_DES_ISO9797_algorithm)algorithm;
   const TC_DES_ISO9797_padding pad = (TC_DES_ISO9797_padding)padding;
   return ffi_result(policy == TC_FFI_MAC_SHORT
@@ -322,20 +316,18 @@ int32_t TC_FFI_CALL TC_FFI_iso9797_generate(uint32_t algorithm, uint32_t padding
 }
 
 int32_t TC_FFI_CALL TC_FFI_iso9797_verify(uint32_t algorithm, uint32_t padding, uint32_t policy,
-                                          const uint8_t* key, size_t key_length,
-                                          const uint8_t* message, size_t message_length,
-                                          const uint8_t* tag, size_t tag_length)
+                                          TC_FFI_bytes key, TC_FFI_bytes message, TC_FFI_bytes tag)
 {
-  if (!TC_FFI_iso9797_available(TC_FFI_MAC_VERIFY, algorithm, padding, key_length))
+  if (!TC_FFI_iso9797_available(TC_FFI_MAC_VERIFY, algorithm, padding, key.length))
     return TC_FFI_UNSUPPORTED;
   if (policy > TC_FFI_MAC_SHORT ||
-      !tc_des_iso9797_tag_length(tag_length, policy == TC_FFI_MAC_SHORT) ||
-      !tc_internal_span_valid(key, key_length) ||
-      !tc_internal_span_valid(message, message_length) || !tc_internal_span_valid(tag, tag_length))
+      !tc_des_iso9797_tag_length(tag.length, policy == TC_FFI_MAC_SHORT) ||
+      !tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_span_valid(message.data, message.length) ||
+      !tc_internal_span_valid(tag.data, tag.length))
     return TC_FFI_ARGUMENT;
 #if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
-  const TC_bytes secret = {key, key_length}, data = {message, message_length},
-                 expected = {tag, tag_length};
+  const TC_bytes secret = ffi_bytes(key), data = ffi_bytes(message), expected = ffi_bytes(tag);
   const TC_DES_ISO9797_algorithm alg = (TC_DES_ISO9797_algorithm)algorithm;
   const TC_DES_ISO9797_padding pad = (TC_DES_ISO9797_padding)padding;
   return ffi_result(policy == TC_FFI_MAC_SHORT
