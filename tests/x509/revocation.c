@@ -309,6 +309,56 @@ TC_TEST(indexed_scopes)
   return MUNIT_OK;
 }
 
+TC_TEST(indexed_scopes_without_idp)
+{
+  const uint8_t issuer_a[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  const uint8_t issuer_b[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'B'};
+  TC_X509_crl_record records[4] = {0};
+  TC_X509_revocation_scope slots[4] = {0};
+  TC_TLV_frame frames[16];
+  uint32_t left[16], right[16];
+  uint8_t used[2];
+  const TC_X509_name_workspace names = {left, right, 16, used, 2};
+  const TC_TLV_limits limits = {128, 128, 16, 16};
+  size_t work = 1000;
+  const tc_pki_tree_workspace tree = {frames, 16, &work};
+  const TC_X509_crl_index index = {records, 4, 0};
+  records[0].crl.issuer = (TC_bytes){issuer_a, sizeof issuer_a};
+  records[1].crl.issuer = (TC_bytes){issuer_a, sizeof issuer_a};
+  records[2].crl.issuer = (TC_bytes){issuer_b, sizeof issuer_b};
+  records[3].crl.issuer = (TC_bytes){issuer_b, sizeof issuer_b};
+  munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 4), ==,
+                   TC_TLV_OK);
+  munit_assert_size(slots[0].representative, ==, 0);
+  munit_assert_size(slots[1].representative, ==, 0);
+  munit_assert_size(slots[2].representative, ==, 2);
+  munit_assert_size(slots[3].representative, ==, 2);
+  return MUNIT_OK;
+}
+
+TC_TEST(indexed_scopes_undetermined_issuer)
+{
+  /* Unknown OID 1.2.3.4 with distinct values must still collide so
+   * tc_x509_crl_scope_equal runs and fails closed with TC_TLV_UNSUPPORTED. */
+  const uint8_t issuer_x[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'X'};
+  const uint8_t issuer_y[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'Y'};
+  TC_X509_crl_record records[2] = {0};
+  TC_X509_revocation_scope slots[2] = {0};
+  TC_TLV_frame frames[16];
+  uint32_t left[16], right[16];
+  uint8_t used[2];
+  const TC_X509_name_workspace names = {left, right, 16, used, 2};
+  const TC_TLV_limits limits = {128, 128, 16, 16};
+  size_t work = 1000;
+  const tc_pki_tree_workspace tree = {frames, 16, &work};
+  const TC_X509_crl_index index = {records, 2, 0};
+  records[0].crl.issuer = (TC_bytes){issuer_x, sizeof issuer_x};
+  records[1].crl.issuer = (TC_bytes){issuer_y, sizeof issuer_y};
+  munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                   TC_TLV_UNSUPPORTED);
+  return MUNIT_OK;
+}
+
 TC_TEST(dependency_status)
 {
   static const uint8_t encoded[] = {1, 2};
@@ -1719,6 +1769,10 @@ int main(int argc, char** argv)
       {"/dependencies", dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_without_idp", indexed_scopes_without_idp, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_undetermined_issuer", indexed_scopes_undetermined_issuer, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/dependency-status", dependency_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/self-issued-intermediate-cannot-override-anchor-crl",
        self_issued_intermediate_cannot_override_anchor_crl, NULL, NULL, MUNIT_TEST_OPTION_NONE,

@@ -477,9 +477,15 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
       return TC_TLV_ARGUMENT;
     if (tc_pki_work_charge(tree->work, distribution.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
+    uint32_t issuer_hash = 0;
+    TC_TLV_result hash_result =
+        tc_x509_name_hash(record->crl.issuer, limits, names, tree, &issuer_hash);
+    if (hash_result != TC_TLV_OK)
+      return hash_result;
     uint32_t hash = tc_x509_crl_bytes_hash(distribution);
     hash =
         (hash ^ !!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION)) * UINT32_C(16777619);
+    hash = (hash ^ issuer_hash) * UINT32_C(16777619);
     const size_t bucket = (size_t)hash % index->count;
     for (size_t cursor = slots[bucket].head; cursor != SIZE_MAX; cursor = slots[cursor].next) {
       const TC_X509_crl_record* previous = &index->records[cursor];

@@ -660,6 +660,82 @@ TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_b
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_RESOLVE
+static uint32_t name_hash_bytes(uint32_t hash, const uint8_t* data, size_t length)
+{
+  for (size_t i = 0; i < length; ++i)
+    hash = (hash ^ data[i]) * UINT32_C(16777619);
+  return hash;
+}
+
+static uint32_t name_hash_u32(uint32_t hash, uint32_t value)
+{
+  uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16),
+                      (uint8_t)(value >> 24)};
+  return name_hash_bytes(hash, bytes, sizeof bytes);
+}
+
+/* Avalanche mixer for commutative accumulation within an unordered RDN SET. */
+static uint32_t name_hash_mix(uint32_t value)
+{
+  value ^= value >> 16;
+  value *= UINT32_C(0x7feb352d);
+  value ^= value >> 15;
+  value *= UINT32_C(0x846ca68b);
+  value ^= value >> 16;
+  return value;
+}
+
+TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
+                                const TC_X509_name_workspace* workspace,
+                                const tc_pki_tree_workspace* tree, uint32_t* out)
+{
+  TC_TLV_reader rdns, attributes;
+  TC_bytes rdn;
+  TC_X509_name_attribute attribute;
+  TC_TLV_result result;
+  uint32_t hash = UINT32_C(2166136261);
+  if (!limits || !workspace || !workspace->left || !tree || !tree->work || !out)
+    return TC_TLV_ARGUMENT;
+  result = tc_x509_name_validate(name, limits, tree->work, &rdns);
+  if (result != TC_TLV_OK)
+    return result;
+  while ((result = tc_x509_rdn_next(&rdns, &rdn)) == TC_TLV_OK) {
+    uint32_t rdn_hash = 0;
+    uint32_t count = 0;
+    result = tc_tlv_reader_init(&attributes, rdn, TC_TLV_DER, limits);
+    if (result != TC_TLV_OK)
+      return result;
+    while ((result = tc_x509_name_next_attribute(&attributes, tree->work, &attribute, tree)) ==
+           TC_TLV_OK) {
+      size_t prepared_length = 0;
+      int exact = 1;
+      uint32_t attr_hash =
+          name_hash_bytes(UINT32_C(2166136261), attribute.oid.data, attribute.oid.length);
+      result = prepare(&attribute, TC_TLV_DER, workspace->left, workspace->scalar_capacity,
+                       &prepared_length, tree->work, limits, tree, &exact);
+      if (result != TC_TLV_OK)
+        return result;
+      /* Attributes that fall back to exact/undetermined comparison hash only
+       * their OID so distinct encodings still collide for TC_TLV_UNSUPPORTED. */
+      if (!exact) {
+        for (size_t i = 0; i < prepared_length; ++i)
+          attr_hash = name_hash_u32(attr_hash, workspace->left[i]);
+        attr_hash = name_hash_u32(attr_hash, (uint32_t)prepared_length);
+      }
+      rdn_hash += name_hash_mix(attr_hash);
+      ++count;
+    }
+    if (result != TC_TLV_END)
+      return result;
+    hash = name_hash_u32(hash, rdn_hash);
+    hash = name_hash_u32(hash, count);
+  }
+  if (result != TC_TLV_END)
+    return result;
+  *out = hash;
+  return TC_TLV_OK;
+}
+
 TC_TLV_result tc_pki_name_appended_equal(TC_bytes left, TC_bytes left_rdn, TC_bytes right,
                                          TC_bytes right_rdn, const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace,

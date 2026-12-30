@@ -10,6 +10,13 @@ TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
 TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched);
+/* Order-independent semantic hash matching tc_x509_name_equal().
+ * Equal names always produce the same hash. Attributes whose comparison falls
+ * back to exact/undetermined hash only their OID so distinct encodings still
+ * collide for fail-closed TC_TLV_UNSUPPORTED checks. */
+TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
+                                const TC_X509_name_workspace* workspace,
+                                const tc_pki_tree_workspace* tree, uint32_t* out);
 TC_X509_signature_result
 tc_x509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_name,
                      const TC_X509_public_key* issuer_key,
