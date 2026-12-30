@@ -169,7 +169,10 @@ public readonly ref struct Scp11AuthorizedGpPeer
     public ReadOnlySpan<byte> Subject { get; }
     /// <summary>Certificate serial number.</summary>
     public ReadOnlySpan<byte> Serial { get; }
-    /// <summary>BF20 contents, empty when absent.</summary>
+    /// <summary>Whether the certificate carries BF20. A present but empty BF20 grants nothing, and an
+    /// absent one adds no restriction.</summary>
+    public bool HasAuthorizations { get; }
+    /// <summary>BF20 contents. Test HasAuthorizations to tell an absent field from an empty one.</summary>
     public ReadOnlySpan<byte> Authorizations { get; }
 
     internal Scp11AuthorizedGpPeer(ReadOnlySpan<byte> input, nuint[] row)
@@ -177,6 +180,7 @@ public readonly ref struct Scp11AuthorizedGpPeer
         PublicKey = ParsedFields.Field(input, row, 0);
         Subject = ParsedFields.Field(input, row, 2);
         Serial = ParsedFields.Field(input, row, 4);
+        HasAuthorizations = row[6] != nuint.MaxValue;
         Authorizations = ParsedFields.Field(input, row, 6);
     }
 }
@@ -197,7 +201,11 @@ public readonly unsafe ref struct Scp11GpCertificate
     public ReadOnlySpan<byte> EffectiveDate { get; }
     /// <summary>Expiration date in packed decimal.</summary>
     public ReadOnlySpan<byte> ExpirationDate { get; }
-    /// <summary>BF20 template contents, empty when absent.</summary>
+    /// <summary>Whether the certificate carries BF20. A present but empty BF20 grants nothing, and an
+    /// absent one adds no restriction.</summary>
+    public bool HasAuthorizations { get; }
+    /// <summary>BF20 template contents. Test HasAuthorizations to tell an absent field from an empty
+    /// one.</summary>
     public ReadOnlySpan<byte> Authorizations { get; }
     /// <summary>Uncompressed public point.</summary>
     public ReadOnlySpan<byte> PublicKey { get; }
@@ -216,6 +224,7 @@ public readonly unsafe ref struct Scp11GpCertificate
         Subject = ParsedFields.Field(input, row, 4);
         EffectiveDate = ParsedFields.Field(input, row, 6);
         ExpirationDate = ParsedFields.Field(input, row, 8);
+        HasAuthorizations = row[10] != nuint.MaxValue;
         Authorizations = ParsedFields.Field(input, row, 10);
         PublicKey = ParsedFields.Field(input, row, 12);
         KeyParameterReference = ParsedFields.Field(input, row, 14);

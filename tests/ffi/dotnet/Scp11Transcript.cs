@@ -36,6 +36,15 @@ internal static unsafe partial class Program
         var store = Scp11CertificateStore.Parse(encodedStore, 1);
         var peer = store.AuthorizeGp(Scp11Curve.P256, [2], issuer, [3], 20311231, ref work);
         Require(peer.Subject[0] == 3 && peer.PublicKey.SequenceEqual(issuer), "Wrong GP leaf.");
+        Require(!peer.HasAuthorizations && !certificate.HasAuthorizations,
+                "Absent BF20 reported as present.");
+        // An empty BF20 follows the expiration date. Parsing leaves the signature unchecked.
+        int split = Convert.ToHexString(encoded).IndexOf("5F240420311231", StringComparison.Ordinal) / 2 + 7;
+        byte[] denied = [.. encoded[..split], 0xbf, 0x20, 0x00, .. encoded[split..]];
+        denied[3] += 3;
+        var restricted = Scp11GpCertificate.Parse(denied);
+        Require(restricted.HasAuthorizations && restricted.Authorizations.IsEmpty,
+                "Empty BF20 reported as absent.");
         try
         {
             store.AuthorizeGp(Scp11Curve.P256, [2], issuer, [3], 20320101, ref work);
