@@ -1676,8 +1676,8 @@ TC_TEST(store_search)
     NO_WORK,
     CASE_COUNT
   };
-  const TC_TLV_result expected[] = {TC_TLV_INVALID,  TC_TLV_LIMIT, TC_TLV_LIMIT,    TC_TLV_LIMIT,
-                                    TC_TLV_ARGUMENT, TC_TLV_MORE,  TC_TLV_ARGUMENT, TC_TLV_LIMIT};
+  const TC_TLV_result expected[] = {TC_TLV_INVALID,  TC_TLV_LIMIT,   TC_TLV_LIMIT,    TC_TLV_LIMIT,
+                                    TC_TLV_ARGUMENT, TC_TLV_INVALID, TC_TLV_ARGUMENT, TC_TLV_LIMIT};
   const uint8_t encoded[] = {0x30};
   const TC_X509_crl crl = {0};
   const TC_X509_crl_extensions extensions = {0};
@@ -1726,6 +1726,9 @@ TC_TEST(store_search)
       break;
     }
     const tc_pki_store_candidates initial = cursor;
+    /* A truncated record condemns that candidate alone, so the search ends
+     * without a path and without a source failure. */
+    const int source_fails = scenario != EMPTY && scenario != TRUNCATED;
     int failed = 0;
     out = saved;
     munit_assert_int(
@@ -1735,7 +1738,7 @@ TC_TEST(store_search)
         ==, expected[scenario]);
     munit_assert_memory_equal(sizeof cursor, &cursor, &initial);
     munit_assert_memory_equal(sizeof out, &out, &saved);
-    munit_assert_int(failed, ==, scenario != EMPTY);
+    munit_assert_int(failed, ==, source_fails);
     munit_assert_uint(fixture.calls, ==,
                       scenario == EMPTY || scenario == NO_RECORDS || scenario == BAD_INDEX ||
                               scenario == NO_WORK
@@ -1756,7 +1759,7 @@ TC_TEST(store_search)
         ==, expected[scenario]);
     munit_assert_memory_equal(sizeof cursor, &cursor, &unbound);
     munit_assert_memory_equal(sizeof out, &out, &saved);
-    munit_assert_int(failed, ==, scenario != EMPTY);
+    munit_assert_int(failed, ==, source_fails);
     munit_assert_uint(fixture.calls, ==,
                       scenario == EMPTY || scenario == NO_RECORDS || scenario == BAD_INDEX ||
                               scenario == NO_WORK
