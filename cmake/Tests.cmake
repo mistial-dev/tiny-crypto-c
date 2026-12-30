@@ -58,6 +58,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
       -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/trust-anchor-options
       -DC_COMPILER=${CMAKE_C_COMPILER}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/trust_anchor_options.cmake)
+    add_test(NAME test_name_constraints_link COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/name-constraints-link
+      -DC_COMPILER=${CMAKE_C_COMPILER}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/name_constraints_link.cmake)
   endif()
   if(TINY_CRYPTO_TEST_FULL)
     find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
