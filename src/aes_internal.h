@@ -93,6 +93,17 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
    TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR ||  \
    TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT || TC_ENABLE_OSDP_SC || TC_ENABLE_LRP ||       \
    TC_AES_CAVP)
+/* 1 when this build expands a 256-bit key, which takes a second SubWord per
+ * round (FIPS 197 section 5.2). Bit 2 of a width mask selects AES-256. Every
+ * variable-expansion user above that accepts 256-bit keys appears here. */
+#define TC_AES_EXPANDS_256                                                                         \
+  (TC_AES_KEY_BITS == 256 || TC_AES_CAVP ||                                                        \
+   (TC_AES_ENABLE_DYNAMIC && (TC_AES_DYNAMIC_WIDTHS & 4)) ||                                       \
+   ((TC_AES_GCM_WIDTH_MASK | TC_AES_KW_WIDTH_MASK | TC_AES_CMAC_WIDTH_MASK |                       \
+     TC_AES_CMAC_KDF_MASK | TC_AES_CCM_WIDTH_MASK | TC_AES_EAX_WIDTH_MASK |                        \
+     TC_AES_EAX_PRIME_WIDTH_MASK | TC_AES_SIV_WIDTH_MASK | TC_AES_BINDING_KEY_MASK |               \
+     TC_DRBG_CTR_WIDTH_MASK) &                                                                     \
+    4))
 #if TC_AES_NEED_VARIABLE_EXPANSION
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);
