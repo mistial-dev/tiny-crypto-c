@@ -293,7 +293,7 @@ TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_com
  * transmit offers the remaining response capacity. A
  * GET RESPONSE or corrected step needs room for its Le and SW1 SW2. When the
  * channel has max_response_bytes, Ne above max_response_bytes - 2 is lowered
- * to that value. An encoded fragment above max_command_bytes or the scratch
+ * to that value, including the Ne of a corrected or GET RESPONSE step. An encoded fragment above max_command_bytes or the scratch
  * capacity returns LIMIT before transmit. Each transmit consumes one exchange
  * from the budget. A SHORT chain is checked whole before its first fragment:
  * every fragment must fit both bounds, and the budget must cover every

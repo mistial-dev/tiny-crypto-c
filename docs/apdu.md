@@ -73,7 +73,7 @@ scratch and the channel.
 - A final `61XX` triggers GET RESPONSE with Le = SW2, and each chunk is appended to the response
   buffer (section 5.3.4). SW2 `00` requests 256 bytes.
 - A `6CXX` answer without data to a command with Le resends the same step once with Le = SW2
-  (section 5.6). Each GET RESPONSE step gets its own correction. A second `6CXX` on one step, or
+  (section 5.6). The card's response limit lowers this Le like any other. Each GET RESPONSE step gets its own correction. A second `6CXX` on one step, or
   `6CXX` on a chained command, a command without Le or under secure messaging, ends the exchange
   with that status and the data collected so far. A command without Le, such as a VERIFY carrying
   PIN digits, reaches the card once.

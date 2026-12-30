@@ -257,7 +257,7 @@ static TC_APDU_result sequence_accept(const TC_APDU_channel* channel, exchange_s
   if (sw1 == WRONG_LENGTH) {
     /* Never replay a protected, chained or no-Le command. */
     if (sequence->correctable && !sequence->corrected) {
-      sequence->step.ne = sw2 ? sw2 : TC_APDU_SHORT_MAX_NE;
+      sequence->step.ne = response_ne(channel, sw2 ? sw2 : TC_APDU_SHORT_MAX_NE);
       sequence->corrected = 1;
       sequence->card_stated = 1;
       *done = 0;
