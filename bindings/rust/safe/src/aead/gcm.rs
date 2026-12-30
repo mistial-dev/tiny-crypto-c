@@ -99,6 +99,7 @@ fn seal(
 }
 
 #[cfg(tc_aes_gcm_open)]
+#[allow(clippy::too_many_arguments)]
 fn open(
     key: &[u8],
     nonce: Nonce<'_>,
@@ -106,10 +107,13 @@ fn open(
     input: sys::TC_bytes,
     output: sys::TC_buffer,
     tag: &Tag,
+    expected: TagLength,
+    short: bool,
 ) -> Result<(), Error> {
     if output.capacity < input.length {
         return Err(Error::Limit);
     }
+    expected.admit(short, tag.length, output.data, input.length)?;
     let operation = if tag.length.is_short() {
         sys::TC_AES_GCM_decrypt_short_tag
     } else {
@@ -252,7 +256,10 @@ macro_rules! width {
             #[cfg($open)]
             /// Authenticate ciphertext and write plaintext into a separate buffer.
             ///
-            /// A tag mismatch returns `Error::Invalid` and clears the output range.
+            /// `tag_length` states the length the protocol requires. Short lengths need
+            /// `open_short_tag_into`.
+            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
+            /// and clears the output range.
             pub fn open_into(
                 &self,
                 nonce: Nonce<'_>,
@@ -260,6 +267,7 @@ macro_rules! width {
                 ciphertext: &[u8],
                 plaintext: &mut [u8],
                 tag: &Tag,
+                tag_length: TagLength,
             ) -> Result<(), Error> {
                 open(
                     self.0.as_bytes(),
@@ -268,22 +276,75 @@ macro_rules! width {
                     span(ciphertext),
                     buffer(plaintext),
                     tag,
+                    tag_length,
+                    false,
                 )
             }
 
             #[cfg($open)]
             /// Authenticate ciphertext and decrypt it in place.
             ///
-            /// A tag mismatch returns `Error::Invalid` and clears the payload.
+            /// `tag_length` states the length the protocol requires. Short lengths need
+            /// `open_short_tag_in_place`.
+            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
+            /// and clears the payload.
             pub fn open_in_place(
                 &self,
                 nonce: Nonce<'_>,
                 aad: &[u8],
                 payload: &mut [u8],
                 tag: &Tag,
+                tag_length: TagLength,
             ) -> Result<(), Error> {
                 let (input, output) = borrowed_in_place(payload, payload.len());
-                open(self.0.as_bytes(), nonce, aad, input, output, tag)
+                let key = self.0.as_bytes();
+                open(key, nonce, aad, input, output, tag, tag_length, false)
+            }
+
+            #[cfg($open)]
+            /// Authenticate a short tag and write plaintext into a separate buffer.
+            ///
+            /// `tag_length` states the length the protocol requires. It must be a short length.
+            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
+            /// and clears the output range.
+            pub fn open_short_tag_into(
+                &self,
+                nonce: Nonce<'_>,
+                aad: &[u8],
+                ciphertext: &[u8],
+                plaintext: &mut [u8],
+                tag: &Tag,
+                tag_length: TagLength,
+            ) -> Result<(), Error> {
+                open(
+                    self.0.as_bytes(),
+                    nonce,
+                    aad,
+                    span(ciphertext),
+                    buffer(plaintext),
+                    tag,
+                    tag_length,
+                    true,
+                )
+            }
+
+            #[cfg($open)]
+            /// Authenticate a short tag and decrypt in place.
+            ///
+            /// `tag_length` states the length the protocol requires. It must be a short length.
+            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
+            /// and clears the payload.
+            pub fn open_short_tag_in_place(
+                &self,
+                nonce: Nonce<'_>,
+                aad: &[u8],
+                payload: &mut [u8],
+                tag: &Tag,
+                tag_length: TagLength,
+            ) -> Result<(), Error> {
+                let (input, output) = borrowed_in_place(payload, payload.len());
+                let key = self.0.as_bytes();
+                open(key, nonce, aad, input, output, tag, tag_length, true)
             }
         }
     };

@@ -3,6 +3,9 @@
 
 #[path = "support/cavp.rs"]
 mod cavp;
+#[macro_use]
+#[path = "support/open_tag.rs"]
+mod open_tag;
 
 use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
@@ -235,12 +238,12 @@ fn wycheproof_aes_gcm() {
                 ($key_type:ident) => {{
                     let key = gcm::$key_type::new(key.try_into().unwrap());
                     assert_eq!(
-                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        open_vector!(key, open_into, open_short_tag_into, gcm::TagLength, tag, (nonce, &aad, &ciphertext, &mut output)),
                         expected,
                         "{context}"
                     );
                     assert_eq!(
-                        key.open_in_place(nonce, &aad, &mut in_place, &tag),
+                        open_vector!(key, open_in_place, open_short_tag_in_place, gcm::TagLength, tag, (nonce, &aad, &mut in_place)),
                         expected,
                         "{context}"
                     );
@@ -338,12 +341,12 @@ fn wycheproof_aes_ccm() {
                     let mut output = vec![SENTINEL; ciphertext.len() + 1];
                     let expected = if valid { Ok(()) } else { Err(Error::Invalid) };
                     assert_eq!(
-                        key.open_in_place(nonce, &aad, &mut opened, &tag),
+                        open_vector!(key, open_in_place, open_short_tag_in_place, ccm::TagLength, tag, (nonce, &aad, &mut opened)),
                         expected,
                         "{context}: in-place open"
                     );
                     assert_eq!(
-                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        open_vector!(key, open_into, open_short_tag_into, ccm::TagLength, tag, (nonce, &aad, &ciphertext, &mut output)),
                         expected,
                         "{context}: disjoint open"
                     );
@@ -417,7 +420,7 @@ fn wycheproof_aes_gmac() {
                 ($key_type:ident) => {{
                     let cipher = gcm::$key_type::new(key.try_into().unwrap());
                     assert_eq!(
-                        cipher.open_in_place(nonce, &message, &mut [], &tag),
+                        open_vector!(cipher, open_in_place, open_short_tag_in_place, gcm::TagLength, tag, (nonce, &message, &mut [])),
                         verdict,
                         "{context}"
                     );
@@ -713,10 +716,10 @@ fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
         ($key_type:ident) => {{
             let key = eax::$key_type::new(case.key.try_into().unwrap());
             let mut output = vec![SENTINEL; case.ciphertext.len() + 1];
-            let status = key.open_into(case.nonce, case.aad, case.ciphertext, &mut output, &tag);
+            let status = open_vector!(key, open_into, open_short_tag_into, eax::TagLength, tag, (case.nonce, case.aad, case.ciphertext, &mut output));
             let mut opened_in_place = case.ciphertext.to_vec();
             assert_eq!(
-                key.open_in_place(case.nonce, case.aad, &mut opened_in_place, &tag),
+                open_vector!(key, open_in_place, open_short_tag_in_place, eax::TagLength, tag, (case.nonce, case.aad, &mut opened_in_place)),
                 status,
                 "{context}: open in place"
             );

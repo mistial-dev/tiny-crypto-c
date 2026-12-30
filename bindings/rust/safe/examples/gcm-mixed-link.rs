@@ -33,7 +33,7 @@ fn known_answers() -> bool {
         return false;
     };
     Aes256::new([0; 32])
-        .open_in_place(nonce, &[], &mut ciphertext, &tag)
+        .open_in_place(nonce, &[], &mut ciphertext, &tag, TagLength::FULL)
         .is_ok()
         && ciphertext == [0; 16]
 }

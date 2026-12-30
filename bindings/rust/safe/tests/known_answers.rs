@@ -891,21 +891,38 @@ macro_rules! gcm_vector {
 
             #[cfg($open)]
             {
-                use tiny_crypto_rust::{aead::gcm::Tag, Error};
+                use tiny_crypto_rust::{
+                    aead::gcm::{Tag, TagLength},
+                    Error,
+                };
 
                 let mut payload = ciphertext;
-                key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&tag).unwrap())
+                let full = Tag::from_bytes(&tag).unwrap();
+                key.open_in_place(nonce, &[], &mut payload, &full, TagLength::FULL)
                     .unwrap();
                 assert_eq!(payload, [0; 16]);
 
                 let short = Tag::from_bytes(&tag[..4]).unwrap();
-                key.open_into(nonce, &[], &ciphertext, &mut payload, &short)
+                let four = TagLength::try_from(4).unwrap();
+                key.open_short_tag_into(nonce, &[], &ciphertext, &mut payload, &short, four)
                     .unwrap();
+                assert_eq!(payload, [0; 16]);
+
+                // The verifier's length decides which tags are acceptable.
+                assert_eq!(
+                    key.open_into(nonce, &[], &ciphertext, &mut payload, &short, four),
+                    Err(Error::Argument)
+                );
+                let mut payload = ciphertext;
+                assert_eq!(
+                    key.open_in_place(nonce, &[], &mut payload, &short, TagLength::FULL),
+                    Err(Error::Invalid)
+                );
                 assert_eq!(payload, [0; 16]);
 
                 let mut short_output = [0xa5; 15];
                 assert_eq!(
-                    key.open_into(nonce, &[], &ciphertext, &mut short_output, &short),
+                    key.open_short_tag_into(nonce, &[], &ciphertext, &mut short_output, &short, four),
                     Err(Error::Limit)
                 );
                 assert_eq!(short_output, [0xa5; 15]);
@@ -914,7 +931,13 @@ macro_rules! gcm_vector {
                 bad[0] ^= 1;
                 let mut payload = ciphertext;
                 assert_eq!(
-                    key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&bad).unwrap()),
+                    key.open_in_place(
+                        nonce,
+                        &[],
+                        &mut payload,
+                        &Tag::from_bytes(&bad).unwrap(),
+                        TagLength::FULL
+                    ),
                     Err(Error::Invalid)
                 );
                 assert_eq!(payload, [0; 16]);
@@ -1724,17 +1747,18 @@ macro_rules! ccm_vector {
 
             #[cfg(tc_capability = $open)]
             {
-                use tiny_crypto_rust::aead::ccm::Tag;
+                use tiny_crypto_rust::aead::ccm::{Tag, TagLength};
 
                 let mut payload = ciphertext;
                 let valid_tag = Tag::from_bytes(&tag).unwrap();
-                key.open_in_place(nonce, &aad, &mut payload, &valid_tag)
+                let length = TagLength::try_from(tag.len()).unwrap();
+                key.open_in_place(nonce, &aad, &mut payload, &valid_tag, length)
                     .unwrap();
                 assert_eq!(payload, plain);
 
                 let mut short = [0xa5; 16];
                 assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut short, &valid_tag),
+                    key.open_into(nonce, &aad, &ciphertext, &mut short, &valid_tag, length),
                     Err(Error::Limit)
                 );
                 assert_eq!(short, [0xa5; 16]);
@@ -1744,7 +1768,7 @@ macro_rules! ccm_vector {
                 let bad_tag = Tag::from_bytes(&altered).unwrap();
                 let mut oversized = [0xa5; 18];
                 assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut oversized, &bad_tag),
+                    key.open_into(nonce, &aad, &ciphertext, &mut oversized, &bad_tag, length),
                     Err(Error::Invalid)
                 );
                 assert_eq!(oversized[..17], [0; 17]);
@@ -1950,18 +1974,19 @@ macro_rules! eax_vector {
 
             #[cfg(tc_capability = $open)]
             {
-                use tiny_crypto_rust::aead::eax::Tag;
+                use tiny_crypto_rust::aead::eax::{Tag, TagLength};
 
                 let mut output = [0xa5; LEN + 1];
                 let full = Tag::from_bytes(&tag).unwrap();
-                key.open_into(&nonce, &aad, &ciphertext, &mut output, &full)
+                key.open_into(&nonce, &aad, &ciphertext, &mut output, &full, TagLength::FULL)
                     .unwrap();
                 assert_eq!(&output[..LEN], plaintext);
                 assert_eq!(output[LEN], 0xa5);
 
                 let mut in_place = ciphertext;
                 let short = Tag::from_bytes(&tag[..4]).unwrap();
-                key.open_in_place(&nonce, &aad, &mut in_place, &short)
+                let four = TagLength::try_from(4).unwrap();
+                key.open_short_tag_in_place(&nonce, &aad, &mut in_place, &short, four)
                     .unwrap();
                 assert_eq!(in_place, plaintext);
 
@@ -1969,7 +1994,7 @@ macro_rules! eax_vector {
                 bad[0] ^= 1;
                 let bad = Tag::from_bytes(&bad[..4]).unwrap();
                 assert_eq!(
-                    key.open_into(&nonce, &aad, &ciphertext, &mut output, &bad),
+                    key.open_short_tag_into(&nonce, &aad, &ciphertext, &mut output, &bad, four),
                     Err(Error::Invalid)
                 );
                 assert_eq!(output[..LEN], [0; LEN]);
@@ -1977,7 +2002,7 @@ macro_rules! eax_vector {
 
                 let mut small = [0xa5; LEN - 1];
                 assert_eq!(
-                    key.open_into(&nonce, &aad, &ciphertext, &mut small, &full),
+                    key.open_into(&nonce, &aad, &ciphertext, &mut small, &full, TagLength::FULL),
                     Err(Error::Limit)
                 );
                 assert_eq!(small, [0xa5; LEN - 1]);

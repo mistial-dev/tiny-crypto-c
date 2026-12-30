@@ -87,7 +87,7 @@ fn main() {
     assert_eq!(streamed, ciphertext);
     assert_eq!(stream.finalize().unwrap().as_bytes(), tag.as_bytes());
 
-    key.open_in_place(nonce, &[], &mut ciphertext, &tag)
+    key.open_in_place(nonce, &[], &mut ciphertext, &tag, TagLength::FULL)
         .unwrap();
     assert_eq!(ciphertext, [0; 16]);
 

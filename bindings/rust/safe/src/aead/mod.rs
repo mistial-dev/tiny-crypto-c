@@ -28,8 +28,32 @@ macro_rules! define_tag_length {
                 usize::from(self.bytes)
             }
 
-            fn is_short(self) -> bool {
+            /// Whether opening a tag of this length needs the `open_short_tag`
+            /// methods. Short tags need the usage limits of the protocol.
+            pub fn is_short(self) -> bool {
                 self.short
+            }
+
+            /// Check the verifier's expected length before authentication. `short`
+            /// names the method family. A received tag of another length clears
+            /// the payload range of `output`, as an authentication failure does.
+            #[allow(dead_code)]
+            fn admit(
+                self,
+                short: bool,
+                received: Self,
+                output: *mut u8,
+                payload_bytes: usize,
+            ) -> Result<(), crate::Error> {
+                if self.short != short {
+                    return Err(crate::Error::Argument);
+                }
+                if self != received {
+                    // SAFETY: The caller checked that the output holds the payload.
+                    unsafe { tiny_crypto_c_sys::TC_secure_zero(output.cast(), payload_bytes) };
+                    return Err(crate::Error::Invalid);
+                }
+                Ok(())
             }
         }
 

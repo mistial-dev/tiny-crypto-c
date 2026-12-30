@@ -3,6 +3,9 @@
 
 #[path = "support/cavp.rs"]
 mod cavp;
+#[macro_use]
+#[path = "support/open_tag.rs"]
+mod open_tag;
 
 use cavp::{corpus, records};
 use tiny_crypto_rust::{
@@ -207,7 +210,7 @@ fn gcm_cavp_checks_every_seal_and_open() {
                     ($aes:ty) => {{
                         let cipher = <$aes>::new(key.try_into().unwrap());
                         if open {
-                            let result = cipher.open_in_place(nonce, &aad, &mut ciphertext, &tag);
+                            let result = open_vector!(cipher, open_in_place, open_short_tag_in_place, gcm::TagLength, tag, (nonce, &aad, &mut ciphertext));
                             if case.failed {
                                 failures += 1;
                                 assert!(
@@ -496,7 +499,7 @@ fn ccm_cavp_checks_every_seal_and_open() {
                         let cipher = <$aes>::new(key.as_slice().try_into().unwrap());
                         if category == "DVPT" {
                             let mut ciphertext = expected_ciphertext.to_vec();
-                            let result = cipher.open_in_place(nonce, &aad, &mut ciphertext, &tag);
+                            let result = open_vector!(cipher, open_in_place, open_short_tag_in_place, ccm::TagLength, tag, (nonce, &aad, &mut ciphertext));
                             match case.field("Result") {
                                 "Pass" => {
                                     assert_eq!(result, Ok(()), "{location}");
