@@ -138,6 +138,8 @@ TC_TLV_result TC_PIV_CBEFF_metadata_read(TC_bytes encoded, TC_PIV_CBEFF_metadata
 #endif
 
 #if TC_PIV_NEEDS_CBEFF_FORMAT
+#include "progmem_internal.h"
+
 TC_PIV_CBEFF_format tc_piv_cbeff_format_identify(const TC_PIV_CBEFF_metadata* metadata)
 {
   enum {

@@ -28,6 +28,7 @@ static int request_nonce_length_valid(size_t length)
 #include "pki_hash_parts_internal.h"
 #include "pki_names_internal.h"
 #include "pki_storage_internal.h"
+#include "x509_path_internal.h"
 
 /* Hash one borrowed span under the parsing limits, charging work as every
  * PKI digest does. Callers pass SHA-1 or SHA-256, so out holds 32 bytes. */
