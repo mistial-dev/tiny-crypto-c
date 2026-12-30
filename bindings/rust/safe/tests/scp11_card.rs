@@ -168,7 +168,7 @@ fn bound_identifiers_size_the_handshake_scratch() {
         let mut output = [0; 86];
         let card = CardHandshake::parse(Curve::P256, 0x11, host.command_data()).unwrap();
         assert_eq!(card.scratch_bytes(identifiers), Ok(92));
-        assert!(!card.host_id().is_empty());
+        assert_eq!(card.host_id(), b"host01");
         assert_eq!(card.oce_ephemeral_public().len(), 65);
         assert_eq!(card.control_reference_template().first(), Some(&0xa6));
         assert!(card.key_usage().is_ok() && card.variant().is_ok());
