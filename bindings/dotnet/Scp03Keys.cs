@@ -79,7 +79,7 @@ public sealed unsafe class Scp03Keys : IDisposable
                 if (status != FfiStatus.Ok)
                     throw Scp03Exception.From("Initialize SCP03 keys", status);
             });
-        state = new(storage, typeof(Scp03Keys).FullName, "SCP03",
+        state = new(storage, typeof(Scp03Keys).FullName!, "SCP03",
             static (operation, status, _) => Scp03Exception.From(operation, status));
     }
 

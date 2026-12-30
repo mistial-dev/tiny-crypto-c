@@ -200,9 +200,9 @@ public sealed class PivObjectInfo
     /// <summary>Key reference for a certificate, otherwise null.</summary>
     public byte? KeyReference { get; }
     /// <summary>Catalog flags, including NativeConstants.PivObjectSecret.</summary>
-    public byte Flags { get; }
+    public PivCatalogFlags Flags { get; }
     /// <summary>Whether this object contains secret material.</summary>
-    public bool IsSecret => (Flags & NativeConstants.PivObjectSecret) != 0;
+    public bool IsSecret => (Flags & PivCatalogFlags.Secret) != 0;
     /// <summary>Container identifier, unique within the catalog.</summary>
     public ushort Container { get; }
     /// <summary>Minimum container capacity in bytes.</summary>
@@ -221,7 +221,7 @@ public sealed class PivObjectInfo
             Contactless = (PivAccess)row[6];
             Requirement = (PivRequirement)row[7];
             KeyReference = row[8] == 0 ? null : (byte)row[8];
-            Flags = (byte)row[9];
+            Flags = (PivCatalogFlags)checked((int)row[9]);
             Container = (ushort)row[10];
             MinimumCapacity = (ushort)row[11];
         }

@@ -155,11 +155,11 @@ public readonly record struct ApduStep(byte[] Bytes, int Capacity, ushort Status
     public bool Complete => Capacity == 0;
 }
 
-/// <summary>Send one command and return the complete response including SW1 SW2.</summary>
+/// <summary>Send one command and write the complete response including SW1 SW2.</summary>
 /// <param name="command">Encoded APDU for one transport call.</param>
-/// <param name="capacity">Maximum number of response bytes, including status.</param>
-/// <returns>Complete response including SW1 and SW2.</returns>
-public delegate byte[] ApduTransmit(ReadOnlySpan<byte> command, int capacity);
+/// <param name="response">Destination of the maximum response size, including status.</param>
+/// <returns>Bytes written, including SW1 and SW2.</returns>
+public delegate int ApduTransmit(ReadOnlySpan<byte> command, Span<byte> response);
 
 /// <summary>Bounded APDU transport with command chaining and GET RESPONSE.</summary>
 public sealed unsafe class ApduChannel : IDisposable
@@ -300,7 +300,13 @@ public sealed unsafe class ApduChannel : IDisposable
         try
         {
             while (!step.Complete)
-                step = Advance(workspace, transmit(step.Bytes, step.Capacity));
+            {
+                var response = new byte[step.Capacity];
+                int length = transmit(step.Bytes, response);
+                if ((uint)length > (uint)response.Length)
+                    throw new InvalidOperationException("The transport reported an invalid length.");
+                step = Advance(workspace, response.AsSpan(0, length));
+            }
             return step;
         }
         catch

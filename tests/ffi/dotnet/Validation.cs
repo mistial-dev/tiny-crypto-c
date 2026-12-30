@@ -7,7 +7,7 @@ using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
 {
-    private static void RequireRejected(Action operation, int? status = null)
+    private static void RequireRejected(Action operation, NativeStatus? status = null)
     {
         try
         {
@@ -114,8 +114,8 @@ internal static unsafe partial class Program
         var bare = new ValidationTrust([root], [issuer, root]);
         var partial = Validation.ValidateCertificate(good, bare, at, revocation: RevocationPolicy.WhenAvailable);
         Require(!partial.RevocationChecked, "Missing revocation evidence was marked complete.");
-        RequireRejected(() => Validation.ValidateCertificate(good, bare, at), 17);
-        RequireRejected(() => Validation.ValidateCertificate(Cert("InvalidRevokedEETest3EE"), trust, at), 16);
+        RequireRejected(() => Validation.ValidateCertificate(good, bare, at), NativeStatus.Unavailable);
+        RequireRejected(() => Validation.ValidateCertificate(Cert("InvalidRevokedEETest3EE"), trust, at), NativeStatus.Revoked);
         var damaged = (byte[])good.Clone();
         damaged[^1] ^= 1;
         RequireRejected(() => Validation.ValidateCertificate(damaged, trust, at), Invalid);
@@ -292,7 +292,7 @@ internal static unsafe partial class Program
         Require(TwicUuid.Matches(chuid.CardUuid, result.Fascn), "Expected matching card UUID and FASC-N.");
         var partial = new ValidationTrust([root], [Read("issuer.der"), root], [Read("root-crl.der")]);
         RequireRejected(() => Validation.ValidateCardCertificate(card, partial, at,
-            CardProfile.TwicNexgen, CardKey.CardAuthentication), 17);
+            CardProfile.TwicNexgen, CardKey.CardAuthentication), NativeStatus.Unavailable);
         Validation.ValidateCardCertificate(Read("piv-auth.der"), trust, at, CardProfile.Piv,
             CardKey.PivAuthentication, chuid.CardUuid, twicReaderPolicy: true);
         RequireArgumentError(() => Validation.ValidateCardCertificate(card, trust, at,
@@ -304,7 +304,7 @@ internal static unsafe partial class Program
             // Explicit OCSP evidence must be processed even with complete CRLs.
             RequireRejected(() => Validation.ValidateCardCertificate(card, trust, at,
                 CardProfile.TwicNexgen, CardKey.CardAuthentication,
-                ocsp: Read("card-ocsp-revoked.der"), maxResponses: 1), Unsupported);
+                ocsp: Read("card-ocsp-revoked.der"), maxResponses: 1), NativeStatus.Unsupported);
             return;
         }
         Validation.ValidateCardCertificate(card, partial, at, CardProfile.TwicNexgen,
@@ -312,7 +312,7 @@ internal static unsafe partial class Program
             compatibility: ValidationCompatibility.CrlThisUpdate);
         RequireRejected(() => Validation.ValidateCardCertificate(card, trust, at,
             CardProfile.TwicNexgen, CardKey.CardAuthentication,
-            ocsp: Read("card-ocsp-revoked.der"), maxResponses: 1), 16);
+            ocsp: Read("card-ocsp-revoked.der"), maxResponses: 1), NativeStatus.Revoked);
 
         CheckPivInventory(trust, at);
         var schema = Validation.CardChuidProfile(PivApplication.Twic, CardProfile.TwicNexgen);

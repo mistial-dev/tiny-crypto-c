@@ -249,13 +249,12 @@ public readonly ref struct CardCertificateReport
 /// <summary>The native verifier rejected the supplied evidence.</summary>
 public sealed class ValidationException : CryptographicException
 {
-    /// <summary>Native status, including 4 for invalid, 16 for revoked, 17 for unavailable
-    /// evidence, 18 for stale evidence and 22 when an OCSP responder does not know the
-    /// certificate.</summary>
-    public int Status { get; }
+    /// <summary>Native status, such as Invalid, Revoked, Unavailable, Stale or
+    /// RevocationUnknown.</summary>
+    public NativeStatus Status { get; }
 
     internal ValidationException(int status) : base($"Validation failed with status {status}.") =>
-        Status = status;
+        Status = (NativeStatus)status;
 }
 
 /// <summary>Trust validation with caller-selected evidence and a whole-second evaluation time.
@@ -418,7 +417,7 @@ public static unsafe partial class Validation
         ReadOnlyMemory<byte>? biometric = null, PivCbeffFormat format = PivCbeffFormat.Unknown,
         PivCmsKind signatureKind = PivCmsKind.Biometric, bool requireCurrent = true,
         ReadOnlyMemory<byte>? security = null,
-        (ushort Container, ReadOnlyMemory<byte> Value)[] objects = null,
+        (ushort Container, ReadOnlyMemory<byte> Value)[]? objects = null,
         bool singleDigest = false, bool unsignedChuid = false,
         RevocationPolicy revocation = RevocationPolicy.Required, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,

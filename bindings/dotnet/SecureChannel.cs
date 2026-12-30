@@ -155,7 +155,7 @@ public enum SecureMessageOperation : uint
 
 internal sealed unsafe class SecureChannelSession(
     NativeWorkspaceStorage storage, string ownerName, string protocol,
-    Func<string, int, Exception, Exception> createError, ISecureChannelPolicy policy = null)
+    Func<string, int, Exception?, Exception> createError, ISecureChannelPolicy? policy = null)
     : IDisposable
 {
     internal delegate int CommandOperation(NativeWorkspace* workspace, byte* cla, byte ins,

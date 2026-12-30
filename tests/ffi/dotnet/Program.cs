@@ -29,9 +29,12 @@ internal static unsafe partial class Native
 
 internal static unsafe partial class Program
 {
-    private const int Limit = 2;
+    private const NativeStatus Limit = NativeStatus.Limit;
     private const int Unsupported = 3;
-    private const int Invalid = 4;
+    private const NativeStatus Invalid = NativeStatus.Invalid;
+    private const ScpSecurityLevel Level = ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption;
+    private const ScpSecurityLevel ResponseLevel =
+        ScpSecurityLevel.ResponseMac | ScpSecurityLevel.ResponseEncryption;
 
     private static void Main(string[] args)
     {
@@ -578,7 +581,7 @@ internal static unsafe partial class Program
             configuration, hostChallenge, cardChallenge, clear, out int cryptogramLength);
         using var host = Scp03Session.BeginHost(
             configuration, hostChallenge, cardChallenge, clear.AsSpan(0, cryptogramLength));
-        int count = host.WriteExternalAuthentication(0x84, 0x03, wire);
+        int count = host.WriteExternalAuthentication(0x84, Level, wire);
         card.AcceptExternalAuthentication(new(0x84, 0x82, 0x03, 0), wire.AsSpan(0, count));
         host.FinishExternalAuthentication(0x9000);
         var header = new ApduCommandHeader(0x80, 0xca, 0x01, 0x02);
@@ -636,12 +639,12 @@ internal static unsafe partial class Program
             "Independent SCP03 card proof differs from the session proof.");
         using var host = Scp03Session.BeginHost(
             configuration, hostChallenge, cardChallenge, clearData[..cryptogramLength]);
-        int count = host.WriteExternalAuthentication(0x84, 0x03, protectedData);
+        int count = host.WriteExternalAuthentication(0x84, Level, protectedData);
         byte[] commandChain = CheckScp03Keys(derived, protectedData[..count]);
         card.AcceptExternalAuthentication(new(0x84, 0x82, 0x03, 0), protectedData[..count]);
         host.FinishExternalAuthentication(0x9000);
-        host.BeginRmac(0x30);
-        card.BeginRmac(0x30);
+        host.BeginRmac(ResponseLevel);
+        card.BeginRmac(ResponseLevel);
 
         var header = new ApduCommandHeader(0x80, 0xca, 0x01, 0x02);
         var securedHeader = header;
@@ -680,7 +683,7 @@ internal static unsafe partial class Program
         host.Abort();
         try
         {
-            host.BeginRmac(0x30);
+            host.BeginRmac(ResponseLevel);
             throw new InvalidOperationException("Aborted SCP03 session accepted R-MAC.");
         }
         catch (Scp03Exception error) when (error.Status == Invalid)

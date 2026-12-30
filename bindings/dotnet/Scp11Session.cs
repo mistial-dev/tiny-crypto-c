@@ -57,13 +57,13 @@ public delegate bool Scp11Authorize(ApduCommandHeader header, ReadOnlySpan<byte>
 /// <param name="operation">Description of the operation that failed.</param>
 /// <param name="status">Native FFI result code.</param>
 /// <param name="cause">Underlying exception, if any.</param>
-public sealed class Scp11Exception(string operation, int status, Exception cause = null)
+public sealed class Scp11Exception(string operation, int status, Exception? cause = null)
     : InvalidOperationException($"{operation} returned tiny-crypto-c status {status}.", cause)
 {
     /// <summary>The native FFI result code for the failed operation.</summary>
-    public int Status { get; } = status;
+    public NativeStatus Status { get; } = (NativeStatus)status;
 
-    internal static Exception From(string operation, int status, Exception cause = null) =>
+    internal static Exception From(string operation, int status, Exception? cause = null) =>
         FfiStatus.ChannelFailure(status, operation,
             (operation, status) => new Scp11Exception(operation, status, cause));
 }
@@ -363,7 +363,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
     /// <exception cref="ArgumentException">The key material must contain five equal-width AES keys.</exception>
     public static Scp11Session BeginMessaging(Scp11Curve curve, byte keyVersion, ReadOnlySpan<byte> command,
         ScpRole role, ReadOnlySpan<byte> material, ReadOnlySpan<byte> receipt,
-        Scp11Authorize authorize = null, uint mode = 8)
+        Scp11Authorize? authorize = null, uint mode = 8)
     {
         Scp11Native.CheckAbi();
         if (material.Length is not (80 or 120 or 160))
@@ -429,9 +429,9 @@ public sealed unsafe class Scp11Session : ScpAesSession
         Scp11Native.TC_FFI_scp11_message_capacity, Scp11Native.TC_FFI_scp11_command_protect,
         Scp11Native.TC_FFI_scp11_command_unprotect, Scp11Native.TC_FFI_scp11_response_protect,
         Scp11Native.TC_FFI_scp11_response_unprotect);
-    private readonly PolicyStorage policy;
+    private readonly PolicyStorage? policy;
 
-    private Scp11Session(nuint keyLength, Scp11Authorize authorize) : base(Native)
+    private Scp11Session(nuint keyLength, Scp11Authorize? authorize) : base(Native)
     {
         nuint size = Scp11Native.TC_FFI_scp11_session_size(keyLength);
         nuint alignment = Scp11Native.TC_FFI_scp11_session_alignment(keyLength);
@@ -447,7 +447,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
         {
             if (authorize != null)
                 policy = new PolicyStorage(authorize);
-            state = new(storage, typeof(Scp11Session).FullName, "SCP11",
+            state = new(storage, typeof(Scp11Session).FullName!, "SCP11",
                 static (operation, status, cause) => Scp11Exception.From(operation, status, cause),
                 policy);
         }
@@ -642,7 +642,7 @@ public sealed unsafe class Scp11Session : ScpAesSession
     /// <exception cref="Scp11Exception">The command, key, configuration or policy is rejected, or the response buffer or work budget is insufficient.</exception>
     public static Scp11Session CardReply(Scp11Curve curve, byte keyVersion, ReadOnlySpan<byte> command,
         ReadOnlySpan<byte> trustedHost, ReadOnlySpan<byte> staticPrivate, ReadOnlySpan<byte> ephemeralPrivate,
-        ReadOnlySpan<byte> publicPoint, Span<byte> response, out int written, Scp11Authorize authorize = null,
+        ReadOnlySpan<byte> publicPoint, Span<byte> response, out int written, Scp11Authorize? authorize = null,
         uint mode = 8, ReadOnlySpan<byte> sinOrGroup = default, ReadOnlySpan<byte> sdin = default,
         uint workUnits = uint.MaxValue)
     {

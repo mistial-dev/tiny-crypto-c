@@ -43,13 +43,13 @@ internal static class ScpTdeaSmoke
         Span<byte> proof = stackalloc byte[16];
         try
         {
-            host.BuildExternalAuthenticate(0x84, 3, proof[..15]);
+            host.BuildExternalAuthenticate(0x84, ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption, proof[..15]);
             throw new InvalidOperationException("SCP accepted a short authentication buffer.");
         }
         catch (OverflowException)
         {
         }
-        var external = host.BuildExternalAuthenticate(0x84, 3, proof);
+        var external = host.BuildExternalAuthenticate(0x84, ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption, proof);
         card.AcceptExternalAuthenticate(external);
         host.FinishExternalAuthenticate(0x9000);
 
@@ -83,7 +83,7 @@ internal static class ScpTdeaSmoke
             card.UnprotectCommand(wire[..length], clear);
             throw new InvalidOperationException("SCP accepted a changed command MAC.");
         }
-        catch (ScpTdeaException error) when (error.Status == 4)
+        catch (ScpTdeaException error) when (error.Status == NativeStatus.Invalid)
         {
             Require(clear[0] == 0xa5);
         }

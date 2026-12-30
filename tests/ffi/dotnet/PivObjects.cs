@@ -399,7 +399,7 @@ internal static unsafe partial class Program
             piv.Find([0x7f, 0x61])?.Kind == PivObjectKind.BitGroup, "PIV references or tag lengths.");
         Require(legacy.Find([0xdf, 0xc0, 1]) == null &&
             nexgen.Find([0xdf, 0xc0, 1])?.Requirement == PivRequirement.Optional &&
-            nexgen.Find([0xdf, 0xc1, 1]) is { IsSecret: true, Flags: NativeConstants.PivObjectSecret,
+            nexgen.Find([0xdf, 0xc1, 1]) is { IsSecret: true, Flags: PivCatalogFlags.Secret,
                 Contactless: PivAccess.Never },
             "TWIC catalog metadata.");
     }

@@ -192,6 +192,8 @@ operations the native build lacks `NotSupportedException`. Rejected RSA keys and
 checks raise `CryptographicException`. Channel classes raise `Scp03Exception`, `Scp11Exception`,
 `ScpTdeaException` or an OSDP exception for protocol failures. An exception thrown inside your
 transport, entropy or authorization callback reaches the caller unchanged.
+Protocol and validation exceptions report the host result as `NativeStatus`. Security levels use
+`ScpSecurityLevel`.
 
 ## Comparison
 

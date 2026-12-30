@@ -13,7 +13,7 @@ public sealed class Scp03Exception(string operation, int status)
     : InvalidOperationException($"{operation} returned tiny-crypto-c status {status}.")
 {
     /// <summary>The native FFI result code for the failed operation.</summary>
-    public int Status { get; } = status;
+    public NativeStatus Status { get; } = (NativeStatus)status;
 
     internal static Exception From(string operation, int status) => FfiStatus.ChannelFailure(status,
         operation, static (operation, status) => new Scp03Exception(operation, status));
@@ -204,7 +204,7 @@ public sealed unsafe class Scp03Session : ScpAesSession
                 if (status != FfiStatus.Ok)
                     throw Scp03Exception.From("SCP03 session initialization", status);
             });
-        state = new(storage, typeof(Scp03Session).FullName, "SCP03",
+        state = new(storage, typeof(Scp03Session).FullName!, "SCP03",
             static (operation, status, _) => Scp03Exception.From(operation, status));
     }
 
@@ -320,12 +320,12 @@ public sealed unsafe class Scp03Session : ScpAesSession
     /// <param name="responseSecurity">Response MAC (0x10) or response encryption with MAC (0x30).</param>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="Scp03Exception">The security level or session state is invalid.</exception>
-    public void BeginRmac(byte responseSecurity)
+    public void BeginRmac(ScpSecurityLevel responseSecurity)
     {
         using (new StreamOperation(state))
         {
             var workspace = state.GetWorkspace();
-            state.Check(Scp03Native.TC_FFI_scp03_session_begin_rmac(&workspace, responseSecurity),
+            state.Check(Scp03Native.TC_FFI_scp03_session_begin_rmac(&workspace, checked((byte)responseSecurity)),
                 "SCP03 begin R-MAC");
         }
     }
@@ -349,7 +349,7 @@ public sealed unsafe class Scp03Session : ScpAesSession
     /// <returns>Number of command body bytes written.</returns>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="Scp03Exception">The header, security level, capacity or session state is invalid.</exception>
-    public int WriteExternalAuthentication(byte cla, byte securityLevel, Span<byte> output)
+    public int WriteExternalAuthentication(byte cla, ScpSecurityLevel securityLevel, Span<byte> output)
     {
         using (new StreamOperation(state))
         {
@@ -359,7 +359,7 @@ public sealed unsafe class Scp03Session : ScpAesSession
             {
                 NativeWorkspace body = new() { Data = result, Capacity = (nuint)output.Length };
                 state.Check(Scp03Native.TC_FFI_scp03_host_external_command(
-                    &workspace, cla, securityLevel, &body, &written), "SCP03 EXTERNAL AUTHENTICATE command");
+                    &workspace, cla, checked((byte)securityLevel), &body, &written), "SCP03 EXTERNAL AUTHENTICATE command");
             }
             return checked((int)written);
         }

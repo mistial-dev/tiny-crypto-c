@@ -16,13 +16,13 @@ internal sealed unsafe class IncrementalState : IDisposable
         byte* output, nuint length);
 
     private readonly NativeWorkspaceStorage storage;
-    private readonly FinishOperation finish;
+    private readonly FinishOperation? finish;
     private readonly NativeWorkspaceStorage.ClearSession clear;
     private readonly int? fixedSize;
 
     internal int OutputSize => fixedSize ?? throw new InvalidOperationException("Variable output size.");
 
-    private IncrementalState(int? fixedSize, nuint workspaceSize, FinishOperation finish,
+    private IncrementalState(int? fixedSize, nuint workspaceSize, FinishOperation? finish,
         NativeWorkspaceStorage.ClearSession clear)
     {
         this.fixedSize = fixedSize;
@@ -33,7 +33,7 @@ internal sealed unsafe class IncrementalState : IDisposable
 
     // Configuration may contain pinned data. Borrow it only for initialization.
     internal static IncrementalState Create<TConfig>(TConfig config, int? fixedSize, nuint workspaceSize,
-        ReadOnlySpan<byte> key, Initialize<TConfig> initialize, FinishOperation finish,
+        ReadOnlySpan<byte> key, Initialize<TConfig> initialize, FinishOperation? finish,
         NativeWorkspaceStorage.ClearSession clear)
     {
         if (fixedSize == 0 || workspaceSize == 0)
@@ -96,7 +96,7 @@ internal sealed unsafe class IncrementalState : IDisposable
             }
             int status;
             fixed (byte* output = destination)
-                status = finish(&workspace, shortTag ? 1u : 0u, output, (nuint)destination.Length);
+                status = finish!(&workspace, shortTag ? 1u : 0u, output, (nuint)destination.Length);
             // Native ISO 9797 also consumes the stream on a padding failure.
             if (status == FfiStatus.Ok || status == FfiStatus.Error)
                 storage.Dispose();

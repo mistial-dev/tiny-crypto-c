@@ -110,7 +110,7 @@ public sealed unsafe partial class PivLink
     public bool ProveKey(ReadOnlySpan<byte> certificate, PivKeyPolicy policy, PivProofKey key,
         ParseLimits limits, DrbgEntropy? entropy = null)
     {
-        uint work = checked((uint)limits.Work);
+        uint work = (uint)Math.Min((ulong)limits.Work, uint.MaxValue);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
         using (new StreamOperation(storage))
@@ -140,7 +140,7 @@ public sealed unsafe partial class PivLink
     public bool ProveNexgenKey(ReadOnlySpan<byte> certificate, NexgenProofRoute route,
         NexgenProofAlgorithm algorithm, ParseLimits limits, DrbgEntropy? entropy = null)
     {
-        uint work = checked((uint)limits.Work);
+        uint work = (uint)Math.Min((ulong)limits.Work, uint.MaxValue);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
         using (new StreamOperation(storage))

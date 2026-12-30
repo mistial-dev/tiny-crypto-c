@@ -30,7 +30,12 @@ internal static unsafe partial class Program
         step = channel.Resume([0xbb, 0x90, 0]);
         Require(step.Complete && step.StatusWord == 0x9000 && step.Bytes.AsSpan().SequenceEqual(
             Convert.FromHexString("AABB")) && channel.ExchangesLeft == 1, "Channel response");
-        step = channel.Transceive(new(0x90, 1, 2, 3), [], (_, _) => [0x61, 1], kind: ApduKind.Proprietary);
+        step = channel.Transceive(new(0x90, 1, 2, 3), [], (_, response) =>
+        {
+            response[0] = 0x61;
+            response[1] = 1;
+            return 2;
+        }, kind: ApduKind.Proprietary);
         Require(step.Complete && step.StatusWord == 0x6101, "Proprietary response");
         using var interrupted = new ApduChannel(2);
         interrupted.Begin(header, data);

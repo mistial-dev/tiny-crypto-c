@@ -66,9 +66,9 @@ internal static unsafe partial class Program
             "Accepted a mismatched intermediate subject hash");
 
         RequireRejected(() => Validation.ValidateContentSigner(signer, trust, at, profile),
-            HostConstants.Unavailable);
+            NativeStatus.Unavailable);
         RequireRejected(() => Validation.ValidatePivCvc(card, signer, curve, trust, at, profile, out _),
-            HostConstants.Unavailable);
+            NativeStatus.Unavailable);
         var report = Validation.ValidateContentSigner(signer, trust, at, profile, revocation: optional);
         Require(report.AnchorIndex == 0 && !report.RevocationChecked && report.RemainingWork < limits.Work,
             "Content signer trust report");

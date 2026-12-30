@@ -101,11 +101,11 @@ public sealed class ScpTdeaException : InvalidOperationException
     internal ScpTdeaException(string operation, int status)
         : base($"{operation} returned tiny-crypto-c status {status}.")
     {
-        Status = status;
+        Status = (NativeStatus)status;
     }
 
     /// <summary>The native FFI result.</summary>
-    public int Status { get; }
+    public NativeStatus Status { get; }
 
     internal static Exception From(string operation, int status) => FfiStatus.ChannelFailure(status,
         operation, static (operation, status) => new ScpTdeaException(operation, status));
@@ -275,11 +275,11 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="securityLevel">The requested GlobalPlatform security-level byte.</param>
     /// <param name="output">The destination for the 16-byte data field.</param>
     /// <returns>The command header and its borrowed output data.</returns>
-    public ScpTdeaCommand BuildExternalAuthenticate(byte cla, byte securityLevel, Span<byte> output)
+    public ScpTdeaCommand BuildExternalAuthenticate(byte cla, ScpSecurityLevel securityLevel, Span<byte> output)
     {
         using (new StreamOperation(gate))
         {
-            var header = NativeScpTdea.BuildExternalAuthenticate(Storage(), cla, securityLevel, output);
+            var header = NativeScpTdea.BuildExternalAuthenticate(Storage(), cla, checked((byte)securityLevel), output);
             return new ScpTdeaCommand(header, output[..16]);
         }
     }

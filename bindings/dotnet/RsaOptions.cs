@@ -44,6 +44,15 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
     DigestAlgorithm Hash = default, DigestAlgorithm Mgf = default, uint SaltLength = 0,
     ReadOnlyMemory<byte> Label = default, uint Attempts = 256, bool AnyOdd = false)
 {
+    private readonly uint attempts = Attempts;
+
+    /// <summary>Limit on randomized trials. A default value selects 256.</summary>
+    public uint Attempts
+    {
+        get => attempts == 0 ? 256 : attempts;
+        init => attempts = value;
+    }
+
     /// <summary>Compute the work allowance for this operation and key.</summary>
     /// <param name="key">
     /// Big-endian RSA components in operation-specific order. Keep them stable during the call.
