@@ -670,14 +670,15 @@ jobs:
           cmake --build build/pico2-riscv
 
   rust-archives:
-    if: github.event_name == 'workflow_dispatch' && inputs.pre_release
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        check: [native_archive, aes_archive, format_selectors]
+        check: [native_archive, aes_archive, format_selectors, selector_warnings]
     env:
       RUSTUP_TOOLCHAIN: '1.85.0'
+      RUSTFLAGS: -D warnings
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -1023,6 +1024,7 @@ jobs:
       - rust-host
       - rust
       - rust-rsa-selectors
+      - rust-archives
       - extended
       - resources
       - parser
