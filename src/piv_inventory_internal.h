@@ -5,6 +5,36 @@
 #include <tiny_crypto/piv_catalog.h>
 #include "piv_link_internal.h"
 
+/* ABSENT or DENIED for a GET DATA refusal. Returns 0 for any other status,
+ * which invalidates the inventory. */
+static inline int tc_piv_inventory_refusal(uint16_t sw, TC_PIV_application_id application,
+                                           uint8_t* state)
+{
+  switch (tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
+  case TC_PIV_SW_NOT_FOUND:
+    *state = TC_PIV_OBJECT_ABSENT;
+    return 1;
+  case TC_PIV_SW_SECURITY_STATUS:
+  case TC_PIV_SW_NOT_SUPPORTED:
+    *state = TC_PIV_OBJECT_DENIED;
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+/* Record a framed object. TWIC Part 2 v5 4.5 note: only an optional object
+ * may answer 9000 without data. */
+static inline int tc_piv_inventory_take(TC_PIV_object* object, const TC_PIV_data_object* data)
+{
+  if (data->form == TC_PIV_FORM_NONE && object->info->requirement != TC_PIV_OPTIONAL)
+    return 0;
+  object->encoded = data->encoded;
+  object->value = data->value;
+  object->state = data->value.length ? TC_PIV_OBJECT_PRESENT : TC_PIV_OBJECT_EMPTY;
+  return 1;
+}
+
 #if TC_PIV_NEEDS_INVENTORY
 /* Track both retained bytes and all bytes offered to the transport. */
 typedef struct {

@@ -3,6 +3,7 @@
 #include <tiny_crypto/aes.h>
 #include "aes_tag_internal.h"
 #include "internal_ffi.h"
+#include "aes_internal.h"
 #include <string.h>
 
 typedef TC_status (*seal_fn)(TC_bytes, TC_bytes, TC_bytes, TC_bytes, TC_buffer, TC_buffer);
@@ -242,7 +243,7 @@ static int32_t gcm_apply(const TC_FFI_workspace* workspace, gcm_operation op, TC
       tc_aes_gcm_tag_class(ctx.tag_len) < 0)
     goto done;
 #if !TC_AES_GCM_FIXED_KEY && (TC_AES_GCM_WIDTH_MASK & (TC_AES_GCM_WIDTH_MASK - 1))
-  if (ctx.rounds != storage[1] / 4 + 6)
+  if (ctx.rounds != tc_aes_round_count(storage[1]))
     goto done;
 #endif
   if (op == GCM_FINISH && output.capacity < ctx.tag_len) {

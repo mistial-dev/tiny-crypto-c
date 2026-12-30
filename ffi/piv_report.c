@@ -9,6 +9,7 @@
 
 #if TC_PIV_NEEDS_CARD_CRL_TARGETS
 #include "piv_link_internal.h"
+#include "piv_inventory_internal.h"
 
 typedef struct {
   TC_PIV_object objects[TC_FFI_PIV_INVENTORY_MAX];
@@ -96,18 +97,9 @@ static TC_result inventory_read(TC_PIV_inventory* inventory, TC_PIV_object* obje
       const TC_result result = tc_piv_object_frame(app, ffi_bytes(data[i]), sw, tag, &parsed);
       if (result != TC_RESULT_OK)
         return result;
-      if (parsed.form == TC_PIV_FORM_NONE && object->info->requirement != TC_PIV_OPTIONAL)
+      if (!tc_piv_inventory_take(object, &parsed))
         return TC_RESULT_INVALID;
-      object->encoded = parsed.encoded;
-      object->value = parsed.value;
-      object->state = parsed.value.length ? TC_PIV_OBJECT_PRESENT : TC_PIV_OBJECT_EMPTY;
-    } else if (data[i].length) {
-      return TC_RESULT_INVALID;
-    } else if (status == TC_PIV_SW_NOT_FOUND) {
-      object->state = TC_PIV_OBJECT_ABSENT;
-    } else if (status == TC_PIV_SW_SECURITY_STATUS || status == TC_PIV_SW_NOT_SUPPORTED) {
-      object->state = TC_PIV_OBJECT_DENIED;
-    } else {
+    } else if (data[i].length || !tc_piv_inventory_refusal(sw, app, &object->state)) {
       return TC_RESULT_INVALID;
     }
   }
