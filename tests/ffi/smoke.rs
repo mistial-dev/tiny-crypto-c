@@ -3982,6 +3982,9 @@ fn check_piv_inventory(base: &Path, trust: &mut validation::Trust<'_>) {
         .chain(&lines[3..77])
         .chain(&lines[106..109])
         .chain(&mismatched)
+        // The same proof again, with caller-supplied evidence.
+        .chain(&lines[3..77])
+        .chain(&lines[106..109])
         .chain(&mismatched);
     let mut transport = |command: &[u8], output: &mut [u8]| {
         let (request, response) = pairs.next()?.split_once(' ')?;
