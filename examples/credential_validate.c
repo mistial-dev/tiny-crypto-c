@@ -134,6 +134,52 @@ static TC_PIV_result prove_twic_card(TC_PIV_link* link, const ExampleTWICRequest
   return TC_PIV_key_prove(link, &proof, random, &options->signatures, proof_workspace, work);
 }
 
+ExampleTWICResult example_twic_path_revocation(const TC_X509_search_report* path,
+                                               const TC_X509_store_source* trust,
+                                               const TC_X509_path_options* options,
+                                               const TC_X509_crl_index* crls, size_t* work,
+                                               ExampleX509RevocationWorkspace* workspace)
+{
+  TC_bytes chain[EXAMPLE_X509_PATH_CAPACITY];
+  if (!path || !trust || !options || !crls || !work || !workspace || !path->count ||
+      path->count > EXAMPLE_X509_PATH_CAPACITY)
+    return EXAMPLE_TWIC_ERROR;
+  memcpy(chain, path->path, path->count * sizeof *chain);
+  TC_X509_path_options signer = *options;
+  signer.purpose = (TC_bytes){NULL, 0};
+  signer.key_usage = TC_KEY_USAGE_CRL_SIGN;
+  signer.flags = TC_X509_PATH_REQUIRE_KEY_USAGE;
+  signer.max_work = *work;
+  const TC_X509_revocation_options revocation = {crls,
+                                                 trust,
+                                                 &signer,
+                                                 path->anchor_index,
+                                                 options->max_input,
+                                                 TC_X509_CRL_COMPLETE_ONLY,
+                                                 TC_X509_CRL_ORDER_NUMBER,
+                                                 {options->at, options->clock_skew_seconds, 0},
+                                                 {NULL, 0, 0, 0},
+                                                 0};
+  TC_X509_revocation_report report;
+  switch (
+      example_check_path_revocation(chain, path->count, &revocation, work, workspace, &report)) {
+  case TC_TLV_OK:
+    break;
+  case TC_TLV_LIMIT:
+    return EXAMPLE_TWIC_LIMIT;
+  case TC_TLV_UNSUPPORTED:
+    return EXAMPLE_TWIC_UNSUPPORTED;
+  case TC_TLV_INVALID:
+    return EXAMPLE_TWIC_INVALID;
+  default:
+    return EXAMPLE_TWIC_ERROR;
+  }
+  if (report.status == TC_X509_REVOCATION_GOOD)
+    return EXAMPLE_TWIC_AUTHENTICATED;
+  return report.status == TC_X509_REVOCATION_REVOKED ? EXAMPLE_TWIC_CANCELLED
+                                                     : EXAMPLE_TWIC_UNAVAILABLE;
+}
+
 ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWICRequest* request,
                                             TC_random_source random,
                                             ExampleTWICWorkspace* workspace, size_t* work)
@@ -149,6 +195,12 @@ ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWIC
 
   ExampleTWICResult result = EXAMPLE_TWIC_ERROR;
   TC_X509_path_options options = *request->path;
+  if (!request->crls && request->allow_unchecked_revocation != 1) {
+    result = EXAMPLE_TWIC_UNAVAILABLE;
+    goto cleanup;
+  }
+  if (request->crls && !request->revocation)
+    goto cleanup;
   int64_t seconds;
   if (TC_X509_time_to_unix(&options.at, &seconds) != TC_TLV_OK || seconds < 0)
     goto cleanup;
@@ -186,6 +238,12 @@ ExampleTWICResult example_twic_authenticate(TC_PIV_link* link, const ExampleTWIC
   if (path.validation.work_used > *work)
     goto cleanup;
   *work -= path.validation.work_used;
+  if (request->crls) {
+    result = example_twic_path_revocation(&path, request->trust, &options, request->crls, work,
+                                          request->revocation);
+    if (result != EXAMPLE_TWIC_AUTHENTICATED)
+      goto cleanup;
+  }
   ExampleCardIdentity identity;
   const TC_TLV_result parsed =
       example_read_card_identity(request->certificate, request->profile, &options.parsing,

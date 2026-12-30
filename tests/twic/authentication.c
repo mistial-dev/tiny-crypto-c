@@ -77,8 +77,13 @@ static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
     NO_ANCHORS,
     MISSING_ISSUER,
     BAD_TIME,
-    PRE_EPOCH
+    PRE_EPOCH,
+    NO_CRLS,
+    UNCOVERED,
+    NO_REVOCATION_STORAGE
   };
+  static const TC_X509_crl_index no_records = {NULL, 0, 0};
+  static ExampleX509RevocationWorkspace revocation;
   const uint64_t evaluation_time = UINT64_C(1788912000); /* 2026-09-09 UTC. */
   const ExampleTWICResult expected[] = {
       EXAMPLE_TWIC_AUTHENTICATED, EXAMPLE_TWIC_CANCELLED, EXAMPLE_TWIC_STALE,
@@ -86,7 +91,8 @@ static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
       EXAMPLE_TWIC_ERROR,         EXAMPLE_TWIC_LIMIT,     EXAMPLE_TWIC_INVALID,
       EXAMPLE_TWIC_ERROR,         EXAMPLE_TWIC_LIMIT,     EXAMPLE_TWIC_INVALID,
       EXAMPLE_TWIC_STALE,         EXAMPLE_TWIC_INVALID,   EXAMPLE_TWIC_INVALID,
-      EXAMPLE_TWIC_ERROR,         EXAMPLE_TWIC_ERROR};
+      EXAMPLE_TWIC_ERROR,         EXAMPLE_TWIC_ERROR,     EXAMPLE_TWIC_UNAVAILABLE,
+      EXAMPLE_TWIC_UNAVAILABLE,   EXAMPLE_TWIC_ERROR};
   for (size_t scenario = 0; scenario < sizeof expected / sizeof *expected; ++scenario) {
     if (scenario == MISSING_ISSUER && !candidate_count)
       continue;
@@ -133,7 +139,15 @@ static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
                                   &options, TC_TWIC_NEXGEN_CARD,
                                   0,        held,
                                   10,       evaluation_time - 2,
-                                  1,        TC_PIV_RSA_PKCS1_V15};
+                                  1,        TC_PIV_RSA_PKCS1_V15,
+                                  NULL,     NULL,
+                                  1};
+    if (scenario == NO_CRLS)
+      request.allow_unchecked_revocation = 0;
+    if (scenario == UNCOVERED || scenario == NO_REVOCATION_STORAGE) {
+      request.crls = &no_records;
+      request.revocation = scenario == UNCOVERED ? &revocation : NULL;
+    }
     if (scenario == STALE)
       request.ccl_max_age = 1;
     if (scenario == UNAVAILABLE)

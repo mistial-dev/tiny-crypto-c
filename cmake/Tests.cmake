@@ -1812,7 +1812,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_link_libraries(test_piv_cvc_verify PRIVATE OpenSSL::Crypto)
     set_property(TARGET test_piv_cvc_verify PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
     tc_add_c_test(test_card_authentication tiny-crypto-c-test-pki-native
-      tests/twic/authentication.c examples/credential_validate.c
+      tests/twic/authentication.c examples/credential_validate.c examples/x509_revocation.c
       examples/pki_input.c src/twic_ccl.c)
     target_compile_definitions(test_card_authentication PRIVATE TC_ENABLE_TWIC_CCL=1)
     target_link_libraries(test_card_authentication PRIVATE OpenSSL::Crypto)

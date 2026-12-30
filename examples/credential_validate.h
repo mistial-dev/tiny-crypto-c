@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef EXAMPLE_CREDENTIAL_VALIDATE_H_
 #define EXAMPLE_CREDENTIAL_VALIDATE_H_
+#include "x509_revocation.h"
 #include "x509_workspace.h"
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/piv_key_proof.h>
@@ -34,6 +35,14 @@ typedef struct {
   size_t ccl_reads;
   /* RSA challenge encoding. Legacy EC keys use their curve's hash policy. */
   TC_PIV_rsa_padding rsa_padding;
+  /* Prepared CRLs covering every member of the slot 9E certificate path, and
+   * separate storage to check them. */
+  const TC_X509_crl_index* crls;
+  ExampleX509RevocationWorkspace* revocation;
+  /* With crls NULL, zero (the default) returns UNAVAILABLE before any card
+   * command. 1 authenticates without CRL revocation, which leaves the CCL as
+   * the only cancellation evidence. */
+  uint8_t allow_unchecked_revocation;
 } ExampleTWICRequest;
 
 /* Certificate checks finish before the key proof uses this storage. */
@@ -62,6 +71,19 @@ TC_TLV_result example_read_card_identity(TC_bytes encoded, TC_PIV_card_profile p
                                          const TC_TLV_limits* limits, ExampleX509Workspace* storage,
                                          size_t* work, ExampleCardIdentity* out);
 
+/* CRL revocation of every member of a built certificate path (RFC 5280 6.3).
+ * CRL signer paths come from trust under the evaluation time, parsing limits
+ * and signature provider of options. options and path are the values
+ * TC_X509_path_build used and returned. crls, path and options are disjoint
+ * from workspace and work, and the path array may share the workspace.
+ * AUTHENTICATED means every member is GOOD. A revoked member is CANCELLED and
+ * a member without evidence is UNAVAILABLE. */
+ExampleTWICResult example_twic_path_revocation(const TC_X509_search_report* path,
+                                               const TC_X509_store_source* trust,
+                                               const TC_X509_path_options* options,
+                                               const TC_X509_crl_index* crls, size_t* work,
+                                               ExampleX509RevocationWorkspace* workspace);
+
 /* TWIC Part 2 section 7.5 active-card authentication on the application
  * selected on link: TWIC on NEXGEN cards, PIV on Legacy cards. The NEXGEN RSA
  * proof needs TC_ENABLE_TWIC_NEXGEN_KEY_PROOF and a 127-byte random challenge.
@@ -69,7 +91,9 @@ TC_TLV_result example_read_card_identity(TC_bytes encoded, TC_PIV_card_profile p
  * transaction, trust source, certificate and acquired CCL snapshot throughout
  * the call. path supplies the evaluation time, policy and crypto provider. Its
  * purpose must be a registered PIV/TWIC card-authentication OID. Required
- * KU/EKU checks are added here. CCL freshness uses that same time, converted to
+ * KU/EKU checks are added here. The certificate path is checked against
+ * request->crls before any card command, unless the request allows unchecked
+ * revocation. CCL freshness uses that same time, converted to
  * Unix seconds. This workflow requires an evaluation time on or after
  * 1970-01-01 UTC. The application controls clock accuracy, maximum transaction
  * duration and access authorization. AUTHENTICATED applies to this evaluation

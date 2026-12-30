@@ -142,6 +142,7 @@ endif()
 file(COPY "${SOURCE_DIR}/tests/cmake/consumer/" DESTINATION "${BINARY_DIR}/consumer-source")
 file(COPY "${SOURCE_DIR}/examples/x509_client.c" "${SOURCE_DIR}/examples/x509_client.h"
   "${SOURCE_DIR}/examples/x509_workspace.h"
+  "${SOURCE_DIR}/examples/x509_revocation.c" "${SOURCE_DIR}/examples/x509_revocation.h"
   "${SOURCE_DIR}/examples/cms_reader.c" "${SOURCE_DIR}/examples/cms_reader.h"
   "${SOURCE_DIR}/examples/cms_validate.c" "${SOURCE_DIR}/examples/cms_validate.h"
   "${SOURCE_DIR}/examples/credential_object.c" "${SOURCE_DIR}/examples/credential_object.h"
