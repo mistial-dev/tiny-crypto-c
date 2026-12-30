@@ -215,6 +215,20 @@ typedef struct {
 TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_RSA_crt* crt,
                                        tc_rsa_private_view* view);
 
+/* tc_rsa_private_view_init with the CRT values key carries. UNSUPPORTED for a
+ * CRT key in a build without CRT private operations. */
+static inline TC_RSA_result tc_rsa_private_view_of_key(const TC_RSA_private_key* key,
+                                                       tc_rsa_private_view* view)
+{
+#if TC_RSA_CRT_PRIVATE_MASK
+  return tc_rsa_private_view_init(key, key->crt, view);
+#else
+  if (key->crt)
+    return TC_RSA_UNSUPPORTED;
+  return tc_rsa_private_view_init(key, NULL, view);
+#endif
+}
+
 /* One storage preflight per public entry:
  *
  *   1. begin records the workspace limbs and checks their alignment. An

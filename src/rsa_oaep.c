@@ -160,15 +160,8 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
   TC_RSA_result status = tc_rsa_storage_finish(&storage);
   if (status == TC_RSA_OK && !execution->random.fill)
     status = TC_RSA_ARGUMENT;
-  if (status == TC_RSA_OK) {
-#if TC_RSA_CRT_PRIVATE_MASK
-    status = tc_rsa_private_view_init(key, key->crt, &view);
-#else
-    if (key->crt)
-      return TC_RSA_UNSUPPORTED;
-    status = tc_rsa_private_view_init(key, NULL, &view);
-#endif
-  }
+  if (status == TC_RSA_OK)
+    status = tc_rsa_private_view_of_key(key, &view);
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->public_key.modulus.length;

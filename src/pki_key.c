@@ -162,17 +162,15 @@ TC_TLV_result tc_pki_rsa_key_algorithm(const TC_DER_algorithm* algorithm, TC_key
   TC_key_type type = TC_KEY_UNKNOWN;
   if (!algorithm || !out)
     return TC_TLV_ARGUMENT;
-  if (tc_pki_equal(algorithm->oid, tc_pki_rsa_encryption_oid())) {
+  if (tc_pki_equal(algorithm->oid, tc_pki_rsa_encryption_oid()))
     type = TC_KEY_RSA;
-    if (tc_der_null(algorithm->parameters) != TC_TLV_OK)
-      return TC_TLV_INVALID;
-  } else if (tc_pki_equal(algorithm->oid, tc_pki_rsa_pss_oid())) {
+  else if (tc_pki_equal(algorithm->oid, tc_pki_rsa_pss_oid()))
     type = TC_KEY_RSA_PSS;
-    if (algorithm->parameters.length) {
-      TC_TLV_result result = tc_x509_pss_parameters(algorithm->parameters);
-      if (result != TC_TLV_OK)
-        return result;
-    }
+  if (type != TC_KEY_UNKNOWN) {
+    const TC_TLV_result result =
+        tc_pki_rsa_key_parameters(type == TC_KEY_RSA_PSS, algorithm->parameters);
+    if (result != TC_TLV_OK)
+      return result;
   }
   *out = type;
   return TC_TLV_OK;

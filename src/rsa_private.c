@@ -781,15 +781,8 @@ static TC_RSA_result tc_rsa_sign_check(const tc_rsa_sign_call* call, tc_rsa_priv
     status = TC_RSA_ARGUMENT;
   if (status == TC_RSA_OK)
     status = tc_rsa_digest_length_check(call->hash, call->digest.length);
-  if (status == TC_RSA_OK) {
-#if TC_RSA_CRT_PRIVATE_MASK
-    status = tc_rsa_private_view_init(key, key->crt, view);
-#else
-    if (key->crt)
-      return TC_RSA_UNSUPPORTED;
-    status = tc_rsa_private_view_init(key, NULL, view);
-#endif
-  }
+  if (status == TC_RSA_OK)
+    status = tc_rsa_private_view_of_key(key, view);
   return status;
 }
 

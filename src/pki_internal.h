@@ -5,6 +5,7 @@
 #include <tiny_crypto/der.h>
 #include <tiny_crypto/x509.h>
 #include "internal.h"
+#include "der_internal.h"
 #include "tlv_internal.h"
 #include "x509_reader_internal.h"
 #include <string.h>
@@ -184,6 +185,16 @@ static inline int tc_pki_compare(TC_bytes a, TC_bytes b)
 }
 
 TC_TLV_result tc_x509_pss_parameters(TC_bytes encoded);
+
+/* AlgorithmIdentifier parameter rules of an RSA subject public key (RFC 4055
+ * sections 1.2 and 3.1). rsaEncryption takes NULL. RSASSA-PSS takes nothing or
+ * valid RSASSA-PSS-params. */
+static inline TC_TLV_result tc_pki_rsa_key_parameters(int pss, TC_bytes parameters)
+{
+  if (!pss)
+    return tc_der_null(parameters) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_INVALID;
+  return parameters.length ? tc_x509_pss_parameters(parameters) : TC_TLV_OK;
+}
 TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
 TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
 TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
