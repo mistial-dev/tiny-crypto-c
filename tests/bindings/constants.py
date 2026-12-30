@@ -95,10 +95,21 @@ def fixed_macros(definitions, values):
             arguments = set(re.findall(r"\w+", params))
             if expr and identifiers <= stable | arguments:
                 stable.add(name)
-                if not params:
+                if not params and not top_level_comma(expr):
                     fixed.add(name)
         if len(stable) == before:
             return fixed
+
+
+def top_level_comma(expr):
+    """A list such as the validation capacity presets has no single value."""
+    depth = 0
+    for character in expr:
+        depth += character in "([{"
+        depth -= character in ")]}"
+        if character == "," and depth == 0:
+            return True
+    return False
 
 
 def native():
@@ -111,7 +122,8 @@ def native():
     for name in PROFILE_ENUMS:
         del values[name]
     fixed = fixed_macros(definitions, values)
-    objects = {name for name, variants in definitions.items() if any(not args for args, _ in variants)}
+    objects = {name for name, variants in definitions.items()
+               if any(not args and not top_level_comma(expr) for args, expr in variants)}
     for name in sorted(fixed):
         source += f"#ifdef {name}\nenum {{ TC_PROBE_{name} = {name} }};\n#endif\n"
     result = enums(generate.translation_unit("clang", source, definitions=flags))

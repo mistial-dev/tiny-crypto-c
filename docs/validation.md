@@ -50,8 +50,8 @@ TC_result prepare_validation(TC_buffer arena,
 ```
 
 `TC_validation_workspace_size` returns the required bytes and `TC_validation_workspace_alignment`
-the alignment. An array of `TC_validation_storage` is suitably aligned for static storage. Size it at
-compile time with `TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MINI_CAPACITY)`, or with
+the alignment. An array of `TC_validation_storage` is suitably aligned for static storage. Size it
+at compile time with `TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MINI_CAPACITY)`, or with
 `TC_VALIDATION_ARENA_BYTES` and your own counts. Rust offers `validation::Profile::storage_len` for
 a static `Storage` array. To place each array yourself, fill the `TC_validation_workspace` fields
 directly.
