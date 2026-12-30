@@ -359,6 +359,85 @@ TC_TEST(indexed_scopes_undetermined_issuer)
   return MUNIT_OK;
 }
 
+/* An exact-only value may equal a name whose text is prepared, so either record
+ * order must reach the comparison and fail closed. */
+TC_TEST(indexed_scopes_mixed_strings)
+{
+  const uint8_t utf8[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  const uint8_t teletex[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x14, 1, 'A'};
+  const uint8_t distribution[] = {1, 2};
+  for (unsigned reversed = 0; reversed < 2; ++reversed) {
+    TC_X509_crl_record records[2] = {0};
+    TC_X509_revocation_scope slots[2] = {0};
+    TC_TLV_frame frames[16];
+    uint32_t left[16], right[16];
+    uint8_t used[2];
+    const TC_X509_name_workspace names = {left, right, 16, used, 2};
+    const TC_TLV_limits limits = {128, 128, 16, 16};
+    size_t work = 1000;
+    const tc_pki_tree_workspace tree = {frames, 16, &work};
+    const TC_X509_crl_index index = {records, 2, 0};
+    records[reversed].crl.issuer = (TC_bytes){utf8, sizeof utf8};
+    records[!reversed].crl.issuer = (TC_bytes){teletex, sizeof teletex};
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                     TC_TLV_UNSUPPORTED);
+    /* Different distribution points already separate these scopes. */
+    records[0].extensions.present = TC_X509_CRL_EXT_DISTRIBUTION;
+    records[0].extensions.distribution_encoded = (TC_bytes){distribution, sizeof distribution};
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    munit_assert_size(slots[1].representative, ==, 1);
+  }
+  return MUNIT_OK;
+}
+
+/* Indexing runs before any CRL signature check. An issuer that cannot be
+ * prepared must leave records it can never match unaffected. */
+TC_TEST(indexed_scopes_unprepared_issuer)
+{
+  const uint8_t plain[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  /* U+1F600 is unassigned in the Unicode 3.2 tables of RFC 4518. */
+  const uint8_t prohibited[] = {0x30, 15, 0x31, 13, 0x30, 11,   6,    3,   0x55,
+                                4,    3,  0x0c, 4,  0xf0, 0x9f, 0x98, 0x80};
+  const uint8_t too_long[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                              4,    3,  0x0c, 5,  'l',  'o', 'n', 'g', 'x'};
+  const uint8_t distribution[] = {1, 2};
+  const TC_bytes unprepared[] = {{prohibited, sizeof prohibited}, {too_long, sizeof too_long}};
+  const TC_TLV_result compared[] = {TC_TLV_INVALID, TC_TLV_LIMIT};
+  for (size_t i = 0; i < sizeof unprepared / sizeof *unprepared; ++i) {
+    TC_X509_crl_record records[3] = {0};
+    TC_X509_revocation_scope slots[3] = {0};
+    TC_TLV_frame frames[16];
+    uint32_t left[4], right[4];
+    uint8_t used[2];
+    const TC_X509_name_workspace names = {left, right, 4, used, 2};
+    const TC_TLV_limits limits = {128, 128, 16, 16};
+    size_t work = 1000;
+    const tc_pki_tree_workspace tree = {frames, 16, &work};
+    TC_X509_crl_index index = {records, 1, 0};
+    records[0].crl.issuer = unprepared[i];
+    records[1].crl.issuer = (TC_bytes){plain, sizeof plain};
+    records[1].extensions.present = TC_X509_CRL_EXT_DISTRIBUTION;
+    records[1].extensions.distribution_encoded = (TC_bytes){distribution, sizeof distribution};
+    records[2] = records[1];
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 1), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    index.count = 3;
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 3), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    munit_assert_size(slots[1].representative, ==, 1);
+    munit_assert_size(slots[2].representative, ==, 1);
+    /* Within one distribution scope the names must be compared. */
+    records[0].extensions = records[1].extensions;
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 3), ==,
+                     compared[i]);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(dependency_status)
 {
   static const uint8_t encoded[] = {1, 2};
@@ -1770,6 +1849,10 @@ int main(int argc, char** argv)
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes_without_idp", indexed_scopes_without_idp, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_mixed_strings", indexed_scopes_mixed_strings, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_unprepared_issuer", indexed_scopes_unprepared_issuer, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes_undetermined_issuer", indexed_scopes_undetermined_issuer, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},

@@ -452,6 +452,32 @@ TC_TLV_result tc_x509_crl_certificate_extension(void* context, const TC_X509_ext
   }
 }
 
+/* Find the scope of records[at] among the representatives linked from cursor. */
+static TC_TLV_result crl_scope_match(const TC_X509_crl_index* index, size_t at, size_t cursor,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     const TC_X509_name_workspace* names,
+                                     TC_X509_revocation_scope* slots)
+{
+  const TC_X509_crl_record* record = &index->records[at];
+  for (; cursor != SIZE_MAX && slots[at].representative == SIZE_MAX; cursor = slots[cursor].next) {
+    const TC_X509_crl_record* previous = &index->records[cursor];
+    int same;
+    if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    const TC_TLV_result result =
+        tc_x509_crl_scope_equal(&record->crl, &record->extensions, &previous->crl,
+                                &previous->extensions, limits, tree, names, &same);
+    if (result != TC_TLV_OK)
+      return result;
+    if (same)
+      slots[at].representative = cursor;
+  }
+  return TC_TLV_OK;
+}
+
+/* Representatives are chained by hash bucket. An issuer without a hash could
+ * match any bucket, so its representative goes on the unhashed chain, which
+ * every record searches. A record without a hash searches every bucket. */
 TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree,
                                        const TC_X509_name_workspace* names,
@@ -466,6 +492,7 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
     return TC_TLV_LIMIT;
   for (size_t i = 0; i < index->count; ++i)
     slots[i].head = SIZE_MAX;
+  size_t unhashed = SIZE_MAX;
   for (size_t i = 0; i < index->count; ++i) {
     const TC_X509_crl_record* record = &index->records[i];
     slots[i].representative = SIZE_MAX;
@@ -478,34 +505,32 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
     if (tc_pki_work_charge(tree->work, distribution.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     uint32_t issuer_hash = 0;
-    TC_TLV_result hash_result =
+    const TC_TLV_result hashed =
         tc_x509_name_hash(record->crl.issuer, limits, names, tree, &issuer_hash);
-    if (hash_result != TC_TLV_OK)
-      return hash_result;
-    uint32_t hash = tc_x509_crl_bytes_hash(distribution);
-    hash =
-        (hash ^ !!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION)) * UINT32_C(16777619);
-    hash = (hash ^ issuer_hash) * UINT32_C(16777619);
-    const size_t bucket = (size_t)hash % index->count;
-    for (size_t cursor = slots[bucket].head; cursor != SIZE_MAX; cursor = slots[cursor].next) {
-      const TC_X509_crl_record* previous = &index->records[cursor];
-      int same;
-      if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+    if (hashed == TC_TLV_ARGUMENT)
+      return hashed;
+    size_t* chain = &unhashed;
+    TC_TLV_result result = crl_scope_match(index, i, unhashed, limits, tree, names, slots);
+    if (hashed == TC_TLV_OK) {
+      uint32_t hash = tc_x509_crl_bytes_hash(distribution);
+      hash = (hash ^ !!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION)) *
+             UINT32_C(16777619);
+      hash = (hash ^ issuer_hash) * UINT32_C(16777619);
+      chain = &slots[(size_t)hash % index->count].head;
+      if (result == TC_TLV_OK)
+        result = crl_scope_match(index, i, *chain, limits, tree, names, slots);
+    } else {
+      if (tc_pki_work_charge(tree->work, index->count) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      TC_TLV_result result =
-          tc_x509_crl_scope_equal(&record->crl, &record->extensions, &previous->crl,
-                                  &previous->extensions, limits, tree, names, &same);
-      if (result != TC_TLV_OK)
-        return result;
-      if (same) {
-        slots[i].representative = cursor;
-        break;
-      }
+      for (size_t bucket = 0; bucket < index->count && result == TC_TLV_OK; ++bucket)
+        result = crl_scope_match(index, i, slots[bucket].head, limits, tree, names, slots);
     }
+    if (result != TC_TLV_OK)
+      return result;
     if (slots[i].representative == SIZE_MAX) {
       slots[i].representative = i;
-      slots[i].next = slots[bucket].head;
-      slots[bucket].head = i;
+      slots[i].next = *chain;
+      *chain = i;
     }
   }
   return TC_TLV_OK;

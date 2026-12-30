@@ -715,13 +715,11 @@ TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
                        &prepared_length, tree->work, limits, tree, &exact);
       if (result != TC_TLV_OK)
         return result;
-      /* Attributes that fall back to exact/undetermined comparison hash only
-       * their OID so distinct encodings still collide for TC_TLV_UNSUPPORTED. */
-      if (!exact) {
-        for (size_t i = 0; i < prepared_length; ++i)
-          attr_hash = name_hash_u32(attr_hash, workspace->left[i]);
-        attr_hash = name_hash_u32(attr_hash, (uint32_t)prepared_length);
-      }
+      if (exact)
+        return TC_TLV_UNSUPPORTED;
+      for (size_t i = 0; i < prepared_length; ++i)
+        attr_hash = name_hash_u32(attr_hash, workspace->left[i]);
+      attr_hash = name_hash_u32(attr_hash, (uint32_t)prepared_length);
       rdn_hash += name_hash_mix(attr_hash);
       ++count;
     }

@@ -10,10 +10,11 @@ TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
 TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched);
-/* Order-independent semantic hash matching tc_x509_name_equal().
- * Equal names always produce the same hash. Attributes whose comparison falls
- * back to exact/undetermined hash only their OID so distinct encodings still
- * collide for fail-closed TC_TLV_UNSUPPORTED checks. */
+/* Hash of the prepared name, independent of attribute order within an RDN.
+ * When two names both hash with OK, different hashes prove that
+ * tc_x509_name_equal() reports a mismatch. UNSUPPORTED marks a name with a
+ * value that is only comparable by exact encoding. Such a name, or one that
+ * fails with another status, has no hash and needs a full comparison. */
 TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
                                 const TC_X509_name_workspace* workspace,
                                 const tc_pki_tree_workspace* tree, uint32_t* out);
