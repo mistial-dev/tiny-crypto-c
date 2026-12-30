@@ -10,9 +10,8 @@
 #error "This entropy adapter requires RP2350"
 #endif
 
-#define TC_RP2350_TRNG_FAULTS                                                                    \
-  (TRNG_RNG_ISR_VN_ERR_BITS | TRNG_RNG_ISR_CRNGT_ERR_BITS |                                   \
-   TRNG_RNG_ISR_AUTOCORR_ERR_BITS)
+#define TC_RP2350_TRNG_FAULTS                                                                      \
+  (TRNG_RNG_ISR_VN_ERR_BITS | TRNG_RNG_ISR_CRNGT_ERR_BITS | TRNG_RNG_ISR_AUTOCORR_ERR_BITS)
 
 static TC_status trng_fill(void* user, uint8_t* output, size_t length)
 {

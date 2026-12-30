@@ -11,7 +11,7 @@ repos:
       - id: clang-format
         stages: [pre-commit]
         types: [file]
-        files: &source_files '^(src|ffi|tests|examples|benchmarks|ports/esp-idf)/.*\.(c|cc|cpp|cxx|h|hh|hpp|hxx|ino)$'
+        files: &source_files '^(src|ffi|tests|examples|benchmarks|ports)/.*\.(c|cc|cpp|cxx|h|hh|hpp|hxx|ino)$'
       - id: clang-format
         alias: clang-format-check
         name: Check clang-format

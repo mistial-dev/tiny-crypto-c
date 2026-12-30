@@ -3,11 +3,11 @@
  * nRF52840 CryptoCell adapter using the Nordic nrf_crypto SDK. */
 #include "cc310.h"
 #include <tiny_crypto/crypto_hal.h>
-#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK ||                     \
+#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK ||                    \
                       TC_AES_HARDWARE_CBC_ENCRYPT || TC_AES_HARDWARE_CBC_MAC)
 #include <nrf_crypto_aes.h>
 #endif
-#if (TC_ENABLE_SHA256 && TC_SHA256_HARDWARE_DIGEST) || \
+#if (TC_ENABLE_SHA256 && TC_SHA256_HARDWARE_DIGEST) ||                                             \
     (TC_ENABLE_SHA512 && TC_SHA512_HARDWARE_DIGEST)
 #include <nrf_crypto_hash.h>
 #endif
@@ -67,11 +67,16 @@ static void cc310_ec_release(void)
 static const nrf_crypto_ecc_curve_info_t* cc310_curve(TC_EC_curve curve)
 {
   switch (curve) {
-  case TC_EC_P192: return &g_nrf_crypto_ecc_secp192r1_curve_info;
-  case TC_EC_P256: return &g_nrf_crypto_ecc_secp256r1_curve_info;
-  case TC_EC_P384: return &g_nrf_crypto_ecc_secp384r1_curve_info;
-  case TC_EC_P521: return &g_nrf_crypto_ecc_secp521r1_curve_info;
-  default: return NULL;
+  case TC_EC_P192:
+    return &g_nrf_crypto_ecc_secp192r1_curve_info;
+  case TC_EC_P256:
+    return &g_nrf_crypto_ecc_secp256r1_curve_info;
+  case TC_EC_P384:
+    return &g_nrf_crypto_ecc_secp384r1_curve_info;
+  case TC_EC_P521:
+    return &g_nrf_crypto_ecc_secp521r1_curve_info;
+  default:
+    return NULL;
   }
 }
 
@@ -87,35 +92,34 @@ static TC_status cc310_ec_error(ret_code_t result)
 #endif
 
 #if TC_EC_HARDWARE_ECDH
-TC_status TC_crypto_hal_ecdh(TC_EC_curve curve, TC_bytes private_key,
-                             TC_bytes peer_public_key, uint8_t* secret)
+TC_status TC_crypto_hal_ecdh(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_public_key,
+                             uint8_t* secret)
 {
   const nrf_crypto_ecc_curve_info_t* info = cc310_curve(curve);
   size_t result_size = private_key.length;
   ret_code_t result;
   TC_status status = TC_ERROR;
   if (!info || private_key.length != info->raw_private_key_size ||
-      peer_public_key.length != 1u + info->raw_public_key_size ||
-      peer_public_key.data[0] != 4)
+      peer_public_key.length != 1u + info->raw_public_key_size || peer_public_key.data[0] != 4)
     return TC_RESULT_UNSUPPORTED;
   if (!cc310_ec_claim())
     return TC_RESULT_UNSUPPORTED;
   memcpy(ec_scratch.private_ram, private_key.data, private_key.length);
   memcpy(ec_scratch.public_ram, peer_public_key.data + 1, peer_public_key.length - 1);
   result = nrf_crypto_ecc_private_key_from_raw(info, &ec_scratch.private_object,
-                                                ec_scratch.private_ram, private_key.length);
+                                               ec_scratch.private_ram, private_key.length);
   if (result != NRF_SUCCESS) {
     status = cc310_ec_error(result);
     goto cleanup;
   }
   result = nrf_crypto_ecc_public_key_from_raw(info, &ec_scratch.public_object,
-                                               ec_scratch.public_ram, peer_public_key.length - 1);
+                                              ec_scratch.public_ram, peer_public_key.length - 1);
   if (result != NRF_SUCCESS) {
     status = cc310_ec_error(result);
     goto free_private;
   }
   result = nrf_crypto_ecdh_compute(&ec_scratch.context.ecdh, &ec_scratch.private_object,
-                                    &ec_scratch.public_object, ec_scratch.result_ram, &result_size);
+                                   &ec_scratch.public_object, ec_scratch.result_ram, &result_size);
   if (result == NRF_SUCCESS && result_size == private_key.length) {
     status = TC_OK;
   } else {
@@ -135,17 +139,15 @@ cleanup:
 #endif
 
 #if TC_EC_HARDWARE_ECDSA_VERIFY
-TC_status TC_crypto_hal_ecdsa_verify(TC_EC_curve curve, TC_bytes public_key,
-                                     TC_bytes digest, TC_bytes signature)
+TC_status TC_crypto_hal_ecdsa_verify(TC_EC_curve curve, TC_bytes public_key, TC_bytes digest,
+                                     TC_bytes signature)
 {
   const nrf_crypto_ecc_curve_info_t* info = cc310_curve(curve);
   ret_code_t result;
   TC_status status = TC_ERROR;
-  if (!info || public_key.length != 1u + info->raw_public_key_size ||
-      public_key.data[0] != 4 ||
+  if (!info || public_key.length != 1u + info->raw_public_key_size || public_key.data[0] != 4 ||
       signature.length != 2u * info->raw_private_key_size ||
-      digest.length != info->raw_private_key_size ||
-      (digest.length != 32 && digest.length != 48))
+      digest.length != info->raw_private_key_size || (digest.length != 32 && digest.length != 48))
     return TC_RESULT_UNSUPPORTED;
   if (!cc310_ec_claim())
     return TC_RESULT_UNSUPPORTED;
@@ -153,14 +155,14 @@ TC_status TC_crypto_hal_ecdsa_verify(TC_EC_curve curve, TC_bytes public_key,
   memcpy(ec_scratch.digest_ram, digest.data, digest.length);
   memcpy(ec_scratch.signature_ram, signature.data, signature.length);
   result = nrf_crypto_ecc_public_key_from_raw(info, &ec_scratch.public_object,
-                                               ec_scratch.public_ram, public_key.length - 1);
+                                              ec_scratch.public_ram, public_key.length - 1);
   if (result != NRF_SUCCESS) {
     status = cc310_ec_error(result);
     goto cleanup;
   }
   result = nrf_crypto_ecdsa_verify(&ec_scratch.context.verify, &ec_scratch.public_object,
-                                    ec_scratch.digest_ram, digest.length,
-                                    ec_scratch.signature_ram, signature.length);
+                                   ec_scratch.digest_ram, digest.length, ec_scratch.signature_ram,
+                                   signature.length);
   status = result == NRF_SUCCESS ? TC_OK : cc310_ec_error(result);
   if (nrf_crypto_ecc_public_key_free(&ec_scratch.public_object) != NRF_SUCCESS)
     status = TC_ERROR;
@@ -170,8 +172,8 @@ cleanup:
 }
 #endif
 
-#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_CBC_ENCRYPT ||                       \
-                      TC_AES_HARDWARE_CBC_MAC)
+#if TC_ENABLE_AES &&                                                                               \
+    (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_CBC_ENCRYPT || TC_AES_HARDWARE_CBC_MAC)
 #if TC_AES_HARDWARE_CBC_ENCRYPT || TC_AES_HARDWARE_CBC_MAC
 static TC_status cc310_cbc(const uint8_t* key, size_t key_bytes, uint8_t iv[16],
                            const uint8_t* input, uint8_t* output, size_t length)
@@ -187,8 +189,7 @@ static TC_status cc310_cbc(const uint8_t* key, size_t key_bytes, uint8_t iv[16],
     return TC_OK;
   memcpy(key_ram, key, 16);
   memcpy(iv_ram, iv, 16);
-  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_cbc_128_info,
-                               NRF_CRYPTO_ENCRYPT);
+  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_cbc_128_info, NRF_CRYPTO_ENCRYPT);
   if (result != NRF_SUCCESS)
     goto cleanup;
   result = nrf_crypto_aes_key_set(&context, key_ram);
@@ -226,8 +227,7 @@ cleanup:
 #endif
 
 #if TC_AES_HARDWARE_BLOCK
-TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes,
-                                          uint8_t block[16])
+TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes, uint8_t block[16])
 {
   nrf_crypto_aes_context_t context;
   uint8_t key_ram[16], input_ram[16], output_ram[16];
@@ -237,8 +237,7 @@ TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes,
     return TC_RESULT_UNSUPPORTED;
   memcpy(key_ram, key, 16);
   memcpy(input_ram, block, 16);
-  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_ecb_128_info,
-                               NRF_CRYPTO_ENCRYPT);
+  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_ecb_128_info, NRF_CRYPTO_ENCRYPT);
   if (result != NRF_SUCCESS)
     goto cleanup;
   result = nrf_crypto_aes_key_set(&context, key_ram);
@@ -260,17 +259,16 @@ cleanup:
 #endif
 
 #if TC_AES_HARDWARE_CBC_ENCRYPT
-TC_status TC_crypto_hal_aes_cbc_encrypt(const uint8_t* key, size_t key_bytes,
-                                        uint8_t iv[16], uint8_t* blocks, size_t length)
+TC_status TC_crypto_hal_aes_cbc_encrypt(const uint8_t* key, size_t key_bytes, uint8_t iv[16],
+                                        uint8_t* blocks, size_t length)
 {
   return cc310_cbc(key, key_bytes, iv, blocks, blocks, length);
 }
 #endif
 
 #if TC_AES_HARDWARE_CBC_MAC
-TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes,
-                                           uint8_t mac[16], const uint8_t* blocks,
-                                           size_t length)
+TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes, uint8_t mac[16],
+                                           const uint8_t* blocks, size_t length)
 {
   uint8_t iv[16];
   TC_status status;
@@ -290,9 +288,9 @@ TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes,
 #endif
 
 #if TC_AES_HARDWARE_CCM
-static TC_status cc310_ccm(TC_bytes key, TC_bytes nonce, TC_bytes aad,
-                           TC_bytes input, uint8_t* output, uint8_t* tag,
-                           size_t tag_length, nrf_crypto_operation_t operation)
+static TC_status cc310_ccm(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes input,
+                           uint8_t* output, uint8_t* tag, size_t tag_length,
+                           nrf_crypto_operation_t operation)
 {
   nrf_crypto_aead_context_t context;
   uint8_t key_ram[16], nonce_ram[13], aad_ram[TC_CC310_CHUNK], tag_ram[16];
@@ -300,11 +298,10 @@ static TC_status cc310_ccm(TC_bytes key, TC_bytes nonce, TC_bytes aad,
   uint8_t* hardware_output = operation == NRF_CRYPTO_DECRYPT ? authenticated_plaintext : output;
   ret_code_t result;
   TC_status status = TC_ERROR;
-  if (key.length != 16 || !input.length || input.length > 65535 ||
-      aad.length > sizeof aad_ram || input.data == output ||
+  if (key.length != 16 || !input.length || input.length > 65535 || aad.length > sizeof aad_ram ||
+      input.data == output ||
       (operation == NRF_CRYPTO_DECRYPT && input.length > sizeof authenticated_plaintext) ||
-      !nrfx_is_in_ram(input.data) ||
-      !nrfx_is_in_ram(input.data + input.length - 1) ||
+      !nrfx_is_in_ram(input.data) || !nrfx_is_in_ram(input.data + input.length - 1) ||
       !nrfx_is_in_ram(output) || !nrfx_is_in_ram(output + input.length - 1))
     return TC_RESULT_UNSUPPORTED;
   memcpy(key_ram, key.data, 16);
@@ -317,9 +314,9 @@ static TC_status cc310_ccm(TC_bytes key, TC_bytes nonce, TC_bytes aad,
   result = nrf_crypto_aead_init(&context, &g_nrf_crypto_aes_ccm_128_info, key_ram);
   if (result != NRF_SUCCESS)
     goto cleanup;
-  result = nrf_crypto_aead_crypt(&context, operation, nonce_ram, (uint8_t)nonce.length,
-                                 aad_ram, aad.length, (uint8_t*)input.data,
-                                 input.length, hardware_output, tag_ram, (uint8_t)tag_length);
+  result = nrf_crypto_aead_crypt(&context, operation, nonce_ram, (uint8_t)nonce.length, aad_ram,
+                                 aad.length, (uint8_t*)input.data, input.length, hardware_output,
+                                 tag_ram, (uint8_t)tag_length);
   if (nrf_crypto_aead_uninit(&context) != NRF_SUCCESS)
     result = NRF_ERROR_CRYPTO_INTERNAL;
   if (result == NRF_SUCCESS) {
@@ -341,26 +338,23 @@ cleanup:
   return status;
 }
 
-TC_status TC_crypto_hal_aes_ccm_seal(TC_bytes key, TC_bytes nonce, TC_bytes aad,
-                                     TC_bytes plaintext, TC_buffer ciphertext,
-                                     TC_buffer tag)
+TC_status TC_crypto_hal_aes_ccm_seal(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
+                                     TC_buffer ciphertext, TC_buffer tag)
 {
-  return cc310_ccm(key, nonce, aad, plaintext, ciphertext.data, tag.data,
-                   tag.capacity, NRF_CRYPTO_ENCRYPT);
+  return cc310_ccm(key, nonce, aad, plaintext, ciphertext.data, tag.data, tag.capacity,
+                   NRF_CRYPTO_ENCRYPT);
 }
 
 TC_status TC_crypto_hal_aes_ccm_open(TC_bytes key, TC_bytes nonce, TC_bytes aad,
-                                     TC_bytes ciphertext, TC_bytes tag,
-                                     TC_buffer plaintext)
+                                     TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext)
 {
-  return cc310_ccm(key, nonce, aad, ciphertext, plaintext.data, (uint8_t*)tag.data,
-                   tag.length, NRF_CRYPTO_DECRYPT);
+  return cc310_ccm(key, nonce, aad, ciphertext, plaintext.data, (uint8_t*)tag.data, tag.length,
+                   NRF_CRYPTO_DECRYPT);
 }
 #endif
 
 #if TC_ENABLE_AES && TC_AES_HARDWARE_DECRYPT_BLOCK
-TC_status TC_crypto_hal_aes_decrypt_block(const uint8_t* key, size_t key_bytes,
-                                          uint8_t block[16])
+TC_status TC_crypto_hal_aes_decrypt_block(const uint8_t* key, size_t key_bytes, uint8_t block[16])
 {
   nrf_crypto_aes_context_t context;
   uint8_t key_ram[16], input_ram[16], output_ram[16];
@@ -370,8 +364,7 @@ TC_status TC_crypto_hal_aes_decrypt_block(const uint8_t* key, size_t key_bytes,
     return TC_RESULT_UNSUPPORTED;
   memcpy(key_ram, key, 16);
   memcpy(input_ram, block, 16);
-  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_ecb_128_info,
-                               NRF_CRYPTO_DECRYPT);
+  result = nrf_crypto_aes_init(&context, &g_nrf_crypto_aes_ecb_128_info, NRF_CRYPTO_DECRYPT);
   if (result != NRF_SUCCESS)
     goto cleanup;
   result = nrf_crypto_aes_key_set(&context, key_ram);
@@ -393,9 +386,8 @@ cleanup:
 #endif
 
 #if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
-static TC_status cc310_hmac(const nrf_crypto_hmac_info_t* info, TC_bytes key,
-                            TC_bytes message, uint8_t* tag, size_t digest_length,
-                            size_t max_key_length)
+static TC_status cc310_hmac(const nrf_crypto_hmac_info_t* info, TC_bytes key, TC_bytes message,
+                            uint8_t* tag, size_t digest_length, size_t max_key_length)
 {
   nrf_crypto_hmac_context_t context;
   uint8_t key_ram[128], input_ram[TC_CC310_CHUNK], result[64];
@@ -442,10 +434,10 @@ TC_status TC_crypto_hal_hmac_sha512(TC_bytes key, TC_bytes message, uint8_t tag[
 }
 #endif
 
-#if (TC_ENABLE_SHA256 && TC_SHA256_HARDWARE_DIGEST) || \
+#if (TC_ENABLE_SHA256 && TC_SHA256_HARDWARE_DIGEST) ||                                             \
     (TC_ENABLE_SHA512 && TC_SHA512_HARDWARE_DIGEST)
-static TC_status cc310_hash(const nrf_crypto_hash_info_t* info, TC_bytes data,
-                            uint8_t* digest, size_t digest_length)
+static TC_status cc310_hash(const nrf_crypto_hash_info_t* info, TC_bytes data, uint8_t* digest,
+                            size_t digest_length)
 {
   nrf_crypto_hash_context_t context;
   uint8_t input_ram[TC_CC310_CHUNK], result[64];

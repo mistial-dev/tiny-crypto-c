@@ -3,22 +3,21 @@
  * Opt-in AES1 adapter for firmware whose furi_hal_crypto_load_key/unload_key
  * pair owns the same AES1 mutex used by every firmware crypto operation. */
 #include <tiny_crypto/crypto_hal.h>
-#if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_CBC_ENCRYPT ||                       \
-                      TC_AES_HARDWARE_CBC_MAC)
+#if TC_ENABLE_AES &&                                                                               \
+    (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_CBC_ENCRYPT || TC_AES_HARDWARE_CBC_MAC)
 #include <furi_hal_crypto.h>
 #include <furi_hal_cortex.h>
 #include <stm32wbxx.h>
 #include <string.h>
 
-#if !defined(TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED) ||                                    \
-    TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED != 1
+#if !defined(TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED) || TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED != 1
 #error "Confirm the firmware AES1 mutex bridge before building this adapter"
 #endif
 
 static uint32_t load_be32(const uint8_t* bytes)
 {
-  return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
-         ((uint32_t)bytes[2] << 8) | bytes[3];
+  return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) |
+         bytes[3];
 }
 
 static void clear_registers(void)
@@ -30,8 +29,7 @@ static void clear_registers(void)
 }
 
 #if TC_AES_HARDWARE_BLOCK
-TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes,
-                                          uint8_t block[16])
+TC_status TC_crypto_hal_aes_encrypt_block(const uint8_t* key, size_t key_bytes, uint8_t block[16])
 {
   uint32_t dummy_key[8] = {0};
   uint32_t dummy_iv[4] = {0};
@@ -75,8 +73,8 @@ cleanup:
 #endif
 
 #if TC_AES_HARDWARE_CBC_ENCRYPT
-TC_status TC_crypto_hal_aes_cbc_encrypt(const uint8_t* key, size_t key_bytes,
-                                        uint8_t iv[16], uint8_t* blocks, size_t length)
+TC_status TC_crypto_hal_aes_cbc_encrypt(const uint8_t* key, size_t key_bytes, uint8_t iv[16],
+                                        uint8_t* blocks, size_t length)
 {
   uint32_t dummy_key[8] = {0};
   uint32_t dummy_iv[4] = {0};
@@ -129,9 +127,8 @@ cleanup:
 #endif
 
 #if TC_AES_HARDWARE_CBC_MAC
-TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes,
-                                           uint8_t mac[16], const uint8_t* blocks,
-                                           size_t length)
+TC_status TC_crypto_hal_aes_cbc_mac_update(const uint8_t* key, size_t key_bytes, uint8_t mac[16],
+                                           const uint8_t* blocks, size_t length)
 {
   uint32_t dummy_key[8] = {0};
   uint32_t dummy_iv[4] = {0};
