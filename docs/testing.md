@@ -367,7 +367,12 @@ Before each public call a test makes, the wrapper repeats the call once per poin
 that argument NULL, and once per span argument with NULL data and the caller's nonzero length. The
 other arguments keep the test's real values, so the call gets past the library's argument checks.
 AddressSanitizer or UndefinedBehaviorSanitizer then reports any unguarded dereference. A NULL call
-that returns `TC_RESULT_OK` aborts the test with the function and parameter name.
+that returns `TC_RESULT_OK` aborts the test with the function and parameter name. Span members of
+nested structures get their own cases.
+
+With `TINY_CRYPTO_BUILD_FFI=ON`, `test_null_guard_ffi_probe` calls every host ABI export once per
+pointer argument with that argument NULL. The other arguments are zeroed buffers and unit counts.
+The probe prints each case before the call, so a sanitizer report follows the case that caused it.
 
 - A pointer followed by an integer count becomes NULL only when the count is nonzero.
 - `void*` callback contexts named `context` or `user` pass through unchanged.
