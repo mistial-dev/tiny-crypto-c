@@ -17,7 +17,14 @@ static TC_TLV_result lds_number(TC_TLV_reader* reader, const tc_pki_tree_workspa
 {
   TC_TLV_element field;
   TC_TLV_result result = tc_pki_tree_field(reader, 2, tree, &field);
-  return result == TC_TLV_OK ? tc_der_uint32_contents(field.value, number) : result;
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_der_uint32_contents(field.value, number);
+  if (result != TC_TLV_LIMIT)
+    return result;
+  /* A value past 32 bits is out of range, which the callers report. */
+  *number = UINT32_MAX;
+  return TC_TLV_OK;
 }
 
 static TC_TLV_result lds_version_string(TC_TLV_reader* reader, const tc_pki_tree_workspace* tree,

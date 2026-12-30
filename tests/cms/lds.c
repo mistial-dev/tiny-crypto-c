@@ -175,6 +175,12 @@ TC_TEST(parsing)
                    ==, TC_TLV_ARGUMENT);
   munit_assert_size(work, ==, WORK);
   munit_assert_memory_equal(length, alias.bytes, encoded);
+  /* A version past 32 bits is an unsupported version, not a resource limit. */
+  static const uint8_t huge_version[] = {0x30, 7, 2, 5, 1, 0, 0, 0, 0};
+  size_t huge_work = WORK;
+  munit_assert_int(TC_LDS_read((TC_bytes){huge_version, sizeof huge_version}, &limits,
+                               (TC_TLV_frames){frames, FRAMES}, &huge_work, &object),
+                   ==, TC_TLV_UNSUPPORTED);
   return MUNIT_OK;
 }
 
