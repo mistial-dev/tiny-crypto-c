@@ -363,7 +363,18 @@ pub struct ConfirmedHost<'keys, 'receipt> {
 }
 
 #[cfg(tc_capability = "scp11-host-core")]
-impl ConfirmedHost<'_, '_> {
+impl<'receipt> ConfirmedHost<'_, 'receipt> {
+    /// S-DEK for sensitive data such as PUT KEY. Copy it before activation,
+    /// which wipes the handshake keys.
+    pub fn data_encryption_key(&self) -> &[u8] {
+        self.keys.data_encryption_key()
+    }
+
+    /// The receipt that authenticated this exchange.
+    pub const fn receipt(&self) -> &'receipt [u8] {
+        self.receipt
+    }
+
     /// Start secure messaging. The handshake keys are cleared on return.
     pub fn activate<'storage>(
         self,
@@ -376,6 +387,39 @@ impl ConfirmedHost<'_, '_> {
             sys::TC_SCP_role_TC_SCP_ROLE_HOST,
             &self.settings.native(&[], &[]),
             self.receipt,
+            NativePolicy::NONE,
+        )?))
+    }
+}
+
+#[cfg(tc_capability = "scp11-host-core")]
+impl SessionKeys<'_> {
+    /// Start host secure messaging with keys from [KeyAgreement::derive].
+    ///
+    /// The caller has verified `receipt`, for example with
+    /// [ReceiptInput], against the authorized card key. It seeds the command
+    /// MAC chain. The keys are wiped on return.
+    pub fn activate_host<'storage>(
+        self,
+        words: &'storage mut [u64],
+        mode: Mode,
+        variant: Variant,
+        usage: KeyUsage,
+        receipt: &[u8; 16],
+    ) -> Result<ActiveHost<'storage>, Error> {
+        let width = KeyWidth::from_bytes(self.encryption_key().len()).ok_or(Error::Unsupported)?;
+        let settings = HostSettings {
+            variant,
+            width,
+            usage,
+            version: 0,
+        };
+        Ok(ActiveHost(self.activate(
+            words,
+            mode,
+            sys::TC_SCP_role_TC_SCP_ROLE_HOST,
+            &settings.native(&[], &[]),
+            receipt,
             NativePolicy::NONE,
         )?))
     }

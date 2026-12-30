@@ -137,7 +137,18 @@ pub struct CardReply<'keys, 'reply> {
     receipt: &'reply [u8],
 }
 
-impl CardReply<'_, '_> {
+impl<'reply> CardReply<'_, 'reply> {
+    /// S-DEK for sensitive data such as PUT KEY. Copy it before activation,
+    /// which wipes the handshake keys.
+    pub fn data_encryption_key(&self) -> &[u8] {
+        self.keys.data_encryption_key()
+    }
+
+    /// The receipt carried in the response data.
+    pub const fn receipt(&self) -> &'reply [u8] {
+        self.receipt
+    }
+
     /// Response body to send with status 9000.
     pub fn response_data(&self) -> &[u8] {
         self.data
@@ -150,28 +161,74 @@ impl CardReply<'_, '_> {
         mode: Mode,
         policy: Option<&'storage mut CardPolicy<'_>>,
     ) -> Result<ProvisionalCard<'storage>, Error> {
-        let native_policy = if policy.is_some() {
-            NativePolicy {
-                callback: Some(defer_authorization),
-                context: ptr::null_mut(),
-            }
-        } else {
-            NativePolicy::NONE
-        };
-        let storage = self.keys.activate(
+        activate_card(
+            self.keys,
             words,
             mode,
-            sys::TC_SCP_role_TC_SCP_ROLE_CARD,
             &self.parameters,
             self.receipt,
-            native_policy,
-        )?;
-        Ok(ProvisionalCard(CardState {
-            storage,
-            policy: policy.map(|policy| CardPolicy(&mut *policy.0)),
-            mac_bytes: mode as usize,
-        }))
+            policy,
+        )
     }
+}
+
+impl SessionKeys<'_> {
+    /// Prepare card secure messaging with keys from [super::KeyAgreement::derive].
+    ///
+    /// The caller sends `receipt` to the host in its authentication response.
+    /// It seeds the command MAC chain. SCP11c requires a policy. The keys are
+    /// wiped on return.
+    pub fn activate_card<'storage>(
+        self,
+        words: &'storage mut [u64],
+        mode: Mode,
+        variant: super::Variant,
+        usage: super::KeyUsage,
+        receipt: &[u8; 16],
+        policy: Option<&'storage mut CardPolicy<'_>>,
+    ) -> Result<ProvisionalCard<'storage>, Error> {
+        let width = KeyWidth::from_bytes(self.encryption_key().len()).ok_or(Error::Unsupported)?;
+        let parameters = sys::TC_SCP11_auth_parameters {
+            variant: variant as sys::TC_SCP11_variant,
+            key_usage: usage as u8,
+            key_length: width as u8,
+            key_version: 0,
+            host_id: span(&[]),
+            ca_klcc_id: span(&[]),
+        };
+        activate_card(self, words, mode, &parameters, receipt, policy)
+    }
+}
+
+fn activate_card<'storage>(
+    keys: SessionKeys<'_>,
+    words: &'storage mut [u64],
+    mode: Mode,
+    parameters: &sys::TC_SCP11_auth_parameters,
+    receipt: &[u8],
+    policy: Option<&'storage mut CardPolicy<'_>>,
+) -> Result<ProvisionalCard<'storage>, Error> {
+    let native_policy = if policy.is_some() {
+        NativePolicy {
+            callback: Some(defer_authorization),
+            context: ptr::null_mut(),
+        }
+    } else {
+        NativePolicy::NONE
+    };
+    let storage = keys.activate(
+        words,
+        mode,
+        sys::TC_SCP_role_TC_SCP_ROLE_CARD,
+        parameters,
+        receipt,
+        native_policy,
+    )?;
+    Ok(ProvisionalCard(CardState {
+        storage,
+        policy: policy.map(|policy| CardPolicy(&mut *policy.0)),
+        mac_bytes: mode as usize,
+    }))
 }
 
 /// Authenticated command fields supplied to the card authorization policy.

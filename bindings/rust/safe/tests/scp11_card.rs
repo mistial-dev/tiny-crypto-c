@@ -343,6 +343,8 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
             rules.check_aid(AidRule::Application, command.data).is_ok()
         };
         let mut policy = CardPolicy::new(&mut check);
+        assert_eq!(host.data_encryption_key(), card.data_encryption_key());
+        assert_eq!(host.receipt(), card.receipt());
         let host = host.activate(&mut host_storage, mode).unwrap();
         let card = card
             .activate(&mut card_storage, mode, Some(&mut policy))

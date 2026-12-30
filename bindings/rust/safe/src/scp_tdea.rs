@@ -539,6 +539,16 @@ pub struct Host<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_host)]
 impl<'a> Host<'a> {
+    /// The SCP02 session data encryption key, used to wrap keys for PUT KEY.
+    /// SCP01 has none and uses the static key.
+    #[cfg(tc_capability = "scp02-host")]
+    pub fn data_encryption_key(&self) -> Option<&[u8; 16]> {
+        match &self.0.storage.session {
+            Native::Scp02(raw) => Some(&raw.keys.data_encryption),
+            _ => None,
+        }
+    }
+
     /// Terminate an uncertain exchange and release the wiped session storage.
     pub fn abort(self) {
         self.0.abort();
@@ -702,6 +712,16 @@ pub struct Card<'a>(State<'a>);
 
 #[cfg(tc_scp_tdea_card)]
 impl<'a> Card<'a> {
+    /// The SCP02 session data encryption key, used to wrap keys for PUT KEY.
+    /// SCP01 has none and uses the static key.
+    #[cfg(tc_capability = "scp02-card")]
+    pub fn data_encryption_key(&self) -> Option<&[u8; 16]> {
+        match &self.0.storage.session {
+            Native::Scp02(raw) => Some(&raw.keys.data_encryption),
+            _ => None,
+        }
+    }
+
     /// Terminate an uncertain exchange and release the wiped session storage.
     pub fn abort(self) {
         self.0.abort();

@@ -242,6 +242,8 @@ fn check_exchange(fixture: fn() -> Explicit<'static>, proof: [u8; 8], auth: [u8;
     assert_eq!(external.command().data(), auth);
     let mut card = card.accept(external.command()).unwrap();
     let mut host = host.finish(accepted()).unwrap();
+    #[cfg(all(tc_capability = "scp02-host", tc_capability = "scp02-card"))]
+    assert_eq!(host.data_encryption_key(), card.data_encryption_key());
 
     let command = Command::new(0x80, 0xca, [0, 0]).with_data(b"card data");
     let mut wire = [0; 64];
