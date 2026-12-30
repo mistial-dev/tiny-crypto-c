@@ -168,7 +168,8 @@ ExampleTWICResult example_twic_path_revocation(const TC_X509_search_report* path
   case TC_TLV_LIMIT:
     return EXAMPLE_TWIC_LIMIT;
   case TC_TLV_UNSUPPORTED:
-    return EXAMPLE_TWIC_UNSUPPORTED;
+    /* The library reports a member without usable CRL evidence this way. */
+    return EXAMPLE_TWIC_UNAVAILABLE;
   case TC_TLV_INVALID:
     return EXAMPLE_TWIC_INVALID;
   default:
