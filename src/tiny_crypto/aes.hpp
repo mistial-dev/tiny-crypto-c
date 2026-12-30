@@ -47,6 +47,11 @@ public:
       clear();
     return rc;
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD status init(const uint8_t (&key)[N]) noexcept
+  {
+    return init(bytes{key, N});
+  }
   /** Wipe a key schedule. */
   void clear() noexcept
   {
@@ -58,12 +63,22 @@ public:
   {
     return ::TC_AES_ECB_encrypt(&key_, {block, sizeof block});
   }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD status encrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_ECB_encrypt(&key_, block) : TC_ERROR;
+  }
 #endif
 #if TC_AES_ENABLE_ECB_DECRYPT
   /** Decrypt one 16-byte block in place. Use a message mode for longer inputs. */
   TC_CPP_NODISCARD status decrypt(uint8_t (&block)[TC_AES_BLOCKLEN]) const noexcept
   {
     return ::TC_AES_ECB_decrypt(&key_, {block, sizeof block});
+  }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD status decrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_ECB_decrypt(&key_, block) : TC_ERROR;
   }
 #endif
 };
@@ -223,9 +238,9 @@ public:
     TC_AES_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_AES_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_AES_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
@@ -281,6 +296,11 @@ public:
   {
     return TC_AES_GCM_aad_update(&ctx_, TC_bytes{aad.data, aad.length});
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status aad_update(const uint8_t (&aad)[N]) noexcept
+  {
+    return aad_update(bytes{aad, N});
+  }
   /** Encrypt the next plaintext fragment in place. Supply all associated data before the
    * first nonempty fragment. */
   TC_CPP_NODISCARD TC_status encrypt_update(buffer data) noexcept
@@ -315,9 +335,9 @@ public:
     TC_AES_GCM_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_AES_GCM_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_AES_GCM_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
@@ -404,6 +424,11 @@ public:
   {
     return ::TC_AES_CMAC_set_iv(&ctx_, iv);
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status set_iv(const uint8_t (&iv)[N]) noexcept
+  {
+    return set_iv(bytes{iv, N});
+  }
   /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -418,6 +443,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[TC_AES_CMAC_TAG_MAX]) noexcept
   {
     return TC_AES_CMAC_final(&ctx_, TC_buffer{tag, TC_AES_CMAC_TAG_MAX});
+  }
+  /** tag.capacity must be TC_AES_CMAC_TAG_MAX. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_AES_CMAC_TAG_MAX ? TC_AES_CMAC_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the AES CMAC state before releasing or reusing its storage. */
   void clear() noexcept

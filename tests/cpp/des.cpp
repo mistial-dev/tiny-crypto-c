@@ -15,12 +15,12 @@ TEST_CASE("DES initialization returns status")
   CHECK(des.init({nullptr, sizeof(des_test_key)}) == TC_ERROR);
 #if TC_DES_ENABLE_TDES
   CHECK(des.init({tdes2_key, sizeof(tdes2_key)}) == TC_OK);
-  CHECK(des.get_c_ctx().triple == 1);
+  CHECK(des.native()->triple == 1);
   CHECK(des.init({tdes3_key, sizeof(tdes3_key)}) == TC_OK);
   CHECK(des.init({tdes3_key, 12}) == TC_ERROR);
-  CHECK(des.get_c_ctx().active == 0);
+  CHECK(des.native()->active == 0);
   CHECK(des.init(des_test_key) == TC_OK);
-  CHECK(des.get_c_ctx().triple == 0);
+  CHECK(des.native()->triple == 0);
 #else
   CHECK(des.init({tdes2_key, sizeof(tdes2_key)}) == TC_ERROR);
 #endif
@@ -636,5 +636,20 @@ TEST_CASE("DES MAC tag sizes bind to references")
   const size_t& iso = tiny_crypto::DESISO9797::tag_size;
   CHECK(cmac == TC_DES_CMAC_TAG_MAX);
   CHECK(iso == TC_DES_BLOCKLEN);
+}
+#endif
+
+#if TC_DES_ENABLE_CFB1
+TEST_CASE("DES CFB1 rejects a bit count past the buffer")
+{
+  const uint8_t key[TC_DES_KEYLEN] = {1, 2, 3, 4, 5, 6, 7, 8};
+  const uint8_t iv[TC_DES_BLOCKLEN] = {0};
+  uint8_t data[2] = {0x5a, 0xa5};
+  tiny_crypto::DES des;
+  REQUIRE(des.init(key, iv) == TC_OK);
+  CHECK(des.encrypt_cfb1({data, sizeof data}, 17) == TC_ERROR);
+  CHECK(des.decrypt_cfb1({data, sizeof data}, 17) == TC_ERROR);
+  CHECK(data[0] == 0x5a);
+  CHECK(data[1] == 0xa5);
 }
 #endif

@@ -33,13 +33,9 @@ TC_CPP_NODISCARD inline result uuid_write(uint64_t number, buffer encoded) noexc
 #if TC_FORMAT_SELECTED(TWIC_UUID_MATCH)
 /** Only a successful comparison replaces matched. */
 TC_CPP_NODISCARD inline result uuid_match(bytes encoded, const ::TC_FASCN& fields,
-                                          bool& matched) noexcept
+                                          int& matched) noexcept
 {
-  int value = 0;
-  const result rc = ::TC_TWIC_uuid_match(encoded, &fields, &value);
-  if (rc == TC_TLV_OK)
-    matched = value != 0;
-  return rc;
+  return ::TC_TWIC_uuid_match(encoded, &fields, &matched);
 }
 #endif
 #endif

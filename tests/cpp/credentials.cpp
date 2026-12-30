@@ -82,7 +82,7 @@ TEST_CASE("TWIC UUID checks the credential number")
   uint64_t number = 0;
   REQUIRE(twic::uuid_read(encoded, number) == TC_TLV_OK);
   CHECK(number == 42);
-  bool matched = false;
+  int matched = 0;
   REQUIRE(twic::uuid_match(encoded, fields, matched) == TC_TLV_OK);
   CHECK(matched);
   CHECK(twic::uuid_match({uuid, 1}, fields, matched) == TC_TLV_INVALID);

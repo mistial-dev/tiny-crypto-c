@@ -168,12 +168,18 @@ public:
   {
     return &channel_;
   }
+  TC_CPP_NODISCARD const ::TC_APDU_channel* native() const noexcept
+  {
+    return &channel_;
+  }
 };
 
 typedef ::TC_APDU_transmission apdu_transmission;
 
 /** Keep the channel, command data and response buffer alive and exclusive
- * during an exchange. Abandoning a pending command stops the channel. */
+ * during an exchange. The exchange holds a pointer to its channel and aborts
+ * through it at destruction, so declare the APDUChannel before the
+ * APDUExchange. Abandoning a pending command stops the channel. */
 class APDUExchange {
   ::TC_APDU_exchange exchange_{};
 
@@ -186,16 +192,14 @@ public:
     abort();
   }
 
-  /** Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0 for interindustry
-   * command and response chaining. */
+  /** Begin an interindustry exchange with command and response chaining. */
   TC_CPP_NODISCARD apdu_result begin(APDUChannel& channel, const apdu_command& command,
                                      buffer response, apdu_transmission& send) noexcept
   {
     return ::TC_APDU_exchange_begin(channel.native(), &exchange_, &command, response, 0, &send);
   }
 
-  /** Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0 for interindustry
-   * command and response chaining. */
+  /** Begin an exchange of exactly one proprietary APDU with CLA bit 8 set. */
   TC_CPP_NODISCARD apdu_result begin_proprietary(APDUChannel& channel, const apdu_command& command,
                                                  buffer response, apdu_transmission& send) noexcept
   {

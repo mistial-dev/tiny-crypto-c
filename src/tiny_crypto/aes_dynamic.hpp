@@ -53,12 +53,22 @@ public:
   {
     return ::TC_AES_dynamic_encrypt(&ctx_, TC_buffer{block, TC_AES_BLOCKLEN});
   }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD TC_status encrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_dynamic_encrypt(&ctx_, block) : TC_ERROR;
+  }
 #endif
 #if TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK
   /** Decrypt one 16-byte block in place. Use a message mode for longer inputs. */
   TC_CPP_NODISCARD TC_status decrypt(uint8_t (&block)[16]) const noexcept
   {
     return ::TC_AES_dynamic_decrypt(&ctx_, TC_buffer{block, TC_AES_BLOCKLEN});
+  }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD TC_status decrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_dynamic_decrypt(&ctx_, block) : TC_ERROR;
   }
 #endif
 #if TC_AES_DYNAMIC_CBC_ENCRYPT_MASK
@@ -142,6 +152,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[16]) noexcept
   {
     return ::TC_AES_dynamic_CMAC_final(&ctx_, TC_buffer{tag, TC_AES_BLOCKLEN});
+  }
+  /** tag.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_AES_BLOCKLEN ? ::TC_AES_dynamic_CMAC_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the AES dynamic CMAC state before releasing or reusing its storage. */
   void clear() noexcept

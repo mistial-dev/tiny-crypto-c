@@ -466,7 +466,7 @@ TEST_CASE("AES GCM clear and failed re-init leave the object unkeyed")
   gcm.clear();
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
   CHECK(gcm.encrypt_finish(tag) == TC_ERROR);
-  CHECK(gcm.get_c_ctx().phase == 0);
+  CHECK(gcm.native()->phase == 0);
 
   REQUIRE(gcm.init(key, iv) == TC_OK);
   CHECK(gcm.init({v->key, v->key_len + 1}, iv) == TC_ERROR);
@@ -521,7 +521,7 @@ TEST_CASE("AES GCM array key overloads deduce the key length")
   REQUIRE(gcm.init(key, iv) == TC_OK);
   CHECK(gcm.init(short_key, iv) == TC_ERROR);
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
-  CHECK(gcm.get_c_ctx().phase == 0);
+  CHECK(gcm.native()->phase == 0);
   REQUIRE(gcm.init(key, iv, 12) == TC_OK);
   CHECK(gcm.tag_length() == 12);
   CHECK(gcm.init(long_key, iv) == TC_ERROR);
@@ -776,5 +776,21 @@ TEST_CASE("AES-CMAC tag size binds to a reference")
 {
   const size_t& tag = tiny_crypto::AESCMAC::tag_size;
   CHECK(tag == TC_AES_CMAC_TAG_MAX);
+}
+#endif
+
+#if TC_AES_ENABLE_CMAC
+TEST_CASE("AES-CMAC span finish requires the full tag size")
+{
+  const uint8_t key[TC_AES_KEYLEN] = {0};
+  uint8_t expected[TC_AES_CMAC_TAG_MAX] = {0}, tag[TC_AES_CMAC_TAG_MAX] = {0};
+  tiny_crypto::AESCMAC mac;
+  REQUIRE(mac.init(key) == TC_OK);
+  REQUIRE(mac.finish(expected) == TC_OK);
+  REQUIRE(mac.init(key) == TC_OK);
+  CHECK(mac.finish({tag, sizeof tag - 1}) == TC_ERROR);
+  CHECK(tag[0] == 0);
+  REQUIRE(mac.finish({tag, sizeof tag}) == TC_OK);
+  CHECK(std::memcmp(tag, expected, sizeof tag) == 0);
 }
 #endif

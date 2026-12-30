@@ -58,6 +58,10 @@ public:
   {
     return &session_;
   }
+  TC_CPP_NODISCARD const ::TC_PIV_SM* native() const noexcept
+  {
+    return &session_;
+  }
   /** Return the session state. */
   TC_CPP_NODISCARD TC_PIV_SM_state state() const noexcept
   {

@@ -228,7 +228,7 @@ public:
   /** Encrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   TC_CPP_NODISCARD TC_status encrypt_cfb1(buffer data, size_t bits) noexcept
   {
-    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_encrypt(&ctx_, data, bits) : TC_ERROR;
+    return TC_DES_CFB1_encrypt(&ctx_, data, bits);
   }
   /** Encrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   template <size_t N>
@@ -241,7 +241,7 @@ public:
   /** Decrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   TC_CPP_NODISCARD TC_status decrypt_cfb1(buffer data, size_t bits) noexcept
   {
-    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_decrypt(&ctx_, data, bits) : TC_ERROR;
+    return TC_DES_CFB1_decrypt(&ctx_, data, bits);
   }
   /** Decrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   template <size_t N>
@@ -270,19 +270,12 @@ public:
     TC_DES_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_DES_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_DES_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
-#if TC_DES_PUBLIC_CFB(1)
-  /* bits must fit in data_len bytes. */
-  static bool cfb1_fits(size_t data_len, size_t bits) noexcept
-  {
-    return bits / 8u < data_len || (bits / 8u == data_len && bits % 8u == 0);
-  }
-#endif
   TC_DES_ctx ctx_{};
 };
 #endif
@@ -359,6 +352,11 @@ public:
   {
     return ::TC_DES_CMAC_set_iv(&ctx_, iv);
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status set_iv(const uint8_t (&iv)[N]) noexcept
+  {
+    return set_iv(bytes{iv, N});
+  }
   /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -373,6 +371,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[TC_DES_CMAC_TAG_MAX]) noexcept
   {
     return TC_DES_CMAC_final(&ctx_, TC_buffer{tag, TC_DES_CMAC_TAG_MAX});
+  }
+  /** tag.capacity must be TC_DES_CMAC_TAG_MAX. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_DES_CMAC_TAG_MAX ? TC_DES_CMAC_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the DES CMAC state before releasing or reusing its storage. */
   void clear() noexcept
@@ -456,6 +459,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[TC_DES_BLOCKLEN]) noexcept
   {
     return TC_DES_ISO9797_final(&ctx_, TC_buffer{tag, TC_DES_BLOCKLEN});
+  }
+  /** tag.capacity must be TC_DES_BLOCKLEN. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_DES_BLOCKLEN ? TC_DES_ISO9797_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the context. */
   void clear() noexcept
