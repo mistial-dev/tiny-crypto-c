@@ -1850,6 +1850,8 @@ def check_cipher_vector(crypto, mode, key, iv, message, expected, *, bits=None, 
 def check_des_modes(crypto):
     from tiny_crypto import CipherDirection as Direction, CipherMode as Mode
 
+    rejects(ValueError if full else NotImplementedError, crypto.cipher, Mode.AES_CBC,
+            Direction.ENCRYPT, bytes(17))
     vectors = CLIENTS.parent / "vectors" / "des" / "edge_cases.json"
     for group in json.loads(vectors.read_bytes())["testGroups"]:
         for case in group["tests"]:

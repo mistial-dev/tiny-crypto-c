@@ -1229,6 +1229,8 @@ class Cipher(_Cipher):
                  iv: Optional[bytes] = None):
         key, length = _input(key)
         size = crypto.cipher_workspace_size(mode, direction, length)
+        if not size and mode.name.startswith("AES_") and length not in _AES_KEY_LENGTHS:
+            raise ValueError(f"invalid {mode.name} key length {length}")
         self._begin(crypto, mode.name, size, "cipher_init", mode, direction, key, length)
         if iv is not None:
             try:
