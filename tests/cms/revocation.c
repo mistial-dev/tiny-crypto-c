@@ -512,9 +512,9 @@ static void crl_scope_init(revocation_fixture* f, const tc_pki_tree_workspace* t
   scope->external =
       (TC_X509_store_source){&scope->candidates, scope->candidates.count, 0, read_candidate, NULL};
   *tree->work = TRUST_WORK_BUDGET;
-  munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &scope->external,
-                                          scope->candidates.count, 4 * ENCODED_CAPACITY, &f->limits,
-                                          tree, &scope->reader),
+  munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &scope->external, TC_TLV_BER,
+                                                  scope->candidates.count, 4 * ENCODED_CAPACITY,
+                                                  &f->limits, tree, &scope->reader),
                    ==, TC_TLV_OK);
   memcpy(&scope->before, &scope->reader, sizeof scope->before);
   scope->serial = 9;
@@ -696,10 +696,11 @@ static MunitResult signer_candidates(const MunitParameter params[], void* user)
     TC_X509_certificate candidate;
     TC_bytes selected = {NULL, 0}, previous;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init(container.certificates, &external, 3,
-                                            ENCODED_CAPACITY + ENCODED_CAPACITY + ENCODED_CAPACITY,
-                                            &limits, &tree, &reader),
-                     ==, TC_TLV_OK);
+    munit_assert_int(
+        tc_cms_candidates_init_profile(container.certificates, &external, TC_TLV_BER, 3,
+                                       ENCODED_CAPACITY + ENCODED_CAPACITY + ENCODED_CAPACITY,
+                                       &limits, &tree, &reader),
+        ==, TC_TLV_OK);
     start = reader;
     work = WORK_BUDGET;
     munit_assert_int(tc_cms_crl_signer_candidate_next(&reader, &parsed, &crl_info, &names, &tree,
@@ -1032,11 +1033,11 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
       tc_cms_candidates reader, before;
       options.signatures = provider;
       work = TRUST_WORK_BUDGET;
-      munit_assert_int(
-          tc_cms_candidates_init((TC_bytes){NULL, 0}, &external, candidates.count,
-                                 ENCODED_CAPACITY + ENCODED_CAPACITY + 2 * ENCODED_CAPACITY,
-                                 &limits, &tree, &reader),
-          ==, TC_TLV_OK);
+      munit_assert_int(tc_cms_candidates_init_profile(
+                           (TC_bytes){NULL, 0}, &external, TC_TLV_BER, candidates.count,
+                           ENCODED_CAPACITY + ENCODED_CAPACITY + 2 * ENCODED_CAPACITY, &limits,
+                           &tree, &reader),
+                       ==, TC_TLV_OK);
       memcpy(&before, &reader, sizeof before);
       work = TRUST_WORK_BUDGET;
       munit_assert_int(tc_cms_crl_signer_find(
@@ -1605,9 +1606,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
           TC_X509_crl_index index;
           uint8_t states[PARTITIONS];
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, PARTITIONS,
-                                                  PARTITIONS * ENCODED_CAPACITY, &limits, &tree,
-                                                  &rollover_candidates),
+          munit_assert_int(tc_cms_candidates_init_profile(
+                               (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, PARTITIONS,
+                               PARTITIONS * ENCODED_CAPACITY, &limits, &tree, &rollover_candidates),
                            ==, TC_TLV_OK);
           munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &rollover_records,
                                                    PARTITIONS, sizeof rollover_der, &limits, &tree,
@@ -1771,9 +1772,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                                                         read_candidate, NULL};
             tc_cms_candidates retry_candidates;
             work = TRUST_WORK_BUDGET;
-            munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &retry_records,
-                                                    retry_count, retry_count * ENCODED_CAPACITY,
-                                                    &limits, &tree, &retry_candidates),
+            munit_assert_int(tc_cms_candidates_init_profile(
+                                 (TC_bytes){NULL, 0}, &retry_records, TC_TLV_BER, retry_count,
+                                 retry_count * ENCODED_CAPACITY, &limits, &tree, &retry_candidates),
                              ==, TC_TLV_OK);
             unresolved_crl_probe unresolved = {{{NULL, 0}, 1, 0, TC_X509_PATH_VALID, 0, NULL, 0},
                                                signer_inputs[1],
@@ -1887,9 +1888,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
           TC_X509_crl_index index;
           uint8_t states[RECORDS];
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, PARTITIONS,
-                                                  PARTITIONS * ENCODED_CAPACITY, &limits, &tree,
-                                                  &pair_candidates),
+          munit_assert_int(tc_cms_candidates_init_profile(
+                               (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, PARTITIONS,
+                               PARTITIONS * ENCODED_CAPACITY, &limits, &tree, &pair_candidates),
                            ==, TC_TLV_OK);
           munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &pair_records, RECORDS,
                                                    RECORDS * ENCODED_CAPACITY, &limits, &tree,
@@ -2074,9 +2075,9 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                     combined_candidate, combined_anchor};
       tc_cms_candidates signer_reader;
       work = TRUST_WORK_BUDGET;
-      munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, DEPENDENCIES,
-                                              sizeof issuer_der + ENCODED_CAPACITY, &limits, &tree,
-                                              &signer_reader),
+      munit_assert_int(tc_cms_candidates_init_profile(
+                           (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, DEPENDENCIES,
+                           sizeof issuer_der + ENCODED_CAPACITY, &limits, &tree, &signer_reader),
                        ==, TC_TLV_OK);
       for (unsigned rejected = 0; rejected < 2; ++rejected) {
         X509_CRL* root = make_partition_crl(crl, generated, TC_X509_CRL_ALL_REASONS, (int)rejected);
@@ -3687,8 +3688,9 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
           trusted = unchanged;
           tc_cms_candidates candidate_reader;
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init(container.certificates, NULL, 1, ENCODED_CAPACITY,
-                                                  &limits, &tree, &candidate_reader),
+          munit_assert_int(tc_cms_candidates_init_profile(container.certificates, NULL, TC_TLV_BER,
+                                                          1, ENCODED_CAPACITY, &limits, &tree,
+                                                          &candidate_reader),
                            ==, TC_TLV_OK);
           const tc_cms_candidates before_search = candidate_reader;
           const TC_bytes crl_records[] = {parsed.encoded, delta.encoded};

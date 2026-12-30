@@ -59,9 +59,6 @@ typedef enum {
 } tc_cms_certificate_kind;
 enum { TC_CMS_SIGNER_SPAN_COUNT = 11 };
 
-TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
-                                       const TC_TLV_limits* limits,
-                                       const tc_pki_tree_workspace* tree, TC_hash_algorithm* out);
 TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile profile,
                                                const TC_DER_algorithm* required,
                                                const TC_TLV_limits* limits,

@@ -200,15 +200,6 @@ TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile 
   return TC_TLV_OK;
 }
 
-#if TC_CMS_EXPOSE_DIGEST_ALGORITHMS
-TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
-                                       const TC_TLV_limits* limits,
-                                       const tc_pki_tree_workspace* tree, TC_hash_algorithm* out)
-{
-  return tc_cms_digest_algorithms_profile(encoded, TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
-                                          required, limits, tree, out);
-}
-#endif
 #endif
 
 #if TC_CMS_NEEDS_VERIFY

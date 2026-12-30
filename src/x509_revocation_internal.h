@@ -413,14 +413,6 @@ TC_TLV_result tc_x509_crl_scope_run(const tc_x509_crl_candidate_source* candidat
                                     const TC_bytes writes[CRL_SCOPE_WRITES], int* source_failed,
                                     TC_X509_search_report* out);
 
-/* Validate, preflight and run one scope through a prepared candidate adapter.
- * On OK for a single scope, out->validation.work_used covers the whole call. */
-TC_TLV_result tc_x509_crl_scope_execute(const tc_x509_crl_operation_source* candidates,
-                                        const tc_x509_crl_scope_processing* processing,
-                                        const tc_x509_crl_trust* trust,
-                                        const tc_x509_crl_scope_selection* selection,
-                                        TC_X509_search_report* out);
-
 /* Resolve one parsed target through the shared, non-recursive dependency
  * operation. Validates the resolution and runs one storage preflight. */
 TC_TLV_result tc_x509_crl_resolve(const TC_X509_certificate* target,

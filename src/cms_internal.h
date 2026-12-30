@@ -86,7 +86,7 @@ typedef struct {
  * the application's responsibility. Input/scratch/out must be disjoint.
  * Spans borrow input and out changes only on OK. */
 TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
-                                       const TC_TLV_limits* limits,
+                                       TC_TLV_profile profile, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, tc_cms_other_format* out);
 
 /* Match parsed SignerInfo and certificate views. Inputs must come from their
@@ -114,9 +114,10 @@ typedef struct {
 /* Shared bounded traversal of an embedded [tag] SET followed by external
  * records. Record, byte and work bounds cover both parts. out and reader
  * change only on OK. embedded reports whether the element came from the SET. */
-TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max_records,
-                                     size_t max_bytes, const TC_TLV_limits* limits,
-                                     const tc_pki_tree_workspace* tree, tc_cms_collection* out);
+TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, TC_TLV_profile profile,
+                                     size_t max_records, size_t max_bytes,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     tc_cms_collection* out);
 TC_TLV_result tc_cms_collection_next(tc_cms_collection* reader,
                                      const tc_pki_record_source* external,
                                      const tc_pki_tree_workspace* tree, TC_TLV_element* out,
@@ -173,16 +174,6 @@ TC_credential_status tc_cms_credential_validate_internal(
     const TC_CMS_path_options* options, const TC_CMS_revocation_policy* revocation,
     const TC_CMS_credential_workspace* workspace, size_t* work,
     const tc_cms_validation_extras* extras);
-/* Embedded [0] CertificateSet followed by external candidate records. Limits
- * bound total records and bytes, including the embedded collection framing.
- * Records/order and source metadata must stay stable throughout iteration.
- * OtherCertificateFormat requires its OID and value. Remaining choice schemas
- * and SignedData version consistency are separate checks.
- * Callers preflight disjoint inputs, source results, scratch and outputs. */
-TC_TLV_result tc_cms_candidates_init(TC_bytes embedded, const TC_X509_store_source* external,
-                                     size_t max_candidates, size_t max_bytes,
-                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-                                     tc_cms_candidates* out);
 TC_TLV_result tc_cms_candidates_init_profile(TC_bytes embedded,
                                              const TC_X509_store_source* external,
                                              TC_TLV_profile profile, size_t max_candidates,
@@ -235,7 +226,7 @@ typedef struct {
   const tc_cms_message* message;
 } tc_cms_signer_search;
 TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
-                                       const tc_cms_signer_search* search,
+                                       const tc_cms_signer_search* search, unsigned hashes,
                                        TC_X509_search_report* out);
 /* Shared parsed-certificate iterator. NULL filter yields every X.509 record.
  * Filters consume bounded work, return

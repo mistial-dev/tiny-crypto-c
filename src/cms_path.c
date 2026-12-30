@@ -106,9 +106,9 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
                                                             trust->search, trust->tree->work, out));
 }
 
-static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
-                                           const tc_cms_signer_search* search, unsigned hashes,
-                                           TC_X509_search_report* out)
+TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
+                                       const tc_cms_signer_search* search, unsigned hashes,
+                                       TC_X509_search_report* out)
 {
   if (!search || !search->signer || !search->path_source || !search->options ||
       !search->signature || !search->validation || !search->search || !search->content_type.data ||
@@ -124,15 +124,6 @@ static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
   return tc_x509_path_status(tc_cms_certificate_search(
       candidates, &checks, &search->options->parsing, search->tree, search->validation, out, NULL));
 }
-
-#if TC_ENABLE_CMS_VALIDATION
-TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
-                                       const tc_cms_signer_search* search,
-                                       TC_X509_search_report* out)
-{
-  return cms_signer_find(candidates, search, TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, out);
-}
-#endif
 
 enum { CMS_RESULT_WRITE = TC_CMS_PATH_WORKSPACE_WRITES, CMS_WORK_WRITE, CMS_PATH_WRITE_COUNT };
 
@@ -321,7 +312,7 @@ static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_reques
                                        &workspace->search,
                                        &signed_attrs,
                                        message};
-  const TC_X509_path_status status = cms_signer_find(&candidates, &search, hashes, out);
+  const TC_X509_path_status status = tc_cms_signer_find(&candidates, &search, hashes, out);
   TC_secure_zero(workspace->signed_digest, TC_CMS_SIGNED_DIGEST_BYTES);
   return status;
 }

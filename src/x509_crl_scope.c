@@ -91,33 +91,6 @@ TC_TLV_result tc_x509_crl_scope_prepare(const tc_x509_crl_operation_source* cand
   return tc_pki_storage_plan_finish(&plan, trust->tree->work);
 }
 
-TC_TLV_result tc_x509_crl_scope_execute(const tc_x509_crl_operation_source* candidates,
-                                        const tc_x509_crl_scope_processing* processing,
-                                        const tc_x509_crl_trust* trust,
-                                        const tc_x509_crl_scope_selection* selection,
-                                        TC_X509_search_report* out)
-{
-  if (!selection)
-    return TC_TLV_ARGUMENT;
-  const int all_scopes = selection->all_scopes;
-  TC_TLV_result result = tc_x509_crl_scope_arguments(processing, trust, all_scopes, out);
-  if (result != TC_TLV_OK)
-    return result;
-  TC_bytes writes[CRL_SCOPE_WRITES];
-  const size_t initial_work = *trust->tree->work;
-  result = tc_x509_crl_scope_prepare(candidates, processing, trust, selection->points, NULL, NULL,
-                                     out, writes);
-  if (result != TC_TLV_OK)
-    return result;
-  int source_failed = 0;
-  result = tc_x509_crl_scope_run(&candidates->candidates, processing, trust, selection, writes,
-                                 &source_failed, out);
-  /* The only work_used write: it covers the preflight and every attempt. */
-  if (result == TC_TLV_OK && !all_scopes)
-    out->validation.work_used = initial_work - *trust->tree->work;
-  return result;
-}
-
 TC_TLV_result tc_x509_crl_source_search(const void* candidates,
                                         const tc_x509_crl_signer_query* query,
                                         const tc_x509_crl_trust* trust, TC_X509_search_report* out,

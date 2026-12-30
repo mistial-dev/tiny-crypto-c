@@ -525,9 +525,9 @@ TC_TEST(signed_data)
       TC_X509_certificate selected;
       TC_bytes selected_der = {NULL, 0};
       munit_assert_int(
-          tc_cms_candidates_init(container.certificates, &external, 3,
-                                 sizeof encoded + sizeof certificate_der + sizeof other_der,
-                                 &limits, &workspace, &candidates),
+          tc_cms_candidates_init_profile(container.certificates, &external, TC_TLV_BER, 3,
+                                         sizeof encoded + sizeof certificate_der + sizeof other_der,
+                                         &limits, &workspace, &candidates),
           ==, TC_TLV_OK);
       const tc_cms_candidates start = candidates;
       const size_t before_search = work;
@@ -565,8 +565,9 @@ TC_TEST(signed_data)
         TC_X509_store_source nonmatching = external;
         tc_cms_candidates no_match;
         nonmatching.candidate_count = 1;
-        munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &nonmatching, 1,
-                                                sizeof other_der, &limits, &workspace, &no_match),
+        munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &nonmatching,
+                                                        TC_TLV_BER, 1, sizeof other_der, &limits,
+                                                        &workspace, &no_match),
                          ==, TC_TLV_OK);
         munit_assert_int(tc_cms_signer_candidate_next(&no_match, &signer, TC_TLV_BER, &names,
                                                       &workspace, &parser, &selected,

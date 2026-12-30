@@ -99,8 +99,9 @@ static void path_sources_init(path_fixture* f, const tc_pki_tree_workspace* tree
                               tc_cms_candidates* candidates, tc_cms_path_source* context,
                               TC_X509_store_source* indexed)
 {
-  munit_assert_int(tc_cms_candidates_init(f->container.certificates, &f->external, INDEX_CAPACITY,
-                                          CMS_CAPACITY, &f->limits, tree, candidates),
+  munit_assert_int(tc_cms_candidates_init_profile(f->container.certificates, &f->external,
+                                                  TC_TLV_BER, INDEX_CAPACITY, CMS_CAPACITY,
+                                                  &f->limits, tree, candidates),
                    ==, TC_TLV_OK);
   munit_assert_int(
       tc_cms_path_source_init(candidates, tree, f->index, INDEX_CAPACITY, context, indexed), ==,
@@ -315,7 +316,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
     munit_assert_size(found.anchor_index, ==, 0);
@@ -332,7 +333,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(work, ==, 0);
   }
@@ -1536,7 +1537,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
     munit_assert_size(found.anchor_index, ==, 0);
@@ -1615,7 +1616,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                   (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                   &source, &checked, &tree, &signature, &validation, &search, NULL, NULL},
-              &found),
+              TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
           ==, failures[i].status);
       munit_assert_memory_equal(sizeof found, &found, &saved);
       if (failures[i].kind == BAD_CONTENT)
@@ -1660,8 +1661,9 @@ static MunitResult signer_retries(const MunitParameter params[], void* user)
     const TC_X509_store_source records_source = {&records_context, 2, 0, read_candidate, NULL};
     tc_cms_candidates retries, before;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &records_source, 2,
-                                            2 * CERT_CAPACITY, &limits, &tree, &retries),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &records_source,
+                                                    TC_TLV_BER, 2, 2 * CERT_CAPACITY, &limits,
+                                                    &tree, &retries),
                      ==, TC_TLV_OK);
     memcpy(&before, &retries, sizeof before);
     const TC_X509_signature_result retry_results[] = {
@@ -1683,7 +1685,7 @@ static MunitResult signer_retries(const MunitParameter params[], void* user)
                     (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                     &indexed, &checked, &tree, &signature, &validation, &search, NULL, NULL},
-                &found),
+                TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
             ==,
             retry_results[i] == TC_X509_SIGNATURE_ERROR ? TC_X509_PATH_ERROR : TC_X509_PATH_VALID);
         munit_assert_memory_equal(sizeof retries, &retries, &before);

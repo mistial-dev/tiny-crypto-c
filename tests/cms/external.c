@@ -21,8 +21,8 @@ TC_TEST(external_collections)
   const tc_pki_tree_workspace tree = {frames, FRAME_CAPACITY, &work};
   tc_cms_candidates candidates;
   tc_cms_certificate_choice certificate;
-  munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &certificates, 1, sizeof sequence,
-                                          &limits, &tree, &candidates),
+  munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &certificates, TC_TLV_BER, 1,
+                                                  sizeof sequence, &limits, &tree, &candidates),
                    ==, TC_TLV_OK);
   munit_assert_int(tc_cms_candidates_next(&candidates, &tree, &certificate), ==, TC_TLV_OK);
   munit_assert_int(certificate.kind, ==, TC_CMS_CERT_X509);
@@ -47,10 +47,10 @@ TC_TEST(external_collections)
   const uint8_t embedded_certificates[] = {0xa0, 0}, embedded_crls[] = {0xa1, 0};
   work = WORK_BUDGET;
   records.calls = 0;
-  munit_assert_int(
-      tc_cms_candidates_init((TC_bytes){embedded_certificates, sizeof embedded_certificates},
-                             &certificates, 1, 16, &limits, &tree, &candidates),
-      ==, TC_TLV_OK);
+  munit_assert_int(tc_cms_candidates_init_profile(
+                       (TC_bytes){embedded_certificates, sizeof embedded_certificates},
+                       &certificates, TC_TLV_BER, 1, 16, &limits, &tree, &candidates),
+                   ==, TC_TLV_OK);
   munit_assert_int(tc_cms_candidates_next(&candidates, &tree, &certificate), ==, TC_TLV_OK);
   munit_assert_ptr_equal(certificate.encoded.data, sequence);
   munit_assert_int(tc_cms_candidates_next(&candidates, &tree, &certificate), ==, TC_TLV_END);

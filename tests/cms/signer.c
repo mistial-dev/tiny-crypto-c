@@ -758,9 +758,9 @@ TC_TEST(candidate_iteration)
   tc_cms_candidates reader, saved;
   tc_cms_certificate_choice choice, previous;
   const TC_bytes input = {embedded, sizeof embedded};
-  munit_assert_int(tc_cms_candidates_init(input, &external, RECORD_COUNT,
-                                          sizeof embedded + sizeof external_record, &limits, &tree,
-                                          &reader),
+  munit_assert_int(tc_cms_candidates_init_profile(input, &external, TC_TLV_BER, RECORD_COUNT,
+                                                  sizeof embedded + sizeof external_record, &limits,
+                                                  &tree, &reader),
                    ==, TC_TLV_OK);
   const tc_cms_candidates start = reader;
   const size_t init_work = WORK_BUDGET - work;
@@ -822,14 +822,16 @@ TC_TEST(candidate_iteration)
   for (size_t length = 1; length < sizeof embedded; ++length) {
     work = WORK_BUDGET;
     memcpy(&saved, &reader, sizeof saved);
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){embedded, length}, &external, RECORD_COUNT,
-                                            WORK_BUDGET, &limits, &tree, &reader),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){embedded, length}, &external,
+                                                    TC_TLV_BER, RECORD_COUNT, WORK_BUDGET, &limits,
+                                                    &tree, &reader),
                      !=, TC_TLV_OK);
     munit_assert_memory_equal(sizeof reader, &reader, &saved);
   }
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_candidates_init((TC_bytes){wrong_choice, sizeof wrong_choice}, NULL,
-                                          RECORD_COUNT, WORK_BUDGET, &limits, &tree, &reader),
+  munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){wrong_choice, sizeof wrong_choice},
+                                                  NULL, TC_TLV_BER, RECORD_COUNT, WORK_BUDGET,
+                                                  &limits, &tree, &reader),
                    ==, TC_TLV_OK);
   memcpy(&saved, &reader, sizeof saved);
   memcpy(&previous, &choice, sizeof previous);
@@ -901,9 +903,9 @@ TC_TEST(candidate_iteration)
     }
     source.increase_work = 0;
     work = WORK_BUDGET;
-    munit_assert_int(
-        tc_cms_candidates_init((TC_bytes){NULL, 0}, NULL, 0, 0, &limits, &tree, &reader), ==,
-        TC_TLV_OK);
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, NULL, TC_TLV_BER, 0, 0,
+                                                    &limits, &tree, &reader),
+                     ==, TC_TLV_OK);
     munit_assert_int(tc_cms_path_source_init(&reader, &tree, NULL, 0, &context, &indexed), ==,
                      TC_TLV_OK);
     munit_assert_size(indexed.candidate_count, ==, 0);

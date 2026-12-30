@@ -326,12 +326,6 @@ TC_TLV_result tc_x509_crl_query_matches(const tc_x509_crl_revoked_entry* entry,
                                         const TC_TLV_limits* limits,
                                         const tc_pki_tree_workspace* tree,
                                         const TC_X509_name_workspace* names, int* matched);
-/* Verify a selected CRL pair's signatures under signer. INVALID for a pair that
- * cannot be combined, including a delta without cRLNumber. */
-TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* selected,
-                                                const TC_X509_certificate* signer,
-                                                const TC_X509_signature_provider* provider,
-                                                const tc_x509_crl_decode* decode);
 /* Look up certificate in an authenticated selected CRL pair. */
 TC_TLV_result tc_x509_crl_selected_lookup(const tc_x509_crl_selected* selected,
                                           const TC_X509_certificate* certificate,

@@ -47,7 +47,7 @@ TC_TLV_result tc_cms_revocations_init(TC_bytes embedded, const tc_pki_record_sou
   TC_TLV_result result;
   if (!out || (external && external->count && !external->read))
     return TC_TLV_ARGUMENT;
-  result = tc_cms_collection_init(embedded, 0xa1, max_records, max_bytes, limits, tree,
+  result = tc_cms_collection_init(embedded, 0xa1, TC_TLV_BER, max_records, max_bytes, limits, tree,
                                   &parsed.collection);
   if (result != TC_TLV_OK)
     return result;
@@ -74,7 +74,7 @@ TC_TLV_result tc_cms_revocations_next(tc_cms_revocations* reader, const tc_pki_t
     tc_cms_other_format other;
     if (!tc_tlv_tag_is(&element, 0xa1))
       return TC_TLV_INVALID;
-    result = tc_cms_other_format_read(element.encoded, TC_CMS_OTHER_REVOCATION,
+    result = tc_cms_other_format_read(element.encoded, TC_CMS_OTHER_REVOCATION, TC_TLV_BER,
                                       &next.collection.embedded.limits, tree, &other);
     if (result != TC_TLV_OK)
       return result;
