@@ -482,8 +482,8 @@ TC_TEST(dns_leading_period_lists)
 }
 
 /* Under TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS, a malformed "." dNSName
- * constraint must still be rejected for wildcard names rather than stripped
- * to an empty "match everything" constraint. */
+ * constraint must still be rejected for wildcard names. Stripping it would leave
+ * an empty "match everything" constraint. */
 TC_TEST(dns_wildcard_dot_profile_violations)
 {
   static const uint8_t dot[] = {0x30, 3, 0x82, 1, '.'};

@@ -914,7 +914,7 @@ TC_TEST(candidate_iteration)
 
 TC_TEST(oversized_version)
 {
-  /* CMSVersion > UINT32_MAX (0x100000000) is invalid schema, not a limit. */
+  /* CMSVersion > UINT32_MAX (0x100000000) is invalid schema. */
   static const uint8_t big_version[] = {2, 5, 1, 0, 0, 0, 0};
   enum {
     VERSION_OFFSET = 2,
