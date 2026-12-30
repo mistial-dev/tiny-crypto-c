@@ -38,7 +38,7 @@ FAMILIES = (
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory", "piv_card_report", "piv_card_check",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
     "piv_biometric_authentication", "twic_legacy_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
-    "piv_federal_authentication",
+    "piv_federal_authentication", "scp",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -895,6 +895,30 @@ def main():
                         "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                     }, check=True,
                 )
+        if args.family in {None, "scp"}:
+            apdu = ["apdu-command", "apdu-response", "apdu-channel"]
+            for role in ("host", "card"):
+                core = [f"scp03-{role}-core", *apdu]
+                assert_profile_rejected(profile, core, f"scp03-{role}-core requires a wire mode")
+                assert_profile_rejected(
+                    profile, [*core, "scp03-s8", "scp03-aes128-core"],
+                    "scp03-aes128-core requires an SCP03 role, aes128-dynamic-block-encrypt",
+                )
+                assert_profile_rejected(
+                    profile, [f"scp11-{role}-core", *apdu],
+                    f"scp11-{role}-core requires scp11-core and sha256-stream",
+                )
+                # A role core with its mode or variant, width and curve builds.
+                for selection in (
+                    [*core, "scp03-s8", "scp03-aes128"],
+                    [f"scp11-{role}-core", *apdu, "scp11-core", "sha256-stream", "scp11b",
+                     "scp11-p256", "scp11-aes128"],
+                ):
+                    profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                    subprocess.run(
+                        ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                        cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                    )
         if args.family in {None, "piv_vci"}:
             profile.write_text('schema = 1\nselect = ["piv-vci"]\n')
             rejected = subprocess.run(

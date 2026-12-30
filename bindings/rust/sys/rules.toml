@@ -369,3 +369,184 @@ requires = [
     ["apdu-response"],
 ]
 message = "scp02-card requires apdu-command and apdu-response"
+
+[[rule]]
+# A role core names the role only. The mode and key width are the caller's
+# choice, so their absence is reported here ahead of the native checks.
+when = ["scp03-host-core"]
+requires = [
+    ["scp03-s8", "scp03-s16"],
+    ["scp03-aes128-core", "scp03-aes192-core", "scp03-aes256-core"],
+]
+message = "scp03-host-core requires a wire mode (scp03-s8 or scp03-s16) and an AES width (scp03-aes128, scp03-aes192 or scp03-aes256)"
+
+[[rule]]
+when = ["scp11-host-core"]
+requires = [
+    ["scp11-core"],
+    ["sha256-stream"],
+]
+message = "scp11-host-core requires scp11-core and sha256-stream"
+
+[[rule]]
+when = ["scp03-card-core"]
+requires = [
+    ["scp03-s8", "scp03-s16"],
+    ["scp03-aes128-core", "scp03-aes192-core", "scp03-aes256-core"],
+]
+message = "scp03-card-core requires a wire mode (scp03-s8 or scp03-s16) and an AES width (scp03-aes128, scp03-aes192 or scp03-aes256)"
+
+[[rule]]
+when = ["scp11-card-core"]
+requires = [
+    ["scp11-core"],
+    ["sha256-stream"],
+]
+message = "scp11-card-core requires scp11-core and sha256-stream"
+
+[[rule]]
+when = ["scp03-s8"]
+requires = [
+    ["scp03-host-core", "scp03-card-core"],
+]
+message = "scp03-s8 requires scp03-host or scp03-card"
+
+[[rule]]
+when = ["scp03-s16"]
+requires = [
+    ["scp03-host-core", "scp03-card-core"],
+]
+message = "scp03-s16 requires scp03-host or scp03-card"
+
+[[rule]]
+when = ["scp11-core"]
+requires = [
+    ["scp11-host-core", "scp11-card-core"],
+]
+message = "scp11-core requires scp11-host or scp11-card"
+
+[[rule]]
+when = ["scp11a"]
+requires = [
+    ["scp11-core"],
+]
+message = "scp11a requires scp11-host or scp11-card"
+
+[[rule]]
+when = ["scp11b"]
+requires = [
+    ["scp11-core"],
+]
+message = "scp11b requires scp11-host or scp11-card"
+
+[[rule]]
+when = ["scp11c"]
+requires = [
+    ["scp11-core"],
+]
+message = "scp11c requires scp11-host or scp11-card"
+
+[[rule]]
+when = ["scp03-aes128-core"]
+requires = [
+    ["scp03-host-core", "scp03-card-core"],
+    ["aes128-dynamic-block-encrypt"],
+    ["aes128-dynamic-cbc-encrypt"],
+    ["aes128-dynamic-cbc-decrypt"],
+    ["aes128-dynamic-cmac-generate"],
+]
+message = "scp03-aes128-core requires an SCP03 role, aes128-dynamic-block-encrypt, aes128-dynamic-cbc-encrypt, aes128-dynamic-cbc-decrypt, aes128-dynamic-cmac-generate. Select scp03-aes128 for the AES operations"
+
+[[rule]]
+when = ["scp11-core", "scp11-aes128-core"]
+requires = [
+    ["aes128-dynamic-block-encrypt"],
+    ["aes128-dynamic-cbc-encrypt"],
+    ["aes128-dynamic-cbc-decrypt"],
+    ["aes128-dynamic-cmac-generate"],
+]
+message = "scp11-aes128-core requires aes128-dynamic-block-encrypt, aes128-dynamic-cbc-encrypt, aes128-dynamic-cbc-decrypt, aes128-dynamic-cmac-generate. Select scp11-aes128"
+
+[[rule]]
+when = ["scp03-aes192-core"]
+requires = [
+    ["scp03-host-core", "scp03-card-core"],
+    ["aes192-dynamic-block-encrypt"],
+    ["aes192-dynamic-cbc-encrypt"],
+    ["aes192-dynamic-cbc-decrypt"],
+    ["aes192-dynamic-cmac-generate"],
+]
+message = "scp03-aes192-core requires an SCP03 role, aes192-dynamic-block-encrypt, aes192-dynamic-cbc-encrypt, aes192-dynamic-cbc-decrypt, aes192-dynamic-cmac-generate. Select scp03-aes192 for the AES operations"
+
+[[rule]]
+when = ["scp11-core", "scp11-aes192-core"]
+requires = [
+    ["aes192-dynamic-block-encrypt"],
+    ["aes192-dynamic-cbc-encrypt"],
+    ["aes192-dynamic-cbc-decrypt"],
+    ["aes192-dynamic-cmac-generate"],
+]
+message = "scp11-aes192-core requires aes192-dynamic-block-encrypt, aes192-dynamic-cbc-encrypt, aes192-dynamic-cbc-decrypt, aes192-dynamic-cmac-generate. Select scp11-aes192"
+
+[[rule]]
+when = ["scp03-aes256-core"]
+requires = [
+    ["scp03-host-core", "scp03-card-core"],
+    ["aes256-dynamic-block-encrypt"],
+    ["aes256-dynamic-cbc-encrypt"],
+    ["aes256-dynamic-cbc-decrypt"],
+    ["aes256-dynamic-cmac-generate"],
+]
+message = "scp03-aes256-core requires an SCP03 role, aes256-dynamic-block-encrypt, aes256-dynamic-cbc-encrypt, aes256-dynamic-cbc-decrypt, aes256-dynamic-cmac-generate. Select scp03-aes256 for the AES operations"
+
+[[rule]]
+when = ["scp11-core", "scp11-aes256-core"]
+requires = [
+    ["aes256-dynamic-block-encrypt"],
+    ["aes256-dynamic-cbc-encrypt"],
+    ["aes256-dynamic-cbc-decrypt"],
+    ["aes256-dynamic-cmac-generate"],
+]
+message = "scp11-aes256-core requires aes256-dynamic-block-encrypt, aes256-dynamic-cbc-encrypt, aes256-dynamic-cbc-decrypt, aes256-dynamic-cmac-generate. Select scp11-aes256"
+
+[[rule]]
+when = ["scp11-core", "scp11-p256-core"]
+requires = [
+    ["p256-ecdh"],
+]
+message = "scp11-p256-core requires p256-ecdh. Select scp11-p256"
+
+[[rule]]
+when = ["scp11-core", "scp11-p384-core"]
+requires = [
+    ["p384-ecdh"],
+]
+message = "scp11-p384-core requires p384-ecdh. Select scp11-p384"
+
+[[rule]]
+when = ["scp11-core", "scp11-p521-core"]
+requires = [
+    ["p521-ecdh"],
+]
+message = "scp11-p521-core requires p521-ecdh. Select scp11-p521"
+
+[[rule]]
+when = ["scp11-core", "scp11-brainpool-p256-core"]
+requires = [
+    ["brainpool-p256-ecdh"],
+]
+message = "scp11-brainpool-p256-core requires brainpool-p256-ecdh. Select scp11-brainpool-p256"
+
+[[rule]]
+when = ["scp11-core", "scp11-brainpool-p384-core"]
+requires = [
+    ["brainpool-p384-ecdh"],
+]
+message = "scp11-brainpool-p384-core requires brainpool-p384-ecdh. Select scp11-brainpool-p384"
+
+[[rule]]
+when = ["scp11-core", "scp11-brainpool-p512-core"]
+requires = [
+    ["brainpool-p512-ecdh"],
+]
+message = "scp11-brainpool-p512-core requires brainpool-p512-ecdh. Select scp11-brainpool-p512"
