@@ -343,10 +343,12 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
   const size_t words = TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8);
   uint32_t* work = &call->work->remaining;
   uint8_t* encoded = NULL;
+  /* A rejected call may come with a workspace shorter than words. */
   result = tc_rsa_verify_recover(call, cost, 0, &encoded);
-  if (result == TC_RSA_OK)
-    result = tc_rsa_pss_check(options, (TC_buffer){encoded, length}, length * 8 - 1, call->digest,
-                              (tc_rsa_hash_scratch){block, &hash_workspace}, work);
+  if (result != TC_RSA_OK)
+    return result;
+  result = tc_rsa_pss_check(options, (TC_buffer){encoded, length}, length * 8 - 1, call->digest,
+                            (tc_rsa_hash_scratch){block, &hash_workspace}, work);
   TC_secure_zero(call->workspace->words, words * sizeof(TC_RSA_word));
   TC_secure_zero(block, sizeof block);
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
