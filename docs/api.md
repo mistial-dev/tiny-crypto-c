@@ -472,12 +472,12 @@ floor of SP 800-107 Rev. 1 section 5.3.3 and SP 800-185 section 8.4.2.
 | KMAC256    | `TC_MIN_TAG_LEN`..`UINT64_MAX / 8`                      | 4..`TC_MIN_TAG_LEN - 1`                        |
 
 Each accepted length has exactly one entry point, and the other returns `TC_ERROR` with every output
-unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use
-the leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into
-the computation. Supply the protocol’s required length when generating or verifying those tags.
-Call a `_short_tag` form only when the protocol fixes that tag length and limits failed
-verifications per key. EAX' uses the 4-byte tag fixed by ANSI C12.22: the last four bytes of its CMAC' sum. An
-empty message is tagged by the header MAC alone.
+unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use the
+leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into the
+computation. Supply the protocol’s required length when generating or verifying those tags. Call a
+`_short_tag` form only when the protocol fixes that tag length and limits failed verifications per
+key. EAX' uses the 4-byte tag fixed by ANSI C12.22: the last four bytes of its CMAC' sum. An empty
+message is tagged by the header MAC alone.
 
 ### GCM short-tag limits
 

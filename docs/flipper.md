@@ -118,26 +118,23 @@ or while the same thread holds a `furi_hal_crypto` key session. If the app
 replaces the firmware NFC worker with an ISR-based path, keep AES1 off there
 or move the crypto work to a task that can wait. The adapter never manages NFC.
 
-This integration depends on the firmware implementation of those two exported
-functions retaining the AES1 mutex across the pair. Check that implementation
-against the firmware version used on the device as well as the SDK used for APPCHK: `load_key` must acquire the crypto mutex and enable AES1, and
-`unload_key` must disable AES1 and release that mutex on the same thread. If
-this is unverified for a firmware version, leave `aes1=False` and regenerate
-the preset without the AES1 hardware switches. The adapter uses a complete,
-aligned dummy key for `load_key`, then writes the real AES-128 key directly to
-AES1. It clears the key and IV registers before `unload_key`. When `load_key`
-fails, for example on a busy mutex, the hook returns `TC_RESULT_UNSUPPORTED`
-and the library runs that operation in software. It supports
-single-block encryption, whole-buffer CBC encryption and CBC-MAC blocks for
-CMAC. AES-192/256 falls back to software when enabled. Other modes use the
-block hook or software fallback according to the caller's mode.
-Select the three AES1 switches independently. A build with only
-`TC_AES_HARDWARE_BLOCK=ON` uses the library's CBC and CMAC code with AES1 for
-individual AES blocks. It does not require the whole-buffer or CBC-MAC hooks.
-`load_key` waits indefinitely for the firmware mutex, so measure contention
-and the entire NFC response on the device before relying on a response deadline.
-Do not call `furi_hal_bus_disable(FuriHalBusAES1)` to acquire AES1: it does not
-hold the firmware crypto mutex and can reset another user's operation.
+This integration depends on the firmware implementation of those two exported functions retaining
+the AES1 mutex across the pair. Check that implementation against the firmware version used on the
+device as well as the SDK used for APPCHK: `load_key` must acquire the crypto mutex and enable AES1,
+and `unload_key` must disable AES1 and release that mutex on the same thread. If this is unverified
+for a firmware version, leave `aes1=False` and regenerate the preset without the AES1 hardware
+switches. The adapter uses a complete, aligned dummy key for `load_key`, then writes the real
+AES-128 key directly to AES1. It clears the key and IV registers before `unload_key`. When
+`load_key` fails, for example on a busy mutex, the hook returns `TC_RESULT_UNSUPPORTED` and the
+library runs that operation in software. It supports single-block encryption, whole-buffer CBC
+encryption and CBC-MAC blocks for CMAC. AES-192/256 falls back to software when enabled. Other modes
+use the block hook or software fallback according to the caller's mode. Select the three AES1
+switches independently. A build with only `TC_AES_HARDWARE_BLOCK=ON` uses the library's CBC and CMAC
+code with AES1 for individual AES blocks. It does not require the whole-buffer or CBC-MAC hooks.
+`load_key` waits indefinitely for the firmware mutex, so measure contention and the entire NFC
+response on the device before relying on a response deadline. Do not call
+`furi_hal_bus_disable(FuriHalBusAES1)` to acquire AES1: it does not hold the firmware crypto mutex
+and can reset another user's operation.
 
 Before shipping, run AES-128 ECB, CBC and CMAC known-answer tests on the device,
 then test a chained NFC exchange under crypto mutex contention. APPCHK verifies

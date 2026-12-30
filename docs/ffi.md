@@ -713,11 +713,11 @@ Invalid arguments raise `ArgumentException`. Profile and output capacity limits 
 
 ### LDS Security Objects
 
-Pass an explicit `ParseLimits` budget for input bytes, value bytes, elements,
-constructed depth and work. The host supplies 32 nesting frames. The raw ABI
-decrements the caller's work counter. The Rust calls that take
-`&mut ParseLimits` charge its `work`, so one value bounds a series of calls.
-Python and .NET calls start with the specified budget. Treat exhausted work or storage as an incomplete check.
+Pass an explicit `ParseLimits` budget for input bytes, value bytes, elements, constructed depth and
+work. The host supplies 32 nesting frames. The raw ABI decrements the caller's work counter. The
+Rust calls that take `&mut ParseLimits` charge its `work`, so one value bounds a series of calls.
+Python and .NET calls start with the specified budget. Treat exhausted work or storage as an
+incomplete check.
 
 `TC_FFI_lds_read` accepts a DER LDSSecurityObject or the complete CMS eContent
 OCTET STRING. A fragmented BER wrapper requires scratch storage to join the
@@ -1312,11 +1312,11 @@ identifier with `TC_FFI_cms_digest_algorithms_check`. A successful lookup
 identifies the algorithm. The hashing step checks build availability.
 
 `TC_FFI_cms_signed_attributes_read` takes the complete signedAttrs field and
-`TC_FFI_CMS_ATTRIBUTE_ENTRIES` (30) `size_t` entries. Select encoding, recognized identifiers and handling of
-other attributes independently. Start with DER. Select `BER_DEFINITE_ORDER`
-only for a caller-approved profile that preserves unsorted members. For
-signature verification use the returned SET tag followed by the original
-length and contents, in order. Treat signing time as a signer assertion.
+`TC_FFI_CMS_ATTRIBUTE_ENTRIES` (30) `size_t` entries. Select encoding, recognized identifiers and
+handling of other attributes independently. Start with DER. Select `BER_DEFINITE_ORDER` only for a
+caller-approved profile that preserves unsorted members. For signature verification use the returned
+SET tag followed by the original length and contents, in order. Treat signing time as a signer
+assertion.
 
 For attached content, pass the entire encoded OCTET STRING to
 `TC_FFI_cms_content_digest`. It hashes the joined value bytes. Reserve
@@ -1936,16 +1936,14 @@ For SCP02 implementations that use a pseudorandom card challenge, derive it
 before initializing the session with `TC_FFI_scp02_derive_card_challenge`.
 Supply the command MAC key and the selected security domain's AID.
 
-After initialization, the card writes its INITIALIZE UPDATE cryptogram.
-The host verifies it before building EXTERNAL AUTHENTICATE. The card accepts
-that command and the host finishes with the returned status word. The command
-protection operations exchange a complete short APDU through its data field.
-Supply and interpret Le through the transport. SCP02 also protects responses
-and exposes the BEGIN and END R-MAC transitions. BEGIN R-MAC succeeds with
-`9000` alone, so call `TC_FFI_scp02_begin_rmac` on both ends after that exchange. The card writes the current
-MAC using `TC_FFI_scp02_card_end_rmac`. Pass the MAC and status word to
-`TC_FFI_scp02_host_end_rmac`. It verifies the response before applying the
-transition and wipes the session if verification fails.
+After initialization, the card writes its INITIALIZE UPDATE cryptogram. The host verifies it before
+building EXTERNAL AUTHENTICATE. The card accepts that command and the host finishes with the
+returned status word. The command protection operations exchange a complete short APDU through its
+data field. Supply and interpret Le through the transport. SCP02 also protects responses and exposes
+the BEGIN and END R-MAC transitions. BEGIN R-MAC succeeds with `9000` alone, so call
+`TC_FFI_scp02_begin_rmac` on both ends after that exchange. The card writes the current MAC using
+`TC_FFI_scp02_card_end_rmac`. Pass the MAC and status word to `TC_FFI_scp02_host_end_rmac`. It
+verifies the response before applying the transition and wipes the session if verification fails.
 
 For SCP03, query `TC_FFI_scp03_session_size` and
 `TC_FFI_scp03_session_alignment` with the AES key length in bytes. A zero

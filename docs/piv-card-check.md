@@ -131,11 +131,11 @@ the rest of the card context's certificate policy. The path check can pass with 
 evidence, which `REVOCATION` reports. `certificate_valid[slot]` is 1 when the path is valid and
 the card context accepts the evidence. Identifier checks and key proofs use those certificates.
 
-A returned CCC or Printed Information object that the map omits is `NOT_CHECKABLE/NO_EVIDENCE`.
-The check requires no container to be mapped, so a requirement that needs one digest names its
+A returned CCC or Printed Information object that the map omits is `NOT_CHECKABLE/NO_EVIDENCE`. The
+check requires no container to be mapped, so a requirement that needs one digest names its
 container. A mapped container that is absent, denied or empty fails its digest, because the signed
-map proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest the
-value of the `53` container. Iris records, the TPK-encrypted TWIC objects and the TWIC digest of
+map proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest
+the value of the `53` container. Iris records, the TPK-encrypted TWIC objects and the TWIC digest of
 `3001`, which covers the plaintext printed information (TWIC Part 2 v5 section 4.6.5 note 1), are
 `NOT_CHECKABLE/UNSUPPORTED`.
 
@@ -198,12 +198,12 @@ the `9E` path and revocation, because the card authentication key is Always on b
 
 `TC_PIV_card_prove_keys` proves the keys of `TC_PIV_card_proof_request.keys` with
 [`TC_PIV_key_prove`](piv-card.md#key-proofs) under the report profile and appends one `KEY_PROOF`
-entry per key in the order `9C`, `9A`, `9E`. The PIN Always key `9C` runs first, directly after
-the caller's PIN submission. A proof needs `certificate_valid` for its slot, or the entry is
+entry per key in the order `9C`, `9A`, `9E`. The PIN Always key `9C` runs first, directly after the
+caller's PIN submission. A proof needs `certificate_valid` for its slot, or the entry is
 `NOT_CHECKABLE/DEPENDENCY` and nothing is sent. `TC_PIV_REFUSED` becomes `RESTRICTED`, and
-`TC_PIV_CARD_STATUS` becomes `CARD_STATUS` with the card's answer. The TWIC application proves
-`9E` only. A report without room for one entry per requested key returns `TC_PIV_LIMIT` before
-anything is sent. Keep the workspace certificate buffer and the inventory pool separate from the link
+`TC_PIV_CARD_STATUS` becomes `CARD_STATUS` with the card's answer. The TWIC application proves `9E`
+only. A report without room for one entry per requested key returns `TC_PIV_LIMIT` before anything
+is sent. Keep the workspace certificate buffer and the inventory pool separate from the link
 buffers.
 
 ## Retained certificates

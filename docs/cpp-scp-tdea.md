@@ -83,8 +83,8 @@ output buffer. Use returned bytes and lengths only on success.
 For SCP02, BEGIN R-MAC succeeds with `9000` alone. Call `begin_rmac` on both peers with the clear
 command once it has, and start `card.protect_response` and `host.unprotect_response` with the next
 command. The library adds the BEGIN pair to the MAC chain (GPCS 2.3.1 sections E.4.5 and E.5.3.6).
-Keep each clear command available for its response. The protected response includes its eight-byte MAC and
-two status bytes. For END R-MAC, use `card.end_rmac` to write the current MAC and
+Keep each clear command available for its response. The protected response includes its eight-byte
+MAC and two status bytes. For END R-MAC, use `card.end_rmac` to write the current MAC and
 `host.end_rmac` to verify it with the returned status word.
 
 An uncertain exchange requires a fresh channel. `abort` wipes session keys and keeps
