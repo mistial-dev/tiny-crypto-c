@@ -42,6 +42,25 @@ pub(crate) fn session_words(layout: core::alloc::Layout) -> Option<usize> {
         .then(|| layout.size().div_ceil(core::mem::size_of::<u64>()))
 }
 
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+use crate::apdu::Response;
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+use crate::apdu::{command_from_scp, scp_command_parts, Command};
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+use crate::apdu::{Channel, SecureExchangeScratch, Transport};
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+use tiny_crypto_c_sys as sys;
+
 /// An unsuccessful secure-message transition.
 #[non_exhaustive]
 pub enum TransitionError<S> {
@@ -126,33 +145,215 @@ pub(crate) fn check_output<S>(
     }
 }
 
+/// Native session storage of one secure messaging protocol.
 #[cfg(any(
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
     tc_capability = "scp11-card-core"
 ))]
-pub(crate) fn message_capacity(
-    storage: &[u64],
-    operation: tiny_crypto_c_sys::TC_SCP_message_operation,
-    status_word: u16,
-    input_length: usize,
-    query: unsafe extern "C" fn(
-        tiny_crypto_c_sys::TC_buffer,
-        tiny_crypto_c_sys::TC_SCP_message_operation,
+pub(crate) trait Session {
+    const CAPACITY: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_message_operation,
         u16,
         usize,
         *mut usize,
-    ) -> tiny_crypto_c_sys::TC_SCP_result,
+    ) -> sys::TC_SCP_result;
+
+    fn words(&self) -> &[u64];
+    fn native(&mut self) -> sys::TC_buffer;
+}
+
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) trait HostSession: Session {
+    const RESPONSE_NE: unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result;
+    const COMMAND_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_command,
+        sys::TC_buffer,
+        *mut sys::TC_SCP_command,
+        *mut usize,
+    ) -> sys::TC_SCP_result;
+    const RESPONSE_UNPROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result;
+}
+
+#[cfg(any(tc_capability = "scp03-card-core", tc_capability = "scp11-card-core"))]
+pub(crate) trait CardSession: Session {
+    const RESPONSE_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result;
+}
+
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub(crate) fn message_capacity<S: Session>(
+    session: &S,
+    operation: sys::TC_SCP_message_operation,
+    status_word: u16,
+    input_length: usize,
 ) -> Result<usize, crate::Error> {
-    let buffer = tiny_crypto_c_sys::TC_buffer {
-        data: storage.as_ptr().cast_mut().cast(),
-        capacity: core::mem::size_of_val(storage),
+    let words = session.words();
+    let buffer = sys::TC_buffer {
+        data: words.as_ptr().cast_mut().cast(),
+        capacity: core::mem::size_of_val(words),
     };
     let mut required = 0;
     // SAFETY: The native sizing functions read the session and write only to required.
-    crate::status(unsafe { query(buffer, operation, status_word, input_length, &mut required) })?;
+    crate::status(unsafe {
+        S::CAPACITY(buffer, operation, status_word, input_length, &mut required)
+    })?;
     Ok(required)
+}
+
+/// The response length the card returns for a command expecting `clear_ne` bytes.
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn response_ne<S: HostSession>(
+    session: &mut S,
+    clear_ne: u32,
+) -> Result<u32, crate::Error> {
+    let mut protected_ne = 0;
+    // SAFETY: Native storage and the result descriptor are disjoint.
+    crate::status(unsafe { S::RESPONSE_NE(session.native(), clear_ne, &mut protected_ne) })?;
+    Ok(protected_ne)
+}
+
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn command_protect<'out, S: HostSession>(
+    session: &mut S,
+    command: &Command<'_>,
+    response_length: u32,
+    output: &'out mut [u8],
+) -> Result<Command<'out>, crate::Error> {
+    let (command, _) = scp_command_parts(command);
+    let mut protected = core::mem::MaybeUninit::uninit();
+    let mut written = 0;
+    // SAFETY: Plaintext, output and active storage are disjoint.
+    crate::status(unsafe {
+        S::COMMAND_PROTECT(
+            session.native(),
+            command,
+            crate::buffer(output),
+            protected.as_mut_ptr(),
+            &mut written,
+        )
+    })?;
+    // SAFETY: Success initialized the command descriptor.
+    command_from_scp(unsafe { protected.assume_init() }, response_length, output)
+}
+
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn response_unprotect<'out, S: HostSession>(
+    session: &mut S,
+    response: Response<'_>,
+    clear_ne: u32,
+    output: &'out mut [u8],
+) -> Result<Response<'out>, crate::Error> {
+    let status_word = response.status();
+    let mut written = 0;
+    // SAFETY: Response, output and active storage are disjoint.
+    crate::status(unsafe {
+        S::RESPONSE_UNPROTECT(
+            session.native(),
+            crate::span(response.data()),
+            u16::from_be_bytes(status_word.to_bytes()),
+            crate::buffer(output),
+            &mut written,
+        )
+    })?;
+    crate::apdu::checked_scp_response(output, written, clear_ne, status_word)
+}
+
+#[cfg(any(tc_capability = "scp03-card-core", tc_capability = "scp11-card-core"))]
+pub(crate) fn response_protect<'out, S: CardSession>(
+    session: &mut S,
+    response: Response<'_>,
+    output: &'out mut [u8],
+) -> Result<Response<'out>, crate::Error> {
+    let status_word = response.status();
+    let mut written = 0;
+    // SAFETY: The response data, output and session are disjoint.
+    crate::status(unsafe {
+        S::RESPONSE_PROTECT(
+            session.native(),
+            crate::span(response.data()),
+            u16::from_be_bytes(status_word.to_bytes()),
+            crate::buffer(output),
+            &mut written,
+        )
+    })?;
+    let data = output.get(..written).ok_or(crate::Error::NativeFailure)?;
+    Ok(Response::from_parts(data, status_word))
+}
+
+/// The host stages of one secure messaging protocol, as `exchange` drives them.
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) trait HostStage: Sized {
+    type Pending;
+
+    fn capacity(&self, command: &Command<'_>) -> Result<usize, crate::Error>;
+    fn response_ne(&mut self, clear_ne: u32) -> Result<u32, crate::Error>;
+    fn mac_bytes(&self) -> usize;
+    fn protect<'out>(
+        self,
+        command: &Command<'_>,
+        output: &'out mut [u8],
+    ) -> Result<(Self::Pending, Command<'out>), TransitionError<Self>>;
+    fn unprotect<'out>(
+        pending: Self::Pending,
+        response: Response<'_>,
+        output: &'out mut [u8],
+    ) -> Result<(Self, Response<'out>), TransitionError<Self::Pending>>;
+}
+
+/// Send one protected command and verify its response. Every buffer is checked
+/// before anything is sent, and a refusal returns the session stage.
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn exchange<'out, S: HostStage>(
+    state: S,
+    channel: &mut Channel<'_, impl Transport>,
+    command: &Command<'_>,
+    scratch: &mut SecureExchangeScratch<'_>,
+    output: &'out mut [u8],
+) -> Result<(S, Response<'out>), TransitionError<S>> {
+    let (mut ready, required) = preflight(state, |host| host.capacity(command))?;
+    ready = check_output(ready, required, scratch.command.len())?;
+    let clear_ne = scp_command_parts(command).1;
+    let protected_ne = match ready.response_ne(clear_ne) {
+        Ok(value) => value,
+        Err(error) => {
+            return Err(TransitionError::Rejected {
+                state: ready,
+                error,
+            });
+        }
+    };
+    let required = response_bound(
+        clear_ne,
+        protected_ne,
+        ready.mac_bytes(),
+        scratch.response.len(),
+    );
+    ready = check_output(ready, required, output.len())?;
+    let (pending, protected) = ready
+        .protect(command, scratch.command)
+        .map_err(|error| error.into_error())?;
+    let response = channel.exchange_proprietary(&protected, scratch.response)?;
+    S::unprotect(pending, response, output).map_err(|error| error.into_error().into())
 }
 
 #[cfg(test)]
@@ -196,7 +397,7 @@ pub(crate) fn preflight<S, T>(
 /// Clear output bytes needed before a protected exchange is sent. Response data
 /// is the wire data less its MAC when the response is protected.
 #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
-pub(crate) fn response_bound(
+fn response_bound(
     clear_ne: u32,
     protected_ne: u32,
     mac_bytes: usize,

@@ -8,6 +8,7 @@ use super::{
 };
 use crate::apdu::Response;
 use crate::borrowed_span;
+use crate::scp::Session as _;
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
 
 /// The card's keys and the public key authorized by its host certificate policy.
@@ -421,11 +422,10 @@ impl<'a> ProvisionalCard<'a> {
     /// This borrows the session so a caller can resize its buffer before advancing it.
     pub fn unprotect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
         crate::scp::message_capacity(
-            self.0.storage.words,
+            &self.0.storage,
             sys::TC_SCP_message_operation_TC_SCP_COMMAND_UNPROTECT,
             0,
             command.data().len(),
-            sys::TC_SCP11_message_capacity,
         )
     }
 
@@ -479,11 +479,10 @@ impl<'a> ActiveCard<'a> {
     /// This borrows the session so a caller can resize its buffer before advancing it.
     pub fn unprotect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
         crate::scp::message_capacity(
-            self.0.storage.words,
+            &self.0.storage,
             sys::TC_SCP_message_operation_TC_SCP_COMMAND_UNPROTECT,
             0,
             command.data().len(),
-            sys::TC_SCP11_message_capacity,
         )
     }
 
@@ -543,11 +542,10 @@ impl<'a> PendingCardResponse<'a> {
     /// This borrows the session so a caller can resize its buffer before advancing it.
     pub fn protect_response_capacity(&self, response: Response<'_>) -> Result<usize, Error> {
         crate::scp::message_capacity(
-            self.0.storage.words,
+            &self.0.storage,
             sys::TC_SCP_message_operation_TC_SCP_RESPONSE_PROTECT,
             u16::from_be_bytes(response.status().to_bytes()),
             response.data().len(),
-            sys::TC_SCP11_message_capacity,
         )
     }
 
@@ -561,21 +559,7 @@ impl<'a> PendingCardResponse<'a> {
         let (ready, required) =
             crate::scp::preflight(self, |card| card.protect_response_capacity(response))?;
         self = crate::scp::check_output(ready, required, output.len())?;
-        let mut written = 0;
-        // SAFETY: The response data, output and session are disjoint.
-        status(unsafe {
-            sys::TC_SCP11_session_response_protect(
-                self.0.storage.native(),
-                span(response.data()),
-                u16::from_be_bytes(response.status().to_bytes()),
-                buffer(output),
-                &mut written,
-            )
-        })?;
-        let protected = output.get(..written).ok_or(Error::NativeFailure)?;
-        Ok((
-            ActiveCard(self.0),
-            Response::from_parts(protected, response.status()),
-        ))
+        let response = crate::scp::response_protect(&mut self.0.storage, response, output)?;
+        Ok((ActiveCard(self.0), response))
     }
 }

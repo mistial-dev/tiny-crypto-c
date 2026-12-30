@@ -3,12 +3,15 @@
 
 //! GlobalPlatform SCP11 authentication and messaging with caller-owned storage.
 
+#[cfg(tc_capability = "scp11-card-core")]
+use crate::apdu::command_from_scp;
 #[cfg(tc_capability = "scp11-host-core")]
 use crate::apdu::{Channel, Response, SecureExchangeScratch, Transport};
 #[cfg(tc_capability = "scp11-host-core")]
 use crate::borrowed_span;
+use crate::scp::Session as _;
 use crate::{
-    apdu::{command_from_scp, scp_command_parts, Command},
+    apdu::{scp_command_parts, Command},
     buffer,
     ec::KeyWorkspace,
     span, status, Error, WorkBudget,
@@ -464,13 +467,56 @@ struct MessagingStorage<'a> {
     mac_bytes: usize,
 }
 
-impl MessagingStorage<'_> {
+impl crate::scp::Session for MessagingStorage<'_> {
+    const CAPACITY: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_message_operation,
+        u16,
+        usize,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP11_message_capacity;
+
+    fn words(&self) -> &[u64] {
+        self.words
+    }
+
     fn native(&mut self) -> sys::TC_buffer {
         sys::TC_buffer {
             data: self.words.as_mut_ptr().cast(),
             capacity: size_of_val(self.words),
         }
     }
+}
+
+#[cfg(tc_capability = "scp11-host-core")]
+impl crate::scp::HostSession for MessagingStorage<'_> {
+    const RESPONSE_NE: unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result =
+        sys::TC_SCP11_session_response_ne;
+    const COMMAND_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_command,
+        sys::TC_buffer,
+        *mut sys::TC_SCP_command,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_command_protect;
+    const RESPONSE_UNPROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_response_unprotect;
+}
+
+#[cfg(tc_capability = "scp11-card-core")]
+impl crate::scp::CardSession for MessagingStorage<'_> {
+    const RESPONSE_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP11_session_response_protect;
 }
 
 impl Drop for MessagingStorage<'_> {
@@ -545,11 +591,10 @@ impl<'a> ActiveHost<'a> {
     /// This borrows the session so a caller can resize its buffer before advancing it.
     pub fn protect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
         crate::scp::message_capacity(
-            self.0.words,
+            &self.0,
             sys::TC_SCP_message_operation_TC_SCP_COMMAND_PROTECT,
             0,
             command.data().len(),
-            sys::TC_SCP11_message_capacity,
         )
     }
 
@@ -571,13 +616,13 @@ impl<'a> ActiveHost<'a> {
             crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
         self = crate::scp::check_output(ready, required, output.len())?;
         let (_, clear_ne) = scp_command_parts(command);
-        let protected_ne = match self.protected_ne(clear_ne) {
+        let protected_ne = match crate::scp::response_ne(&mut self.0, clear_ne) {
             Ok(value) => value,
             Err(error) => {
                 return Err(crate::TransitionError::Rejected { state: self, error });
             }
         };
-        let command = self.protect(command, protected_ne, output)?;
+        let command = crate::scp::command_protect(&mut self.0, command, protected_ne, output)?;
         Ok((
             PendingHostResponse {
                 active: self,
@@ -604,40 +649,8 @@ impl<'a> ActiveHost<'a> {
             crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
         self = crate::scp::check_output(ready, required, output.len())?;
         let (_, expected) = scp_command_parts(command);
-        let command = self.protect(command, expected, output)?;
+        let command = crate::scp::command_protect(&mut self.0, command, expected, output)?;
         Ok((self, command))
-    }
-
-    fn protected_ne(&mut self, clear_ne: u32) -> Result<u32, Error> {
-        let mut protected_ne = 0;
-        // SAFETY: Native storage and the result descriptor are disjoint.
-        status(unsafe {
-            sys::TC_SCP11_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
-        })?;
-        Ok(protected_ne)
-    }
-
-    fn protect<'out>(
-        &mut self,
-        command: &Command<'_>,
-        response_length: u32,
-        output: &'out mut [u8],
-    ) -> Result<Command<'out>, Error> {
-        let (command, _) = scp_command_parts(command);
-        let mut protected = MaybeUninit::uninit();
-        let mut written = 0;
-        // SAFETY: Plaintext, output and active storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP11_session_command_protect(
-                self.0.native(),
-                command,
-                buffer(output),
-                protected.as_mut_ptr(),
-                &mut written,
-            )
-        })?;
-        // SAFETY: Success initialized the command descriptor.
-        command_from_scp(unsafe { protected.assume_init() }, response_length, output)
     }
 
     /// Send exactly one protected APDU and verify its response.
@@ -658,33 +671,7 @@ impl<'a> ActiveHost<'a> {
                 error: Error::Invalid,
             });
         }
-        let (mut ready, required) =
-            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
-        ready = crate::scp::check_output(ready, required, scratch.command.len())?;
-        let clear_ne = scp_command_parts(command).1;
-        let protected_ne = match ready.protected_ne(clear_ne) {
-            Ok(value) => value,
-            Err(error) => {
-                return Err(crate::TransitionError::Rejected {
-                    state: ready,
-                    error,
-                });
-            }
-        };
-        let required = crate::scp::response_bound(
-            clear_ne,
-            protected_ne,
-            ready.0.mac_bytes,
-            scratch.response.len(),
-        );
-        ready = crate::scp::check_output(ready, required, output.len())?;
-        let (pending, protected_command) = ready
-            .protect_command(command, scratch.command)
-            .map_err(|error| error.into_error())?;
-        let response = channel.exchange_proprietary(&protected_command, scratch.response)?;
-        pending
-            .unprotect_response(response, output)
-            .map_err(|error| error.into_error().into())
+        crate::scp::exchange(self, channel, command, scratch, output)
     }
 
     /// Whether this is an SCP11c command-only session, which uses
@@ -697,6 +684,39 @@ impl<'a> ActiveHost<'a> {
     pub fn abort(mut self) {
         // SAFETY: The session exclusively borrows this storage.
         unsafe { sys::TC_SCP11_session_abort(self.0.native()) };
+    }
+}
+
+#[cfg(tc_capability = "scp11-host-core")]
+impl<'a> crate::scp::HostStage for ActiveHost<'a> {
+    type Pending = PendingHostResponse<'a>;
+
+    fn capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
+        self.protect_command_capacity(command)
+    }
+
+    fn response_ne(&mut self, clear_ne: u32) -> Result<u32, Error> {
+        crate::scp::response_ne(&mut self.0, clear_ne)
+    }
+
+    fn mac_bytes(&self) -> usize {
+        self.0.mac_bytes
+    }
+
+    fn protect<'out>(
+        self,
+        command: &Command<'_>,
+        output: &'out mut [u8],
+    ) -> Result<(Self::Pending, Command<'out>), crate::TransitionError<Self>> {
+        self.protect_command(command, output)
+    }
+
+    fn unprotect<'out>(
+        pending: Self::Pending,
+        response: Response<'_>,
+        output: &'out mut [u8],
+    ) -> Result<(Self, Response<'out>), crate::TransitionError<Self::Pending>> {
+        pending.unprotect_response(response, output)
     }
 }
 
@@ -717,11 +737,10 @@ impl<'a> PendingHostResponse<'a> {
     /// This borrows the session so a caller can resize its buffer before advancing it.
     pub fn unprotect_response_capacity(&self, response: Response<'_>) -> Result<usize, Error> {
         crate::scp::message_capacity(
-            self.active.0.words,
+            &self.active.0,
             sys::TC_SCP_message_operation_TC_SCP_RESPONSE_UNPROTECT,
             u16::from_be_bytes(response.status().to_bytes()),
             response.data().len(),
-            sys::TC_SCP11_message_capacity,
         )
     }
 
@@ -737,20 +756,8 @@ impl<'a> PendingHostResponse<'a> {
             pending.unprotect_response_capacity(response)
         })?;
         self = crate::scp::check_output(ready, required, output.len())?;
-        let status_word = response.status();
-        let mut written = 0;
-        // SAFETY: Response, output and active storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP11_session_response_unprotect(
-                self.active.0.native(),
-                span(response.data()),
-                u16::from_be_bytes(status_word.to_bytes()),
-                buffer(output),
-                &mut written,
-            )
-        })?;
         let response =
-            crate::apdu::checked_scp_response(output, written, self.clear_ne, status_word)?;
+            crate::scp::response_unprotect(&mut self.active.0, response, self.clear_ne, output)?;
         Ok((self.active, response))
     }
 }
