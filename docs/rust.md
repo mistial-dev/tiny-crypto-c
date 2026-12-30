@@ -31,6 +31,18 @@ the features you need to `cargo add --features` or list them in `Cargo.toml`.
 | Send or receive AES-128-GCM records             | `aes128-gcm-seal` to send, `aes128-gcm-open` to receive. Use a unique nonce per record under the same key. [GCM and CCM](rust-reference.md#authenticated-encryption) |
 | Check a command authenticated with a shared key | `hmac-sha256-verify` for HMAC-SHA-256. [Message authentication](rust-reference.md#message-authentication)                                                            |
 
+## Card, certificate and secure-channel examples
+
+Each program reads the public vectors of a repository checkout, or takes another
+vector directory as its argument. Run them from the repository root.
+
+| Task                                          | Example                                                          | Command                                                                  |
+| --------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Validate a certification path with CRLs       | [x509-path](../bindings/rust/safe/examples/x509-path.rs)         | `cargo run -p tiny-crypto-rust --features full --example x509-path`      |
+| Check a CMS signer and build its path         | [cms-signer](../bindings/rust/safe/examples/cms-signer.rs)       | `cargo run -p tiny-crypto-rust --features full --example cms-signer`     |
+| Authenticate a card certificate and its CHUID | [piv-chuid](../bindings/rust/safe/examples/piv-chuid.rs)         | `cargo run -p tiny-crypto-rust --features full --example piv-chuid`      |
+| Open an SCP03 secure channel                  | [scp03-session](../bindings/rust/safe/examples/scp03-session.rs) | `cargo run -p tiny-crypto-rust --features scp03 --example scp03-session` |
+
 For OSDP readers and controllers, enable `osdp-sc` for both secure-channel
 roles and caller-owned session storage. [OSDP Secure Channel](osdp-sc.md)
 
