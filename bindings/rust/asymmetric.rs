@@ -14,6 +14,7 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     drbg::entropy_source,
@@ -60,6 +61,7 @@ impl SigningKey<'_> {
         attempts: usize,
         work: &mut u32,
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: All inputs outlive the call. The output and work are exclusive.
         check(unsafe {
             ffi::TC_FFI_ecdsa_sign_digest(
@@ -85,6 +87,7 @@ impl SigningKey<'_> {
         attempts: usize,
         work: &mut u32,
     ) -> Result<(), Error> {
+        abi()?;
         let source = entropy_source(entropy);
         // SAFETY: The source borrows F for this synchronous call only. The key,
         // digest, output, callback and work have disjoint writable storage.
@@ -120,6 +123,7 @@ impl Curve {
         attempts: usize,
         work: &mut u32,
     ) -> Result<(), Error> {
+        abi()?;
         let source = entropy_source(entropy);
         // SAFETY: Exclusive borrows keep all outputs and the callback disjoint.
         // The native call retains no pointers.
@@ -139,6 +143,9 @@ impl Curve {
     /// Returns `None` if all point and key operations are disabled for this
     /// curve. Check [`Self::point_work`] for each operation you need.
     pub fn point_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar size query.
         let size = unsafe { ffi::TC_FFI_ec_point_size(self as u32) };
         (size != 0).then_some(size)
@@ -146,6 +153,9 @@ impl Curve {
 
     /// Work units charged for one point operation, or `None` if unavailable.
     pub fn point_work(self, operation: PointOperation) -> Option<u32> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar budget query.
         let cost = unsafe { ffi::TC_FFI_ec_point_work(self as u32, operation as u32) };
         (cost != 0).then_some(cost)
@@ -153,6 +163,9 @@ impl Curve {
 
     /// Point scratch size and alignment, both in bytes.
     pub fn point_workspace(self) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar queries for the same curve.
         let (size, align) = unsafe {
             (
@@ -165,6 +178,7 @@ impl Curve {
 
     /// Allocate aligned scratch once for several operations on this curve.
     pub fn points(self) -> Result<Points, Error> {
+        abi()?;
         let size = self.point_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         if size < 3 || size % 2 != 1 {
             return Err(BAD_LAYOUT);
@@ -178,6 +192,9 @@ impl Curve {
 
     /// ECDSA scratch size and alignment in bytes, or `None` if unavailable.
     pub fn ecdsa_workspace(self) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar queries for the same curve.
         let (size, align) = unsafe {
             (
@@ -192,6 +209,7 @@ impl Curve {
     /// a fixed-width big-endian `r || s` signature. Malformed keys, malformed
     /// signatures and verification failures all report `TC_FFI_INVALID`.
     pub fn verify_ecdsa(self, key: &[u8], digest: &[u8], signature: &[u8]) -> Result<(), Error> {
+        abi()?;
         let mut storage = scratch(self.ecdsa_workspace())?;
         // SAFETY: the aligned native workspace is separate from all borrowed inputs.
         check(unsafe {
@@ -235,7 +253,6 @@ impl Drop for SharedSecret {
 /// use tiny_crypto_host::{ffi, asymmetric::{Curve, PointOperation, Error}};
 ///
 /// fn main() -> Result<(), Error> {
-///     assert!(ffi::layouts_match());
 ///     let curve = Curve::P256;
 ///     let mut points = curve.points()?;
 ///     let mut remaining = 0u32;
@@ -341,6 +358,7 @@ impl Points {
         output: &'a mut [u8],
         remaining: &mut u32,
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         // SAFETY: exclusive borrows ensure separate output, work and aligned
         // scratch. The inputs may alias each other and outlive the call.
         check(unsafe {
@@ -364,6 +382,7 @@ impl Points {
 /// Whether the library includes this RSA modulus width, in bits.
 /// Check availability of the specific operation separately.
 pub fn rsa_modulus_supported(bits: usize) -> Result<bool, Error> {
+    abi()?;
     let mut supported = 0;
     // SAFETY: The only pointer receives one local integer.
     check(unsafe { ffi::TC_FFI_rsa_modulus_supported(bits, &mut supported) })?;
@@ -373,6 +392,7 @@ pub fn rsa_modulus_supported(bits: usize) -> Result<bool, Error> {
 /// Check the odd public exponent range in FIPS 186-5 A.1.1. The exponent
 /// is an unsigned big-endian magnitude. Leading zero bytes are ignored.
 pub fn rsa_exponent_in_fips_range(exponent: &[u8]) -> Result<Verdict, Error> {
+    abi()?;
     let mut accepted = 0;
     // SAFETY: The input slice and separate output live through the call.
     check(unsafe { ffi::TC_FFI_rsa_exponent_in_fips_range(span(exponent), &mut accepted) })?;
@@ -382,6 +402,9 @@ pub fn rsa_exponent_in_fips_range(exponent: &[u8]) -> Result<Verdict, Error> {
 /// Scratch size and alignment, both in bytes, for [`rsa_raw_public`].
 /// The modulus length is in bytes. Disabled widths return `None`.
 pub fn rsa_raw_public_workspace(modulus_length: usize) -> Option<(usize, usize)> {
+    if abi().is_err() {
+        return None;
+    }
     // SAFETY: Both queries take the same scalar byte length.
     let (size, alignment) = unsafe {
         (
@@ -401,6 +424,7 @@ pub fn rsa_raw_public<'a>(
     input: &[u8],
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let mut storage = scratch(rsa_raw_public_workspace(modulus.len()))?;
     // SAFETY: The borrowed inputs, exclusive output and fresh aligned scratch
     // remain live for the operation. Each descriptor carries the slice length.
@@ -426,6 +450,9 @@ impl PreparedRsaKey {
     /// Allocation size and alignment, both in bytes, for a modulus length in bytes.
     /// Disabled widths return `None`.
     pub fn storage_requirements(modulus_length: usize) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Both queries take a scalar length.
         let (size, align) = unsafe {
             (
@@ -439,6 +466,7 @@ impl PreparedRsaKey {
     /// Prepare a public key from minimal unsigned big-endian components.
     /// The caller may release or reuse both inputs once this returns.
     pub fn prepare(modulus: &[u8], exponent: &[u8]) -> Result<Self, Error> {
+        abi()?;
         let mut key = Self {
             storage: scratch(Self::storage_requirements(modulus.len()))?,
         };
@@ -457,6 +485,7 @@ impl PreparedRsaKey {
     /// Work units for one cached public exponentiation. The verifier budgets
     /// the complete operation, including the selected scheme's padding checks.
     pub fn public_work(&mut self) -> Result<u32, Error> {
+        abi()?;
         let mut work = 0;
         // SAFETY: The key and local output are live and disjoint.
         check(unsafe { ffi::TC_FFI_rsa_prepared_public_work(&self.native(), &mut work) })?;
@@ -472,6 +501,7 @@ impl PreparedRsaKey {
         digest: &[u8],
         signature: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (scheme_id, mgf, salt_length) = scheme.parameters();
         // SAFETY: Exclusive access to the cache and scratch lasts for the
         // entire call. The two borrowed inputs cannot overlap this storage.
@@ -491,6 +521,7 @@ impl PreparedRsaKey {
     /// Wipe the key, cache and scratch. Repeated calls are safe. Work queries
     /// and verification return `TC_FFI_STATE` once the key has been closed.
     pub fn close(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: This key exclusively owns the entire aligned workspace.
         let result = check(unsafe { ffi::TC_FFI_rsa_prepared_clear(&self.native()) });
         if result.is_err() {
@@ -524,6 +555,7 @@ pub enum RsaScheme {
 impl RsaScheme {
     /// Check the signature restrictions encoded in a PKCS #8 RSA key.
     pub fn check_pkcs8(self, encoded: &[u8], hash: Algorithm) -> Result<(), Error> {
+        abi()?;
         let (scheme, mgf, salt) = self.parameters();
         let salt = u32::try_from(salt).map_err(|_| Error(ffi::TC_FFI_ARGUMENT))?;
         // SAFETY: the reader borrows the immutable encoding for this call.
@@ -543,6 +575,9 @@ impl RsaScheme {
     /// Scratch size and alignment in bytes for this scheme and modulus length.
     /// The verifier also checks whether the selected SHA algorithms are enabled.
     pub fn workspace(self, modulus_length: usize) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         let (scheme, _, _) = self.parameters();
         // SAFETY: scalar queries with matching modulus lengths.
         let (size, align) = unsafe {
@@ -564,6 +599,7 @@ impl RsaScheme {
         salt: &[u8],
         encoded: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (scheme, mgf, expected) = self.parameters();
         if salt.len() != expected {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
@@ -593,6 +629,7 @@ impl RsaScheme {
         digest: &[u8],
         signature: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         let mut storage = scratch(self.workspace(modulus.len()))?;
         let (scheme, mgf, salt) = self.parameters();
         // SAFETY: the descriptor borrows fresh aligned scratch. Each immutable

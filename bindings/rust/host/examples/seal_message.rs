@@ -5,7 +5,6 @@
 use std::error::Error;
 use tiny_crypto_host::{
     aead::{Aead, Mode},
-    ffi,
     hashing::Algorithm,
 };
 
@@ -28,9 +27,6 @@ fn run(key: &[u8; 16]) -> Result<(), Box<dyn Error>> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    if !ffi::layouts_match() {
-        return Err("the installed library differs from these declarations".into());
-    }
     // A public test key. Load a real key from your key store.
     let mut key = [0; 16];
     let result = run(&key);

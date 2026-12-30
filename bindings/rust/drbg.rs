@@ -18,6 +18,7 @@
 //! # Ok(())
 //! # }
 //! ```
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -102,6 +103,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
         nonce: &[u8],
         personalization: &[u8],
     ) -> Result<Self, Error> {
+        abi()?;
         let (mechanism, hash, aes, df) = match config.mechanism {
             Mechanism::Hash(alg) => (ffi::TC_FFI_DRBG_HASH, alg as u32, 0, false),
             Mechanism::Hmac(alg) => (ffi::TC_FFI_DRBG_HMAC, alg as u32, 0, false),
@@ -144,6 +146,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
 
     /// Refresh the state with fresh entropy and optional additional input.
     pub fn reseed(&mut self, additional: &[u8]) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: The state and callback are exclusively borrowed for this call.
         check(unsafe { ffi::TC_FFI_drbg_reseed(&state, &source, span(additional)) })
@@ -156,6 +159,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
         prediction_resistance: bool,
         additional: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: Output, additional input and generator state are disjoint.
         check(unsafe {
@@ -171,6 +175,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
 
     /// Fill any length in bounded requests without forcing a reseed or adding input.
     pub fn fill(&mut self, output: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: The callback and output are exclusive until the call returns.
         check(unsafe { ffi::TC_FFI_drbg_random(&state, &source, workspace(output)) })

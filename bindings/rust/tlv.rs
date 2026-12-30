@@ -32,6 +32,7 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 use super::parse::buffer;
 pub use super::parse::{Error, ParseLimits};
 use super::{
@@ -153,12 +154,14 @@ impl Profile {
     /// Inspect the first header before its payload arrives. A partial header
     /// returns `TC_FFI_MORE`.
     pub fn read_header(self, input: &[u8], limits: ParseLimits) -> Result<Header<'_>, Error> {
+        abi()?;
         let (header, _, _) = self.decode(input, limits, ffi::TC_FFI_tlv_header_read)?;
         Ok(header)
     }
 
     /// Read the first definite-length element without inspecting nested tags.
     pub fn read(self, input: &[u8], limits: ParseLimits) -> Result<Element<'_>, Error> {
+        abi()?;
         self.element(input, limits, ffi::TC_FFI_tlv_read)
     }
 
@@ -166,6 +169,7 @@ impl Profile {
     /// scratch holds up to 32 levels regardless of the requested depth.
     /// For a single-object message also require `element.encoded.len() == input.len()`.
     pub fn read_tree(self, input: &[u8], limits: ParseLimits) -> Result<Element<'_>, Error> {
+        abi()?;
         self.element(input, limits, ffi::TC_FFI_tlv_read_tree)
     }
 
@@ -207,6 +211,7 @@ impl Profile {
 
     /// Return the complete element size in bytes for an already encoded tag.
     pub fn encoded_size(self, tag: &[u8], value_length: usize) -> Result<usize, Error> {
+        abi()?;
         let mut size = 0;
         // SAFETY: The tag stays borrowed and the output count is separate.
         let status = unsafe {
@@ -223,6 +228,7 @@ impl Profile {
         value: &[u8],
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: Exclusive output and the local count are disjoint from the borrowed inputs.
         let status = unsafe {
@@ -252,6 +258,7 @@ pub struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn read_next(&mut self) -> Result<Option<Element<'a>>, Error> {
+        abi()?;
         let previous = self.state[0];
         // SAFETY: Input remains borrowed. The state array carries the offset and
         // count from the preceding call for this same immutable field.
@@ -426,6 +433,7 @@ impl Profile {
 
     /// Check framing for the entire field, including every root and child.
     pub fn validate(self, input: &[u8], limits: ParseLimits) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Input remains live and there is no callback or context.
         check(unsafe {
             ffi::TC_FFI_tlv_walk(
@@ -447,6 +455,7 @@ impl Profile {
         limits: ParseLimits,
         visit: impl FnMut(Event<'_>) -> Result<(), SinkError>,
     ) -> Result<(), Error> {
+        abi()?;
         check(Visitor::run(visit, |callback, context| {
             // SAFETY: The input and visitor remain borrowed for this synchronous walk.
             unsafe {
@@ -457,6 +466,7 @@ impl Profile {
 
     /// Start an incremental decoder. All chunks share the supplied limits.
     pub fn stream(self, limits: ParseLimits) -> Result<Stream, Error> {
+        abi()?;
         let mut stream = Stream {
             storage: Storage::new(Stream::workspace_size(), 1)?,
         };
@@ -490,6 +500,9 @@ pub struct Stream {
 impl Stream {
     /// Native state size in bytes, zero if the library omits stream decoding.
     pub fn workspace_size() -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: Constant size query.
         unsafe { ffi::TC_FFI_tlv_stream_size() }
     }
@@ -502,6 +515,7 @@ impl Stream {
         chunk: &[u8],
         visit: impl FnMut(Event<'_>) -> Result<(), SinkError>,
     ) -> Result<Progress, Error> {
+        abi()?;
         let work = workspace(self.storage.as_mut_slice());
         let status = Visitor::run(visit, |callback, context| {
             // SAFETY: The exclusive decoder borrow prevents reentry. The ABI
@@ -517,6 +531,7 @@ impl Stream {
 
     /// Consume the decoder at end of input. A partial element fails validation.
     pub fn finish(mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The decoder owns the initialized state until this call completes.
         check(unsafe { ffi::TC_FFI_tlv_stream_finish(&workspace(self.storage.as_mut_slice())) })
     }

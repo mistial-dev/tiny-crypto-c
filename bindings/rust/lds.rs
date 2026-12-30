@@ -5,6 +5,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::{Error, Verdict};
 use super::{
     ffi,
@@ -52,6 +53,7 @@ fn decode<'a>(
     joined: Option<&'a mut [u8]>,
     limits: &mut ParseLimits,
 ) -> Result<SecurityObject<'a>, Error> {
+    abi()?;
     let mut layout = [0; ffi::TC_FFI_LDS_LAYOUT as usize];
     let content = u32::from(joined.is_some());
     let scratch = joined.unwrap_or_default();
@@ -118,6 +120,7 @@ pub fn hash<'a>(
     group: u8,
     limits: &mut ParseLimits,
 ) -> Result<Option<&'a [u8]>, Error> {
+    abi()?;
     let mut range = [0; 2];
     // SAFETY: inputs remain borrowed and both output regions are separate.
     let status = unsafe {
@@ -144,6 +147,7 @@ pub fn check(
     parts: &[&[u8]],
     limits: &mut ParseLimits,
 ) -> Result<Option<Verdict>, Error> {
+    abi()?;
     if parts.len() > limits.max_elements.min(ffi::TC_FFI_LDS_MAX_PARTS as usize) {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }

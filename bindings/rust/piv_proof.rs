@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `validation`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     asymmetric::RsaScheme,
     ffi,
@@ -134,6 +135,7 @@ fn proof_hash(hash: u32) -> Result<Algorithm, Error> {
 impl KeyPolicy {
     /// Check key usage and select the proof parameters at the policy time.
     pub fn select(self, certificate: &[u8], limits: &mut ParseLimits) -> Result<Parameters, Error> {
+        abi()?;
         let mut fields = [0; 5];
         // SAFETY: The certificate and policy fields remain live. The row and work are exclusive.
         check(unsafe {
@@ -186,6 +188,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> super::piv_link::Link<F> {
         limits: &mut ParseLimits,
         entropy: &mut E,
     ) -> Result<(), Error> {
+        abi()?;
         proof(entropy, limits, |source, bounds, work| {
             // SAFETY: The link is exclusive. Entropy, policy and certificate
             // are borrowed only for this synchronous proof.
@@ -212,6 +215,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> super::piv_link::Link<F> {
         limits: &mut ParseLimits,
         entropy: &mut E,
     ) -> Result<(), Error> {
+        abi()?;
         proof(entropy, limits, |source, bounds, work| {
             // SAFETY: The link is exclusive. Entropy and certificate remain
             // live and disjoint from the native scratch and work counter.

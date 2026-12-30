@@ -2,6 +2,7 @@
 //! NXP AN12304 operations through the installed host library.
 //!
 //! Host modules: `ffi`, `parse`, `cipher`.
+use super::parse::abi;
 use super::{
     cipher::Direction,
     ffi,
@@ -20,6 +21,7 @@ pub fn eval(
     nibbles: usize,
     finalize: bool,
 ) -> Result<[u8; 16], Error> {
+    abi()?;
     let mut output = [0; 16];
     // SAFETY: borrowed input and writable output live through this call.
     check(unsafe {
@@ -49,6 +51,7 @@ pub fn crypt(
     direction: Direction,
     data: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: the exclusive writable payload and key are disjoint.
     check(unsafe {
         ffi::TC_FFI_lrp_crypt(span(key), index, counter, direction as u32, buffer(data))
@@ -61,6 +64,7 @@ pub fn crypt(
 /// `TC_FFI_ARGUMENT` for an index above 3, `TC_FFI_UNSUPPORTED` if the library lacks LRP,
 /// `TC_FFI_ERROR` if AES fails.
 pub fn cmac(key: &[u8; 16], index: u32, data: &[u8]) -> Result<[u8; 16], Error> {
+    abi()?;
     let mut output = [0; 16];
     // SAFETY: borrowed input and writable output live through this call.
     check(unsafe { ffi::TC_FFI_lrp_cmac(span(key), index, span(data), buffer(&mut output)) })?;

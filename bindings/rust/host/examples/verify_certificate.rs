@@ -7,16 +7,12 @@
 
 use std::{error::Error, fs};
 use tiny_crypto_host::{
-    ffi,
     validation::{Trust, UtcTime},
 };
 
 const USAGE: &str = "usage: verify_certificate anchor.der crl.der certificate.der year month day";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    if !ffi::layouts_match() {
-        return Err("the installed library differs from these declarations".into());
-    }
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [anchor, crl, certificate, year, month, day] = arguments.as_slice() else {
         return Err(USAGE.into());

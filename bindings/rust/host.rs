@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Standalone clients for the installed Tiny-Crypto host ABI.
 //!
-//! Call [ffi::layouts_match] before using the library. The installed profile
-//! determines which operations are available. Keep the raw declarations and
-//! the shared library at the same revision.
+//! The first safe call that reaches the library checks its ABI version and
+//! record layouts. A mismatch makes calls return `Error(ffi::TC_FFI_ERROR)`,
+//! and queries without a status report that nothing is available. The installed
+//! profile determines which operations are available. Call [ffi::layouts_match]
+//! before using the raw declarations directly.
 
 #![deny(clippy::undocumented_unsafe_blocks)]
 

@@ -204,6 +204,9 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   or SCP11 session usable.
 - RSA work budgets are computed in 32 bits, so AVR key validation succeeds, and anchor path lengths
   saturate on 16-bit targets. The `full` target compiles for AVR without warnings.
+- Security: the Rust host client checks the library's ABI version and record layouts before any
+  safe call reaches it. A library built from another revision returns an error in place of
+  undefined behavior.
 - The host GET DATA object starts at the start of the response buffer under secure messaging. Host
   CMS validation reports unchecked noRevAvail signers in `revocation_checked`, the host EC point
   size is reported in generation and signing builds, and RSA work estimates name their failure.

@@ -8,6 +8,7 @@
 //! [Certificate::read] inspects the fields of a 7F21 container.
 //! [Chain::validate] authenticates the card key under a trusted signer.
 //! Complete key confirmation before sending protected commands.
+use super::parse::abi;
 use super::{
     ffi,
     parse::{check, span, Algorithm, Error, Layout, ParseLimits, BAD_LAYOUT},
@@ -68,6 +69,7 @@ pub struct Certificate<'a> {
 impl<'a> Certificate<'a> {
     /// Parse one complete CVC. Use [Chain::validate] before trusting the key.
     pub fn read(encoded: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = Row::default();
         // SAFETY: encoded stays readable and row is an independent output of the advertised size.
         check(unsafe { ffi::TC_FFI_piv_cvc_read(span(encoded), row.as_mut_ptr(), row.len()) })?;
@@ -154,6 +156,7 @@ impl<'card> Chain<'card, '_> {
         signer: &[u8],
         limits: &mut ParseLimits,
     ) -> Result<Certificate<'card>, Error> {
+        abi()?;
         let (intermediate, uuid) = self.inputs()?;
         let mut row = Row::default();
         // SAFETY: self and signer keep the byte spans alive. The work counter and row are disjoint.
@@ -182,6 +185,7 @@ impl<'card> Chain<'card, '_> {
         profile: CardProfile,
         trust: &mut Trust<'_>,
     ) -> Result<Validated<'card>, Error> {
+        abi()?;
         let (intermediate, uuid) = self.inputs()?;
         let mut row = Row::default();
         trust.with_native(|sources, scratch, work| {

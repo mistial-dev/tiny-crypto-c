@@ -5,6 +5,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -29,6 +30,9 @@ pub struct StreamCipher {
 impl StreamCipher {
     /// Check whether this cipher is available in the installed library.
     pub fn is_available(algorithm: Algorithm) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: Scalar size query.
         unsafe { ffi::TC_FFI_stream_cipher_workspace_size(algorithm as u32) != 0 }
     }
@@ -40,6 +44,7 @@ impl StreamCipher {
         nonce: &[u8],
         counter: u64,
     ) -> Result<Self, Error> {
+        abi()?;
         let id = algorithm as u32;
         // SAFETY: Scalar size query.
         let size = unsafe { ffi::TC_FFI_stream_cipher_workspace_size(id) };
@@ -64,6 +69,7 @@ impl StreamCipher {
 
     /// XOR in place. Counter exhaustion returns LIMIT before processing any bytes.
     pub fn apply_keystream(&mut self, data: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The private workspace and input are exclusively borrowed for this call.
         check(unsafe { ffi::TC_FFI_cipher_update(&workspace(&mut self.storage), buffer(data)) })
     }

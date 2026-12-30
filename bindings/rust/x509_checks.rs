@@ -24,6 +24,7 @@
 //! # Ok(()) }
 //! ```
 
+use super::parse::abi;
 use super::{
     ffi,
     parse::{check, span, verdict, wipe, workspace, Storage, BAD_LAYOUT},
@@ -138,6 +139,7 @@ impl NameWorkspace {
         rule: &[u8],
         limits: &mut ParseLimits,
     ) -> Result<Verdict, Error> {
+        abi()?;
         let mut matched = 0;
         // SAFETY: Scratch is aligned for both scalar arrays. Inputs stay readable
         // and disjoint from the exclusive scratch, work and result for this call.
@@ -166,6 +168,7 @@ impl Drop for NameWorkspace {
 impl UtcTime {
     /// Check both UTC calendar dates and return their chronological order.
     pub fn compare(self, other: Self) -> Result<Ordering, Error> {
+        abi()?;
         let left = self.fields();
         let right = other.fields();
         let mut order = 0;
@@ -183,6 +186,7 @@ impl UtcTime {
 
     /// Validate the UTC date and return signed seconds since 1970-01-01 00:00:00 UTC.
     pub fn to_unix_seconds(self) -> Result<i64, Error> {
+        abi()?;
         let fields = self.fields();
         let mut seconds = 0;
         // SAFETY: Fields remain readable and seconds is exclusively borrowed until return.
@@ -200,6 +204,7 @@ pub fn valid_at(
     at: UtcTime,
     limits: &mut ParseLimits,
 ) -> Result<Verdict, Error> {
+    abi()?;
     let fields = at.fields();
     let mut valid = 0;
     // SAFETY: The certificate and time stay readable and separate from both outputs.

@@ -24,6 +24,7 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -47,12 +48,18 @@ pub enum Mode {
 impl Mode {
     /// Check encryption support for a key length in bytes.
     pub fn can_seal(self, key_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_aead_can_seal(self as u32, key_length) != 0 }
     }
 
     /// Check decryption support independently of encryption.
     pub fn can_open(self, key_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_aead_can_open(self as u32, key_length) != 0 }
     }
@@ -115,6 +122,7 @@ impl<'a> Aead<'a> {
         output: &mut [u8],
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (src, len, dest, capacity) = buffers(input, output);
         // SAFETY: inputs remain borrowed, text aliases exactly or is disjoint,
         // and the tag has its own exclusive slice for the synchronous call.
@@ -171,6 +179,7 @@ impl<'a> Aead<'a> {
         tag: &[u8],
         output: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (src, len, dest, capacity) = buffers(input, output);
         // SAFETY: the only writable region is the exclusive output slice.
         // Native decryption supports the exact in-place layout from buffers.

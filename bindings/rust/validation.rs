@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     cms, ffi,
     identity::ChuidProfile,
@@ -23,6 +24,7 @@ pub fn verify_message(
     spki: &[u8],
     work: &mut usize,
 ) -> Result<(), Error> {
+    abi()?;
     if parts.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
@@ -50,6 +52,7 @@ pub fn verify_digest(
     spki: &[u8],
     work: &mut usize,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: All spans borrow live inputs disjoint from the mutable budget.
     check(unsafe {
         ffi::TC_FFI_x509_verify_digest(
@@ -70,6 +73,7 @@ pub fn check_issuer(
     spki: &[u8],
     limits: &mut ParseLimits,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: All inputs live through this call. Only the work counter is writable.
     check(unsafe {
         ffi::TC_FFI_x509_issuer_check(
@@ -93,6 +97,7 @@ pub fn verify_signature(
     issuer: &[u8],
     limits: &mut ParseLimits,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: Both DER spans remain readable during the call. The exclusive
     // limits borrow keeps the writable counter disjoint from the inputs.
     check(unsafe {
@@ -249,6 +254,7 @@ impl PivApplication {
         profile: CardProfile,
         piv_legacy: bool,
     ) -> Result<ChuidProfile, Error> {
+        abi()?;
         let mut selected = 0;
         // SAFETY: The only output is a live, distinct selector.
         check(unsafe {
@@ -666,6 +672,7 @@ impl<'a> Trust<'a> {
         input: CmsPathInput<'_>,
         request: &CmsRequest<'_>,
     ) -> Result<CmsPath, Error> {
+        abi()?;
         request.check()?;
         let (encoded, digest, certificates) = match input {
             CmsPathInput::ContentInfo(encoded) => (encoded, &[][..], &[][..]),
@@ -807,6 +814,7 @@ impl<'a> Trust<'a> {
         &self,
         invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace) -> i32,
     ) -> Result<(), Error> {
+        abi()?;
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -845,6 +853,7 @@ impl<'a> Trust<'a> {
     }
 
     fn validate(&mut self, encoded: &[u8], target: Target<'_>) -> Result<Report, Error> {
+        abi()?;
         let mut report = ffi::TC_FFI_validation_report {
             anchor_index: usize::MAX,
             remaining: 0,
@@ -1054,6 +1063,7 @@ impl Trust<'_> {
         anchor_index: usize,
         options: &RevocationOptions<'_>,
     ) -> Result<RevocationReport, Error> {
+        abi()?;
         use super::parse::{flag, narrow, BAD_LAYOUT};
         let max = ffi::TC_FFI_VALIDATION_MAX_PARTS as usize;
         if chain.len() > max || options.responses.len() > max {

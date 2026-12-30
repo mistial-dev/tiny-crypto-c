@@ -5,6 +5,7 @@
 //! Host modules: `ffi`, `parse`, `apdu`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 
+use super::parse::abi;
 use super::{
     ffi,
     parse::{buffer, check, span, verdict, Layout, ParseLimits, BAD_LAYOUT},
@@ -116,6 +117,7 @@ impl SignerInfo<'_> {
         policy: &Verification<'_>,
         limits: &mut ParseLimits,
     ) -> Result<(), Error> {
+        abi()?;
         let (kind, bytes) = match input {
             Input::Raw(bytes) => (ffi::TC_FFI_CMS_INPUT_RAW, bytes),
             Input::Octets(bytes) => (ffi::TC_FFI_CMS_INPUT_OCTETS, bytes),
@@ -186,6 +188,7 @@ impl Encoding {
         input: &'a [u8],
         limits: &mut ParseLimits,
     ) -> Result<SignedData<'a>, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_CMS_SIGNED_DATA_ENTRIES as usize];
         // SAFETY: The input is immutable and the two writable regions are disjoint.
         check(unsafe {
@@ -225,6 +228,7 @@ impl Encoding {
         input: &'a [u8],
         limits: &mut ParseLimits,
     ) -> Result<SignerInfo<'a>, Error> {
+        abi()?;
         let mut row = [0; WIDTH];
         // SAFETY: All pointers remain valid for this call. Only offsets survive it.
         check(unsafe {
@@ -248,6 +252,7 @@ impl Encoding {
         limits: &mut ParseLimits,
         slots: &'s mut [SignerSlot],
     ) -> Result<impl ExactSizeIterator<Item = Result<SignerInfo<'a>, Error>> + 's, Error> {
+        abi()?;
         let mut count = 0;
         // SAFETY: SignerSlot is transparent over a contiguous array of WIDTH size_t entries.
         check(unsafe {
@@ -425,6 +430,7 @@ impl SignedData<'_> {
         algorithm: &Algorithm<'_>,
         limits: &mut ParseLimits,
     ) -> Result<DigestAlgorithm, Error> {
+        abi()?;
         let mut id = 0;
         // SAFETY: Inputs stay borrowed and both writable regions are separate.
         check(unsafe {
@@ -450,6 +456,7 @@ pub fn check_digest_algorithm_set(
     algorithm: &Algorithm<'_>,
     limits: &mut ParseLimits,
 ) -> Result<DigestAlgorithm, Error> {
+    abi()?;
     let mut id = 0;
     // SAFETY: Inputs stay borrowed and both writable regions are separate.
     check(unsafe {
@@ -478,6 +485,7 @@ pub fn read_signed_attributes<'a>(
     policy: AttributePolicy,
     limits: &mut ParseLimits,
 ) -> Result<SignedAttributes<'a>, Error> {
+    abi()?;
     let mut row = [0; ffi::TC_FFI_CMS_ATTRIBUTE_ENTRIES as usize];
     // SAFETY: The native reader returns offsets into the unchanged input.
     check(unsafe {
@@ -544,6 +552,7 @@ pub fn content_digest<'out>(
     limits: &mut ParseLimits,
     output: &'out mut [u8],
 ) -> Result<&'out [u8], Error> {
+    abi()?;
     let mut written = 0;
     // SAFETY: The caller lends exclusive output storage for this synchronous call.
     check(unsafe {
@@ -569,6 +578,7 @@ impl SignedAttributes<'_> {
         digest: &[u8],
         work: &mut usize,
     ) -> Result<Verdict, Error> {
+        abi()?;
         let mut matched = 0;
         // SAFETY: All borrowed slices stay valid and the scalar outputs are disjoint.
         check(unsafe {
@@ -625,6 +635,7 @@ impl Encoding {
         identifiers: Option<(&[u8; 25], &[u8; 16])>,
         limits: &mut ParseLimits,
     ) -> Result<PivCms<'a>, Error> {
+        abi()?;
         let (fascn, guid): (&[u8], &[u8]) = match identifiers {
             Some((fascn, guid)) => (fascn, guid),
             None => (&[], &[]),

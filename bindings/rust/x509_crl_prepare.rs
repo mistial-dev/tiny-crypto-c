@@ -5,6 +5,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     ffi,
     parse::{
@@ -87,6 +88,7 @@ fn pairs(targets: &[Target<'_>]) -> Result<Vec<ffi::TC_FFI_bytes>, Error> {
 
 impl PreparedCrl {
     fn allocate() -> Result<Self, Error> {
+        abi()?;
         // SAFETY: These queries have no preconditions.
         let mut storage = unsafe {
             Storage::new(
@@ -104,6 +106,7 @@ impl PreparedCrl {
         targets: &[Target<'_>],
         limits: &mut Limits,
     ) -> Result<Self, Error> {
+        abi()?;
         let job = Self::allocate()?;
         let fields = pairs(targets)?;
         // SAFETY: Targets and encoding live through this synchronous call.
@@ -126,6 +129,7 @@ impl PreparedCrl {
 
     /// Borrow retained fields until the job is dropped.
     pub fn info(&self) -> Result<Info<'_>, Error> {
+        abi()?;
         let mut row = [0; 27];
         // SAFETY: Query reads only the live job and writes the disjoint row.
         check(unsafe {
@@ -152,6 +156,7 @@ impl PreparedCrl {
 
     /// Query by index into the original target list.
     pub fn match_target(&self, index: usize) -> Result<Option<Revocation>, Error> {
+        abi()?;
         let mut row = [0; 15];
         // SAFETY: Native code checks the index and writes only to row.
         check(unsafe {
@@ -171,6 +176,7 @@ impl PreparedCrl {
 
     /// Verify the retained signature under a DER SubjectPublicKeyInfo.
     pub fn verify_signature(&self, spki: &[u8], work: &mut usize) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Input and job are read-only. Only work is mutable.
         check(unsafe { ffi::TC_FFI_x509_crl_verify_prepared(&self.native, span(spki), work) })
     }
@@ -217,6 +223,7 @@ impl<F: FnMut(u64, &mut [u8]) -> std::io::Result<()>> Scan<F> {
         targets: &[Target<'_>],
         limits: &mut Limits,
     ) -> Result<Self, Error> {
+        abi()?;
         let job = PreparedCrl::allocate()?;
         let fields = pairs(targets)?;
         // SAFETY: Native code copies target data and borrows the reader only
@@ -241,6 +248,7 @@ impl<F: FnMut(u64, &mut [u8]) -> std::io::Result<()>> Scan<F> {
 
     /// Advance within both step ceilings. Return true once finish is possible.
     pub fn step(&mut self, entries: usize, bytes: usize, work: &mut usize) -> Result<bool, Error> {
+        abi()?;
         let mut complete = 0;
         // SAFETY: Reader and outputs are exclusively borrowed for this step.
         check(unsafe {
@@ -259,6 +267,7 @@ impl<F: FnMut(u64, &mut [u8]) -> std::io::Result<()>> Scan<F> {
 
     /// Release the source and publish the prepared fields.
     pub fn finish(self) -> Result<PreparedCrl, Error> {
+        abi()?;
         // SAFETY: Consuming the scan grants exclusive access to its job.
         check(unsafe { ffi::TC_FFI_x509_crl_prepare_finish(&self.job.native) })?;
         Ok(self.job)

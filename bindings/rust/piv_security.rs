@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::{ContainerEncoding as Encoding, Error};
 use super::{
     ffi,
@@ -24,6 +25,7 @@ pub struct SecurityObject<'a> {
 impl Encoding {
     /// Read the data-group map and opaque CMS.
     pub fn read(self, encoded: &[u8]) -> Result<SecurityObject<'_>, Error> {
+        abi()?;
         let mut layout = [0usize; 5];
         // SAFETY: the input and disjoint output stay live for the synchronous call.
         let status = unsafe {
@@ -46,6 +48,7 @@ impl Encoding {
 
     /// Return None when the parsed mapping omits this container.
     pub fn find_group(self, encoded: &[u8], container: u16) -> Result<Option<u8>, Error> {
+        abi()?;
         let mut group = 0;
         // SAFETY: the input stays live and group is a separate writable value.
         let status = unsafe {

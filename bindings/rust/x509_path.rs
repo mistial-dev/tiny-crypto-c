@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     ffi,
     parse::{borrowed, check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
@@ -127,6 +128,7 @@ impl Workspace {
     /// Allocate aligned storage for the declared capacity. Returns an error if the profile cannot
     /// support it.
     pub fn new(c: Capacity) -> Result<Self, Error> {
+        abi()?;
         let counts = [
             c.frames,
             c.oids,
@@ -205,6 +207,7 @@ impl Workspace {
         spki: &[u8],
         policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
+        abi()?;
         if policy.initial_policies.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize
             || candidates.len() > ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize
         {
@@ -357,6 +360,7 @@ impl Workspace {
         hash: super::hashing::Algorithm,
         nonce: &[u8],
     ) -> Result<Vec<u8>, Error> {
+        abi()?;
         let mut encode = |buf: &mut [u8], length: &mut usize| {
             // SAFETY: Inputs are borrowed throughout. The output and length are exclusive.
             unsafe {
@@ -395,6 +399,7 @@ impl Workspace {
         issuer: &[u8],
         policy: &mut OcspPolicy<'_>,
     ) -> Result<VerifiedOcsp, Error> {
+        abi()?;
         use super::parse::{flag, narrow};
         let mut row = [0; 30];
         let mut delegate = span(&[]);

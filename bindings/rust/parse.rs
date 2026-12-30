@@ -82,6 +82,18 @@ impl Verdict {
     }
 }
 
+/// Confirm once that the loaded library matches this client's ABI version and
+/// record layouts. Every safe call into the library starts here. Later calls
+/// read the cached answer.
+pub(crate) fn abi() -> Result<(), Error> {
+    static MATCHES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *MATCHES.get_or_init(ffi::layouts_match) {
+        Ok(())
+    } else {
+        Err(BAD_LAYOUT)
+    }
+}
+
 /// Decode a native 0 or 1 answer.
 pub(crate) fn verdict(value: usize) -> Result<Verdict, Error> {
     flag(value).map(Verdict::from_bool)

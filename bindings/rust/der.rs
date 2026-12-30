@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::{Algorithm, Error};
 use super::{
     ffi,
@@ -15,6 +16,7 @@ fn read<'a, T>(
     operation: u32,
     decode: impl FnOnce(Layout<'a, '_>) -> Result<T, Error>,
 ) -> Result<T, Error> {
+    abi()?;
     let mut row = [0; ffi::TC_FFI_DER_LAYOUT_ENTRIES as usize];
     // SAFETY: The stack row is disjoint from the input. Only checked input slices escape.
     check(unsafe { ffi::TC_FFI_der_read(operation, span(input), row.as_mut_ptr(), row.len()) })?;

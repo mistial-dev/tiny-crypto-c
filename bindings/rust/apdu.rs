@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -48,6 +49,7 @@ pub struct Command<'a> {
 impl Command<'_> {
     /// Exact number of bytes required by encode_into.
     pub fn encoded_len(&self) -> Result<usize, Error> {
+        abi()?;
         let mut size = 0;
         // SAFETY: The input outlives the call and size is a separate local.
         check(unsafe {
@@ -65,6 +67,7 @@ impl Command<'_> {
 
     /// Borrow the encoded prefix of output.
     pub fn encode_into<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let [cla, ins, p1, p2] = self.header;
         let mut written = 0;
         // SAFETY: The borrows keep data and output disjoint and live for this call.
@@ -98,6 +101,7 @@ pub struct Response<'a> {
 impl<'a> Response<'a> {
     /// Validate the status word and borrow the bytes preceding it.
     pub fn read(encoded: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut status_word = 0;
         // SAFETY: The input outlives the call and the word is a disjoint local.
         check(unsafe { ffi::TC_FFI_apdu_response_read(span(encoded), &mut status_word) })?;
@@ -132,6 +136,7 @@ pub enum StatusClass {
 
 /// Classify a raw status word, including invalid words.
 pub fn classify_status(sw: u16) -> Result<StatusClass, Error> {
+    abi()?;
     let mut class = 0;
     // SAFETY: The destination is a writable local for the duration of the call.
     check(unsafe { ffi::TC_FFI_apdu_status_classify(sw, &mut class) })?;
@@ -215,6 +220,7 @@ impl Channel {
         max_data: usize,
         response_bytes: usize,
     ) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: Both layout queries accept only integer values.
         let (alignment, size) = unsafe {
             (
@@ -254,6 +260,7 @@ impl Channel {
         max_response: usize,
         plain_cla: bool,
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The exclusive borrow prevents changes during the call.
         check(unsafe {
             ffi::TC_FFI_apdu_channel_restrict(
@@ -267,6 +274,7 @@ impl Channel {
 
     /// Return the remaining exchange allowance on this channel.
     pub fn exchanges_left(&self) -> Result<usize, Error> {
+        abi()?;
         let mut left = 0;
         // SAFETY: The query reads the channel and writes a separate local.
         check(unsafe { ffi::TC_FFI_apdu_channel_exchanges_left(&self.native, &mut left) })?;
@@ -274,6 +282,7 @@ impl Channel {
     }
 
     fn start(&mut self, command: Command<'_>) -> Result<Frame, Error> {
+        abi()?;
         if command.format != self.format {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -303,6 +312,7 @@ impl Channel {
     }
 
     fn advance(&mut self, answer: &[u8]) -> Result<Frame, Error> {
+        abi()?;
         let mut frame = Frame::new();
         // SAFETY: The answer remains readable for this call. Each output has its own field.
         check(unsafe {
@@ -324,6 +334,7 @@ impl Channel {
 
     /// Stop the channel if an exchange is in progress.
     pub fn abort(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: No borrowed frame can outlive this exclusive borrow.
         check(unsafe { ffi::TC_FFI_apdu_exchange_abort(&self.native) })
     }

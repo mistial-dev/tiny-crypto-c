@@ -5,6 +5,7 @@
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `piv_sm`, `validation`, `x509_crl_prepare`,
 //! `x509_extensions`.
+use super::parse::abi;
 use super::{
     drbg::entropy_source,
     ffi::{self, constants},
@@ -46,6 +47,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         entropy: &mut E,
         output: &'a mut [u8; ffi::TC_FFI_PIV_PEER_BYTES as usize],
     ) -> Result<PeerResponse<'a>, Error> {
+        abi()?;
         let source = entropy_source(entropy);
         let mut written = 0;
         // SAFETY: Both callbacks and all disjoint buffers live through the call.
@@ -79,6 +81,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         expected_uuid: Option<&[u8; 16]>,
         limits: &mut ParseLimits,
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Inputs are borrowed for this call. Work and link have separate owners.
         check(unsafe {
             ffi::TC_FFI_piv_sm_authenticate_response(
@@ -94,12 +97,14 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Protect subsequent commands after confirming the card key.
     pub fn secure(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The link exclusively owns the session and scratch space.
         check(unsafe { ffi::TC_FFI_piv_link_secure(&self.native()) })
     }
 
     /// End the session and explicitly return to plain commands.
     pub fn unsecure(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The link exclusively owns the session and scratch space.
         check(unsafe { ffi::TC_FFI_piv_link_unsecure(&self.native()) })
     }
@@ -107,12 +112,14 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Require that the complete card CVC is the authenticated peer. A
     /// different CVC returns an error.
     pub fn sm_peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The link is exclusive and the certificate is borrowed only for this check.
         check(unsafe { ffi::TC_FFI_piv_link_sm_peer_matches(&self.native(), span(certificate)) })
     }
 
     /// Read the selected application's policy and keep it for this session only.
     pub fn discovery_get(&mut self, profile: ObjectProfile) -> Result<Discovery, Error> {
+        abi()?;
         let mut bytes = [0; ffi::TC_FFI_PIV_POLICY_BYTES as usize];
         // SAFETY: The output lives through the call and is disjoint from the link.
         check(unsafe {
@@ -128,6 +135,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Use this session's secured Discovery policy. Supply eight digits if required.
     pub fn vci_establish(&mut self, pairing_code: Option<&[u8; 8]>) -> Result<VciMode, Error> {
+        abi()?;
         let mut mode = 0;
         // SAFETY: The code is borrowed during the call. The output is a disjoint local.
         check(unsafe {

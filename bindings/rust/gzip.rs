@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -25,6 +26,7 @@ pub fn decode<'a>(
     output: &'a mut [u8],
     remaining: &mut usize,
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let mut written = 0;
     // SAFETY: The borrows keep all four buffers live and disjoint through this call.
     check(unsafe {

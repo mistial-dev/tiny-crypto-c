@@ -4,8 +4,6 @@
 //!
 //! Host modules: `ffi`, `parse`, `scp11`, `scp_tdea`.
 //!
-//! Verify [ffi::layouts_match] when you load the library.
-//!
 //! The application transports the messages. After checking the card proof,
 //! send the exact EXTERNAL AUTHENTICATE body with the selected class and
 //! security level. Finish authentication with the status word from the card.
@@ -26,6 +24,7 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 pub use super::scp_tdea::Proof;
 use super::{
@@ -47,6 +46,9 @@ impl Protocol {
     /// Session size and alignment in bytes for the given AES key length.
     /// An unavailable width returns `None`.
     pub fn session_layout(self, key_length: usize) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Queries take only a byte count.
         let (size, align) = unsafe {
             match self {
@@ -120,6 +122,7 @@ impl SessionKeys {
 
     /// Write the sender's proof at the width selected by the exchange.
     pub fn cryptogram(&mut self, sender: Proof, output: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The proof buffer and the key storage are separate mutable borrows.
         check(unsafe {
             ffi::TC_FFI_scp03_cryptogram(&self.descriptor(), sender as u32, workspace(output))
@@ -128,6 +131,7 @@ impl SessionKeys {
 
     /// Verify a received proof with the opposite role's verification routine.
     pub fn verify(&mut self, sender: Proof, proof: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The proof and the keys stay live throughout verification.
         check(unsafe {
             ffi::TC_FFI_scp03_verify_cryptogram(&self.descriptor(), sender as u32, span(proof))
@@ -142,6 +146,7 @@ impl SessionKeys {
         data: &[u8],
         tag: &mut [u8],
     ) -> Result<[u8; 16], Error> {
+        abi()?;
         let mut next = [0; 16];
         // SAFETY: Each output is exclusive and disjoint from the input slices and keys.
         check(unsafe {
@@ -165,6 +170,7 @@ impl SessionKeys {
         sw: u16,
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: All inputs remain live and the output tag is uniquely borrowed.
         check(unsafe {
             ffi::TC_FFI_scp03_response_mac(
@@ -185,6 +191,7 @@ impl SessionKeys {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: Input, output, key storage, and byte count are disjoint and live.
         check(unsafe {
@@ -209,6 +216,7 @@ impl SessionKeys {
         counter: u32,
         data: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: The exact ciphertext slice is exclusive for the full in-place operation.
         check(unsafe {
@@ -227,6 +235,7 @@ impl SessionKeys {
 impl Scp03<'_> {
     /// Derive and own the session keys for this pair of challenges.
     pub fn derive_keys(&self) -> Result<SessionKeys, Error> {
+        abi()?;
         // SAFETY: This query takes no pointers. The key workspace uses byte alignment.
         let size = unsafe { ffi::TC_FFI_scp03_keys_size() };
         let mut keys = SessionKeys(Storage::new(size, 1)?);
@@ -246,6 +255,7 @@ impl Scp03<'_> {
         aid: &[u8],
         output: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The challenge buffer is exclusive and the input slices outlive the call.
         check(unsafe {
             ffi::TC_FFI_scp03_derive_card_challenge(
@@ -259,6 +269,7 @@ impl Scp03<'_> {
 
     /// Check the card's implementation byte before starting an exchange.
     pub fn check_implementation(implementation: u8) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Only scalar values cross the ABI.
         check(unsafe { ffi::TC_FFI_scp03_implementation_check(implementation) })
     }
@@ -284,6 +295,7 @@ impl Scp03<'_> {
 
     /// Verify the card cryptogram before sending EXTERNAL AUTHENTICATE.
     pub fn begin_host(&self, card_cryptogram: &[u8]) -> Result<Session<'static>, Error> {
+        abi()?;
         let mut session = Session::new(Protocol::Scp03, self.static_encryption.len(), None)?;
         let (config, challenges) = self.inputs();
         // SAFETY: The key, proof and challenge slices remain live for this call.
@@ -301,6 +313,7 @@ impl Scp03<'_> {
     /// Create a provisional card session and write its cryptogram.
     /// Send only the returned byte count to the host.
     pub fn begin_card(&self, output: &mut [u8]) -> Result<(Session<'static>, usize), Error> {
+        abi()?;
         let mut session = Session::new(Protocol::Scp03, self.static_encryption.len(), None)?;
         let (config, challenges) = self.inputs();
         let mut count = 0;
@@ -365,6 +378,7 @@ impl<'a> Session<'a> {
         key_length: usize,
         policy: Option<Policy<'a>>,
     ) -> Result<Self, Error> {
+        abi()?;
         let (size, alignment) = protocol
             .session_layout(key_length)
             .ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
@@ -400,6 +414,7 @@ impl<'a> Session<'a> {
         security_level: u8,
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: Session and output have disjoint exclusive borrows.
         check(unsafe {
@@ -416,6 +431,7 @@ impl<'a> Session<'a> {
 
     /// Complete SCP03 host authentication with the status from the card.
     pub fn external_finish(&mut self, status_word: u16) -> Result<(), Error> {
+        abi()?;
         // SAFETY: This endpoint exclusively owns the SCP03 state.
         check(unsafe { ffi::TC_FFI_scp03_host_external_finish(&self.scp03()?, status_word) })
     }
@@ -426,6 +442,7 @@ impl<'a> Session<'a> {
         [cla, ins, p1, p2]: [u8; 4],
         body: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The body is borrowed for the call and disjoint from the session.
         check(unsafe {
             ffi::TC_FFI_scp03_card_external_accept(&self.scp03()?, cla, ins, p1, p2, span(body))
@@ -434,12 +451,14 @@ impl<'a> Session<'a> {
 
     /// Apply the local state change after BEGIN R-MAC SESSION.
     pub fn begin_rmac(&mut self, protection: ResponseSecurity) -> Result<(), Error> {
+        abi()?;
         // SAFETY: This endpoint exclusively owns the SCP03 state.
         check(unsafe { ffi::TC_FFI_scp03_session_begin_rmac(&self.scp03()?, protection as u8) })
     }
 
     /// Apply the local state change after END R-MAC SESSION.
     pub fn end_rmac(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: This endpoint exclusively owns the SCP03 state.
         check(unsafe { ffi::TC_FFI_scp03_session_end_rmac(&self.scp03()?) })
     }
@@ -452,6 +471,7 @@ impl<'a> Session<'a> {
         status_word: u16,
         input_length: usize,
     ) -> Result<usize, Error> {
+        abi()?;
         let mut size = 0;
         // SAFETY: The selected protocol owns the aligned storage and size is disjoint.
         check(unsafe {
@@ -483,6 +503,7 @@ impl<'a> Session<'a> {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         self.command(
             header,
             input,
@@ -500,6 +521,7 @@ impl<'a> Session<'a> {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         self.command(
             header,
             input,
@@ -551,6 +573,7 @@ impl<'a> Session<'a> {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         self.response(
             status_word,
             input,
@@ -567,6 +590,7 @@ impl<'a> Session<'a> {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<usize, Error> {
+        abi()?;
         self.response(
             status_word,
             input,
@@ -608,6 +632,7 @@ impl<'a> Session<'a> {
     /// After protecting a command, size its short APDU response (0..=256).
     /// Enforce the clear limit separately after verifying the response.
     pub fn response_ne(&mut self, clear_ne: u32) -> Result<u32, Error> {
+        abi()?;
         let mut result = 0;
         // SAFETY: The session owns the workspace. The output is a separate local.
         check(unsafe {
@@ -625,6 +650,7 @@ impl<'a> Session<'a> {
 
     /// Wipe keys and mark the session aborted.
     pub fn abort(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The session owns the aligned workspace for this protocol.
         check(unsafe {
             match self.protocol {
@@ -636,6 +662,7 @@ impl<'a> Session<'a> {
 
     /// Wipe the complete workspace. Dropping the session does this automatically.
     pub fn clear(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Storage and the optional policy both outlive native cleanup.
         check(unsafe {
             match self.protocol {

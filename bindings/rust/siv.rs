@@ -6,6 +6,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -17,12 +18,18 @@ pub type Tag = [u8; ffi::TC_FFI_SIV_TAG_LENGTH as usize];
 
 /// Check combined key length in bytes for encryption.
 pub fn can_seal(key_length: usize) -> bool {
+    if abi().is_err() {
+        return false;
+    }
     // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_seal(key_length) != 0 }
 }
 
 /// Check combined key length in bytes for decryption.
 pub fn can_open(key_length: usize) -> bool {
+    if abi().is_err() {
+        return false;
+    }
     // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_open(key_length) != 0 }
 }
@@ -42,6 +49,7 @@ fn seal_to(
     input: Option<&[u8]>,
     output: &mut [u8],
 ) -> Result<Tag, Error> {
+    abi()?;
     let parts = components(ad)?;
     let mut tag = Tag::default();
     let (src, length, dest, capacity) = buffers(input, output);
@@ -84,6 +92,7 @@ fn open_to<'a>(
     tag: &Tag,
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let parts = components(ad)?;
     let (src, length, dest, capacity) = buffers(input, output);
     // SAFETY: Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.

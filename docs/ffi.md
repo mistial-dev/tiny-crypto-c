@@ -203,9 +203,9 @@ including spans, workspaces, entropy sources, parse limits and validation reques
 
 Python checks the common records when loading the library. .NET caches the common
 checks on first use. Both check protocol records when opening the corresponding
-session. In standalone Rust, call `ffi::layouts_match()` once after loading the
-library to check the version and every record. Rebuild clients and the shared
-library from the same ABI 5 source revision.
+session. The standalone Rust client checks the version and every record on the
+first safe call that reaches the library, caches the answer and returns `TC_FFI_ERROR` after a
+mismatch. Rebuild clients and the shared library from the same ABI 5 source revision.
 
 Byte spans pass by value. `TC_FFI_bytes` holds readable data and its length.
 `TC_FFI_buffer` holds writable data and its capacity, including data transformed
@@ -2265,7 +2265,8 @@ tiny-crypto-host = { path = "../tiny-crypto-c/bindings/rust/host" }
 TINY_CRYPTO_LIB_DIR="$LIBDIR" cargo build
 ```
 
-Call `ffi::layouts_match` before using the library. Raw calls are unsafe. Keep buffers
+The safe wrappers check the ABI version and record layouts themselves. Raw calls are unsafe,
+so call `ffi::layouts_match` before making one. Keep buffers
 and callback contexts alive for the documented lifetime, and prevent unwinding across
 the ABI. For a safe API that builds its own native archive, use
 [tiny-crypto-rust](rust.md).
@@ -2325,8 +2326,7 @@ choose a profile such as `tlv::Profile::Iso7816` and call
 `profile.encode(tag, value, &mut output)`. Success returns a slice of the written
 prefix. Errors preserve the ABI status in `tlv::Error`.
 
-For [TWIC list checks](../bindings/rust/twic_ccl.rs), verify the ABI
-version and call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
+For [TWIC list checks](../bindings/rust/twic_ccl.rs), call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
 and a `&[u8; 25]` identifier. It returns a `twic_ccl::Listing`, where `Listed` means the card is
 canceled. Use `FreshnessPolicy::is_fresh` with trusted `Metadata`, which returns
 `parse::Verdict::Fail` for a stale publication. Errors preserve native error codes.

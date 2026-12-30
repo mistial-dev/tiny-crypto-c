@@ -6462,6 +6462,22 @@ def select_dotnet_sdk(scratch, environment):
     (scratch / "global.json").write_text(json.dumps(config) + "\n", encoding="utf-8")
 
 
+def check_abi_mismatch(scratch, environment):
+    """Run the Rust host client against stubs that report another ABI version."""
+    declarations = (CLIENTS.parents[1] / "bindings" / "rust" / "ffi.rs").read_text()
+    names = set(re.findall(r"pub fn (TC_FFI_\w+)\s*\(", declarations)) - {"TC_FFI_abi_version"}
+    stubs = scratch / "abi_stubs.rs"
+    stubs.write_text("".join(
+        f'#[no_mangle]\npub extern "C" fn {name}() {{\n    std::process::abort()\n}}\n'
+        for name in sorted(names)))
+    client = scratch / ("abi-mismatch.exe" if sys.platform == "win32" else "abi-mismatch")
+    # The stubs reuse the declared names with an empty signature.
+    subprocess.run(["rustc", "--edition=2021", "-D", "warnings", "-A", "clashing-extern-declarations",
+                    "-o", str(client), str(CLIENTS / "abi_mismatch.rs")],
+                   cwd=scratch, env={**environment, "TC_FFI_STUBS": str(stubs)}, check=True)
+    subprocess.run([str(client)], cwd=scratch, check=True)
+
+
 def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output):
     environment = dict(os.environ)
     environment["TC_VALIDATION_VECTORS"] = str(CLIENTS.parent / "vectors")
@@ -6491,6 +6507,7 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
         subprocess.run([str(rust), *arguments], cwd=scratch, env=environment, check=True)
 
         if mode == "full":
+            check_abi_mismatch(scratch, environment)
             host = CLIENTS.parents[1] / "bindings" / "rust" / "host.rs"
             archive = scratch / "libtiny_crypto_host.rlib"
             options = ["--edition=2021", "--crate-name", "tiny_crypto_host", "-D", "warnings",

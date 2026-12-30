@@ -17,6 +17,7 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 use super::{
     ffi::{self, constants},
     parse::{buffer, check, layout_enum, narrow, span, verdict, Layout, BAD_LAYOUT},
@@ -107,6 +108,7 @@ impl OidProfile {
     /// Pass only the OID contents. Malformed or unrecognized input yields
     /// Ok(None). Classification alone cannot authenticate a certificate.
     pub fn identify_oid(self, contents: &[u8]) -> Result<Option<OidRole>, Error> {
+        abi()?;
         let mut role = 0;
         // SAFETY: The input remains borrowed and role is a separate writable value.
         check(unsafe { ffi::TC_FFI_piv_oid_identify(span(contents), self as u32, &mut role) })?;
@@ -121,6 +123,7 @@ impl OidProfile {
 /// Return the CertiPath CIV content-signing policy OID contents.
 pub fn civ_content_signing_policy_oid(
 ) -> Result<[u8; ffi::TC_FFI_PIV_CIV_POLICY_BYTES as usize], Error> {
+    abi()?;
     let mut bytes = [0; ffi::TC_FFI_PIV_CIV_POLICY_BYTES as usize];
     // SAFETY: The policy accessor receives exactly the writable array capacity.
     check(unsafe { ffi::TC_FFI_piv_civ_content_signing_policy(buffer(&mut bytes)) })?;
@@ -284,6 +287,9 @@ impl Catalog {
 
     /// Zero when the library has no table for this combination.
     pub fn len(self) -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: Both selectors are passed by value.
         unsafe { ffi::TC_FFI_piv_catalog_count(self.application as u32, self.profile as u32) }
     }
@@ -295,6 +301,7 @@ impl Catalog {
 
     /// Look up a zero-based position. An absent entry returns `Ok(None)`.
     pub fn get(self, index: usize) -> Result<Option<Entry>, Error> {
+        abi()?;
         let mut row: CatalogRow = [0; ffi::TC_FFI_PIV_CATALOG_ENTRIES as usize];
         // SAFETY: The output array has exactly the declared capacity.
         let status = unsafe {
@@ -312,6 +319,7 @@ impl Catalog {
     /// Look up a GET DATA tag. An absent tag returns `Ok(None)`. If the
     /// installed library omits all catalogs, the native error is propagated.
     pub fn find(self, tag: &[u8]) -> Result<Option<Entry>, Error> {
+        abi()?;
         let mut row: CatalogRow = [0; ffi::TC_FFI_PIV_CATALOG_ENTRIES as usize];
         // SAFETY: The tag remains live and disjoint from the output array.
         let status = unsafe {
@@ -399,6 +407,7 @@ impl<'a> Discovery<'a> {
     /// The TWIC profile allows either application identifier. Compare the
     /// returned AID with the application that supplied the object.
     pub fn read(input: &'a [u8], profile: ObjectProfile) -> Result<Self, Error> {
+        abi()?;
         let row = read::<{ ffi::TC_FFI_PIV_DISCOVERY_ENTRIES as usize }>(
             input,
             profile as u32,
@@ -434,6 +443,7 @@ impl ExpirationDate {
     /// Compare with eight authenticated CHUID date bytes (YYYYMMDD).
     /// Returns [`Verdict::Fail`] on mismatch or after the last UTC second of this date.
     pub fn check_expiration(self, chuid_date: &[u8; 8], at: UtcTime) -> Result<Verdict, Error> {
+        abi()?;
         // Keep each component in its decimal field. Native code checks the calendar.
         if self.month > 99 || self.day > 99 {
             return Err(Error(ffi::TC_FFI_INVALID));
@@ -485,6 +495,7 @@ impl<'a> PrintedInformation<'a> {
         encoding: ContainerEncoding,
         profile: ObjectProfile,
     ) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_PRINTED_ENTRIES as usize];
         // SAFETY: The output row is exclusive and the input lives through the call.
         check(unsafe {
@@ -537,6 +548,7 @@ pub struct CardCapabilityContainer<'a> {
 impl<'a> CardCapabilityContainer<'a> {
     /// Set `wrapped` for the complete tag 53 response. Pass false for its contents.
     pub fn read(input: &'a [u8], wrapped: bool) -> Result<Self, Error> {
+        abi()?;
         let row = read::<{ ffi::TC_FFI_PIV_CCC_ENTRIES as usize }>(
             input,
             u32::from(wrapped),
@@ -569,6 +581,7 @@ pub struct KeyHistory<'a> {
 impl<'a> KeyHistory<'a> {
     /// Set `wrapped` for a tag 53 response. Treat the URL as untrusted input.
     pub fn read(input: &'a [u8], wrapped: bool) -> Result<Self, Error> {
+        abi()?;
         let row = read::<{ ffi::TC_FFI_PIV_KEY_HISTORY_ENTRIES as usize }>(
             input,
             u32::from(wrapped),
@@ -592,6 +605,7 @@ pub struct BitGroup<'a> {
 impl<'a> BitGroup<'a> {
     /// Parse the entire BIT group including its tag and length.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_BIT_GROUP_ENTRIES as usize];
         // SAFETY: The borrowed object remains live and the row is exclusive.
         check(unsafe { ffi::TC_FFI_piv_bit_group_read(span(input), row.as_mut_ptr(), row.len()) })?;
@@ -677,6 +691,7 @@ pub struct CommandStatus {
 impl PivApplication {
     /// Interpret a card status word using the selected application and command.
     pub fn classify(self, command: Command, sw: u16) -> Result<CommandStatus, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_STATUS_ENTRIES as usize];
         // SAFETY: All selectors are integers and the output has the ABI's declared size.
         check(unsafe {
@@ -701,6 +716,7 @@ impl PivApplication {
         input: &[u8],
         allow_twic_subversion: bool,
     ) -> Result<ApplicationInfo<'_>, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_APPLICATION_ENTRIES as usize];
         // SAFETY: The response and writable layout are live and disjoint.
         check(unsafe {
@@ -768,6 +784,7 @@ pub fn pairing_code(
     input: &[u8],
     encoding: ContainerEncoding,
 ) -> Result<&[u8; constants::PIV_PAIRING_CODE_BYTES], Error> {
+    abi()?;
     let [offset] = read::<1>(input, encoding as u32, ffi::TC_FFI_piv_pairing_code_read)?;
     super::parse::field(input, offset, constants::PIV_PAIRING_CODE_BYTES)
         .ok_or(BAD_LAYOUT)?

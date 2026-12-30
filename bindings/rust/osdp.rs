@@ -36,6 +36,7 @@
 //! bytes, 16 ciphertext bytes, a four-byte tag and a one-byte link checksum.
 //! The application checks framing, sequences packets and handles the checksum.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -62,6 +63,9 @@ impl Key<'_> {
 
 /// Session size and alignment in bytes. Both are zero when support is disabled.
 pub fn session_layout() -> (usize, usize) {
+    if abi().is_err() {
+        return (0, 0);
+    }
     // SAFETY: neither query uses caller memory.
     unsafe {
         (
@@ -79,6 +83,7 @@ pub fn available() -> bool {
 
 /// Bytes of ciphertext including padding. Empty plaintext needs zero bytes.
 pub fn ciphertext_size(plaintext: usize) -> Result<usize, Error> {
+    abi()?;
     let mut size = 0;
     // SAFETY: size is a live, exclusive output.
     check(unsafe { ffi::TC_FFI_osdp_sc_ciphertext_size(plaintext, &mut size) })?;
@@ -89,6 +94,7 @@ struct Session(Storage);
 
 impl Session {
     fn new() -> Result<Self, Error> {
+        abi()?;
         let (size, alignment) = session_layout();
         Ok(Self(Storage::new(size, alignment)?))
     }
@@ -111,6 +117,7 @@ pub struct AcuChallenge(Session);
 impl AcuChallenge {
     /// Use eight fresh, unpredictable bytes. Send these same bytes to the peripheral.
     pub fn start(key: Key<'_>, acu_random: &[u8; 8]) -> Result<Self, Error> {
+        abi()?;
         let (source, scbk) = key.native();
         let mut state = Session::new()?;
         // SAFETY: the key and challenge are borrowed only during initialization.
@@ -126,6 +133,7 @@ impl AcuChallenge {
         pd_random: &[u8; 8],
         pd_proof: &[u8; 16],
     ) -> Result<(AcuConfirmation, [u8; 16]), Error> {
+        abi()?;
         let mut proof = [0; 16];
         // SAFETY: both inputs are live and separate from the session and result.
         check(unsafe {
@@ -146,6 +154,7 @@ pub struct AcuConfirmation(Session);
 impl AcuConfirmation {
     /// Verify the initial response MAC before sealing the first command.
     pub fn complete(mut self, initial_rmac: &[u8; 16]) -> Result<Channel, Error> {
+        abi()?;
         // SAFETY: the exclusive session and input MAC are disjoint.
         check(unsafe { ffi::TC_FFI_osdp_sc_acu_complete(&self.0.native(), span(initial_rmac)) })?;
         Ok(Channel(self.0))
@@ -163,6 +172,7 @@ impl PdChallenge {
         acu_random: &[u8; 8],
         pd_random: &[u8; 8],
     ) -> Result<(Self, [u8; 16]), Error> {
+        abi()?;
         let mut state = Session::new()?;
         let (source, scbk) = key.native();
         let mut proof = [0; 16];
@@ -182,6 +192,7 @@ impl PdChallenge {
 
     /// Verify the controller's proof and return the initial response MAC to send.
     pub fn complete(mut self, acu_proof: &[u8; 16]) -> Result<(Channel, [u8; 16]), Error> {
+        abi()?;
         let mut initial_rmac = [0; 16];
         // SAFETY: both arrays are live, disjoint and exactly 16 bytes long.
         check(unsafe {
@@ -203,6 +214,7 @@ impl Channel {
     /// Report whether the current session uses the public installation key.
     /// A cleared session returns false.
     pub fn uses_installation_key(&mut self) -> Result<bool, Error> {
+        abi()?;
         let mut active = 0;
         // SAFETY: the status byte and the aligned session belong to separate allocations.
         check(unsafe { ffi::TC_FFI_osdp_sc_uses_installation_key(&self.0.native(), &mut active) })?;
@@ -218,6 +230,7 @@ impl Channel {
         plaintext: &[u8],
         ciphertext: &'out mut [u8],
     ) -> Result<(&'out [u8], [u8; 4]), Error> {
+        abi()?;
         let size = ciphertext_size(plaintext.len())?;
         let data = ciphertext.get_mut(..size).ok_or(Error(ffi::TC_FFI_LIMIT))?;
         let mut tag = [0; 4];
@@ -244,6 +257,7 @@ impl Channel {
         tag: &[u8; 4],
         plaintext: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: native code gets the actual capacity and an exclusive output count.
         check(unsafe {

@@ -23,6 +23,7 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -42,18 +43,27 @@ pub enum Mode {
 impl Mode {
     /// Check wrapping support for this key-encryption key size in bytes.
     pub fn can_wrap(self, kek_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_key_can_wrap(self as u32, kek_length) != 0 }
     }
 
     /// Check unwrapping support separately for the same key size.
     pub fn can_unwrap(self, kek_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_key_can_unwrap(self as u32, kek_length) != 0 }
     }
 
     /// Required ciphertext bytes, or `None` for an unsupported length or build.
     pub fn wrapped_size(self, length: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar length query.
         let size = unsafe { ffi::TC_FFI_key_wrap_size(self as u32, length) };
         (size != 0).then_some(size)
@@ -61,6 +71,9 @@ impl Mode {
 
     /// Required output capacity, including padding. The recovered key can be shorter.
     pub fn unwrapped_capacity(self, length: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar length query.
         let size = unsafe { ffi::TC_FFI_key_unwrap_size(self as u32, length) };
         (size != 0).then_some(size)
@@ -88,6 +101,7 @@ impl Mode {
         length: usize,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let (src, available, dest, capacity) = buffers(key, output);
         if length > available {
             return Err(Error(ffi::TC_FFI_LIMIT));
@@ -131,6 +145,7 @@ impl Mode {
         record: Option<&[u8]>,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let (src, length, dest, capacity) = buffers(record, output);
         let mut written = 0;
         // SAFETY: all buffers outlive this call. The ABI permits exact aliasing

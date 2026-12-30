@@ -4,6 +4,7 @@
 //! The readers borrow the input. Keep identifiers and record bytes out of logs.
 //! Signature verification and identity checks are separate operations.
 
+use super::super::parse::abi;
 use super::{
     check, constants, ffi, layout_enum, narrow, read, span, Error, Layout, ObjectProfile, UtcTime,
     BAD_LAYOUT,
@@ -34,6 +35,7 @@ pub struct Envelope<'a> {
 impl<'a> Envelope<'a> {
     /// Check the framing and locate the signature without verifying it.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let row = read_record::<{ ffi::TC_FFI_PIV_CBEFF_ENTRIES as usize }>(
             input,
             ffi::TC_FFI_piv_cbeff_read,
@@ -80,6 +82,7 @@ pub struct FormatIdentifiers {
 impl FormatIdentifiers {
     /// Unrecognized tuples yield [Format::Unknown]. The record still needs its own checks.
     pub fn classify(self) -> Result<Format, Error> {
+        abi()?;
         let mut format = 0;
         // SAFETY: The identifiers are passed by value and format is a distinct writable output.
         check(unsafe {
@@ -117,6 +120,7 @@ pub struct Metadata<'a> {
 impl<'a> Metadata<'a> {
     /// Validate the header and dates before interpreting the record bytes.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let row = read_record::<{ ffi::TC_FFI_PIV_CBEFF_METADATA_ENTRIES as usize }>(
             input,
             ffi::TC_FFI_piv_cbeff_metadata_read,
@@ -168,6 +172,7 @@ pub struct FingerprintRecord<'a> {
 impl<'a> FingerprintRecord<'a> {
     /// Check an unencrypted template against the PIV profile.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let row = read_record::<{ ffi::TC_FFI_PIV_FINGERPRINT_ENTRIES as usize }>(
             input,
             ffi::TC_FFI_piv_fingerprint_read,
@@ -195,6 +200,7 @@ pub struct FaceRecord<'a> {
 impl<'a> FaceRecord<'a> {
     /// Check every image block under the selected profile.
     pub fn read(input: &'a [u8], profile: ObjectProfile) -> Result<Self, Error> {
+        abi()?;
         let row = read::<{ ffi::TC_FFI_PIV_FACE_ENTRIES as usize }>(
             input,
             profile as u32,
@@ -219,6 +225,7 @@ impl<'a> FaceRecord<'a> {
 
     /// Revalidate the record and borrow the image at a zero-based index.
     pub fn image(&self, index: usize) -> Result<FaceImage<'a>, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_FACE_IMAGE_ENTRIES as usize];
         // SAFETY: The original record is still borrowed and row is a separate writable layout.
         check(unsafe {

@@ -3,6 +3,7 @@
 //! One-use proofs under an already validated DER SubjectPublicKeyInfo.
 //!
 //! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
+use super::parse::abi;
 use super::{
     drbg::entropy_source,
     ffi,
@@ -45,6 +46,7 @@ impl Challenge {
         work: &mut u32,
         entropy: &mut F,
     ) -> Result<Self, Error> {
+        abi()?;
         if spki.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -108,6 +110,7 @@ impl Challenge {
 
     /// Consume one modulus-length RSA signature or one DER ECDSA signature.
     pub fn verify(self, signature: &[u8], work: &mut u32) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Consuming the owner ends all challenge borrows before the wipe.
         check(unsafe { ffi::TC_FFI_key_challenge_verify(&self.native, span(signature), work) })
     }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Check a captured inventory against an explicit set of requirements.
+use super::super::parse::abi;
 use super::super::{
     parse::{flag, workspace, ParseLimits, Storage},
     validation::Trust,
@@ -261,6 +262,7 @@ struct Inputs {
 
 impl Inventory<'_> {
     fn inputs(&self) -> Result<Inputs, Error> {
+        abi()?;
         let (pairs, data) = response_fields(self.responses)?;
         // SAFETY: Both layout queries are argument-free.
         let (size, alignment) = unsafe {
@@ -283,6 +285,7 @@ impl Inventory<'_> {
         include_retired: bool,
         output: &'out mut [u8],
     ) -> Result<Vec<Target<'out>>, Error> {
+        abi()?;
         let mut inputs = self.inputs()?;
         let mut row = [0; 2 + 4 * ffi::TC_FFI_PIV_TARGETS_MAX as usize];
         // SAFETY: Inputs borrow self. Scratch, result bytes and offsets are disjoint.
@@ -371,6 +374,7 @@ impl Inventory<'_> {
         allow_unchecked_signing_certificate: bool,
         evidence: Option<&Evidence<'_>>,
     ) -> Result<Report, Error> {
+        abi()?;
         let mut inputs = self.inputs()?;
         let (rules, mut row) = Report::buffers(required)?;
         let certificate_rule =

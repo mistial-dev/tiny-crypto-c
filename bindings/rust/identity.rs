@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::{ContainerEncoding as Encoding, Error, Verdict};
 use super::{
     ffi,
@@ -40,6 +41,7 @@ fn narrow<T: TryFrom<u64>>(value: u64) -> Result<T, Error> {
 impl Fascn {
     /// Decode the complete FASC-N and check delimiters, parity, digits and LRC.
     pub fn read(encoded: &[u8]) -> Result<Self, Error> {
+        abi()?;
         let mut fields = [0u64; ffi::TC_FFI_FASCN_FIELDS as usize];
         // SAFETY: The input slice and separate output array stay live for this call.
         check(unsafe { ffi::TC_FFI_fascn_read(span(encoded), fields.as_mut_ptr(), fields.len()) })?;
@@ -58,6 +60,7 @@ impl Fascn {
 
     /// Encode one FASC-N. Fields outside their decimal widths return ARGUMENT.
     pub fn encode(&self) -> Result<[u8; ffi::TC_FFI_FASCN_BYTES as usize], Error> {
+        abi()?;
         let fields: [u64; ffi::TC_FFI_FASCN_FIELDS as usize] = [
             self.agency.into(),
             self.system.into(),
@@ -85,6 +88,7 @@ pub struct NexgenUuid(u64);
 impl NexgenUuid {
     /// Check the UUID namespace and decimal range.
     pub fn decode(encoded: &[u8; ffi::TC_FFI_TWIC_UUID_BYTES as usize]) -> Result<Self, Error> {
+        abi()?;
         let mut number = 0;
         // SAFETY: The borrowed UUID and separate output remain live for this call.
         check(unsafe { ffi::TC_FFI_twic_uuid_read(span(encoded), &mut number) })?;
@@ -98,6 +102,7 @@ impl NexgenUuid {
 
     /// Encode a decimal number from 0 through 99,999,999,999,999.
     pub fn encode(number: u64) -> Result<[u8; ffi::TC_FFI_TWIC_UUID_BYTES as usize], Error> {
+        abi()?;
         let mut encoded = [0; ffi::TC_FFI_TWIC_UUID_BYTES as usize];
         // SAFETY: The writer has exclusive access to the full UUID array.
         check(unsafe { ffi::TC_FFI_twic_uuid_write(number, workspace(&mut encoded)) })?;
@@ -110,6 +115,7 @@ impl NexgenUuid {
         encoded: &[u8; ffi::TC_FFI_TWIC_UUID_BYTES as usize],
         fascn: &[u8; ffi::TC_FFI_FASCN_BYTES as usize],
     ) -> Result<Verdict, Error> {
+        abi()?;
         let mut matched = 0;
         // SAFETY: Both encodings are borrowed and the result is a separate local.
         check(unsafe { ffi::TC_FFI_twic_uuid_match(span(encoded), span(fascn), &mut matched) })?;
@@ -142,6 +148,7 @@ impl PrivacyKey {
     }
 
     fn read(input: &[u8], encoding: u32) -> Result<Self, Error> {
+        abi()?;
         let mut key = Self::new([0; ffi::TC_FFI_TWIC_TPK_BYTES as usize]);
         // SAFETY: The borrowed source and private destination are disjoint and live for the call.
         check(unsafe { ffi::TC_FFI_twic_tpk_read(span(input), encoding, workspace(&mut key.0)) })?;
@@ -166,6 +173,7 @@ impl PrivacyKey {
         buffer: &'a mut [u8],
         plaintext_len: usize,
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: The key, exclusive buffer and output length occupy separate storage.
         check(unsafe {
@@ -182,6 +190,7 @@ impl PrivacyKey {
     /// Decrypt the exact ciphertext slice. Verify the recovered object's signature separately.
     /// A padding failure clears the buffer and returns TC_FFI_ERROR.
     pub fn decrypt_in_place<'a>(&self, ciphertext: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: The complete ciphertext is exclusively borrowed and the size is a separate local.
         check(unsafe {
@@ -232,6 +241,7 @@ pub struct Chuid<'a> {
 impl ChuidProfile {
     /// Check the selected schema and return slices of the original input.
     pub fn read(self, encoded: &[u8], encoding: Encoding) -> Result<Chuid<'_>, Error> {
+        abi()?;
         let mut layout = [0usize; ffi::TC_FFI_CHUID_LAYOUT_ENTRIES as usize];
         // SAFETY: The native parser writes offset/length pairs into a separate array.
         check(unsafe {

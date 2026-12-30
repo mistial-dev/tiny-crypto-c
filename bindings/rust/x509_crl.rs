@@ -8,6 +8,7 @@
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
 
+use super::parse::abi;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
@@ -72,6 +73,7 @@ pub fn read_revocation_list<'a>(
     input: &'a [u8],
     limits: &mut ParseLimits,
 ) -> Result<RevocationList<'a>, Error> {
+    abi()?;
     let row = read::<{ ffi::TC_FFI_X509_CRL_ENTRIES as usize }>(
         input,
         limits,
@@ -225,6 +227,7 @@ pub fn read_crl_extensions<'a>(
     encoded: Option<&'a [u8]>,
     limits: &mut ParseLimits,
 ) -> Result<CrlExtensions<'a>, Error> {
+    abi()?;
     let input = encoded.unwrap_or_default();
     let row = read::<{ ffi::TC_FFI_X509_CRL_EXTENSIONS_ENTRIES as usize }>(
         input,

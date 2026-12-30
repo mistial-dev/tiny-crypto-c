@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Read a catalog through a caller-provided transport. Drop the inventory
 //! when finished to wipe its pool, including any restricted objects.
+use super::super::parse::abi;
 use super::super::{
     drbg::entropy_source,
     parse::{flag, wipe, workspace, Storage},
@@ -175,6 +176,7 @@ pub struct ProofPlan<'a> {
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Read the selected inventory into owned storage within the supplied limits.
     pub fn inventory(&mut self, plan: &mut Plan) -> Result<Capture, Error> {
+        abi()?;
         if plan.pool_bytes == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -234,6 +236,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         entropy: &mut E,
         evidence: Option<&Evidence<'_>>,
     ) -> Result<Report, Error> {
+        abi()?;
         // SAFETY: Layout queries have no pointer parameters.
         let (size, align) = unsafe {
             (

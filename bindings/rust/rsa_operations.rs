@@ -6,6 +6,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 
+use super::parse::abi;
 use super::{
     drbg::entropy_source,
     ffi,
@@ -81,6 +82,7 @@ impl<'a> Options<'a> {
     /// Return the work units needed for this operation and key, or an error for an unsupported
     /// combination.
     pub fn cost(&self, key: &[&[u8]]) -> Result<u32, Error> {
+        abi()?;
         let descriptors = parts(key)?;
         let mut cost = 0;
         // SAFETY: descriptors borrow key for this call and cost has exclusive storage.
@@ -110,6 +112,7 @@ impl<'a> Options<'a> {
         entropy: &mut F,
         work: &mut u32,
     ) -> Result<usize, Error> {
+        abi()?;
         let descriptors = parts(key)?;
         let mut written = 0;
         let source = entropy_source(entropy);
@@ -146,6 +149,7 @@ pub struct Generation {
 impl Generation {
     /// Both limits apply across all calls to step.
     pub fn new(bits: usize, candidates: u32, requests: u32) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: these queries only inspect the supplied bit length.
         let (size, step_work) = unsafe {
             (
@@ -173,6 +177,7 @@ impl Generation {
         entropy: &mut F,
         work: &mut u32,
     ) -> Result<bool, Error> {
+        abi()?;
         let job = workspace(self.storage.as_mut_slice());
         let source = entropy_source(entropy);
         // SAFETY: the job, entropy source, output and budget are borrowed exclusively.

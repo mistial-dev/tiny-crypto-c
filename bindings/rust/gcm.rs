@@ -5,6 +5,7 @@
 //!
 //! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -20,6 +21,9 @@ pub struct GcmSealer {
 impl GcmSealer {
     /// Check streaming encryption support for a key width in bytes.
     pub fn is_available(key_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: Scalar size query.
         unsafe { ffi::TC_FFI_gcm_workspace_size(key_length) != 0 }
     }
@@ -36,6 +40,7 @@ impl GcmSealer {
     }
 
     fn start(policy: u32, key: &[u8], nonce: &[u8], tag_length: usize) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: Scalar size query.
         let size = unsafe { ffi::TC_FFI_gcm_workspace_size(key.len()) };
         if size == 0 {
@@ -60,18 +65,21 @@ impl GcmSealer {
 
     /// Supply associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The stream is exclusively borrowed and the input stays live for the call.
         check(unsafe { ffi::TC_FFI_gcm_aad_update(&workspace(&mut self.storage), span(aad)) })
     }
 
     /// Encrypt in place. Even an empty update ends the associated data phase.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The stream and the text are exclusively borrowed for the call.
         check(unsafe { ffi::TC_FFI_gcm_update(&workspace(&mut self.storage), buffer(data)) })
     }
 
     /// Consume the stream and return its authentication tag.
     pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        abi()?;
         // Initialization checked the tag length against the selected policy.
         let mut tag = vec![0; self.tag_length];
         // SAFETY: The tag buffer has the checked length and is separate from the stream.

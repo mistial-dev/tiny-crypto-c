@@ -485,6 +485,28 @@ fn run() {
                          + "\n".join(changed))
 
 
+class RustHostAbi(unittest.TestCase):
+    def test_every_library_call_follows_the_abi_check(self):
+        """A host function that names a TC_FFI function calls parse::abi first."""
+        declarations = (BINDINGS / "rust/ffi.rs").read_text()
+        natives = set(re.findall(r"pub fn (TC_FFI_\w+)\s*\(", declarations))
+        unchecked = []
+        for path in sorted((BINDINGS / "rust").glob("*.rs")):
+            if path.name == "ffi.rs":
+                continue
+            # Split at function items. Each part holds one signature and body.
+            parts = re.split(r"(?m)^\s*(?:pub(?:\([^)]*\))? )?(?:const )?(?:unsafe )?fn ",
+                             path.read_text())
+            for body in parts[1:]:
+                name = re.match(r"\w+", body)[0]
+                called = natives & set(re.findall(r"\bTC_FFI_\w+", body))
+                # Drop releases an object whose constructor passed the check, and
+                # both callers of the OCSP writer check before it.
+                exempt = name == "drop" or (path.name, name) == ("x509_ocsp.rs", "write")
+                if called and not exempt and not re.search(r"\babi\(\)", body):
+                    unchecked.append(f"{path.name}:{name}")
+        self.assertEqual(unchecked, [])
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--inventory"]:
         print(*inventory(), sep="\n")

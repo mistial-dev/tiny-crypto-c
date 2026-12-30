@@ -4,6 +4,7 @@
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
 //! `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     apdu::LengthFormat,
     ffi,
@@ -123,6 +124,7 @@ unsafe extern "C" fn transmit<F: FnMut(&[u8], &mut [u8]) -> Option<usize>>(
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Return the response length including SW1 and SW2, or None on transport failure.
     pub fn new(transport: F, options: Options) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: size and alignment are scalar queries.
         let mut storage = unsafe {
             Storage::new(
@@ -159,6 +161,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Return a snapshot of the link state without sending a command.
     pub fn info(&mut self) -> Result<Info, Error> {
+        abi()?;
         let mut row = [0usize; 9];
         // SAFETY: the output row is exclusive and disjoint from the live link.
         check(unsafe { ffi::TC_FFI_piv_link_info(&self.native(), row.as_mut_ptr(), row.len()) })?;
@@ -194,6 +197,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         compatible: bool,
         response: &'a mut [u8],
     ) -> Result<ApplicationInfo<'a>, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_APPLICATION_ENTRIES as usize];
         // SAFETY: response and row have separate exclusive borrows for the call.
         check(unsafe {
@@ -211,6 +215,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Request the object by its encoded tag. The returned slice borrows `response`.
     pub fn get_data<'a>(&mut self, tag: &[u8], response: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: tag is read-only and output stays exclusive through the exchange.
         check(unsafe {
@@ -220,6 +225,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     }
 
     fn reference(&mut self, id: u8, pin: Option<&[u8]>, minimum: u8) -> Result<Reference, Error> {
+        abi()?;
         let mut row = [0; 4];
         // SAFETY: native code borrows the input and writes only to row and the link.
         check(unsafe {

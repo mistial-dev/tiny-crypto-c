@@ -9,6 +9,7 @@
 //! keeps one immutable revision available until it drops. The store and its
 //! leases stay on one thread, and lifecycle calls never invoke user callbacks.
 
+use super::parse::abi;
 use super::{
     ffi,
     parse::{borrowed, check, workspace, Storage, BAD_LAYOUT},
@@ -37,6 +38,9 @@ impl Store {
     /// Total bytes for the native store, including metadata. Returns None
     /// when the profile or requested capacities cannot support this store.
     pub fn size(slots: usize, bytes_per_slot: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Scalar size query.
         let size = unsafe { ffi::TC_FFI_x509_store_size(slots, bytes_per_slot) };
         (size != 0).then_some(size)
@@ -44,6 +48,7 @@ impl Store {
 
     /// Each slot holds up to `bytes_per_slot` bytes across all three lists.
     pub fn new(slots: usize, bytes_per_slot: usize) -> Result<Self, Error> {
+        abi()?;
         if slots == 0 || bytes_per_slot == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -66,6 +71,7 @@ impl Store {
     /// Copy DER into a free slot. An empty publication removes all anchors.
     /// Returns TC_FFI_LIMIT if every slot is busy or the records do not fit.
     pub fn prepare(&self, records: Records<'_>) -> Result<Prepared<'_>, Error> {
+        abi()?;
         let mut slot = 0;
         records.with_native(|lists| {
             // SAFETY: All lists stay live until the copy completes. Only the
@@ -81,6 +87,7 @@ impl Store {
     /// None means no revision has ever been published. A published empty
     /// list still returns a reader with a revision.
     pub fn acquire(&self) -> Result<Option<Reader<'_>>, Error> {
+        abi()?;
         let (mut slot, mut revision) = (0, 0);
         let mut records = MaybeUninit::uninit();
         // SAFETY: Separate outputs and a stable allocation. Acquisition
@@ -133,6 +140,7 @@ impl Prepared<'_> {
     /// Publish against the revision that was approved, initially zero.
     /// TC_FFI_STALE leaves this copy staged for review. Success ends the lease.
     pub fn publish(&mut self, expected_revision: usize) -> Result<(), Error> {
+        abi()?;
         let slot = self.slot.ok_or(Error(ffi::TC_FFI_ARGUMENT))?;
         // SAFETY: This lease exclusively controls the prepared slot.
         check(unsafe {
