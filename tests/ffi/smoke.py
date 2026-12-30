@@ -2648,7 +2648,7 @@ def raised(expected, operation, *args, **kwargs):
 
 def check_buffer_inputs(crypto):
     """Consumed input accepts any byte buffer, and secret results fit caller buffers."""
-    from tiny_crypto import Aead, Digest, KeyWrap, ParseLimits
+    from tiny_crypto import Aead, Digest, KeyWrap
 
     sha = Digest.SHA256
     key, nonce = bytearray(range(16)), bytearray(12)
@@ -2686,10 +2686,9 @@ def check_buffer_inputs(crypto):
 
     # A borrowed result must come from immutable bytes. Its views qualify.
     sequence = bytes.fromhex("3003020105")
-    limits = ParseLimits(64, 64, 8, 4, 64)
     view = memoryview(sequence)[2:]
-    expect("view of bytes", bytes(crypto.der_positive_integer(view, limits)), b"\x05")
-    rejects(TypeError, crypto.der_positive_integer, bytearray(view), limits)
+    expect("view of bytes", bytes(crypto.der_positive_integer(view)), b"\x05")
+    rejects(TypeError, crypto.der_positive_integer, bytearray(view))
 
 
 def check_drbg_fork(crypto):
