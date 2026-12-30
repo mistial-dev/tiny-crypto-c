@@ -11,7 +11,7 @@ caller's real values, so the library reaches the code after its argument
 checks, where AddressSanitizer and UndefinedBehaviorSanitizer report a
 missing guard. Writable arguments are restored after each repeated call.
 
-The declarations come from Clang's JSON AST of every public C header with
+The declarations come from Clang's JSON AST of the library API headers with
 every feature on. Each wrapper keeps the preprocessor condition of its
 declaration, so one header serves every test configuration.
 """
@@ -63,7 +63,10 @@ def translation_unit(clang, source, *, cpp=False, definitions=()):
 
 
 def clang_ast(clang, *, definitions=None):
-    source = "".join(f"#include <tiny_crypto/{path.name}>\n" for path in public_headers())
+    # The application implements crypto_hal.h. Its callbacks are neither
+    # exported library operations nor targets for null-guard wrappers.
+    source = "".join(f"#include <tiny_crypto/{path.name}>\n" for path in public_headers()
+                     if path.name != "crypto_hal.h")
     if definitions is None:
         definitions = feature_definitions()
     return translation_unit(clang, source, definitions=definitions)
@@ -445,9 +448,7 @@ def generate(ast, nullable):
     probes = []
     seen = set()
     for name, function_type, params in functions(ast):
-        # The application supplies HAL definitions. Renaming them with the
-        # guard macros would redefine the wrappers in hardware fixtures.
-        if name in seen or name.startswith("TC_crypto_hal_"):
+        if name in seen:
             continue
         seen.add(name)
         condition = conditions.condition(name)
