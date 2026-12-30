@@ -242,6 +242,8 @@ DETAILS = {
     "PIV_CERTIFICATE_TWIC": "Read a certificate under the TWIC application profile.",
     "PIV_CERTIFICATE_SM_SIGNER": "Read the secure messaging signer certificate and optional intermediate CVC.",
     "PIV_CIV_POLICY_BYTES": "Byte length of the CIV content-signing policy OID contents.",
+    "PIV_CARD_SLOTS": "Number of certificate slots a card check reports OCSP evidence for.",
+    "TRUST_ANCHOR_LISTS": "Read the anchor records of a host trust record as TrustAnchorList encodings.",
     "PIV_PEER_BYTES": "Output capacity in bytes for the peer response during secure messaging setup.",
     "PIV_POLICY_BYTES": "Output capacity in bytes for the application identifier and discovery policy.",
     "PIV_SM_AUTHENTICATED_SPANS_MAX": "Maximum number of spans authenticated together in PIV secure messaging.",

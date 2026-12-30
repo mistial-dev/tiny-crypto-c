@@ -1652,6 +1652,8 @@ class Host:
     """Identify the entropy record when checking the host ABI layout."""
     LAYOUT_LIMITS = 13
     """Identify the limits record when checking the host ABI layout."""
+    LAYOUT_PIV_CARD_EVIDENCE = 19
+    """Identify the PIV card evidence record when checking the host ABI layout."""
     LAYOUT_SCP03_CHALLENGES = 8
     """Identify the SCP03 challenges record when checking the host ABI layout."""
     LAYOUT_SCP03_CONFIGURATION = 7
@@ -1716,6 +1718,8 @@ class Host:
     """Number of output entries in the PIV application layout."""
     PIV_BIT_GROUP_ENTRIES = 5
     """Number of output entries in the PIV BIT group layout."""
+    PIV_CARD_SLOTS = 4
+    """Number of certificate slots a card check reports OCSP evidence for."""
     PIV_CATALOG_ENTRIES = 12
     """Number of output entries in the PIV catalog layout."""
     PIV_CBEFF_ENTRIES = 8
@@ -1750,7 +1754,7 @@ class Host:
     """Number of output entries in the PIV key history layout."""
     PIV_OBJECT_FIELDS = 8
     """Number of output fields per object in the card inventory."""
-    PIV_PEER_BYTES = 316
+    PIV_PEER_BYTES = 317
     """Output capacity in bytes for the peer response during secure messaging setup."""
     PIV_POLICY_BYTES = 14
     """Output capacity in bytes for the application identifier and discovery policy."""
@@ -1890,6 +1894,8 @@ class Host:
     """Number of output entries in the TLV layout."""
     TLV_VALUE = 1
     """Visitor event carrying bytes of a primitive value."""
+    TRUST_ANCHOR_LISTS = 131072
+    """Read the anchor records of a host trust record as TrustAnchorList encodings."""
     TWIC_CCL_RECORD_BYTES = 29
     """Packed record length in bytes for the FASC-N, big-endian year, month and day."""
     TWIC_TPK_BARCODE_HEX = 1
@@ -1974,8 +1980,28 @@ class Host:
     """GeneralName choice for X.400 address."""
     X509_OCSP_RESPONSE_ENTRIES = 25
     """Number of output entries in the X.509 OCSP response layout."""
+    X509_PATH_BASELINE_REQUIREMENTS = 16384
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate."""
+    X509_PATH_INHIBIT_ANY_POLICY = 4
+    """Inhibit use of anyPolicy during certificate policy processing."""
+    X509_PATH_INHIBIT_ANY_PURPOSE = 32
+    """Require an explicit purpose match when extended key usage is present."""
+    X509_PATH_INHIBIT_MAPPING = 2
+    """Inhibit certificate policy mapping during path validation."""
+    X509_PATH_PURPOSE_TARGET_ONLY = 64
+    """Apply the requested extended key purpose only to the target certificate."""
+    X509_PATH_REQUIRE_EXPLICIT_POLICY = 1
+    """Require an acceptable explicit certificate policy on the path."""
+    X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16
+    """Require the extendedKeyUsage extension for the target certificate."""
+    X509_PATH_REQUIRE_KEY_USAGE = 8
+    """Require the keyUsage extension for the target certificate."""
     X509_PATH_REVOCATION_FOLLOWS = 65536
     """Accept a critical CRL distribution points extension because revocation of the path is checked next."""
+    X509_PATH_SCP11_OCE = 128
+    """Validate the SCP11 path for an off-card entity and inspect the decoded restrictions."""
+    X509_PATH_SCP11_SD = 256
+    """Validate the SCP11 path for a security domain and inspect the decoded restrictions."""
     X509_POLICY_ENTRIES = 4
     """Number of output entries in the X.509 policy layout."""
     X509_ROW_ENTRIES = 8

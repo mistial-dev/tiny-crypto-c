@@ -1731,6 +1731,9 @@ pub const TC_FFI_REVOCATION_WHEN_AVAILABLE: u32 = 1;
 /// Require evidence for every member, including one with noRevAvail.
 pub const TC_FFI_REVOCATION_REQUIRED_FOR_ALL: u32 = 2;
 
+/// Read the anchor records of a host trust record as TrustAnchorList encodings.
+pub const TC_FFI_TRUST_ANCHOR_LISTS: u32 = 131072;
+
 /// Use strict validation defaults for all compatibility options.
 pub const TC_FFI_COMPAT_STRICT: u32 = 0;
 /// Order CRLs by thisUpdate, including CRLs without numbers.
@@ -1833,6 +1836,27 @@ pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 54;
 
 /// Accept a critical CRL distribution points extension because revocation of the path is checked next.
 pub const TC_FFI_X509_PATH_REVOCATION_FOLLOWS: u32 = 65536;
+
+/// Require an acceptable explicit certificate policy on the path.
+pub const TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY: u32 = 1;
+/// Inhibit certificate policy mapping during path validation.
+pub const TC_FFI_X509_PATH_INHIBIT_MAPPING: u32 = 2;
+/// Inhibit use of anyPolicy during certificate policy processing.
+pub const TC_FFI_X509_PATH_INHIBIT_ANY_POLICY: u32 = 4;
+/// Require the keyUsage extension for the target certificate.
+pub const TC_FFI_X509_PATH_REQUIRE_KEY_USAGE: u32 = 8;
+/// Require the extendedKeyUsage extension for the target certificate.
+pub const TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE: u32 = 16;
+/// Require an explicit purpose match when extended key usage is present.
+pub const TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE: u32 = 32;
+/// Apply the requested extended key purpose only to the target certificate.
+pub const TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY: u32 = 64;
+/// Validate the SCP11 path for an off-card entity and inspect the decoded restrictions.
+pub const TC_FFI_X509_PATH_SCP11_OCE: u32 = 128;
+/// Validate the SCP11 path for a security domain and inspect the decoded restrictions.
+pub const TC_FFI_X509_PATH_SCP11_SD: u32 = 256;
+/// Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.
+pub const TC_FFI_X509_PATH_BASELINE_REQUIREMENTS: u32 = 16384;
 
 /// Read a range from a stable CRL source at an absolute byte offset.
 pub type TC_FFI_crl_read_at =
@@ -2019,6 +2043,30 @@ pub const TC_FFI_PIV_CHECK_FIELDS: u32 = 7;
 /// Maximum number of distinct CRL targets for a card.
 pub const TC_FFI_PIV_TARGETS_MAX: u32 = 36;
 
+/// Number of certificate slots a card check reports OCSP evidence for.
+pub const TC_FFI_PIV_CARD_SLOTS: u32 = 4;
+
+/// Optional card check evidence: content signer trust, plaintext object copies and OCSP responses.
+#[repr(C)]
+pub struct TC_FFI_piv_card_evidence {
+    /// Trust for the card's content signers, or null to use the card trust.
+    pub content_trust: *const TC_FFI_trust,
+    /// Validation workspace for the content trust, or null with it.
+    pub content_validation: *const TC_FFI_workspace,
+    /// Container and status pairs of objects read before secure messaging.
+    pub plain_responses: *const u16,
+    /// One data span for each plaintext response pair.
+    pub plain_data: *const TC_FFI_bytes,
+    /// Number of plaintext response pairs.
+    pub plain_count: usize,
+    /// Null, or one DER OCSP response span per card certificate slot.
+    pub ocsp_responses: *const TC_FFI_bytes,
+    /// Maximum number of OCSP single responses to inspect.
+    pub ocsp_max_responses: usize,
+    /// Upper bound on the certificates read from an OCSP response.
+    pub ocsp_max_certificates: usize,
+}
+
 /// Signer and content selection for CMS verification.
 #[repr(C)]
 pub struct TC_FFI_cms_request {
@@ -2085,6 +2133,8 @@ pub const TC_FFI_LAYOUT_CARD_CERTIFICATE_REQUEST: u32 = 16;
 pub const TC_FFI_LAYOUT_CMS_REQUEST: u32 = 17;
 /// Identify the entropy record when checking the host ABI layout.
 pub const TC_FFI_LAYOUT_ENTROPY: u32 = 18;
+/// Identify the PIV card evidence record when checking the host ABI layout.
+pub const TC_FFI_LAYOUT_PIV_CARD_EVIDENCE: u32 = 19;
 
 /// Select ECB with AES.
 pub const TC_FFI_AES_ECB: u32 = 1;
@@ -2419,7 +2469,7 @@ pub const TC_FFI_PIV_SM_READY: u32 = 2;
 pub const TC_FFI_PIV_SM_PENDING: u32 = 3;
 
 /// Output capacity in bytes for the peer response during secure messaging setup.
-pub const TC_FFI_PIV_PEER_BYTES: u32 = 316;
+pub const TC_FFI_PIV_PEER_BYTES: u32 = 317;
 /// Output capacity in bytes for the application identifier and discovery policy.
 pub const TC_FFI_PIV_POLICY_BYTES: u32 = 14;
 
@@ -2673,16 +2723,15 @@ unsafe extern "C" {
         max_age: u64,
         minimum_publication: u64,
     ) -> i32;
-    /// PBKDF2-HMAC (RFC 8018 section 5.2). Digest size in bytes, zero when
-    /// unavailable. Password and salt are borrowed binary strings, possibly
-    /// empty. Each digest block takes iterations HMAC calls. Supply a positive
-    /// count and a disjoint output of 1 to UINT32_MAX digest blocks, including
-    /// a possible partial final block. TC_FFI_LIMIT means the total exceeds
-    /// max_hmac_calls. Argument and limit errors leave output unchanged.
-    /// A hash failure wipes the output.
+    /// PBKDF2-HMAC (RFC 8018 section 5.2) digest size in bytes, zero when
+    /// unavailable.
     pub fn TC_FFI_pbkdf2_size(algorithm: u32) -> usize;
-    /// Derive length bytes from the password and salt. max_hmac_calls bounds total work across
-    /// all output blocks.
+    /// Derive length bytes from the password and salt, which are borrowed binary
+    /// strings, possibly empty. Each digest block takes iterations HMAC calls.
+    /// Supply a positive count and a disjoint output of 1 to UINT32_MAX digest
+    /// blocks, including a possible partial final block. TC_FFI_LIMIT means the
+    /// total exceeds max_hmac_calls. Argument and limit errors leave output
+    /// unchanged. A hash failure wipes the output.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -2762,7 +2811,8 @@ unsafe extern "C" {
     /// For these two modes use zero bits and location to omit the counter.
     /// Keep the nonempty output disjoint from all inputs. A disabled mode or MAC
     /// returns UNSUPPORTED first. Empty keys or outputs and invalid span or counter
-    /// arguments return ARGUMENT. A failed derivation returns ERROR.
+    /// arguments return ARGUMENT. An output beyond the counter's block limit
+    /// returns LIMIT. A failed derivation returns ERROR.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -2782,7 +2832,8 @@ unsafe extern "C" {
         length: usize,
     ) -> i32;
     /// Write label || 00 || context || \[derived_bytes * 8\]_32, exactly five
-    /// bytes longer than label and context combined. Label excludes zero.
+    /// bytes longer than label and context combined. A smaller capacity returns
+    /// LIMIT. Label excludes zero.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -2983,7 +3034,9 @@ unsafe extern "C" {
     ) -> i32;
     /// Check the selected digest OID contents and optional encoded parameters
     /// against the original digestAlgorithms SET. Only OK writes a TC_FFI_SHA*
-    /// identifier. Hash availability is checked by the hashing operation.
+    /// identifier. Hash availability is checked by the hashing operation. BER
+    /// framing is accepted where the build has it, so callers that read the
+    /// SignedData as DER use TC_FFI_cms_digest_algorithms_check_envelope.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -2996,12 +3049,29 @@ unsafe extern "C" {
         work: *mut usize,
         algorithm: *mut u32,
     ) -> i32;
+    /// TC_FFI_cms_digest_algorithms_check under the envelope framing that read the
+    /// SignedData. profile is TC_FFI_TLV_DER or TC_FFI_TLV_BER. A build without BER
+    /// returns UNSUPPORTED for BER.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_cms_digest_algorithms_check_envelope(
+        algorithms: TC_FFI_bytes,
+        profile: u32,
+        oid: TC_FFI_bytes,
+        parameters: TC_FFI_bytes,
+        limits: TC_FFI_limits,
+        work: *mut usize,
+        algorithm: *mut u32,
+    ) -> i32;
     /// Read a complete \[0\] signedAttrs encoding. On OK the layout contains
     /// has_signing_time, year, month, day, hour, minute, second, SET tag, then
     /// offset/length pairs for content type OID contents, message digest value,
     /// original signature input after the tag, S/MIME capabilities, signer Name,
     /// FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
-    /// SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
+    /// SigningCertificateV2 and CMSAlgorithmProtection, TC_FFI_CMS_ATTRIBUTE_ENTRIES
+    /// (30) entries in all. A smaller capacity returns LIMIT. SIZE_MAX marks
     /// an absent field. The signature covers the returned tag and suffix in order.
     /// Signing time is a signer assertion. Keep the original input stable.
     ///
@@ -3018,8 +3088,13 @@ unsafe extern "C" {
         layout: *mut usize,
         capacity: usize,
     ) -> i32;
-    /// Decode the signed object's fields under the selected profile and OID policy. Verify the
-    /// signature separately.
+    /// Read a single-signer PIV CMS object. kind is TC_PIV_CMS_kind, profile
+    /// selects DER or BER and attribute options follow cms_signed_attributes_read.
+    /// Supply both FASC-N and GUID for an identifier comparison or leave both
+    /// empty. The layout concatenates SignedData, SignerInfo and signed attribute
+    /// layouts, then the certificate offset/length and match (SIZE_MAX if omitted).
+    /// Attribute offsets refer to the SignerInfo signedAttrs field. All other
+    /// offsets refer to encoded. Verify signature and trust separately.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3135,7 +3210,9 @@ unsafe extern "C" {
     /// are bytes. For C12.22 EAX-prime, supply the header as nonce, empty AAD,
     /// a four-byte tag and TC_FFI_AEAD_SHORT.
     /// Keep inputs stable. Text buffers may alias exactly. Keep tag
-    /// storage separate. On a mismatch open wipes the output and returns INVALID.
+    /// storage separate. A rejected nonce, tag or AAD length or an overlap returns
+    /// ARGUMENT, and short output capacity returns LIMIT. On a mismatch open wipes
+    /// the output and returns INVALID.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3369,15 +3446,15 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_twic_ccl_stream_finish(workspace: *const TC_FFI_workspace) -> i32;
-    /// Both constructors own a copy of sorted 25-byte keys in the workspace.
-    /// Construct in fresh zeroed storage. On failure clear before reuse.
-    /// Source reads run only during prepare. Return SOURCE_ERROR on failure.
-    /// Check count against max_records before allocating index_size(count).
+    /// Workspace bytes for an index of count records, zero when count is zero or
+    /// unsupported. Check count against max_records before allocating.
     pub fn TC_FFI_twic_ccl_index_size(count: usize) -> usize;
     /// Align the start of TWIC CCL index storage to the returned number of bytes.
     pub fn TC_FFI_twic_ccl_index_alignment() -> usize;
-    /// Open an in-memory cancellation index and bound the record count. Keep the backing image
-    /// stable during lookup.
+    /// Build an index from image, a sequence of sorted 25-byte FASC-N keys, and
+    /// bound the record count. The keys are copied into the workspace, so image can
+    /// be released after the call. Use fresh zeroed storage and clear it after a
+    /// failure.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3387,7 +3464,10 @@ unsafe extern "C" {
         image: TC_FFI_bytes,
         max_records: usize,
     ) -> i32;
-    /// Prepare a bounded lookup over count records supplied by the source callback.
+    /// Build an index of count sorted 25-byte FASC-N keys read from source. The
+    /// keys are copied into the workspace and source runs only during this call. A
+    /// source failure returns SOURCE_ERROR. Use fresh zeroed storage and clear it
+    /// after a failure.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3445,8 +3525,10 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_twic_ccl_store_discard(workspace: *const TC_FFI_workspace, slot: usize) -> i32;
-    /// Publish a prepared slot using the supplied revision. Existing readers retain their
-    /// snapshots.
+    /// Publish a prepared slot at the current revision. Existing readers retain
+    /// their snapshots. STALE reports a publication date older than the current
+    /// snapshot's and INVALID a revision other than the current one. Both leave the
+    /// slot prepared.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3510,8 +3592,10 @@ unsafe extern "C" {
         kind: u32,
         size: *mut usize,
     ) -> i32;
-    /// Encode the command header, data and expected response length using the requested APDU
-    /// format.
+    /// Encode one command APDU into output and store its length in written. format
+    /// takes TC_FFI_APDU_SHORT or TC_FFI_APDU_EXTENDED and kind takes
+    /// TC_FFI_APDU_STANDARD or TC_FFI_APDU_PROPRIETARY. A short output returns
+    /// LIMIT. Only OK writes written.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3528,13 +3612,15 @@ unsafe extern "C" {
         output: TC_FFI_workspace,
         written: *mut usize,
     ) -> i32;
-    /// On success, the response data precedes the final two status bytes.
+    /// Split a response APDU. On OK sw holds SW1 SW2 and the response data is the
+    /// first encoded.length - 2 bytes. A response shorter than two bytes returns
+    /// INVALID.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_apdu_response_read(encoded: TC_FFI_bytes, sw: *mut u16) -> i32;
-    /// Classify a two-byte response status word independently of transport success.
+    /// Classify sw as a TC_FFI_APDU_SW_* value (ISO/IEC 7816-4 section 5.6).
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3544,10 +3630,14 @@ unsafe extern "C" {
     /// workspace. Allocate once for max_data command bytes and response_bytes
     /// including SW1 SW2. A zero alignment indicates a disabled channel.
     pub fn TC_FFI_apdu_channel_alignment() -> usize;
-    /// Return bytes needed for channel state and command and response storage at the requested
-    /// bounds.
+    /// Workspace bytes for a channel of the given TC_FFI_APDU_SHORT or
+    /// TC_FFI_APDU_EXTENDED format, largest command data max_data and largest
+    /// response response_bytes. Zero means an unsupported selection.
     pub fn TC_FFI_apdu_channel_size(format: u32, max_data: usize, response_bytes: usize) -> usize;
-    /// Initialize a channel with a finite exchange budget and maximum command and response sizes.
+    /// Start a channel with at most exchanges command-response pairs over its
+    /// lifetime. The sizes match TC_FFI_apdu_channel_size. A workspace smaller than
+    /// that returns LIMIT. Keep the inputs and outputs of every channel call
+    /// disjoint from the workspace.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3559,8 +3649,10 @@ unsafe extern "C" {
         max_data: usize,
         response_bytes: usize,
     ) -> i32;
-    /// Tighten card limits between exchanges. Zero retains the current limit.
-    /// plain_cla selects GET RESPONSE with the logical channel bits alone.
+    /// Tighten the card limits of an idle channel. max_command and max_response
+    /// are whole APDU sizes and zero keeps the current limit. plain_cla 1 sends GET
+    /// RESPONSE with the interindustry class of channel zero. STATE means an
+    /// exchange is pending.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3571,7 +3663,7 @@ unsafe extern "C" {
         max_response: usize,
         plain_cla: u32,
     ) -> i32;
-    /// Read the remaining exchange budget without consuming a transmission.
+    /// Report the remaining exchange budget.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3580,10 +3672,11 @@ unsafe extern "C" {
         channel: *const TC_FFI_workspace,
         left: *mut usize,
     ) -> i32;
-    /// Send frame and supply the complete answer (including SW1 SW2) to resume.
-    /// A zero offered capacity marks completion: frame holds the combined payload
-    /// and sw is the final status. Each frame borrows the channel until its next
-    /// mutation. All inputs and outputs must be disjoint from the workspace.
+    /// Start an exchange. The command data is copied. On OK frame names the bytes
+    /// to transmit and offered the largest answer to receive. Both refer to the
+    /// channel until the next call. kind PROPRIETARY sends exactly one APDU. STATE
+    /// means an exchange is pending and LIMIT that data exceeds max_data or the
+    /// budget is spent.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3600,8 +3693,10 @@ unsafe extern "C" {
         frame: *mut TC_FFI_bytes,
         offered: *mut usize,
     ) -> i32;
-    /// Supply the reply to the previous frame. Check the result before sending another frame or
-    /// consuming sw.
+    /// Supply the card's answer. While chaining, OK publishes the next frame with
+    /// a nonzero offered. On completion offered is zero, frame names the response
+    /// data inside the channel and sw the status word. STATE means no exchange is
+    /// pending. A failure ends the exchange.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3613,14 +3708,13 @@ unsafe extern "C" {
         offered: *mut usize,
         sw: *mut u16,
     ) -> i32;
-    /// Abort stops a pending channel after uncertain delivery. Clear wipes the
-    /// complete workspace and ends its lifetime.
+    /// Abandon a pending exchange after a transport failure and stop the channel.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_apdu_exchange_abort(channel: *const TC_FFI_workspace) -> i32;
-    /// Clear the APDU channel state before releasing or reusing its storage.
+    /// Wipe the channel before releasing or reusing its storage.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3799,7 +3893,8 @@ unsafe extern "C" {
     /// target against one configured anchor. A nonempty bare_spki selects a
     /// DER Name in anchors\[0\] instead of a complete DER anchor certificate.
     /// Supply initial policy OID contents, or zero policies for anyPolicy.
-    /// flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
+    /// flags takes TC_FFI_X509_PATH_* bits. Exception bits belong in
+    /// trust->path_flags and return TC_FFI_ARGUMENT here, as do unknown bits.
     /// Success writes cost, anchor index, accepted policy count, intermediate
     /// count and candidate indices in chain order. Accepted OIDs borrow inputs
     /// or static storage. Keep inputs and outputs separate from scratch.
@@ -3917,7 +4012,19 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_x509_crl_prepare_clear(job: *const TC_FFI_workspace) -> i32;
-    /// Prepare the encoded CRL for the requested targets within entry, read and work limits.
+    /// Retain a CRL digest and the entries for selected certificates. Keep the
+    /// workspace exclusive, at its original address, and clear it after use.
+    ///
+    /// count is the number of certificates, from 0 to TC_FFI_VALIDATION_MAX_PARTS
+    /// (128). targets holds 2 * count spans, one pair for each certificate:
+    /// targets\[2 * i\] is the serialNumber INTEGER contents and targets\[2 * i + 1\]
+    /// the DER issuer Name. Every span is nonempty, and together they hold at most
+    /// 65536 bytes. A larger count or total returns LIMIT. The bytes are copied, so
+    /// the spans can be released after the call.
+    ///
+    /// limits bounds individual objects (32 frames, 128 extension OIDs, 65536
+    /// bytes each for metadata, one entry and the running issuer). Read and entry
+    /// budgets span the job. Keep work disjoint from the workspace and inputs.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3933,10 +4040,11 @@ unsafe extern "C" {
         max_entries: u64,
         work: *mut usize,
     ) -> i32;
-    /// The source stays immutable through the last step. Read exactly length bytes
-    /// and return OK. Other callback results report IO. Supply the same source on
-    /// each call. The callback and context are borrowed only during the call.
-    /// Call finish after a step returns OK and writes 1 to complete.
+    /// Start an incremental scan of a CRL of length bytes. targets, count and
+    /// limits follow TC_FFI_x509_crl_prepare_memory. The source stays immutable
+    /// through the last step. A read_at result other than OK reports IO. Supply the
+    /// same source on each call. The callback and context are borrowed only during
+    /// the call. Call finish after a step returns OK and writes 1 to complete.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3987,8 +4095,9 @@ unsafe extern "C" {
         row: *mut usize,
         capacity: usize,
     ) -> i32;
-    /// 15 size_t entries. found, reason, has_invalidity_date, revokedAt and
-    /// invalidityDate (six UTC fields each). Reject unusable extension policy
+    /// 15 size_t entries for target index, counted from 0. found, reason,
+    /// has_invalidity_date, revokedAt and invalidityDate (six UTC fields each). An
+    /// index of count or more returns ARGUMENT. Reject unusable extension policy
     /// before publishing any match. No match alone establishes no trust.
     ///
     /// # Safety
@@ -4499,7 +4608,18 @@ unsafe extern "C" {
     pub fn TC_FFI_piv_link_size() -> usize;
     /// Align the start of PIV link storage to the returned number of bytes.
     pub fn TC_FFI_piv_link_alignment() -> usize;
-    /// Bind the transmit callback to a PIV link. Keep its context alive for all exchanges.
+    /// Bind the transmit callback to a PIV link. Keep its context alive until
+    /// clear.
+    /// format        TC_FFI_APDU_SHORT or TC_FFI_APDU_EXTENDED.
+    /// contactless   1 for the contactless interface, 0 for contact.
+    /// plain_cla     1 sends GET RESPONSE with the plain class byte.
+    /// exchanges     command-response budget for the link lifetime, at least 1.
+    /// command_max,  0, or the card's largest command and response APDU sizes
+    /// response_max  (ISO/IEC 7816-4 section 12.8.1).
+    /// ne            Ne of data-returning commands. 0 selects 256.
+    /// ARGUMENT reports an unknown value or an ne outside the format, and LIMIT a
+    /// workspace smaller than TC_FFI_piv_link_size(). No application is selected
+    /// until TC_FFI_piv_select succeeds.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4530,8 +4650,11 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_piv_link_info(job: *const TC_FFI_workspace, row: *mut usize, count: usize)
         -> i32;
-    /// SELECT uses the same row as piv_application_read. GET DATA returns
-    /// the complete encoded object's byte count.
+    /// SELECT the PIV or TWIC application, a TC_PIV_application_id value.
+    /// compatible 1 also accepts a TWIC subversion. row receives the
+    /// TC_FFI_PIV_APPLICATION_ENTRIES of piv_application_read, with offsets into
+    /// response. CARD_STATUS reports a refusal by the card, whose status word is the
+    /// last value of TC_FFI_piv_link_info.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4544,7 +4667,9 @@ unsafe extern "C" {
         row: *mut usize,
         count: usize,
     ) -> i32;
-    /// Request the selected object by tag. On success use written as the response length.
+    /// Request the selected object by tag. On success the complete encoded object
+    /// is the first written bytes of response and the rest of response is zero,
+    /// with and without secure messaging.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4555,8 +4680,10 @@ unsafe extern "C" {
         response: TC_FFI_workspace,
         written: *mut usize,
     ) -> i32;
-    /// Query with submit=0 and an empty PIN. Return verified, submitted, retries
-    /// known, retries. The caller supplies the retry floor for a single submission.
+    /// Query (submit 0, empty pin, zero minimum_retries) or verify (submit 1) the
+    /// key reference. minimum_retries is the retry count below which the PIN is
+    /// withheld with REFUSED. row receives verified, submitted, retries known and
+    /// retries. CARD_STATUS reports a card refusal.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4817,6 +4944,32 @@ unsafe extern "C" {
         scratch: TC_FFI_workspace,
         layout: *mut usize,
         capacity: usize,
+    ) -> i32;
+    /// TC_FFI_piv_card_check with further evidence. evidence can be NULL. SM_CVC
+    /// needs the live link of TC_FFI_piv_inventory_prove_evidence and is
+    /// NOT_CHECKABLE here.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_piv_card_check_evidence(
+        application: u32,
+        profile: u32,
+        contactless: u32,
+        piv_legacy: u32,
+        responses: *const u16,
+        data: *const TC_FFI_bytes,
+        count: usize,
+        requirements: *const u16,
+        required: usize,
+        signing_certificate: u32,
+        trust: *const TC_FFI_trust,
+        work: usize,
+        validation: *const TC_FFI_workspace,
+        scratch: TC_FFI_workspace,
+        layout: *mut usize,
+        capacity: usize,
+        evidence: *const TC_FFI_piv_card_evidence,
     ) -> i32;
     /// Collect unique CRL targets before checking trust. Layout: count, remaining
     /// work, then offset/length pairs for serial and issuer in output per target.
@@ -5168,7 +5321,9 @@ unsafe extern "C" {
     /// Finish writes the chosen tag and wipes the workspace. Short workspace or
     /// tag capacity returns LIMIT. Overlap, late AAD and packet size violations
     /// return ARGUMENT without advancing the stream. A backend error consumes
-    /// the stream. Clear on every exit, including abandoned messages.
+    /// the stream. A rejected initialization leaves the workspace unchanged, so a
+    /// stream it already holds continues. Clear on every exit, including abandoned
+    /// messages.
     pub fn TC_FFI_gcm_workspace_size(key_length: usize) -> usize;
     /// Begin streaming GCM encryption with a fresh nonce for this key and a policy-approved tag
     /// length.
@@ -5511,9 +5666,11 @@ unsafe extern "C" {
         key_length: usize,
         workspace: *const TC_FFI_workspace,
     ) -> i32;
-    /// Return the encoded point size in bytes for the selected curve.
+    /// Return the encoded point size in bytes, or zero when the curve has no point,
+    /// key generation or signing operation.
     pub fn TC_FFI_ec_point_size(curve: u32) -> usize;
-    /// Return the workspace size in bytes for the selected curve.
+    /// Return the point operation workspace size in bytes, or zero when the curve
+    /// has no point operation.
     pub fn TC_FFI_ec_point_workspace_size(curve: u32) -> usize;
     /// Align the start of EC point workspace to the returned number of bytes.
     pub fn TC_FFI_ec_point_workspace_alignment(curve: u32) -> usize;
@@ -5866,6 +6023,7 @@ unsafe extern "C" {
         protected_ne: *mut u32,
     ) -> i32;
     /// Clear keys and abort the initialized session. Clear the storage before reuse.
+    /// An initialized SCP11 session returns TC_FFI_ARGUMENT and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6028,6 +6186,7 @@ unsafe extern "C" {
         protected_ne: *mut u32,
     ) -> i32;
     /// Clear keys and abort the initialized session. Clear the storage before reuse.
+    /// An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6644,19 +6803,16 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_osdp_sc_ciphertext_size(plaintext: usize, ciphertext: *mut usize) -> i32;
-    /// All writable spans must be disjoint from each other and the inputs.
-    /// Clear before releasing storage. Handshake random inputs contain eight
-    /// bytes. Proof and RMAC outputs hold 16 bytes. Seal authenticates the
-    /// supplied prefix and detached ciphertext and writes four tag bytes.
-    /// Open authenticates before publishing plaintext. Its output must have
-    /// capacity for the ciphertext including padding.
+    /// Wipe the session. Clear it before releasing the storage. Every OSDP call
+    /// takes a workspace of exactly the queried size and alignment, and returns
+    /// ARGUMENT for another one. Writable spans are disjoint from each other and
+    /// the inputs.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_osdp_sc_clear(workspace: *const TC_FFI_workspace) -> i32;
-    /// Read active to distinguish an installation-key exchange from an individually keyed
-    /// session.
+    /// active receives 1 when the established session uses SCBK-D, else 0.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6665,7 +6821,9 @@ unsafe extern "C" {
         workspace: *const TC_FFI_workspace,
         active: *mut u8,
     ) -> i32;
-    /// Initialize the control unit side using the selected key source and controller challenge.
+    /// Start an ACU session. source takes TC_FFI_OSDP_SC_*. INSTALLATION takes an
+    /// empty scbk and PROVISIONED a 16-byte key. acu_random is 8 fresh bytes. STATE
+    /// means the session is in use.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6676,7 +6834,8 @@ unsafe extern "C" {
         scbk: TC_FFI_bytes,
         acu_random: TC_FFI_bytes,
     ) -> i32;
-    /// Begin the peripheral exchange and write the peripheral proof over both challenges.
+    /// Start a PD session from the 8-byte ACU challenge and 8 fresh PD bytes.
+    /// pd_proof receives 16 bytes. Key selection follows acu_start.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6689,7 +6848,8 @@ unsafe extern "C" {
         pd_random: TC_FFI_bytes,
         pd_proof: TC_FFI_workspace,
     ) -> i32;
-    /// Check the peripheral proof before returning the control unit proof.
+    /// Verify the 16-byte PD proof with the 8-byte PD random and write the 16-byte
+    /// ACU proof. AUTH clears the session.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6700,7 +6860,8 @@ unsafe extern "C" {
         pd_proof: TC_FFI_bytes,
         acu_proof: TC_FFI_workspace,
     ) -> i32;
-    /// Verify the control unit proof and supply the initial response MAC.
+    /// Verify the 16-byte ACU proof and write the 16-byte initial R-MAC. AUTH
+    /// clears the session.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6710,7 +6871,7 @@ unsafe extern "C" {
         acu_proof: TC_FFI_bytes,
         initial_rmac: TC_FFI_workspace,
     ) -> i32;
-    /// Complete control unit setup using the initial response MAC from the peripheral.
+    /// Verify the PD's 16-byte initial R-MAC. AUTH clears the session.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6719,7 +6880,9 @@ unsafe extern "C" {
         workspace: *const TC_FFI_workspace,
         initial_rmac: TC_FFI_bytes,
     ) -> i32;
-    /// Encrypt the message data and authenticate it together with the unencrypted prefix.
+    /// Authenticate prefix and ciphertext of the next outgoing message.
+    /// ciphertext holds TC_FFI_osdp_sc_ciphertext_size bytes and tag at least 4.
+    /// LIMIT reports a short output and STATE a call out of turn.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6731,8 +6894,9 @@ unsafe extern "C" {
         ciphertext: TC_FFI_workspace,
         tag: TC_FFI_workspace,
     ) -> i32;
-    /// Authenticate the prefix and encrypted data before using the recovered plaintext. Read
-    /// written on success.
+    /// Verify the 4-byte tag of the next incoming message, then decrypt. plaintext
+    /// holds at least ciphertext.length bytes and written receives the unpadded
+    /// length. AUTH clears the session. STATE reports a call out of turn.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6776,7 +6940,8 @@ unsafe extern "C" {
     ) -> i32;
     /// Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
     /// same link. Supply key policy as nine fields, with the same time as trust.
-    /// Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
+    /// Scratch holds piv_inventory_size() bytes plus the requested pool bytes. A
+    /// scratch without any pool byte returns LIMIT.
     /// signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
     /// in the decision. The inventory and proof storage are wiped before return.
     ///
@@ -6799,6 +6964,31 @@ unsafe extern "C" {
         scratch: TC_FFI_workspace,
         layout: *mut usize,
         capacity: usize,
+    ) -> i32;
+    /// TC_FFI_piv_inventory_prove with further evidence, which can be NULL. A link
+    /// secured with TC_FFI_piv_link_sm_key_request also checks SM_CVC against the
+    /// card CVC of its session, with or without evidence.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_piv_inventory_prove_evidence(
+        job: *const TC_FFI_workspace,
+        policy: *const u32,
+        keys: u32,
+        entropy: *const TC_FFI_entropy,
+        proof_work: u32,
+        piv_legacy: u32,
+        requirements: *const u16,
+        required: usize,
+        signing_certificate: u32,
+        trust: *const TC_FFI_trust,
+        work: usize,
+        validation: *const TC_FFI_workspace,
+        scratch: TC_FFI_workspace,
+        layout: *mut usize,
+        capacity: usize,
+        evidence: *const TC_FFI_piv_card_evidence,
     ) -> i32;
     /// Policy is nine uint32_t values: UTC year, month, day, hour, minute,
     /// second, TC_FFI_CARD_* profile, TC_PIV_rsa_padding and allow_rsa1024.
@@ -6900,6 +7090,8 @@ unsafe extern "C" {
     /// Query the work required for one key generation step at the requested modulus size.
     pub fn TC_FFI_rsa_keygen_step_work(bits: usize) -> u32;
     /// Initialize key generation with finite candidate and entropy request limits.
+    /// job->capacity is exactly TC_FFI_rsa_keygen_size(bits). Less returns LIMIT
+    /// and more returns ARGUMENT.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6928,6 +7120,9 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_rsa_keygen_clear(job: *const TC_FFI_workspace) -> i32;
     /// Estimate work for the selected RSA operation using the supplied key and scheme parameters.
+    /// INVALID reports a malformed key or scheme parameters, LIMIT too few blinding
+    /// or validation attempts, and UNSUPPORTED a selection outside this build. Only
+    /// OK writes cost.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -7338,6 +7533,19 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_card_certificate_request, profile),
                 offset_of!(TC_FFI_card_certificate_request, key_reference),
                 offset_of!(TC_FFI_card_certificate_request, twic_reader_policy),
+            ],
+        )
+        && matches::<TC_FFI_piv_card_evidence>(
+            TC_FFI_LAYOUT_PIV_CARD_EVIDENCE,
+            &[
+                offset_of!(TC_FFI_piv_card_evidence, content_trust),
+                offset_of!(TC_FFI_piv_card_evidence, content_validation),
+                offset_of!(TC_FFI_piv_card_evidence, plain_responses),
+                offset_of!(TC_FFI_piv_card_evidence, plain_data),
+                offset_of!(TC_FFI_piv_card_evidence, plain_count),
+                offset_of!(TC_FFI_piv_card_evidence, ocsp_responses),
+                offset_of!(TC_FFI_piv_card_evidence, ocsp_max_responses),
+                offset_of!(TC_FFI_piv_card_evidence, ocsp_max_certificates),
             ],
         )
         && matches::<TC_FFI_cms_request>(

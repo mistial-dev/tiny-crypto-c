@@ -1652,6 +1652,8 @@ public static class HostConstants
     public const int LayoutEntropy = 18;
     /// <summary>Identify the limits record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_LIMITS</c>.</summary>
     public const int LayoutLimits = 13;
+    /// <summary>Identify the PIV card evidence record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_PIV_CARD_EVIDENCE</c>.</summary>
+    public const int LayoutPivCardEvidence = 19;
     /// <summary>Identify the SCP03 challenges record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_SCP03_CHALLENGES</c>.</summary>
     public const int LayoutScp03Challenges = 8;
     /// <summary>Identify the SCP03 configuration record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_SCP03_CONFIGURATION</c>.</summary>
@@ -1716,6 +1718,8 @@ public static class HostConstants
     public const int PivApplicationEntries = 12;
     /// <summary>Number of output entries in the PIV BIT group layout. See <c>TC_FFI_PIV_BIT_GROUP_ENTRIES</c>.</summary>
     public const int PivBitGroupEntries = 5;
+    /// <summary>Number of certificate slots a card check reports OCSP evidence for. See <c>TC_FFI_PIV_CARD_SLOTS</c>.</summary>
+    public const int PivCardSlots = 4;
     /// <summary>Number of output entries in the PIV catalog layout. See <c>TC_FFI_PIV_CATALOG_ENTRIES</c>.</summary>
     public const int PivCatalogEntries = 12;
     /// <summary>Number of output entries in the PIV CBEFF layout. See <c>TC_FFI_PIV_CBEFF_ENTRIES</c>.</summary>
@@ -1751,7 +1755,7 @@ public static class HostConstants
     /// <summary>Number of output fields per object in the card inventory. See <c>TC_FFI_PIV_OBJECT_FIELDS</c>.</summary>
     public const int PivObjectFields = 8;
     /// <summary>Output capacity in bytes for the peer response during secure messaging setup. See <c>TC_FFI_PIV_PEER_BYTES</c>.</summary>
-    public const int PivPeerBytes = 316;
+    public const int PivPeerBytes = 317;
     /// <summary>Output capacity in bytes for the application identifier and discovery policy. See <c>TC_FFI_PIV_POLICY_BYTES</c>.</summary>
     public const int PivPolicyBytes = 14;
     /// <summary>Number of output entries in the PIV printed layout. See <c>TC_FFI_PIV_PRINTED_ENTRIES</c>.</summary>
@@ -1890,6 +1894,8 @@ public static class HostConstants
     public const int TlvLayoutEntries = 8;
     /// <summary>Visitor event carrying bytes of a primitive value. See <c>TC_FFI_TLV_VALUE</c>.</summary>
     public const int TlvValue = 1;
+    /// <summary>Read the anchor records of a host trust record as TrustAnchorList encodings. See <c>TC_FFI_TRUST_ANCHOR_LISTS</c>.</summary>
+    public const int TrustAnchorLists = 131072;
     /// <summary>Packed record length in bytes for the FASC-N, big-endian year, month and day. See <c>TC_FFI_TWIC_CCL_RECORD_BYTES</c>.</summary>
     public const int TwicCclRecordBytes = 29;
     /// <summary>Decode the TWIC Privacy Key from the hexadecimal ZTA barcode field. See <c>TC_FFI_TWIC_TPK_BARCODE_HEX</c>.</summary>
@@ -1974,8 +1980,28 @@ public static class HostConstants
     public const int X509NameX400Address = 3;
     /// <summary>Number of output entries in the X.509 OCSP response layout. See <c>TC_FFI_X509_OCSP_RESPONSE_ENTRIES</c>.</summary>
     public const int X509OcspResponseEntries = 25;
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate. See <c>TC_FFI_X509_PATH_BASELINE_REQUIREMENTS</c>.</summary>
+    public const int X509PathBaselineRequirements = 16384;
+    /// <summary>Inhibit use of anyPolicy during certificate policy processing. See <c>TC_FFI_X509_PATH_INHIBIT_ANY_POLICY</c>.</summary>
+    public const int X509PathInhibitAnyPolicy = 4;
+    /// <summary>Require an explicit purpose match when extended key usage is present. See <c>TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE</c>.</summary>
+    public const int X509PathInhibitAnyPurpose = 32;
+    /// <summary>Inhibit certificate policy mapping during path validation. See <c>TC_FFI_X509_PATH_INHIBIT_MAPPING</c>.</summary>
+    public const int X509PathInhibitMapping = 2;
+    /// <summary>Apply the requested extended key purpose only to the target certificate. See <c>TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY</c>.</summary>
+    public const int X509PathPurposeTargetOnly = 64;
+    /// <summary>Require an acceptable explicit certificate policy on the path. See <c>TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY</c>.</summary>
+    public const int X509PathRequireExplicitPolicy = 1;
+    /// <summary>Require the extendedKeyUsage extension for the target certificate. See <c>TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE</c>.</summary>
+    public const int X509PathRequireExtendedKeyUsage = 16;
+    /// <summary>Require the keyUsage extension for the target certificate. See <c>TC_FFI_X509_PATH_REQUIRE_KEY_USAGE</c>.</summary>
+    public const int X509PathRequireKeyUsage = 8;
     /// <summary>Accept a critical CRL distribution points extension because revocation of the path is checked next. See <c>TC_FFI_X509_PATH_REVOCATION_FOLLOWS</c>.</summary>
     public const int X509PathRevocationFollows = 65536;
+    /// <summary>Validate the SCP11 path for an off-card entity and inspect the decoded restrictions. See <c>TC_FFI_X509_PATH_SCP11_OCE</c>.</summary>
+    public const int X509PathScp11Oce = 128;
+    /// <summary>Validate the SCP11 path for a security domain and inspect the decoded restrictions. See <c>TC_FFI_X509_PATH_SCP11_SD</c>.</summary>
+    public const int X509PathScp11Sd = 256;
     /// <summary>Number of output entries in the X.509 policy layout. See <c>TC_FFI_X509_POLICY_ENTRIES</c>.</summary>
     public const int X509PolicyEntries = 4;
     /// <summary>Number of output entries in the X.509 row layout. See <c>TC_FFI_X509_ROW_ENTRIES</c>.</summary>
