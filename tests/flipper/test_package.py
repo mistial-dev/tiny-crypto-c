@@ -46,8 +46,13 @@ class FlipperPackageTests(unittest.TestCase):
             self.assertEqual(paths(), expected)
             subprocess.run(["git", "init", "-q", "-b", "master"], cwd=root, check=True)
             subprocess.run(["git", "add", "--force", "."], cwd=root, check=True)
-            (root / "src/local.h").write_text("private header")
-            (root / "src/tiny_crypto/local.hpp").write_text("private header")
+            for name in ("src/local.h", "src/tiny_crypto/local.hpp"):
+                with self.subTest(header=name):
+                    header = root / name
+                    header.write_text("new header")
+                    with self.assertRaisesRegex(ValueError, "untracked"):
+                        paths()
+                    header.unlink()
             self.assertEqual(paths(), expected)
             subprocess.run(["git", "rm", "--cached", "-q", "src/common.c"], cwd=root, check=True)
             with self.assertRaisesRegex(ValueError, "untracked"):

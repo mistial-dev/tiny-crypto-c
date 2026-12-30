@@ -60,6 +60,14 @@ def package_paths(root=ROOT, *, flipper=False):
             raise ValueError(f"unexpected registry source: {source}")
         names.add(path)
 
+    for folder, suffixes in (("src", {".h"}), ("src/tiny_crypto", {".h", ".hpp"})):
+        directory = root / folder
+        if directory.is_symlink():
+            raise ValueError(f"symlink in package path: {folder}")
+        for header in directory.iterdir():
+            if header.suffix in suffixes and not header.name.startswith("."):
+                names.add(header.relative_to(root))
+
     tracked = None
     if (root / ".git").exists():
         # Restrict Git to package paths. A checkout may contain large test corpora.
@@ -70,16 +78,6 @@ def package_paths(root=ROOT, *, flipper=False):
         missing = names - tracked
         if missing:
             raise ValueError(f"untracked package members: {sorted(missing)}")
-
-    for folder, suffixes in (("src", {".h"}), ("src/tiny_crypto", {".h", ".hpp"})):
-        directory = root / folder
-        if directory.is_symlink():
-            raise ValueError(f"symlink in package path: {folder}")
-        for header in directory.iterdir():
-            if header.suffix in suffixes and not header.name.startswith("."):
-                path = header.relative_to(root)
-                if tracked is None or path in tracked:
-                    names.add(path)
     return [_regular_file(root, name) for name in sorted(names)]
 
 
