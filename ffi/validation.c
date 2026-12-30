@@ -295,7 +295,8 @@ enum {
   FFI_POLICY_FLAGS = TC_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_X509_PATH_INHIBIT_MAPPING |
                      TC_X509_PATH_INHIBIT_ANY_POLICY,
   /* trust->path_flags bits of an operation that builds a target path. */
-  FFI_TARGET_PATH_FLAGS = TC_X509_PATH_EXCEPTIONS | FFI_POLICY_FLAGS
+  FFI_PATH_FLAGS = TC_X509_PATH_EXCEPTIONS | TC_FFI_TRUST_ANCHOR_LISTS,
+  FFI_TARGET_PATH_FLAGS = FFI_PATH_FLAGS | FFI_POLICY_FLAGS
 };
 typedef struct {
   TC_X509_store_anchor anchors[TC_FFI_VALIDATION_MAX_ANCHORS];
@@ -362,9 +363,7 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   status = TC_validation_options_set_compatibility(options, trust->compatibility);
   if (status != TC_RESULT_OK)
     return status;
-  options->at =
-      (TC_X509_time){trust->year,          (uint8_t)trust->month,  (uint8_t)trust->day,
-                     (uint8_t)trust->hour, (uint8_t)trust->minute, (uint8_t)trust->second};
+  options->at = ffi_trust_time(trust);
   if (TC_X509_time_check(&options->at) != TC_TLV_OK)
     return TC_RESULT_ARGUMENT;
   options->parsing = (TC_TLV_limits){VALIDATION_MAX_INPUT, VALIDATION_MAX_INPUT,
@@ -379,7 +378,8 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
     options->certificate.flags |= TC_X509_PATH_REQUIRE_KEY_USAGE;
   if (trust->purpose.length)
     options->certificate.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
-  options->certificate.flags |= trust->path_flags;
+  const uint32_t exceptions = trust->path_flags & ~(uint32_t)TC_FFI_TRUST_ANCHOR_LISTS;
+  options->certificate.flags |= exceptions;
   options->certificate.max_depth = trust->max_depth;
   options->certificate.has_max_depth = (uint8_t)trust->has_max_depth;
   ffi_bytes_list(trust->initial_policies, trust->initial_policy_count, state->policies);
@@ -387,31 +387,22 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   options->certificate.initial_policy_count = trust->initial_policy_count;
   /* Policy processing flags constrain the target path. CRL signer paths keep
    * the default anyPolicy rules. */
-  options->crl_signer.flags |= trust->path_flags & ~(unsigned)FFI_POLICY_FLAGS;
+  options->crl_signer.flags |= exceptions & ~(uint32_t)FFI_POLICY_FLAGS;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
                         : trust->revocation == TC_FFI_REVOCATION_WHEN_AVAILABLE
                             ? TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
                             : TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
   options->signatures = signature_provider(&state->signatures);
-  for (size_t i = 0; i < trust->anchor_count; i++) {
-    TC_X509_certificate view;
-    const TC_bytes der = {trust->anchors[i].data, trust->anchors[i].length};
-    if (der.length > *work)
-      return TC_RESULT_LIMIT;
-    *work -= der.length;
-    status = TC_X509_read(der, &options->parsing, &parser, &view);
-    if (status != TC_RESULT_OK)
-      return status;
-    status = TC_X509_store_anchor_from_certificate(&view, &options->parsing, &parser,
-                                                   &state->anchors[i]);
-    if (status != TC_RESULT_OK)
-      return status;
-  }
+  size_t anchor_count;
+  status =
+      ffi_trust_anchors(trust, &options->parsing, &parser, work, state->anchors, &anchor_count);
+  if (status != TC_RESULT_OK)
+    return status;
   for (size_t i = 0; i < trust->candidate_count; i++)
     state->candidates[i] = (TC_bytes){trust->candidates[i].data, trust->candidates[i].length};
   state->array = (TC_X509_store_array){state->candidates, trust->candidate_count, state->anchors,
-                                       trust->anchor_count};
+                                       anchor_count};
   status = TC_X509_store_array_source(&state->array, &state->source);
   if (status != TC_RESULT_OK)
     return status;
@@ -1267,7 +1258,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
     const TC_FFI_workspace* workspace, size_t* row, size_t capacity)
 {
 #if HOST_VALIDATION && TC_X509_NEEDS_CRL_RESOLVE
-  if (!count || !trust || anchor >= trust->anchor_count ||
+  if (!count || !trust ||
       (trust->revocation != TC_FFI_REVOCATION_REQUIRED &&
        trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
       trust->initial_policy_count || trust->has_max_depth ||
@@ -1281,14 +1272,16 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
   const TC_FFI_bytes input = {(const uint8_t*)chain, count * sizeof *chain};
   TC_bytes writes[] = {{0}, {(const uint8_t*)row, capacity * sizeof *row}, {0}};
   size_t size;
-  int32_t status =
-      validation_inputs(input, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
+  int32_t status = validation_inputs(input, trust, 0, FFI_PATH_FLAGS, workspace, writes, &size);
   if (status != TC_FFI_OK)
     return status;
   if (!inputs_valid(writes, chain, count, 0) || !inputs_valid(writes, responses, response_count, 1))
     return TC_FFI_ARGUMENT;
   validation_state* state = workspace->data;
   TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, &work);
+  /* anchor indexes the loaded records, which a TrustAnchorList expands. */
+  if (result == TC_RESULT_OK && anchor >= state->array.anchor_count)
+    result = TC_RESULT_ARGUMENT;
   if (result == TC_RESULT_OK)
     result = resolve_chain(state, chain, count, anchor, responses, response_count, max_responses,
                            max_certificates, delta, skew, max_age, &work, row);

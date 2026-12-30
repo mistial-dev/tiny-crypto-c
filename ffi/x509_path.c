@@ -143,26 +143,6 @@ typedef char ffi_path_flag_ids
          ? 1
          : -1];
 
-static TC_result path_anchors(path_state* state, const TC_FFI_trust* trust,
-                              const TC_TLV_limits* bounds, size_t* work)
-{
-  const TC_X509_workspace parser = {state->validation.frames, state->validation.oids,
-                                    state->validation.oid_capacity};
-  for (size_t i = 0; i < trust->anchor_count; ++i) {
-    TC_X509_certificate view;
-    const TC_bytes der = ffi_bytes(trust->anchors[i]);
-    if (tc_pki_work_charge(work, der.length) != TC_TLV_OK)
-      return TC_RESULT_LIMIT;
-    TC_result status = TC_X509_read(der, bounds, &parser, &view);
-    if (status != TC_RESULT_OK)
-      return status;
-    status = TC_X509_store_anchor_from_certificate(&view, bounds, &parser, &state->anchors[i]);
-    if (status != TC_RESULT_OK)
-      return status;
-  }
-  return TC_RESULT_OK;
-}
-
 static TC_result checked_path(path_state* state, const TC_FFI_trust* trust, TC_bytes target,
                               TC_bytes bare_spki, uint32_t build, TC_X509_path_options* options,
                               TC_X509_search_report* report)
@@ -181,15 +161,21 @@ static TC_result checked_path(path_state* state, const TC_FFI_trust* trust, TC_b
     return TC_X509_path_validate(state->candidates, count + 1, &bare, options, &state->validation,
                                  &report->validation);
   }
-  TC_result result = path_anchors(state, trust, &options->parsing, &options->max_work);
+  const TC_X509_workspace parser = {state->validation.frames, state->validation.oids,
+                                    state->validation.oid_capacity};
+  size_t anchor_count;
+  TC_result result = ffi_trust_anchors(trust, &options->parsing, &parser, &options->max_work,
+                                       state->anchors, &anchor_count);
   if (result != TC_RESULT_OK)
     return result;
   if (!build) {
+    if (anchor_count != 1)
+      return TC_RESULT_ARGUMENT;
     state->candidates[count] = target;
     return TC_X509_path_validate_with_anchor(state->candidates, count + 1, state->anchors, options,
                                              &state->validation, &report->validation);
   }
-  const TC_X509_store_array array = {state->candidates, count, state->anchors, trust->anchor_count};
+  const TC_X509_store_array array = {state->candidates, count, state->anchors, anchor_count};
   TC_X509_store_source source;
   result = TC_X509_store_array_source(&array, &source);
   if (result != TC_RESULT_OK)
@@ -212,8 +198,9 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
       !trust->anchor_count || build > 1 || (build && bare_spki.length) ||
       (!build && trust->anchor_count != 1) || trust->crl_count || trust->compatibility ||
       trust->revocation || trust->initial_policy_count || trust->key_usage > TC_KEY_USAGE_ALL ||
-      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) || trust->has_max_depth > 1 ||
-      (flags & ~(uint32_t)HOST_PATH_CHECK_FLAGS) ||
+      (trust->path_flags & ~(uint32_t)(TC_X509_PATH_EXCEPTIONS | TC_FFI_TRUST_ANCHOR_LISTS)) ||
+      (bare_spki.length && (trust->path_flags & TC_FFI_TRUST_ANCHOR_LISTS)) ||
+      trust->has_max_depth > 1 || (flags & ~(uint32_t)HOST_PATH_CHECK_FLAGS) ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
       capacity > SIZE_MAX / sizeof *row || accepted_capacity > SIZE_MAX / sizeof *accepted)
@@ -241,8 +228,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
   ffi_bytes_list(initial, initial_count, state->policies);
   signature_scratch scratch;
   TC_X509_path_options options = {0};
-  options.at = (TC_X509_time){trust->year,          (uint8_t)trust->month,  (uint8_t)trust->day,
-                              (uint8_t)trust->hour, (uint8_t)trust->minute, (uint8_t)trust->second};
+  options.at = ffi_trust_time(trust);
   options.clock_skew_seconds = skew;
   options.parsing = ffi_limits(limits);
   options.max_certificates = state->validation.certificate_capacity;
@@ -254,7 +240,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
   options.purpose = ffi_bytes(trust->purpose);
   options.key_usage = (uint16_t)trust->key_usage;
   options.revocation_follows = (flags & TC_FFI_X509_PATH_REVOCATION_FOLLOWS) != 0;
-  options.flags = (flags & ~(uint32_t)TC_FFI_X509_PATH_REVOCATION_FOLLOWS) | trust->path_flags;
+  options.flags = (flags & ~(uint32_t)TC_FFI_X509_PATH_REVOCATION_FOLLOWS) |
+                  (trust->path_flags & (uint32_t)TC_X509_PATH_EXCEPTIONS);
   options.max_depth = trust->max_depth;
   options.has_max_depth = (uint8_t)trust->has_max_depth;
   if (options.purpose.length)
@@ -426,8 +413,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
     return ffi_result(result);
   signature_scratch scratch;
   const TC_X509_signature_provider provider = signature_provider(&scratch);
-  const TC_X509_time at = {issuer->year,          (uint8_t)issuer->month,  (uint8_t)issuer->day,
-                           (uint8_t)issuer->hour, (uint8_t)issuer->minute, (uint8_t)issuer->second};
+  const TC_X509_time at = ffi_trust_time(issuer);
   const TC_X509_ocsp_verify_request request = {reads[2],
                                                reads[3],
                                                reads[4],

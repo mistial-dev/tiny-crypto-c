@@ -301,6 +301,27 @@ TC_TEST(civ_initial_policies)
   civ.trust.path_flags = 0;
   memset(&civ.report, 0xa5, sizeof civ.report);
 
+  /* A DER TrustAnchorList (RFC 5914 section 4) with the root as its one
+   * certificate choice. */
+  static uint8_t anchor_list[FIXTURE_FILE_BYTES + 4];
+  anchor_list[0] = 0x30;
+  anchor_list[1] = 0x82;
+  anchor_list[2] = (uint8_t)(civ.root.length >> 8);
+  anchor_list[3] = (uint8_t)civ.root.length;
+  memcpy(anchor_list + 4, civ.root.data, civ.root.length);
+  const TC_FFI_bytes listed = {anchor_list, civ.root.length + 4};
+  civ.trust.anchors = &listed;
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), !=,
+      TC_FFI_OK);
+  civ.trust.path_flags = TC_FFI_TRUST_ANCHOR_LISTS;
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_FFI_OK);
+  civ.trust.path_flags = 0;
+  civ.trust.anchors = &civ.root;
+  memset(&civ.report, 0xa5, sizeof civ.report);
+
   /* TC_X509_PATH_BASELINE_REQUIREMENTS applies to a plain certificate
    * validation. This signer is no TLS server, and credential checks reject the
    * bit. */

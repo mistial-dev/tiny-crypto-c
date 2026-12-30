@@ -906,6 +906,15 @@ enum {
   TC_FFI_REVOCATION_REQUIRED_FOR_ALL = 2
 };
 
+/** TC_FFI_trust.path_flags bit. Each anchors entry is then a DER
+ * TrustAnchorList (RFC 5914 section 4) and every record in the lists is an
+ * anchor with its name, path length, policy, name and usage controls. More
+ * than TC_FFI_VALIDATION_MAX_ANCHORS records return TC_FFI_LIMIT, and anchor
+ * indices count records in order. Without the bit each entry is a DER anchor
+ * certificate, whose own constraints apply. A name and key anchor (bare_spki)
+ * carries no controls. OCSP verification rejects the bit. */
+enum { TC_FFI_TRUST_ANCHOR_LISTS = 0x20000 };
+
 /** Bit flags for one validation call. Certificate-only calls accept STRICT
  * or CRL_THIS_UPDATE. CMS validation accepts any combination. */
 enum {
@@ -936,7 +945,8 @@ enum {
  * also take the TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY,
  * TC_FFI_X509_PATH_INHIBIT_MAPPING and TC_FFI_X509_PATH_INHIBIT_ANY_POLICY
  * bits for that path. initial_policies restricts acceptance only when the path
- * or REQUIRE_EXPLICIT_POLICY demands a policy. TC_FFI_x509_validate also takes
+ * or REQUIRE_EXPLICIT_POLICY demands a policy. TC_FFI_TRUST_ANCHOR_LISTS
+ * selects TrustAnchorList anchors. TC_FFI_x509_validate also takes
  * TC_X509_PATH_BASELINE_REQUIREMENTS, which applies the TLS server profile of
  * x509_path.h to the target path. CRL signer paths stay outside it. A build
  * without the profile returns TC_FFI_UNSUPPORTED for it.
