@@ -471,10 +471,9 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
     unsigned hashes, const TC_CMS_signature_workspace* workspace, size_t* work,
     TC_bytes* signer_name, tc_cms_signed_attrs_cache* cache, const tc_cms_message* message)
 {
-  enum { MAX_DIGEST_BYTES = 64 };
   tc_cms_signature_algorithm algorithm;
   TC_hash_context hash_workspace;
-  uint8_t digest_scratch[MAX_DIGEST_BYTES];
+  uint8_t digest_scratch[TC_HASH_CORE_MAX_DIGEST];
   TC_bytes digest = input;
   TC_TLV_result checked;
   TC_X509_signature_result result;

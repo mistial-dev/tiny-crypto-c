@@ -37,8 +37,7 @@ TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_c
     if (!prepared->digest.data || prepared->digest.length != info.digest_length)
       return TC_TLV_ARGUMENT;
     TC_bytes digest;
-    enum { MAX_DIGEST_BYTES = 64 };
-    uint8_t computed[MAX_DIGEST_BYTES];
+    uint8_t computed[TC_HASH_CORE_MAX_DIGEST];
     if (right->prepared) {
       /* Different retained hashes cannot establish content equality. */
       if (right->prepared->hash != prepared->hash)

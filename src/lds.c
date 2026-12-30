@@ -245,7 +245,7 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
                                 const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
                                 TC_TLV_frames frames, size_t* work, int* matched)
 {
-  enum { WRITES = 3, MAX_DIGEST_BYTES = 64 };
+  enum { WRITES = 3 };
   TC_bytes writes[WRITES], expected;
   tc_pki_storage_plan plan;
   if (!object || !limits || !work || !matched || !number || number > TC_LDS_MAX_GROUPS)
@@ -278,7 +278,7 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
   if (result != TC_TLV_OK)
     return result;
   TC_hash_context scratch;
-  uint8_t digest[MAX_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
   result = tc_pki_hash_parts(parts, count, object->hash, limits, &tree, &scratch, digest);
   if (result == TC_TLV_OK) {

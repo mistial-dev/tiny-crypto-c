@@ -274,8 +274,13 @@ static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_reques
   tc_cms_path_source context;
   TC_X509_store_source indexed;
   TC_TLV_result result;
-  tc_pki_source_guard guard = {source, writes, CMS_PATH_WRITE_COUNT};
-  TC_X509_store_source guarded = writes ? tc_pki_source_guard_bind(&guard) : *source;
+  /* A preflighted caller passes NULL writes and reads the source directly. */
+  tc_pki_source_guard guard;
+  TC_X509_store_source guarded = *source;
+  if (writes) {
+    guard = (tc_pki_source_guard){source, writes, CMS_PATH_WRITE_COUNT};
+    guarded = tc_pki_source_guard_bind(&guard);
+  }
   const tc_pki_tree_workspace tree = {workspace->validation.frames.data,
                                       workspace->validation.frames.capacity, work};
   const TC_CMS_signature_workspace signature = {workspace->validation.frames, workspace->signature,
@@ -391,12 +396,11 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
   const size_t detached_count = request->detached_count;
   const size_t signer_index = request->signer_index;
   const TC_bytes selected = request->signer_certificate;
-  enum { MAX_DIGEST_BYTES = 64 };
   TC_bytes writes[CMS_PATH_WRITE_COUNT];
   TC_CMS_signed_data data;
   TC_CMS_signer_info signer;
   TC_hash_algorithm algorithm;
-  uint8_t digest[MAX_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   TC_TLV_result result;
   TC_X509_path_status status;
   size_t initial_work;
