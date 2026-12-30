@@ -101,6 +101,19 @@ static const aead_entry* find_mode(uint32_t mode)
   return entry;
 }
 
+/* The native AEAD entry points report every rejected length or overlap as
+ * TC_ERROR. Software AES has no failing backend, so that status is an
+ * argument error here. */
+static int32_t aead_result(TC_status result)
+{
+#if !TC_AES_HARDWARE_BLOCK && !TC_AES_HARDWARE_DECRYPT_BLOCK && !TC_AES_HARDWARE_CCM &&            \
+    !TC_AES_HARDWARE_CBC_ENCRYPT && !TC_AES_HARDWARE_CBC_MAC
+  if (result == TC_ERROR)
+    return TC_FFI_ARGUMENT;
+#endif
+  return ffi_result(result);
+}
+
 uint32_t TC_FFI_CALL TC_FFI_aead_can_seal(uint32_t mode, size_t key_length)
 {
   const unsigned widths = find_mode(mode)->seal_widths;
@@ -126,7 +139,7 @@ int32_t TC_FFI_CALL TC_FFI_aead_seal(uint32_t mode, uint32_t policy, const uint8
     return TC_FFI_ARGUMENT;
   if (capacity < length)
     return TC_FFI_LIMIT;
-  return ffi_result(
+  return aead_result(
       entry->seal[policy]((TC_bytes){key, key_length}, (TC_bytes){nonce, nonce_length},
                           (TC_bytes){aad, aad_length}, (TC_bytes){plaintext, length},
                           (TC_buffer){ciphertext, capacity}, (TC_buffer){tag, tag_length}));
@@ -145,7 +158,7 @@ int32_t TC_FFI_CALL TC_FFI_aead_open(uint32_t mode, uint32_t policy, const uint8
     return TC_FFI_ARGUMENT;
   if (capacity < length)
     return TC_FFI_LIMIT;
-  return ffi_result(
+  return aead_result(
       entry->open[policy]((TC_bytes){key, key_length}, (TC_bytes){nonce, nonce_length},
                           (TC_bytes){aad, aad_length}, (TC_bytes){ciphertext, length},
                           (TC_bytes){tag, tag_length}, (TC_buffer){plaintext, capacity}));
@@ -180,8 +193,7 @@ int32_t TC_FFI_CALL TC_FFI_gcm_init(uint32_t policy, TC_FFI_bytes key, TC_FFI_by
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < size)
     return TC_FFI_LIMIT;
-  uint8_t* storage = workspace->data;
-  TC_secure_zero(storage, workspace->capacity);
+  /* Every rejection leaves the workspace, and a stream it holds, unchanged. */
   if (policy > TC_FFI_AEAD_SHORT || tc_aes_gcm_tag_class(tag_length) != (int)policy ||
       !nonce.length || nonce.length > TC_AES_GCM_MAX_IV_BYTES)
     return TC_FFI_ARGUMENT;
@@ -189,12 +201,14 @@ int32_t TC_FFI_CALL TC_FFI_gcm_init(uint32_t policy, TC_FFI_bytes key, TC_FFI_by
   TC_status result = (policy ? TC_AES_GCM_init_short_tag
                              : TC_AES_GCM_init)(&ctx, ffi_bytes(key), ffi_bytes(nonce), tag_length);
   if (result == TC_OK) {
+    uint8_t* storage = workspace->data;
+    TC_secure_zero(storage, workspace->capacity);
     storage[0] = GCM_TAG;
     storage[1] = (uint8_t)key.length;
     memcpy(storage + GCM_HEADER, &ctx, sizeof ctx);
   }
   TC_AES_GCM_ctx_clear(&ctx);
-  return ffi_result(result);
+  return aead_result(result);
 #else
   (void)policy;
   (void)key;

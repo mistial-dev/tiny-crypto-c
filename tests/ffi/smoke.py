@@ -5565,7 +5565,7 @@ def check_crypto_python(path, enabled, full):
             for text in (message, b""):
                 ct, short = crypto.seal(*args, text, tag_length=4, short_tag=True)
                 expect(mode.name, crypto.open(*args, ct, short, short_tag=True), text)
-                rejects(RuntimeError, crypto.open, *args, ct, short)
+                rejects(ValueError, crypto.open, *args, ct, short) rejects(ValueError, crypto.seal, *args, text, tag_length=5, short_tag=True)
         for curve, name, hash_name in (
             (Curve.P192, "secp192r1", "sha256"),
             (Curve.P256, "secp256r1", "sha256"),

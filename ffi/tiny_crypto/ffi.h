@@ -574,7 +574,9 @@ TC_FFI_API uint32_t TC_FFI_CALL TC_FFI_aead_can_open(uint32_t mode, size_t key_l
  * are bytes. For C12.22 EAX-prime, supply the header as nonce, empty AAD,
  * a four-byte tag and TC_FFI_AEAD_SHORT.
  * Keep inputs stable. Text buffers may alias exactly. Keep tag
- * storage separate. On a mismatch open wipes the output and returns INVALID. */
+ * storage separate. A rejected nonce, tag or AAD length or an overlap returns
+ * ARGUMENT, and short output capacity returns LIMIT. On a mismatch open wipes
+ * the output and returns INVALID. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_aead_seal(uint32_t mode, uint32_t policy, const uint8_t* key,
                                                 size_t key_length, const uint8_t* nonce,
                                                 size_t nonce_length, const uint8_t* aad,
@@ -1987,7 +1989,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_cmac(TC_FFI_bytes key, uint32_t index,
  * Finish writes the chosen tag and wipes the workspace. Short workspace or
  * tag capacity returns LIMIT. Overlap, late AAD and packet size violations
  * return ARGUMENT without advancing the stream. A backend error consumes
- * the stream. Clear on every exit, including abandoned messages. */
+ * the stream. A rejected initialization leaves the workspace unchanged, so a
+ * stream it already holds continues. Clear on every exit, including abandoned
+ * messages. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_gcm_workspace_size(size_t key_length);
 /** Begin streaming GCM encryption with a fresh nonce for this key and a policy-approved tag
  * length. */
