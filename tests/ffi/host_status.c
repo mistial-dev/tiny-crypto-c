@@ -114,9 +114,9 @@ static MunitResult digest_set_envelope(const MunitParameter params[], void* data
                    ==, TC_FFI_OK);
   munit_assert_uint32(algorithm, ==, TC_FFI_SHA256);
   work = 1000;
-  munit_assert_int(
-      TC_FFI_cms_digest_algorithms_check_envelope(set, 2, oid, none, limits, &work, &algorithm), ==,
-      TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_cms_digest_algorithms_check_envelope(set, TC_FFI_TLV_ISO7816, oid, none,
+                                                               limits, &work, &algorithm),
+                   ==, TC_FFI_ARGUMENT);
   return MUNIT_OK;
 }
 
