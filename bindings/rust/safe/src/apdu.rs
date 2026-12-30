@@ -136,6 +136,17 @@ impl<'a> Command<'a> {
     }
 
     #[cfg(tc_capability = "apdu-command")]
+    /// Count the bytes required for this proprietary command and length format.
+    pub fn proprietary_encoded_len(&self, format: LengthFormat) -> Result<usize, Error> {
+        let mut bytes = 0;
+        // SAFETY: All command spans remain live and the count is a separate output.
+        status(unsafe {
+            sys::TC_APDU_proprietary_command_size(&self.native(), format.native(), &mut bytes)
+        })?;
+        Ok(bytes)
+    }
+
+    #[cfg(tc_capability = "apdu-command")]
     /// Encode a single proprietary command and preserve its class byte.
     pub fn encode_proprietary<'out>(
         &self,

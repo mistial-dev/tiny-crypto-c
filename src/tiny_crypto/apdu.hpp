@@ -50,6 +50,14 @@ apdu_command_encode(const apdu_command& command, apdu_length_format format, uint
   return apdu_command_encode(command, format, buffer{out, Size}, written);
 }
 
+/** TC_APDU_proprietary_command_size. */
+TC_CPP_NODISCARD inline apdu_result apdu_proprietary_command_size(const apdu_command& command,
+                                                                  apdu_length_format format,
+                                                                  size_t& size) noexcept
+{
+  return ::TC_APDU_proprietary_command_size(&command, format, &size);
+}
+
 /** TC_APDU_proprietary_command_encode into a buffer span. */
 TC_CPP_NODISCARD inline apdu_result apdu_proprietary_command_encode(const apdu_command& command,
                                                                     apdu_length_format format,

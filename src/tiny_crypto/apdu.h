@@ -109,6 +109,12 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
  * leaves out and *written unchanged. */
 TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
                                       TC_buffer out, size_t* written);
+/** Encoded size of a proprietary command, with CLA bit 8 set. A clear CLA
+ * bit 8 returns TC_APDU_UNSUPPORTED. Other arguments and results follow
+ * TC_APDU_command_size. */
+TC_APDU_result TC_APDU_proprietary_command_size(const TC_APDU_command* command,
+                                                TC_APDU_length_format format, size_t* size);
+
 /** Encode a single proprietary command, with CLA bit 8 set. Preserve the
  * class byte exactly as supplied. Other arguments and results follow
  * TC_APDU_command_encode. */

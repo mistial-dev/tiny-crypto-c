@@ -29,7 +29,7 @@ A `TC_APDU_command` holds CLA, INS, P1, P2, the command data as a borrowed span 
 `TC_APDU_SHORT` uses one-byte Lc and Le and accepts Nc up to 255 and Ne up to 256.
 `TC_APDU_EXTENDED` keeps the short form when both fields fit and otherwise writes a 3-byte Lc with
 a 2-byte Le, or a 3-byte Le without data. Select it only for a card that states extended-length
-support (sections 5.2 and 12.8.1). `TC_APDU_command_size` reports the encoded size, and
+support (sections 5.2 and 12.8.1). `TC_APDU_command_size` and `TC_APDU_proprietary_command_size` report the encoded size, and
 `TC_APDU_EXTENDED_COMMAND_BYTES(nc)` gives an upper bound.
 
 The module accepts the first interindustry CLA values `00` to `1F` (section 5.4.1 Table 2), which

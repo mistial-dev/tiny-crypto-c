@@ -34,9 +34,11 @@ for Python and .NET. Safe Rust exposes `osdp_sc::Error` on failure.
 | `TC_OSDP_SC_LIMIT`    | `TC_FFI_LIMIT`    | `BufferTooSmall` |
 | `TC_OSDP_SC_STATE`    | `TC_FFI_STATE`    | `State`          |
 | `TC_OSDP_SC_AUTH`     | `TC_FFI_AUTH`     | `Authentication` |
+| `TC_OSDP_SC_ERROR`    | `TC_FFI_ERROR`    | `NativeFailure`  |
 
 A short output allows a retry with more space. A state error means the requested operation
-cannot run in the current phase. Authentication failure clears the session. Start a fresh
+cannot run in the current phase. `TC_OSDP_SC_ERROR` reports a failed AES key setup,
+such as a runtime S-box build before `TC_AES_init_sbox`. Authentication failure clears the session. Start a fresh
 handshake before sending or receiving more protected data.
 
 ## Establish a session

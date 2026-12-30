@@ -450,6 +450,8 @@ pub const OK: i32 = 0;
 pub const OSDP_SC_ARGUMENT: i32 = -4;
 /// Peer authentication failed. Discard the session.
 pub const OSDP_SC_AUTH: i32 = -8;
+/// The operation failed. Check the function's input and state requirements.
+pub const OSDP_SC_ERROR: i32 = -6;
 /// Use the default installation key SCBK-D with an empty key span.
 pub const OSDP_SC_INSTALLATION: i32 = 2;
 /// A resource limit was reached. Check capacities and the remaining work budget.

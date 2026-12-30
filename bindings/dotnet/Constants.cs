@@ -453,6 +453,8 @@ public static class NativeConstants
     public const int OsdpScArgument = -4;
     /// <summary>Peer authentication failed. Discard the session. See <c>TC_OSDP_SC_AUTH</c>.</summary>
     public const int OsdpScAuth = -8;
+    /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_OSDP_SC_ERROR</c>.</summary>
+    public const int OsdpScError = -6;
     /// <summary>Use the default installation key SCBK-D with an empty key span. See <c>TC_OSDP_SC_INSTALLATION</c>.</summary>
     public const int OsdpScInstallation = 2;
     /// <summary>A resource limit was reached. Check capacities and the remaining work budget. See <c>TC_OSDP_SC_LIMIT</c>.</summary>

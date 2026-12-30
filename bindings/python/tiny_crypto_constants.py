@@ -453,6 +453,8 @@ class Native:
     """An argument violates the operation's input contract."""
     OSDP_SC_AUTH = -8
     """Peer authentication failed. Discard the session."""
+    OSDP_SC_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     OSDP_SC_INSTALLATION = 2
     """Use the default installation key SCBK-D with an empty key span."""
     OSDP_SC_LIMIT = -2

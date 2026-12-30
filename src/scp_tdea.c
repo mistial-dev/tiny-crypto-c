@@ -479,8 +479,10 @@ TC_SCP_result tc_scp_tdea_command_protect(const tc_scp_tdea_session* s, TC_SCP_c
   uint8_t tag[8];
   size_t wire_data = command.data.length;
   TC_SCP_result result;
-  if (written == NULL || s->role != TC_SCP_ROLE_HOST || *s->state != TC_SCP_SESSION_ACTIVE)
+  if (written == NULL)
     return TC_SCP_ARGUMENT;
+  if (s->role != TC_SCP_ROLE_HOST || *s->state != TC_SCP_SESSION_ACTIVE)
+    return TC_SCP_INVALID;
   const TC_bytes outputs[] = {{output.data, output.capacity},
                               {(const uint8_t*)written, sizeof *written}};
   if (!tc_scp_tdea_io_disjoint(s->session, s->session_size, s->workspace, outputs, 2, &command.data,
@@ -559,8 +561,10 @@ TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp_tdea_session* s, TC_byt
                                             TC_buffer clear, TC_SCP_command* command)
 {
   uint8_t tag[8];
-  if (command == NULL || s->role != TC_SCP_ROLE_CARD || *s->state != TC_SCP_SESSION_ACTIVE)
+  if (command == NULL)
     return TC_SCP_ARGUMENT;
+  if (s->role != TC_SCP_ROLE_CARD || *s->state != TC_SCP_SESSION_ACTIVE)
+    return TC_SCP_INVALID;
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
                               {(const uint8_t*)command, sizeof *command}};
   if (!tc_internal_span_valid(input.data, input.length) ||

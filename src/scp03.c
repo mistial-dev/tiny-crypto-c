@@ -253,7 +253,6 @@ void TC_SCP03_session_keys_clear(TC_SCP03_session_keys* keys)
     TC_secure_zero(keys->command_mac.data, keys->command_mac.capacity);
   if (tc_internal_span_valid(keys->response_mac.data, keys->response_mac.capacity))
     TC_secure_zero(keys->response_mac.data, keys->response_mac.capacity);
-  TC_secure_zero(keys, sizeof *keys);
 }
 
 static TC_SCP_result scp03_begin(TC_buffer storage, TC_SCP_role role,

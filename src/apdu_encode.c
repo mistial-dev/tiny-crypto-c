@@ -86,16 +86,28 @@ TC_APDU_result tc_apdu_command_check(const TC_APDU_command* command, TC_APDU_len
   return result;
 }
 
-TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_length_format format,
-                                    size_t* size)
+static TC_APDU_result command_size(const TC_APDU_command* command, TC_APDU_length_format format,
+                                   size_t* size, int proprietary)
 {
   tc_apdu_form form = {0, 0};
   if (!size)
     return TC_APDU_ARGUMENT;
-  const TC_APDU_result result = tc_apdu_command_check(command, format, &form, 0);
+  const TC_APDU_result result = tc_apdu_command_check(command, format, &form, proprietary);
   if (result == TC_APDU_OK)
     *size = form.size;
   return result;
+}
+
+TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_length_format format,
+                                    size_t* size)
+{
+  return command_size(command, format, size, 0);
+}
+
+TC_APDU_result TC_APDU_proprietary_command_size(const TC_APDU_command* command,
+                                                TC_APDU_length_format format, size_t* size)
+{
+  return command_size(command, format, size, 1);
 }
 
 static TC_APDU_result command_encode(const TC_APDU_command* command, TC_APDU_length_format format,

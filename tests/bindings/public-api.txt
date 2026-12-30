@@ -70,6 +70,7 @@ TC_APDU_exchange_abort void (TC_APDU_exchange *) [C++, sys allowlist, safe Rust 
 TC_APDU_exchange_begin TC_APDU_result (TC_APDU_channel *, TC_APDU_exchange *, const TC_APDU_command *, TC_buffer, int, TC_APDU_transmission *) [C++, sys allowlist, safe Rust literals, host adapters]
 TC_APDU_exchange_resume TC_APDU_result (TC_APDU_exchange *, size_t, TC_APDU_transmission *, TC_APDU_response *) [C++, sys allowlist, safe Rust literals, host adapters]
 TC_APDU_proprietary_command_encode TC_APDU_result (const TC_APDU_command *, TC_APDU_length_format, TC_buffer, size_t *) [C++, sys allowlist, safe Rust literals, host adapters]
+TC_APDU_proprietary_command_size TC_APDU_result (const TC_APDU_command *, TC_APDU_length_format, size_t *) [C++, sys allowlist, safe Rust literals]
 TC_APDU_response_read TC_APDU_result (TC_bytes, TC_APDU_response *) [C++, sys allowlist, safe Rust literals, host adapters]
 TC_APDU_status_classify TC_APDU_status_class (uint16_t) [C++, sys allowlist, safe Rust literals, host adapters]
 TC_APDU_transceive TC_APDU_result (TC_APDU_channel *, const TC_APDU_command *, TC_buffer, TC_APDU_response *) [C++, sys allowlist, safe Rust shims, host adapters]

@@ -282,7 +282,8 @@ def check_apdu_archives():
         profile = Path(directory) / "tiny-crypto.toml"
         for mode, entries in [
             ("command", {"TC_APDU_command_size", "TC_APDU_command_encode",
-                         "TC_APDU_proprietary_command_encode"}),
+                         "TC_APDU_proprietary_command_encode",
+                         "TC_APDU_proprietary_command_size"}),
             ("response", {"TC_APDU_response_read"}),
             ("status", {"TC_APDU_status_classify"}),
             ("channel", APDU_CHANNEL),

@@ -91,7 +91,7 @@ pub fn generate(
         .allowlist_function("TC_X509_((subject|authority)_key_identifier_read|extensions_init|extension_next|name_constraints_read|policy_(mappings_init|mapping_next|next|qualifiers_init|qualifier_next|constraints_read)|policies_init|((extended_)?key_usage|basic_constraints)_read)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_OSDP_SC_.*")
-        .allowlist_function("TC_APDU_(command_(size|encode)|proprietary_command_encode|response_read|status_classify|channel_(init(_manual)?|clear|restrict|exchanges_left)|exchange_(begin|resume|abort)|transceive(_proprietary)?)")
+        .allowlist_function("TC_APDU_(command_(size|encode)|proprietary_command_(size|encode)|response_read|status_classify|channel_(init(_manual)?|clear|restrict|exchanges_left)|exchange_(begin|resume|abort)|transceive(_proprietary)?)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_((select|get_data|verify)_(begin|finish)|pin_(check|retry_check|pad)|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove|tc_piv_key_proof_(begin|finish)|tc_twic_nexgen_key_proof_begin")
         .allowlist_function("TC_PIV_key_parameters_select")

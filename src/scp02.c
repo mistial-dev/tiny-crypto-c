@@ -316,9 +316,11 @@ TC_SCP_result TC_SCP02_response_protect(TC_SCP02_session* session, TC_SCP_comman
 {
   uint8_t tag[8];
   TC_SCP_result result;
-  if (session == NULL || written == NULL || session->role != TC_SCP_ROLE_CARD ||
-      !session->rmac_active || session->state != TC_SCP_SESSION_ACTIVE)
+  if (session == NULL || written == NULL)
     return TC_SCP_ARGUMENT;
+  if (session->role != TC_SCP_ROLE_CARD || !session->rmac_active ||
+      session->state != TC_SCP_SESSION_ACTIVE)
+    return TC_SCP_INVALID;
   const TC_bytes inputs[] = {command.data, data};
   const TC_bytes outputs[] = {{output.data, output.capacity},
                               {(const uint8_t*)written, sizeof *written}};
@@ -353,9 +355,11 @@ TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session, TC_SCP_comm
                                           uint16_t* sw)
 {
   uint8_t tag[8];
-  if (session == NULL || written == NULL || sw == NULL || session->role != TC_SCP_ROLE_HOST ||
-      session->state != TC_SCP_SESSION_ACTIVE || !session->rmac_active)
+  if (session == NULL || written == NULL || sw == NULL)
     return TC_SCP_ARGUMENT;
+  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_ACTIVE ||
+      !session->rmac_active)
+    return TC_SCP_INVALID;
   const TC_bytes inputs[] = {command.data, input};
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
                               {(const uint8_t*)written, sizeof *written},
@@ -452,9 +456,9 @@ static void end_rmac_apply(TC_SCP02_session* session, uint8_t p2)
 TC_SCP_result TC_SCP02_card_end_rmac(TC_SCP02_session* session, TC_SCP_command command,
                                      TC_buffer current_rmac)
 {
-  if (session == NULL || session->role != TC_SCP_ROLE_CARD)
+  if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (!end_rmac_ready(session, command))
+  if (session->role != TC_SCP_ROLE_CARD || !end_rmac_ready(session, command))
     return TC_SCP_INVALID;
   const TC_bytes output = {current_rmac.data, current_rmac.capacity};
   if (!tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, &output, 1,
@@ -473,9 +477,9 @@ TC_SCP_result TC_SCP02_card_end_rmac(TC_SCP02_session* session, TC_SCP_command c
 TC_SCP_result TC_SCP02_host_end_rmac(TC_SCP02_session* session, TC_SCP_command command,
                                      uint16_t status_word, TC_bytes received_rmac)
 {
-  if (session == NULL || session->role != TC_SCP_ROLE_HOST)
+  if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (!end_rmac_ready(session, command))
+  if (session->role != TC_SCP_ROLE_HOST || !end_rmac_ready(session, command))
     return TC_SCP_INVALID;
   const TC_bytes reads[] = {command.data, received_rmac};
   if (!tc_scp_tdea_storage_disjoint(session, sizeof *session, session->workspace, reads,

@@ -119,6 +119,9 @@ static void authenticate_scp01(TC_SCP01_session* host_session, TC_SCP01_session*
                    TC_SCP_INVALID);
   munit_assert_int(TC_SCP01_host_external_finish(host_session, 0x6985), ==, TC_SCP_INVALID);
   munit_assert_int(host_session->state, ==, TC_SCP_SESSION_INITIALIZED);
+  size_t unused = 0;
+  munit_assert_int(TC_SCP01_command_protect(host_session, (TC_SCP_command){0}, output, &unused), ==,
+                   TC_SCP_INVALID);
   munit_assert_int(
       TC_SCP01_session_authenticate_peer(host_session, (TC_bytes){scp01_card_cryptogram, 7}), ==,
       TC_SCP_ARGUMENT);

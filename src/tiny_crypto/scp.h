@@ -334,7 +334,8 @@ TC_SCP_result TC_SCP03_host_cryptogram_verify(TC_bytes session_mac, TC_SCP03_mod
                                               TC_bytes host_challenge, TC_bytes card_challenge,
                                               TC_bytes cryptogram);
 #endif
-/** Wipe the SCP03 session keys state before releasing or reusing its storage. */
+/** Wipe the SCP03 session keys in the three caller buffers. The buffers stay
+ * bound to keys, ready for another derivation. NULL is ignored. */
 void TC_SCP03_session_keys_clear(TC_SCP03_session_keys* keys);
 
 /** Compute a command C-MAC over the canonical basic-channel header. command
