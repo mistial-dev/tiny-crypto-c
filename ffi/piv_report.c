@@ -126,6 +126,9 @@ size_t TC_FFI_CALL TC_FFI_piv_inventory_alignment(void)
 }
 
 #if TC_ENABLE_PIV_CARD_CHECK
+/* The proof report bound counts one row per possible native check. */
+typedef char
+    card_checks_fit[(size_t)TC_PIV_CARD_CHECKS_MAX <= (size_t)TC_FFI_PIV_REQUIREMENTS_MAX ? 1 : -1];
 typedef char card_slots_match[(int)TC_FFI_PIV_CARD_SLOTS == (int)TC_PIV_CARD_CERTIFICATES ? 1 : -1];
 
 /* The writable storage of one card check, then the second trust context. */

@@ -783,8 +783,10 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_prepare(const TC_FFI_worksp
 /** Abandon a staged slot before publication. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_discard(const TC_FFI_workspace* workspace,
                                                              size_t slot);
-/** Publish a prepared slot using the supplied revision. Existing readers retain their
- * snapshots. */
+/** Publish a prepared slot at the current revision. Existing readers retain
+ * their snapshots. STALE reports a publication date older than the current
+ * snapshot's and INVALID a revision other than the current one. Both leave the
+ * slot prepared. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_publish(const TC_FFI_workspace* workspace,
                                                              size_t slot, size_t revision);
 /** Pin the current list and return its revision and timestamps. Release the slot after the
