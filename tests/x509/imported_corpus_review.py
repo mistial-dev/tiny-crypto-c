@@ -67,7 +67,7 @@ SHA3 = (
 DSA = (
     "DSA certificate signatures are not implemented.")
 MD5 = (
-    "MD5 certificate signatures are not implemented.")
+    "MD5 certificate signatures are rejected (RFC 6151).")
 SMALL_RSA = (
     "RSA moduli below the supported widths are not implemented.")
 
@@ -327,9 +327,9 @@ DEVIATIONS = {
     "openssl/verify/accept-last-resort-direct-leaf-match-ed25519-signed-self-issued-cert":
         ("invalid", TARGET_AS_ANCHOR),
     "openssl/verify/accept-md5-intermediate-at-auth-level-0":
-        ("unsupported", MD5),
+        ("invalid", MD5),
     "openssl/verify/accept-md5-leaf-at-auth-level-0":
-        ("unsupported", MD5),
+        ("invalid", MD5),
     "openssl/verify/accept-mixed-rsa-ecc-chain":
         ("invalid", DNS_SYNTAX),
     "openssl/verify/accept-non-ca-with-pathlen-0-by-default":
@@ -411,9 +411,9 @@ DEVIATIONS = {
     "openssl/verify/reject-critical-unknown-extension":
         ("unsupported", CRITICAL_EXTENSION),
     "openssl/verify/reject-md5-intermediate-at-auth-level-1":
-        ("unsupported", MD5),
+        ("invalid", MD5),
     "openssl/verify/reject-md5-leaf-at-auth-level-1":
-        ("unsupported", MD5),
+        ("invalid", MD5),
     "openssl/verify/reject-rollover-chain-when-only-transition-cert-is-trusted":
         ("valid", ANCHOR_NEED_NOT_BE_ROOT),
     "openssl/verify/too-many-names-and-constraints-to-check-1":

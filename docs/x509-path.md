@@ -316,8 +316,13 @@ diagnostic. A DSA key below the strength limit gives `INVALID` by default.
 A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
 certificate's own signature is never checked, so its hash has no effect. A curve without a
 `TC_EC_curve` value is sized from its encoded point. A DSA key follows the RSA limit, and one with
-inherited parameters has no known size and is accepted as a target. Hashes other than SHA-1 are left
-to the signature provider.
+inherited parameters has no known size and is accepted as a target.
+
+`TC_X509_PATH_ALLOW_SHA1` covers every SHA-1 signature identifier the library lists, including
+DSA with SHA-1. MD2, MD4 and MD5 signatures are `INVALID` under every flag
+([RFC 6149](https://www.rfc-editor.org/rfc/rfc6149), [RFC 6150](https://www.rfc-editor.org/rfc/rfc6150),
+[RFC 6151](https://www.rfc-editor.org/rfc/rfc6151)). A signature algorithm the library does not list
+reaches the application's provider, which owns its strength rules.
 
 ## Workspace
 

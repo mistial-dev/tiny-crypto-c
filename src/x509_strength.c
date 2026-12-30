@@ -52,9 +52,12 @@ static TC_X509_signature_result guarded_verify(void* context, const TC_bytes* me
 {
   const tc_x509_strength_guard* guard = context;
   TC_signature_algorithm parsed;
+  const tc_pki_signature_oid_info listed = tc_pki_signature_oid_classify(algorithm->oid);
+  if (listed.kind == TC_PKI_SIGNATURE_BROKEN_DIGEST)
+    return TC_X509_SIGNATURE_INVALID;
   /* The provider reports an algorithm that this reader cannot decode. */
   if (tc_pki_signature_algorithm_read(algorithm, TC_TLV_DER, NULL, NULL, &parsed) != TC_TLV_OK)
-    parsed.hash = TC_HASH_UNKNOWN;
+    parsed.hash = listed.hash;
   if (!strength_accepted(guard, parsed.hash, key))
     return TC_X509_SIGNATURE_INVALID;
   return guard->provider->verify(guard->provider->context, message, count, algorithm, signature,
