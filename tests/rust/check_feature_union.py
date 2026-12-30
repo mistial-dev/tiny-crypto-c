@@ -143,6 +143,14 @@ fn main() {
         ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
         ('[tuning]\ngcm_ghash = "hardware"\n', "tuning.gcm_ghash requires AES-GCM"),
         ('[tuning]\naes_sbox = "runtime"\n', "tuning.aes_sbox requires AES"),
+        ('[tuning]\nec_verify = "shamir"\n', "tuning.ec_verify requires elliptic curves"),
+        ('[tuning]\nrsa_power = "window"\n', "tuning.rsa_power requires RSA"),
+        ('[tuning]\nresource_profile = "tiny"\n', "unknown variant `tiny`"),
+        ('[tuning]\nturbo = "on"\n', "unknown tuning setting `turbo`"),
+        ('[hardware]\naes_block = true\n', "hardware.aes_block requires TC_ENABLE_AES"),
+        ('[hardware]\nwarp = true\n', "unknown hardware hook `warp`"),
+        ('select = ["scp02-host"]\n[tuning]\ndes_context_max_keys = "single"\n',
+         "tuning.des_context_max_keys is smaller than a selected TDEA key"),
     ]
     for tuning, diagnostic in invalid:
         profile.write_text(f"schema = 1\n{tuning}")

@@ -111,6 +111,12 @@ ec_limbs = "byte"
 | `des_context_max_keys` | `single`, `d40`, `full`                                       |
 | `gcm_ghash`            | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
 | `ec_limbs`             | `auto`, `byte`, `wide`                                        |
+| `ec_verify`            | `sequential`, `shamir`                                        |
+| `rsa_limbs`            | `auto`, `wide`                                                |
+| `rsa_power`            | `binary`, `window`                                            |
+| `montgomery`           | `separated`, `integrated`                                     |
+| `keccak`               | `compact`, `table`                                            |
+| `resource_profile`     | `micro`, `mini`, `desktop`                                    |
 
 An omitted entry uses the native default. AES and DES/TDEA default to
 `constant-time`. The `des_sbox` setting applies to all selected DES and TDEA
@@ -139,6 +145,32 @@ callers can overlap. Keep timing and memory access independent of the inputs and
 discard any copies before returning. Return the complete product synchronously
 and keep the provider panic-free. See the [host reference probe](../tests/rust/aes_tuning_probe.rs)
 for the provider wiring and the same vector through one-shot and streaming GCM.
+
+### Platform hooks
+
+Add `[hardware]` to replace software operations with platform functions. Each
+key requires the matching native family in the selection, and the application
+supplies the function with the provider macro beside it.
+
+```toml
+[hardware]
+aes_block = true
+sha256 = true
+```
+
+| Key                              | Provider macro                                             |
+| -------------------------------- | ---------------------------------------------------------- |
+| `aes_block`, `aes_decrypt_block` | `define_aes_block_provider!`, `define_aes_decrypt_block_provider!` |
+| `aes_cbc_encrypt`, `aes_cbc_mac` | `define_aes_cbc_encrypt_provider!`, `define_aes_cbc_mac_provider!` |
+| `aes_ccm`                        | `define_aes_ccm_provider!`                                 |
+| `sha256`, `sha512`               | `define_sha256_provider!`, `define_sha512_provider!`       |
+| `hmac_sha256`, `hmac_sha512`     | `define_hmac_sha256_provider!`, `define_hmac_sha512_provider!` |
+| `ecdh`, `ecdsa_verify`           | `define_ecdh_provider!`, `define_ecdsa_verify_provider!`   |
+
+Both `tiny_crypto_rust` and `tiny_crypto_c_sys` export the macros. The function
+signatures are in their reference documentation, and the
+[adapter contract](hardware-acceleration.md#adapter-contract) applies to each.
+Return `hardware::Declined::Unsupported` only when every buffer is unchanged.
 
 ## Cryptography reference
 

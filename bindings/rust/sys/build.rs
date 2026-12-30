@@ -2,12 +2,14 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Path, PathBuf},
-    rc::Rc,
 };
+
+#[path = "buildsys/tuning.rs"]
+mod tuning;
+use tuning::{NativeTuning, Requested};
 
 const CONFIG_ENV: &str = "TINY_CRYPTO_CONFIG";
 
@@ -20,152 +22,11 @@ struct Manifest {
     allow: Option<BTreeSet<String>>,
     limits: Option<Limits>,
     #[serde(default)]
-    tuning: Tuning,
+    tuning: BTreeMap<String, String>,
+    #[serde(default)]
+    hardware: BTreeMap<String, bool>,
     #[serde(default)]
     piv_cite_test_oids: bool,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Tuning {
-    aes_sbox: Option<AesSbox>,
-    des_sbox: Option<DesSbox>,
-    des_context_max_keys: Option<DesContextKeys>,
-    gcm_ghash: Option<GcmGhash>,
-    ec_limbs: Option<EcLimbs>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum AesSbox {
-    ConstantTime,
-    Packed,
-    Fast,
-    Runtime,
-    RuntimeWords,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum DesSbox {
-    ConstantTime,
-    Fast,
-}
-
-/// Distinct keys held by the C `TC_DES_ctx`, named as in the feature registry.
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum DesContextKeys {
-    Single,
-    D40,
-    Full,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum GcmGhash {
-    Auto,
-    Bitwise,
-    Wide,
-    FastTable,
-    Hardware,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum EcLimbs {
-    Auto,
-    Byte,
-    Wide,
-}
-
-impl Tuning {
-    fn configure(
-        self,
-        selected: &BTreeSet<String>,
-        native: &BTreeSet<&str>,
-        options: &mut BTreeMap<String, String>,
-    ) {
-        if let Some(sbox) = self.aes_sbox {
-            assert!(
-                native.contains("TC_ENABLE_AES"),
-                "tuning.aes_sbox requires AES"
-            );
-            let mode = match sbox {
-                AesSbox::ConstantTime => "constant-time",
-                AesSbox::Packed => "packed",
-                AesSbox::Fast => "fast",
-                AesSbox::Runtime => "runtime",
-                AesSbox::RuntimeWords => "runtime-words",
-            };
-            options.insert("TINY_CRYPTO_AES_SBOX_MODE".to_owned(), mode.to_owned());
-        }
-        if let Some(sbox) = self.des_sbox {
-            assert!(
-                native.contains("TC_ENABLE_DES"),
-                "tuning.des_sbox requires DES"
-            );
-            let mode = match sbox {
-                DesSbox::ConstantTime => "constant-time",
-                DesSbox::Fast => "fast",
-            };
-            options.insert("TINY_CRYPTO_DES_SBOX_MODE".to_owned(), mode.to_owned());
-        }
-        if let Some(keys) = self.des_context_max_keys {
-            assert!(
-                native.contains("TC_ENABLE_DES"),
-                "tuning.des_context_max_keys requires DES"
-            );
-            let (name, count) = match keys {
-                DesContextKeys::Single => ("single", 1),
-                DesContextKeys::D40 => ("d40", 2),
-                DesContextKeys::Full => ("full", 3),
-            };
-            // A smaller context would reject the longer key at run time.
-            let needed = if selected.iter().any(|id| id.contains("tdea3")) {
-                3
-            } else if selected.iter().any(|id| id.contains("tdea2")) {
-                2
-            } else {
-                1
-            };
-            assert!(
-                count >= needed,
-                "tuning.des_context_max_keys is smaller than a selected TDEA key"
-            );
-            options.insert(
-                "TINY_CRYPTO_DES_CONTEXT_MAX_KEYS".to_owned(),
-                name.to_owned(),
-            );
-        }
-        if let Some(ghash) = self.gcm_ghash {
-            assert!(
-                native.contains("TC_AES_ENABLE_GCM"),
-                "tuning.gcm_ghash requires AES-GCM"
-            );
-            let mode = match ghash {
-                GcmGhash::Auto => "auto",
-                GcmGhash::Bitwise => "bitwise",
-                GcmGhash::Wide => "wide",
-                GcmGhash::FastTable => "fast-table",
-                GcmGhash::Hardware => "hardware",
-            };
-            options.insert("TINY_CRYPTO_AES_GCM_GHASH_MODE".to_owned(), mode.to_owned());
-        }
-        if let Some(limbs) = self.ec_limbs {
-            assert!(
-                native.contains("TC_ENABLE_EC"),
-                "tuning.ec_limbs requires elliptic curves"
-            );
-            let (mode, small) = match limbs {
-                EcLimbs::Auto => ("auto", "OFF"),
-                EcLimbs::Byte => ("auto", "ON"),
-                EcLimbs::Wide => ("wide", "OFF"),
-            };
-            options.insert("TINY_CRYPTO_EC_WORD_MODE".to_owned(), mode.to_owned());
-            options.insert("TINY_CRYPTO_EC_SMALL".to_owned(), small.to_owned());
-        }
-    }
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -391,10 +252,25 @@ const EC_CURVE_MASKS: [&str; 13] = [
 ];
 
 #[derive(Deserialize)]
-struct Registry {
+pub struct Registry {
     features: Vec<NativeOption>,
     #[serde(default)]
     retired_options: BTreeMap<String, String>,
+}
+
+impl Registry {
+    /// Named numeric values the registry accepts for one native option.
+    pub fn named_values(&self, option: &str) -> Vec<(&str, i64)> {
+        self.features
+            .iter()
+            .find(|entry| entry.name == option)
+            .and_then(|entry| entry.values.as_ref())
+            .and_then(serde_json::Value::as_array)
+            .unwrap_or_else(|| panic!("{option} has no named values"))
+            .iter()
+            .filter_map(|entry| Some((entry["name"].as_str()?, entry["value"].as_i64()?)))
+            .collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -403,89 +279,6 @@ struct NativeOption {
     name: String,
     values: Option<serde_json::Value>,
     value_set: Option<String>,
-}
-
-// The binding preprocessor reads the installed header. Check these values
-// with the native compiler alongside the other ABI assertions.
-#[derive(Clone, Debug, Default)]
-struct NativeTuning(Rc<RefCell<BTreeMap<&'static str, i64>>>);
-
-impl bindgen::callbacks::ParseCallbacks for NativeTuning {
-    fn process_comment(&self, comment: &str) -> Option<String> {
-        // C array subscripts otherwise become links in Rust documentation.
-        Some(
-            comment
-                .replace('[', "\\[")
-                .replace(']', "\\]")
-                .replace('<', "\\<"),
-        )
-    }
-
-    fn int_macro(&self, name: &str, value: i64) -> Option<bindgen::callbacks::IntKind> {
-        let field = match name {
-            "TC_RUST_TUNING_SBOX" => "aes_sbox",
-            "TC_RUST_TUNING_DES_SBOX" => "des_sbox",
-            "TC_RUST_TUNING_DES_KEYS" => "des_context_max_keys",
-            "TC_RUST_TUNING_GHASH" => "gcm_ghash",
-            "TC_RUST_TUNING_EC_BITS" => "ec_limb_bits",
-            _ => return None,
-        };
-        self.0.borrow_mut().insert(field, value);
-        None
-    }
-}
-
-impl NativeTuning {
-    fn verify(&self, source: &mut String) {
-        use std::fmt::Write;
-
-        for (field, expression) in [
-            ("aes_sbox", "TC_AES_SBOX_MODE"),
-            ("des_sbox", "TC_DES_SBOX_MODE"),
-            ("des_context_max_keys", "TC_DES_CONTEXT_MAX_KEYS"),
-            ("gcm_ghash", "TC_AES_GCM_GHASH_EFFECTIVE_MODE"),
-            ("ec_limb_bits", "TC_EC_WORD_BITS"),
-        ] {
-            if let Some(value) = self.0.borrow().get(field) {
-                writeln!(
-                    source,
-                    "typedef char tc_rust_tuning_{field}[({expression} == {value}) ? 1 : -1];"
-                )
-                .unwrap();
-            }
-        }
-    }
-
-    fn report(&self, registry: &Registry) -> BTreeMap<&'static str, serde_json::Value> {
-        self.0
-            .borrow()
-            .iter()
-            .map(|(&field, &value)| {
-                let option = match field {
-                    "aes_sbox" => "TC_AES_SBOX_MODE",
-                    "des_sbox" => "TC_DES_SBOX_MODE",
-                    "des_context_max_keys" => "TC_DES_CONTEXT_MAX_KEYS",
-                    "gcm_ghash" => "TC_AES_GCM_GHASH_MODE",
-                    "ec_limb_bits" => return (field, value.into()),
-                    _ => unreachable!("unknown tuning field"),
-                };
-                let name = registry
-                    .features
-                    .iter()
-                    .find(|entry| entry.name == option)
-                    .and_then(|entry| entry.values.as_ref())
-                    .and_then(serde_json::Value::as_array)
-                    .and_then(|values| {
-                        values
-                            .iter()
-                            .find(|entry| entry["value"].as_i64() == Some(value))
-                    })
-                    .and_then(|entry| entry["name"].as_str())
-                    .unwrap_or_else(|| panic!("unrecognized {option}: {value}"));
-                (field, name.into())
-            })
-            .collect()
-    }
 }
 
 fn build_native(
@@ -598,6 +391,8 @@ fn main() {
         "cmake",
         "src",
         "bindings/rust/sys/capabilities.toml",
+        "bindings/rust/sys/build.rs",
+        "bindings/rust/sys/buildsys",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
@@ -669,7 +464,8 @@ fn main() {
         .cloned()
         .collect();
     let mut limits = None;
-    let mut tuning = Tuning::default();
+    let mut tuning = BTreeMap::new();
+    let mut hardware = BTreeMap::new();
     let mut piv_cite_test_oids = false;
     let mut permitted = None;
     if let Some(path) = env::var_os(CONFIG_ENV).map(PathBuf::from) {
@@ -693,6 +489,7 @@ fn main() {
         permitted = manifest.allow;
         limits = manifest.limits;
         tuning = manifest.tuning;
+        hardware = manifest.hardware;
         piv_cite_test_oids = manifest.piv_cite_test_oids;
     }
 
@@ -1233,6 +1030,7 @@ fn main() {
             .expect("unknown PIV RSA-PSS width")
             .insert("sha256-mgf1-sha256");
     }
+    tuning::hardware(&hardware, &mut native);
     let target = env::var("TARGET").expect("Cargo did not provide TARGET");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
     let mut config = cmake::Config::new(".");
@@ -1265,7 +1063,7 @@ fn main() {
         "TINY_CRYPTO_PIV_CITE_TEST_OIDS".to_owned(),
         if piv_cite_test_oids { "ON" } else { "OFF" }.to_owned(),
     );
-    tuning.configure(&selected, &native, &mut options);
+    let requested = tuning::configure(&tuning, &selected, &native, &registry, &mut options);
     for (operation, widths) in &aes_modes {
         let mask = if widths.is_empty() {
             "none".to_owned()
@@ -1645,7 +1443,7 @@ enum tc_rust_x509_sizes {
 #if TC_ENABLE_AES
 #define TC_RUST_TUNING_SBOX TC_AES_SBOX_MODE
 #endif
-#if TC_ENABLE_DES
+#if TC_ENABLE_DES || TC_SCP_TDEA_CORE
 #define TC_RUST_TUNING_DES_SBOX TC_DES_SBOX_MODE
 #define TC_RUST_TUNING_DES_KEYS TC_DES_CONTEXT_MAX_KEYS
 #endif
@@ -1887,8 +1685,8 @@ enum tc_rust_rsa_oaep_words {
     bindings
         .write_to_file(out.join("bindings.rs"))
         .expect("cannot write tiny-crypto bindings");
-    let layouts = verify_native_layout(&out, &mut config, &native_tuning);
-    let tuning = native_tuning.report(&registry);
+    let layouts = verify_native_layout(&out, &mut config, &native_tuning, &requested);
+    let tuning = native_tuning.report(&requested, &registry);
     println!("cargo:rustc-check-cfg=cfg(tc_aes_runtime_sbox)");
     if matches!(
         tuning.get("aes_sbox").and_then(serde_json::Value::as_str),
@@ -2070,7 +1868,12 @@ fn embedded_flags(target: &str) -> &'static [&'static str] {
 
 type Layouts = BTreeMap<String, BTreeMap<String, usize>>;
 
-fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeTuning) -> Layouts {
+fn verify_native_layout(
+    out: &Path,
+    config: &mut cmake::Config,
+    tuning: &NativeTuning,
+    requested: &Requested,
+) -> Layouts {
     use std::fmt::Write;
 
     let bindings =
@@ -2088,7 +1891,7 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
     source.push_str("#if TC_AES_ENABLE_GCM\n#include <aes_ghash_internal.h>\n#endif\n");
     source.push_str("#if TC_ENABLE_EC\n#include <tiny_crypto/ec.h>\n#endif\n");
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
-    tuning.verify(&mut source);
+    tuning.verify(requested, &mut source);
     let mut checks = 0;
     let mut layouts = Layouts::new();
     for assertion in bindings.split(';') {

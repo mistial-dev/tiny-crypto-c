@@ -52,6 +52,14 @@ pub unsafe fn initialize_aes_sbox() {
     unsafe { tiny_crypto_c_sys::TC_AES_init_sbox() };
 }
 
+// Platform hooks selected by `[hardware]` in the manifest.
+pub use tiny_crypto_c_sys::{
+    define_aes_block_provider, define_aes_cbc_encrypt_provider, define_aes_cbc_mac_provider,
+    define_aes_ccm_provider, define_aes_decrypt_block_provider, define_ecdh_provider,
+    define_ecdsa_verify_provider, define_hmac_sha256_provider, define_hmac_sha512_provider,
+    define_sha256_provider, define_sha512_provider, hardware,
+};
+
 #[cfg(tc_aes_hardware_ghash)]
 mod ghash_provider;
 

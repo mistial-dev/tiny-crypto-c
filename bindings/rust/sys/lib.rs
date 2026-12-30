@@ -20,8 +20,12 @@
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 const _: [(); 4] = [(); core::mem::size_of::<TC_status>()];
 
+pub mod hardware;
+
 /// Resolved capabilities and native settings for this build.
 pub const BUILD_REPORT: &str = include_str!(concat!(env!("OUT_DIR"), "/build-report.json"));
 
 #[cfg(all(test, feature = "full"))]
 mod block_modes;
+#[cfg(all(test, feature = "full"))]
+mod hardware_probe;
