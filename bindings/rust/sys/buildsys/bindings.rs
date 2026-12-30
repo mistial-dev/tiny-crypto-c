@@ -108,8 +108,8 @@ pub fn generate(
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
         .allowlist_function("TC_PIV_inventory_(read|find|clear)|tc_piv_inventory_(init|begin|finish)")
         .allowlist_function("TC_PIV_card_(check|prove_keys|crl_targets|chuid_profile)")
-        // Keep the C union and avoid generating unsafe field accessors.
-        .manually_drop_union("TC_PIV_card_check_scratch")
+        // Keep C unions and avoid generating unsafe field accessors.
+        .default_non_copy_union_style(bindgen::NonCopyUnionStyle::ManuallyDrop)
         .allowlist_function("TC_PIV_card_certificate_validate(_with_ocsp)?")
         .allowlist_function("TC_PIV_card_report_(find|accepts)")
         .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|authenticate_response|peer_matches|ciphertext_size|protect|unprotect)")
