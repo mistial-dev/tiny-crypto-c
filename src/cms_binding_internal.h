@@ -123,9 +123,8 @@ static inline int tc_cms_protected_parameters(const TC_DER_algorithm* digest,
  * and explicit RSASSA-PSS fields. matched is written on OK. */
 static inline TC_TLV_result tc_cms_algorithm_protection_check(
     TC_bytes encoded, const TC_CMS_signer_info* signer, const TC_X509_public_key* key,
-    const tc_cms_signature_algorithm* resolved, TC_TLV_profile profile,
-    TC_TLV_profile signer_profile, const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-    int* matched)
+    const tc_cms_signature_algorithm* resolved, TC_TLV_profile profile, const TC_TLV_limits* limits,
+    const tc_pki_tree_workspace* tree, int* matched)
 {
   TC_TLV_reader fields;
   TC_TLV_element element;
@@ -150,14 +149,15 @@ static inline TC_TLV_result tc_cms_algorithm_protection_check(
   protected_signer.signature_algorithm = (TC_DER_algorithm){signature.oid, signature.value};
   tc_cms_signature_algorithm named;
   const TC_TLV_result result = tc_cms_signature_resolve_policy(
-      &protected_signer, key, profile == TC_TLV_BER ? TC_TLV_BER : signer_profile, limits, tree,
-      TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT, &named);
+      &protected_signer, key, profile, limits, tree, TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT, &named);
   if (result == TC_TLV_LIMIT)
     return result;
-  *matched = result == TC_TLV_OK && named.signature.scheme == resolved->signature.scheme &&
-             named.signature.hash == resolved->signature.hash &&
-             named.signature.mgf_hash == resolved->signature.mgf_hash &&
-             named.signature.salt_length == resolved->signature.salt_length;
+  *matched = result == TC_TLV_OK && named.message_signature == resolved->message_signature &&
+             (resolved->message_signature ||
+              (named.signature.scheme == resolved->signature.scheme &&
+               named.signature.hash == resolved->signature.hash &&
+               named.signature.mgf_hash == resolved->signature.mgf_hash &&
+               named.signature.salt_length == resolved->signature.salt_length));
   return TC_TLV_OK;
 }
 

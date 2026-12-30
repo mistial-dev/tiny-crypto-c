@@ -290,9 +290,9 @@ static TC_X509_signature_result cms_bound_attributes_check(
   TC_TLV_result checked;
   int matched;
   if (bound->algorithm_protection.data) {
-    checked = tc_cms_algorithm_protection_check(
-        bound->algorithm_protection, request->signer, request->key, algorithm, profile,
-        tc_cms_envelope_profile(request->policy), request->limits, &tree, &matched);
+    checked = tc_cms_algorithm_protection_check(bound->algorithm_protection, request->signer,
+                                                request->key, algorithm, profile, request->limits,
+                                                &tree, &matched);
     if (checked != TC_TLV_OK)
       return tc_pki_signature_error(checked);
     if (!matched)
