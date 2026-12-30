@@ -2514,14 +2514,14 @@ def check_python_examples(library):
         subprocess.run([sys.executable, str(example), str(library)], check=True, env=environment)
 
 
-def check_dotnet_examples(root, scratch, packages, environment, native):
+def check_dotnet_examples(root, scratch, environment, native):
     """Build and run each .NET example from the scratch copy of the bindings."""
     examples = scratch / "examples" / "dotnet"
     shutil.copytree(root / "examples/dotnet", examples, ignore=shutil.ignore_patterns("bin", "obj"))
     for project in sorted(examples.glob("*/*.csproj")):
         output = scratch / f"{project.stem}-out"
-        subprocess.run(["dotnet", "restore", str(project), "--source", str(packages)],
-                       cwd=scratch, env=environment, check=True)
+        subprocess.run(["dotnet", "restore", str(project)], cwd=scratch, env=environment,
+                       check=True)
         subprocess.run(["dotnet", "build", str(project), "--no-restore", "--configuration",
                         "Release", "-p:UseSharedCompilation=false", "--output", str(output)],
                        cwd=scratch, env=environment, check=True)
@@ -6451,7 +6451,7 @@ def select_dotnet_sdk(scratch, environment):
     patches = re.findall(r"^8\.0\.([0-9]+) \[", installed, flags=re.MULTILINE)
     if not patches:
         raise RuntimeError("The .NET 8 SDK must be installed for the FFI smoke client")
-    # The offline restore uses the SDK's bundled .NET 8 targeting packs.
+    # The binding's AOT analyzers come from a package matched to the SDK patch.
     version = f"8.0.{max(map(int, patches))}"
     config = {"sdk": {"version": version, "rollForward": "disable"}}
     (scratch / "global.json").write_text(json.dumps(config) + "\n", encoding="utf-8")
@@ -6502,13 +6502,9 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
         shutil.copytree(root / "bindings" / "dotnet", scratch / "bindings" / "dotnet",
                         ignore=ignore_build)
         project = dotnet_source / "FfiSmoke.csproj"
-        packages = scratch / "packages"
-        packages.mkdir()
         select_dotnet_sdk(scratch, environment)
-        subprocess.run(
-            ["dotnet", "restore", str(project), "--source", str(packages)],
-            cwd=scratch, env=environment, check=True,
-        )
+        subprocess.run(["dotnet", "restore", str(project)], cwd=scratch, env=environment,
+                       check=True)
         output = scratch / "dotnet-out"
         subprocess.run(
             ["dotnet", "build", str(project), "--no-restore", "--configuration", "Release",
@@ -6525,7 +6521,7 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
             env={**os.environ, "TC_VALIDATION_VECTORS": environment["TC_VALIDATION_VECTORS"]},
         )
         if arguments[1] == "full":
-            check_dotnet_examples(root, scratch, packages, environment, native)
+            check_dotnet_examples(root, scratch, environment, native)
         if dotnet_output is None:
             return
         dotnet_output.mkdir(parents=True, exist_ok=True)
