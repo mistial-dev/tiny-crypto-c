@@ -63,7 +63,7 @@ pub struct Plan {
     pub max_object_bytes: usize,
     /// Whether to request the pairing code during inventory.
     pub include_pairing_code: bool,
-    /// Work budget available to this operation.
+    /// Work budget of the reads. Each read charges what it spends.
     pub work: usize,
 }
 
@@ -161,7 +161,7 @@ pub struct ProofPlan<'a> {
     pub policy: KeyPolicy,
     /// Checks the card must satisfy.
     pub requirements: &'a [Requirement],
-    /// Work reserved for verifying possession of the card key.
+    /// Work reserved for verifying possession of the card key. The call charges it.
     pub proof_work: u32,
     /// Whether to use the legacy PIV proof flow.
     pub piv_legacy: bool,
@@ -174,7 +174,7 @@ pub struct ProofPlan<'a> {
 
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Read the selected inventory into owned storage within the supplied limits.
-    pub fn inventory(&mut self, plan: Plan) -> Result<Capture, Error> {
+    pub fn inventory(&mut self, plan: &mut Plan) -> Result<Capture, Error> {
         if plan.pool_bytes == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -193,7 +193,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                 &self.native(),
                 flags,
                 plan.max_object_bytes,
-                plan.work,
+                &mut plan.work,
                 workspace(capture.pool.as_mut_slice()),
                 capture.row.as_mut_ptr(),
                 capture.row.len(),
@@ -208,8 +208,8 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Run every phase on the same link. Inspect accepted for the policy decision.
     pub fn prove_keys<E: FnMut(&mut [u8]) -> bool>(
         &mut self,
-        plan: ProofPlan<'_>,
-        trust: &Trust<'_>,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
         entropy: &mut E,
     ) -> Result<Report, Error> {
         // SAFETY: Layout queries have no pointer parameters.
@@ -228,7 +228,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         let mut scratch = Storage::new(total, align)?;
         let (rules, mut row) = Report::buffers(plan.requirements)?;
         let source = entropy_source(entropy);
-        trust.with_native(|inputs, validation| {
+        trust.with_native(|inputs, validation, work| {
             // SAFETY: Both callbacks are synchronously borrowed. All outputs and
             // workspaces are exclusive for the whole inventory and proof operation.
             unsafe {
@@ -237,7 +237,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                     plan.policy.fields().as_ptr(),
                     plan.keys.0,
                     &source,
-                    plan.proof_work,
+                    &mut plan.proof_work,
                     plan.piv_legacy.into(),
                     rules.as_ptr(),
                     plan.requirements.len(),
@@ -245,7 +245,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                         plan.allow_unchecked_signing_certificate,
                     ),
                     inputs,
-                    trust.work,
+                    work,
                     validation,
                     workspace(scratch.as_mut_slice()),
                     row.as_mut_ptr(),

@@ -82,7 +82,7 @@ fn check_regression_cases(job: &mut Workspace) {
             policy.exceptions = allowed;
             policy.baseline_requirements = flags & baseline != 0;
             policy.max_depth = max_depth;
-            let built = job.build(&target, &anchors, &candidates, &policy);
+            let built = job.build(&target, &anchors, &candidates, &mut policy);
             assert_eq!(built.is_ok(), build == "valid", "{name}: {built:?}");
         }
         if validate != "-" {
@@ -136,14 +136,14 @@ pub fn check(base: &std::path::Path, mode: &str) {
             work: 200000000,
         },
     );
-    let report = job.build(&card, &[&root], &[&issuer], &policy).unwrap();
+    let report = job.build(&card, &[&root], &[&issuer], &mut policy).unwrap();
     assert!(job.size() > 0 && report.work_used > 0);
     assert_eq!(report.anchor_index, 0);
     assert_eq!(report.intermediate_indices, [0]);
-    let ordered = job.validate(&card, &root, &[&issuer], &policy).unwrap();
+    let ordered = job.validate(&card, &root, &[&issuer], &mut policy).unwrap();
     assert_eq!(report.intermediate_indices, ordered.intermediate_indices);
     let bare = job
-        .validate_bare(&card, &issuer[97..133], &issuer[133..427], &[], &policy)
+        .validate_bare(&card, &issuer[97..133], &issuer[133..427], &[], &mut policy)
         .unwrap();
     assert_eq!(
         bare.policies,
@@ -158,7 +158,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
     );
     if mode == "full" {
         assert_eq!(request.unwrap().len(), 96);
-        let settings = super::host::x509_path::OcspPolicy {
+        let mut settings = super::host::x509_path::OcspPolicy {
             at: UtcTime {
                 month: 1,
                 day: 1,
@@ -181,7 +181,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
         ] {
             let revoked = status == OcspStatus::Revoked;
             let result = job
-                .verify_ocsp(&read(file), &card, &issuer, &settings)
+                .verify_ocsp(&read(file), &card, &issuer, &mut settings)
                 .unwrap();
             assert_eq!(result.status, status);
             assert_eq!(result.revoked_at.is_some(), revoked);
@@ -192,7 +192,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
     }
     policy.limits.work = 0;
     assert_eq!(
-        job.validate(&card, &root, &[&issuer], &policy),
+        job.validate(&card, &root, &[&issuer], &mut policy),
         Err(Error(TC_FFI_LIMIT))
     );
 }

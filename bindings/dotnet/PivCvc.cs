@@ -128,5 +128,5 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_content_signer_validate(NativeBytes signer, CardProfile profile,
-        NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        NativeTrust* trust, nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 }

@@ -599,7 +599,7 @@ public static unsafe partial class Validation
     }
 
     private delegate TResult CmsOperation<TResult>(NativeBytes input, CmsRequest* request, NativeTrust* trust,
-        nuint budget, NativeWorkspace* workspace);
+        nuint* budget, NativeWorkspace* workspace);
 
     private static TResult WithCms<TResult>(ReadOnlySpan<byte> encoded, ReadOnlySpan<byte> expectedType,
         ValidationTrust trust, DateTimeOffset at, ReadOnlySpan<byte> signer,
@@ -717,8 +717,8 @@ public static unsafe partial class Validation
                 {
                     fixed (nuint* row = layout)
                         Check(NativeCrypto.TC_FFI_piv_cvc_validate(bytes, link, expected, certificate,
-                            curve, profile, sources, &budget, workspace, row, PivCvc.LayoutEntries));
-                    return budget;
+                            curve, profile, sources, budget, workspace, row, PivCvc.LayoutEntries));
+                    return *budget;
                 });
         }
         return new(card, layout);
@@ -741,7 +741,7 @@ public static unsafe partial class Validation
 
     // All borrowed pointers are valid only for the synchronous native call.
     private delegate TResult TrustOperation<TResult>(NativeBytes input, NativeTrust* trust,
-        nuint budget, NativeWorkspace* workspace);
+        nuint* budget, NativeWorkspace* workspace);
 
     private static TResult WithTrust<TResult>(ReadOnlySpan<byte> encoded, ValidationTrust trust,
         DateTimeOffset at, RevocationPolicy revocation, ReadOnlySpan<byte> purpose,
@@ -789,7 +789,12 @@ public static unsafe partial class Validation
             sources.SetMaxDepth(trust.MaxDepth);
             return NativeTrust.WithRecords(trust.Anchors, trust.Candidates, trust.Crls, sources,
                 (input: new NativeBytes(input, encoded.Length), work, workspace, operation),
-                static (state, records) => state.operation(state.input, records, state.work, &state.workspace));
+                static (state, records) =>
+                {
+                    // The native call charges this copy of the caller's budget.
+                    nuint remaining = state.work;
+                    return state.operation(state.input, records, &remaining, &state.workspace);
+                });
         }
     }
 }
@@ -891,7 +896,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_validate(NativeBytes encoded, NativeTrust* trust,
-        nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -904,16 +909,16 @@ internal static unsafe partial class NativeCrypto
         NativeBytes chuid, ChuidProfile schema, uint twicReaderPolicy, NativeBytes biometric,
         PivCbeffFormat format, PivCmsKind signatureKind, uint requireCurrent, NativeBytes security,
         ushort* containers, NativeBytes* objects, nuint count, uint singleDigest, uint unsignedChuid,
-        uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        uint signingCertificate, NativeTrust* trust, nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_card_certificate_validate(NativeBytes encoded,
         CardCertificateRequest* request, nuint* identifiers, nuint entries, NativeTrust* trust,
-        nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_validate(NativeBytes encoded, CmsRequest* request,
-        NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        NativeTrust* trust, nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 }

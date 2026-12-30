@@ -227,7 +227,7 @@ impl Inventory<'_> {
     /// comparison, so another certificate for the same key is then accepted.
     pub fn check(
         &self,
-        trust: &Trust<'_>,
+        trust: &mut Trust<'_>,
         required: &[Requirement],
         contactless: bool,
         piv_legacy: bool,
@@ -235,7 +235,7 @@ impl Inventory<'_> {
     ) -> Result<Report, Error> {
         let mut inputs = self.inputs()?;
         let (rules, mut row) = Report::buffers(required)?;
-        trust.with_native(|sources, validation| {
+        trust.with_native(|sources, validation, work| {
             // SAFETY: Per-response pairs and requirement triples live through the call.
             // Both workspaces and the result array are separate exclusive buffers.
             unsafe {
@@ -253,7 +253,7 @@ impl Inventory<'_> {
                         allow_unchecked_signing_certificate,
                     ),
                     sources,
-                    trust.work,
+                    work,
                     validation,
                     workspace(inputs.scratch.as_mut_slice()),
                     row.as_mut_ptr(),

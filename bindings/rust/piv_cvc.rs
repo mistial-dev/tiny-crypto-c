@@ -180,14 +180,13 @@ impl<'card> Chain<'card, '_> {
         &self,
         signer: &[u8],
         profile: CardProfile,
-        trust: &Trust<'_>,
+        trust: &mut Trust<'_>,
     ) -> Result<Validated<'card>, Error> {
         let (intermediate, uuid) = self.inputs()?;
         let mut row = Row::default();
-        let mut remaining = trust.work;
-        trust.with_native(|sources, scratch| {
+        trust.with_native(|sources, scratch, work| {
             // SAFETY: all input slices and trust records live through the call.
-            // Scratch, remaining and row each have their own writable storage.
+            // Scratch, work and row each have their own writable storage.
             unsafe {
                 ffi::TC_FFI_piv_cvc_validate(
                     span(self.card),
@@ -197,7 +196,7 @@ impl<'card> Chain<'card, '_> {
                     self.curve as u32,
                     profile as u32,
                     sources,
-                    &mut remaining,
+                    work,
                     scratch,
                     row.as_mut_ptr(),
                     row.len(),
@@ -206,7 +205,7 @@ impl<'card> Chain<'card, '_> {
         })?;
         Ok(Validated {
             certificate: Certificate::from_layout(self.card, &row)?,
-            remaining,
+            remaining: trust.work,
         })
     }
 }

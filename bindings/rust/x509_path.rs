@@ -56,7 +56,8 @@ impl Default for Capacity {
 pub struct Policy<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
-    /// Resource limits applied when processing the certificate path.
+    /// Resource limits applied when processing the certificate path. Each call
+    /// charges `limits.work`, after success and failure.
     pub limits: ParseLimits,
     /// Intended use of the target certificate.
     pub purpose: &'a [u8],
@@ -167,7 +168,7 @@ impl Workspace {
         target: &[u8],
         anchors: &[&[u8]],
         candidates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         self.run(true, target, anchors, candidates, &[], policy)
     }
@@ -177,7 +178,7 @@ impl Workspace {
         target: &[u8],
         anchor: &[u8],
         intermediates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         self.run(false, target, &[anchor], intermediates, &[], policy)
     }
@@ -188,7 +189,7 @@ impl Workspace {
         name: &[u8],
         spki: &[u8],
         intermediates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         if spki.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
@@ -202,7 +203,7 @@ impl Workspace {
         anchors: &[&[u8]],
         candidates: &[&[u8]],
         spki: &[u8],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         if policy.initial_policies.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize
             || candidates.len() > ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize
@@ -247,7 +248,7 @@ impl Workspace {
                             * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32),
                     policy.skew_seconds,
                     policy.limits.native(),
-                    policy.limits.work,
+                    &mut policy.limits.work,
                     row.as_mut_ptr(),
                     row.len(),
                     accepted.as_mut_ptr(),
@@ -300,7 +301,8 @@ pub enum OcspNonceMode {
 pub struct OcspPolicy<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
-    /// Limits for processing the supplied OCSP response.
+    /// Limits for processing the supplied OCSP response. Verification charges
+    /// `limits.work`, after success and failure.
     pub limits: ParseLimits,
     /// Maximum number of OCSP single responses to inspect.
     pub max_responses: usize,
@@ -391,7 +393,7 @@ impl Workspace {
         response: &[u8],
         certificate: &[u8],
         issuer: &[u8],
-        policy: &OcspPolicy<'_>,
+        policy: &mut OcspPolicy<'_>,
     ) -> Result<VerifiedOcsp, Error> {
         use super::parse::{flag, narrow};
         let mut row = [0; 30];
@@ -429,7 +431,7 @@ impl Workspace {
                     policy.max_responses,
                     policy.max_certificates,
                     policy.limits.native(),
-                    policy.limits.work,
+                    &mut policy.limits.work,
                     row.as_mut_ptr(),
                     row.len(),
                     &mut delegate,

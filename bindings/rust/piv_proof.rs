@@ -3,19 +3,33 @@
 //! Policy for proofs under validated card credentials.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_link`, `piv_objects`, `validation`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
 use super::{
+    asymmetric::RsaScheme,
     ffi,
-    validation::{CardProfile, UtcTime},
+    validation::{CardKey, CardProfile, UtcTime},
 };
 
 #[derive(Clone, Copy, Debug)]
 /// Permitted encoding for RSA proof signatures.
+///
+/// [RsaScheme] also carries the PSS mask digest and salt length for direct
+/// signature checks. A proof fixes those from its digest, so this names the
+/// encoding alone.
 pub enum RsaPadding {
     /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1V15 = ffi::constants::PIV_RSA_PKCS1_V15 as isize,
     /// RSA-PSS signature with explicit mask digest and salt length.
     Pss = ffi::constants::PIV_RSA_PSS as isize,
+}
+
+impl From<RsaScheme> for RsaPadding {
+    fn from(scheme: RsaScheme) -> Self {
+        match scheme {
+            RsaScheme::Pkcs1v15 => Self::Pkcs1V15,
+            RsaScheme::Pss { .. } => Self::Pss,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +71,9 @@ use super::{
 
 #[derive(Clone, Copy, Debug)]
 /// Card key slot challenged by the proof.
+///
+/// This names a slot, including 9C. [CardKey] covers 9E and 9A and carries the
+/// card identity that certificate validation compares.
 pub enum ProofKey {
     /// PIV authentication key in slot 9A.
     PivAuthentication = ffi::constants::PIV_KEY_PIV_AUTHENTICATION as isize,
@@ -64,6 +81,15 @@ pub enum ProofKey {
     DigitalSignature = ffi::constants::PIV_KEY_DIGITAL_SIGNATURE as isize,
     /// Card authentication key in slot 9E.
     CardAuthentication = ffi::constants::PIV_KEY_CARD_AUTHENTICATION as isize,
+}
+
+impl From<CardKey<'_>> for ProofKey {
+    fn from(key: CardKey<'_>) -> Self {
+        match key {
+            CardKey::CardAuthentication => Self::CardAuthentication,
+            CardKey::PivAuthentication { .. } => Self::PivAuthentication,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

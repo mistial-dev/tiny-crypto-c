@@ -243,11 +243,12 @@ public sealed unsafe class PathWorkspace : IDisposable
                     PathFlags = (uint)policy.Exceptions
                 };
                 trust.SetMaxDepth(policy.MaxDepth);
+                nuint remaining = policy.Limits.Work;
                 Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                     new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
                     (uint)policy.Flags | (policy.BaselineRequirements
                         ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
-                    policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
+                    policy.SkewSeconds, policy.Limits.Native, &remaining, output,
                     (nuint)row.Length, results, (nuint)accepted.Length));
                 if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
                     throw new InvalidOperationException("Invalid path report.");
@@ -355,9 +356,10 @@ public sealed unsafe class PathWorkspace : IDisposable
                 PathFlags = (uint)exceptions
             };
             NativeBytes responder;
+            nuint remaining = limits.Work;
             Validation.Check(NativeCrypto.TC_FFI_x509_ocsp_response_verify(&job, new(reply, response.Length),
                 new(target, certificate.Length), &trust, new(random, nonce.Length), nonceMode, skewSeconds,
-                maxAgeSeconds, maxResponses, maxCertificates, limits.Native, limits.Work,
+                maxAgeSeconds, maxResponses, maxCertificates, limits.Native, &remaining,
                 fields, (nuint)row.Length, &responder));
             var status = (OcspStatus)checked((uint)row[0]);
             if (!Enum.IsDefined(status))
@@ -392,7 +394,7 @@ internal static unsafe partial class NativeCrypto
     internal static partial int TC_FFI_x509_ocsp_response_verify(NativeWorkspace* job, NativeBytes response,
         NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, OcspNonceMode nonceMode, uint skew,
         uint maxAge,
-        nuint maxResponses, nuint maxCertificates, Limits limits, nuint work, nuint* row,
+        nuint maxResponses, nuint maxCertificates, Limits limits, nuint* work, nuint* row,
         nuint capacity, NativeBytes* responder);
 
     [LibraryImport(NativeAbi.Library)]
@@ -411,5 +413,5 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_path_check(NativeWorkspace* job, uint build, NativeBytes target,
         NativeTrust* trust, NativeBytes bareSpki, NativeBytes* initial, nuint initialCount, uint flags, uint skew,
-        Limits limits, nuint work, nuint* row, nuint capacity, NativeBytes* accepted, nuint acceptedCapacity);
+        Limits limits, nuint* work, nuint* row, nuint capacity, NativeBytes* accepted, nuint acceptedCapacity);
 }

@@ -140,7 +140,7 @@ public sealed unsafe partial class PivLink
                     fixed (nuint* layout = row)
                         FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_inventory_read(&job,
                             includePairingCode ? (uint)NativeConstants.PivInventoryPairingCode : 0u,
-                            maxObjectBytes, work, new(output, poolBytes),
+                            maxObjectBytes, &work, new(output, poolBytes),
                             layout, (nuint)row.Length), "PIV inventory"), "PIV inventory");
                 }
                 finally { Exit(); }
@@ -225,16 +225,17 @@ public static unsafe partial class Validation
                 {
                     var owner = link;
                     var source = random;
+                    uint proofBudget = proofWork;
                     fixed (uint* fields = policy.Fields())
                     fixed (ushort* requirements = rules)
                     fixed (nuint* layout = row)
                         Check(extra == null
                             ? NativeCrypto.TC_FFI_piv_inventory_prove(&owner, fields, keys, &source,
-                                proofWork, pivLegacy ? 1u : 0u, requirements, (nuint)length,
+                                &proofBudget, pivLegacy ? 1u : 0u, requirements, (nuint)length,
                                 certificateRule, sources, budget, validation, scratch.View(), layout,
                                 (nuint)row.Length)
                             : NativeCrypto.TC_FFI_piv_inventory_prove_evidence(&owner, fields, keys,
-                                &source, proofWork, pivLegacy ? 1u : 0u, requirements, (nuint)length,
+                                &source, &proofBudget, pivLegacy ? 1u : 0u, requirements, (nuint)length,
                                 certificateRule, sources, budget, validation, scratch.View(), layout,
                                 (nuint)row.Length, extra));
                 });
@@ -249,19 +250,19 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_inventory_read(NativeWorkspace* job, uint flags,
-        nuint maxObjectBytes, nuint work, NativeWorkspace pool, nuint* layout, nuint capacity);
+        nuint maxObjectBytes, nuint* work, NativeWorkspace pool, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_inventory_prove(NativeWorkspace* job, uint* policy,
-        PivProofKeys keys, Entropy* entropy, uint proofWork, uint pivLegacy, ushort* requirements,
-        nuint required, uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* validation,
+        PivProofKeys keys, Entropy* entropy, uint* proofWork, uint pivLegacy, ushort* requirements,
+        nuint required, uint signingCertificate, NativeTrust* trust, nuint* work, NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_inventory_prove_evidence(NativeWorkspace* job, uint* policy,
-        PivProofKeys keys, Entropy* entropy, uint proofWork, uint pivLegacy, ushort* requirements,
-        nuint required, uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* validation,
+        PivProofKeys keys, Entropy* entropy, uint* proofWork, uint pivLegacy, ushort* requirements,
+        nuint required, uint signingCertificate, NativeTrust* trust, nuint* work, NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity, NativeCardEvidence* evidence);
 }

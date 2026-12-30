@@ -180,7 +180,7 @@ class PathWorkspace:
         args = (ffi.byref(self._workspace), _Span.borrow(response), _Span.borrow(certificate),
                 ffi.byref(trust), _Span.borrow(nonce), nonce_mode, _unsigned(skew_seconds, 0xffffffff),
                 _unsigned(max_age_seconds, 0xffffffff), _unsigned(max_responses, sys.maxsize),
-                _unsigned(max_certificates, sys.maxsize), bounds, work, row, len(row), ffi.byref(delegate))
+                _unsigned(max_certificates, sys.maxsize), bounds, ffi.byref(work), row, len(row), ffi.byref(delegate))
         with self._lock:
             self._require_open()
             _check_validation(self._ops["x509_ocsp_response_verify"](*args))
@@ -210,7 +210,7 @@ class PathWorkspace:
         accepted = (_Span * self._policies)()
         args = (ffi.byref(self._workspace), build, _Span.borrow(target), ffi.byref(trust),
                 _Span.borrow(spki), initial, len(initial), _path_flags(policy),
-                _unsigned(policy.skew_seconds, 0xffffffff), limits, work, output, len(output),
+                _unsigned(policy.skew_seconds, 0xffffffff), limits, ffi.byref(work), output, len(output),
                 accepted, len(accepted))
         with self._lock:
             self._require_open()
@@ -236,7 +236,8 @@ class _PathMethods(_CryptoBase):
         if int(compatibility) & ~int(allowed):
             raise ValueError("unsupported compatibility flags for this operation")
         inputs = trust._native(at, revocation, purpose, key_usage, compatibility)
-        budget = _unsigned(work, ffi.c_size_t(-1).value)
+        # Native calls charge this counter. Each public call starts its own.
+        budget = ffi.c_size_t(_unsigned(work, ffi.c_size_t(-1).value))
         size = self._ops["validation_size"]()
         if not size:
             raise NotImplementedError("certificate validation unavailable in this build")

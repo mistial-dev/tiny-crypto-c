@@ -935,7 +935,10 @@ enum {
 };
 
 /** Work allowance that the client packages give a validation, card check or
- * inventory call when the caller names none. */
+ * inventory call when the caller names none. These calls and path checks take
+ * size_t* work (and uint32_t* proof_work) and leave the remaining budget there
+ * after success and failure. A call that returns before any work leaves it
+ * unchanged. */
 enum { TC_FFI_VALIDATION_WORK_DEFAULT = 200000000 };
 
 /** Explicit certificate trust for one validation call. Each array holds
@@ -1130,7 +1133,7 @@ enum {
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_check(
     const TC_FFI_workspace* job, uint32_t build, TC_FFI_bytes target, const TC_FFI_trust* trust,
     TC_FFI_bytes bare_spki, const TC_FFI_bytes* initial, size_t initial_count, uint32_t flags,
-    uint32_t skew, TC_FFI_limits limits, size_t work, size_t* row, size_t capacity,
+    uint32_t skew, TC_FFI_limits limits, size_t* work, size_t* row, size_t capacity,
     TC_FFI_bytes* accepted, size_t accepted_capacity);
 
 /** Build CertID from a target certificate and its validated issuer. Query
@@ -1153,7 +1156,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
     const TC_FFI_workspace* job, TC_FFI_bytes response, TC_FFI_bytes certificate,
     const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t nonce_mode, uint32_t skew,
     uint32_t max_age, size_t max_responses, size_t max_certificates, TC_FFI_limits limits,
-    size_t work, size_t* row, size_t capacity, TC_FFI_bytes* responder);
+    size_t* work, size_t* row, size_t capacity, TC_FFI_bytes* responder);
 
 /** Resolve revocation for a previously validated path, anchor-issued first
  * and target last. Supply the selected anchor index and a stable trust
@@ -1173,7 +1176,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
     const TC_FFI_bytes* chain, size_t count, size_t anchor, const TC_FFI_trust* trust,
     const TC_FFI_bytes* responses, size_t response_count, size_t max_responses,
-    size_t max_certificates, uint32_t delta, uint32_t skew, uint32_t max_age, size_t work,
+    size_t max_certificates, uint32_t delta, uint32_t skew, uint32_t max_age, size_t* work,
     const TC_FFI_workspace* workspace, size_t* row, size_t capacity);
 
 /** Copy length bytes of the CRL at offset to destination and return
@@ -1451,7 +1454,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_verify_signature(TC_FFI_bytes certifi
  * Only OK writes report. Inspect revocation_checked when accepting partial
  * evidence. Work includes anchor bytes, CRL indexing and path validation. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_validate(TC_FFI_bytes encoded, const TC_FFI_trust* trust,
-                                                    size_t work, const TC_FFI_workspace* workspace,
+                                                    size_t* work, const TC_FFI_workspace* workspace,
                                                     TC_FFI_validation_report* report);
 
 enum {
@@ -1736,7 +1739,7 @@ typedef struct {
  * from each other and inputs. Only OK writes identifiers and report. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_certificate_validate(
     TC_FFI_bytes encoded, const TC_FFI_card_certificate_request* request, size_t* identifiers,
-    size_t entries, const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
+    size_t entries, const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* workspace,
     TC_FFI_validation_report* report);
 
 /** Offline GET DATA results use container/status pairs and one data span per
@@ -1764,7 +1767,7 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_inventory_alignment(void);
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 enum {
   /* OCSP response slots in card certificate order: PIV Authentication (9A),
@@ -1799,7 +1802,7 @@ typedef struct {
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity,
     const TC_FFI_piv_card_evidence* evidence);
 /** Collect unique CRL targets before checking trust. The call charges *work,
@@ -1835,14 +1838,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     uint32_t twic_reader_policy, TC_FFI_bytes biometric, uint32_t format, uint32_t signature_kind,
     uint32_t require_current, TC_FFI_bytes security, const uint16_t* containers,
     const TC_FFI_bytes* objects, size_t count, uint32_t single_digest, uint32_t unsigned_chuid,
-    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* workspace, TC_FFI_validation_report* report);
 
 /** Validate a DER content signer under the card profile, including path and
  * revocation policy. The workspace and report follow TC_FFI_x509_validate.
  * Leave purpose empty to use the content-signing policy of the profile. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_content_signer_validate(
-    TC_FFI_bytes signer, uint32_t profile, const TC_FFI_trust* trust, size_t work,
+    TC_FFI_bytes signer, uint32_t profile, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* workspace, TC_FFI_validation_report* report);
 
 /** size_t entries written by the PIV CVC read, chain and validation calls. */
@@ -1898,7 +1901,7 @@ typedef struct {
  * Inspect the report for the outcome. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_validate(TC_FFI_bytes encoded,
                                                    const TC_FFI_cms_request* request,
-                                                   const TC_FFI_trust* trust, size_t work,
+                                                   const TC_FFI_trust* trust, size_t* work,
                                                    const TC_FFI_workspace* workspace,
                                                    TC_FFI_validation_report* report);
 
@@ -1924,7 +1927,7 @@ TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes content_type, TC_FFI
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_path_build(TC_FFI_bytes encoded,
                                                      const TC_FFI_cms_request* request,
                                                      TC_FFI_bytes digest, TC_FFI_bytes certificates,
-                                                     const TC_FFI_trust* trust, size_t work,
+                                                     const TC_FFI_trust* trust, size_t* work,
                                                      const TC_FFI_workspace* workspace,
                                                      TC_FFI_validation_report* report,
                                                      TC_FFI_bytes* path, size_t capacity);
@@ -3027,7 +3030,7 @@ enum { TC_FFI_PIV_OBJECT_FIELDS = 8 };
  * layout offsets. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job,
                                                          uint32_t flags, size_t max_object_bytes,
-                                                         size_t work, TC_FFI_workspace pool,
+                                                         size_t* work, TC_FFI_workspace pool,
                                                          size_t* layout, size_t capacity);
 
 /** Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
@@ -3038,18 +3041,18 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace*
  * in the decision. The inventory and proof storage are wiped before return. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
-    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const TC_FFI_entropy* entropy, uint32_t* proof_work, uint32_t piv_legacy,
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* validation,
     TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 /** TC_FFI_piv_inventory_prove with further evidence, which can be NULL. A link
  * secured with TC_FFI_piv_link_sm_key_request also checks SM_CVC against the
  * card CVC of its session, with or without evidence. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
-    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const TC_FFI_entropy* entropy, uint32_t* proof_work, uint32_t piv_legacy,
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* validation,
     TC_FFI_workspace scratch, size_t* layout, size_t capacity,
     const TC_FFI_piv_card_evidence* evidence);
 

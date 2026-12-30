@@ -380,7 +380,7 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_card_check(PivApplication application, CardProfile profile,
         uint contactless, uint pivLegacy, ushort* responses, NativeBytes* data, nuint count,
-        ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust, nuint work,
+        ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust, nuint* work,
         NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity);
 
@@ -389,7 +389,7 @@ internal static unsafe partial class NativeCrypto
     internal static partial int TC_FFI_piv_card_check_evidence(PivApplication application,
         CardProfile profile, uint contactless, uint pivLegacy, ushort* responses, NativeBytes* data,
         nuint count, ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust,
-        nuint work, NativeWorkspace* validation, NativeWorkspace scratch, nuint* layout, nuint capacity,
+        nuint* work, NativeWorkspace* validation, NativeWorkspace scratch, nuint* layout, nuint capacity,
         NativeCardEvidence* evidence);
 
     [LibraryImport(NativeAbi.Library)]

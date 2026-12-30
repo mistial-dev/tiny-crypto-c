@@ -37,17 +37,17 @@ TC_TEST(evidence)
       .plain_responses = responses, .plain_data = &plain, .plain_count = 1};
   for (unsigned changed = 0; changed < 2; ++changed) {
     copy[4] = (uint8_t)(1 + changed);
-    munit_assert_int(TC_FFI_piv_card_check_evidence(TC_PIV_APPLICATION_PIV, TC_FFI_CARD_PIV, 0, 0,
-                                                    responses, &data, 1, requirement, 1, 0, &trust,
-                                                    1000000, &validation, scratch, layout,
-                                                    sizeof layout / sizeof *layout, &evidence),
+    munit_assert_int(TC_FFI_piv_card_check_evidence(
+                         TC_PIV_APPLICATION_PIV, TC_FFI_CARD_PIV, 0, 0, responses, &data, 1,
+                         requirement, 1, 0, &trust, &(size_t){1000000}, &validation, scratch,
+                         layout, sizeof layout / sizeof *layout, &evidence),
                      ==, TC_FFI_OK);
     munit_assert_size(layout[0], ==, !changed);
   }
   evidence.content_trust = &trust;
   munit_assert_int(TC_FFI_piv_card_check_evidence(TC_PIV_APPLICATION_PIV, TC_FFI_CARD_PIV, 0, 0,
                                                   responses, &data, 1, requirement, 1, 0, &trust,
-                                                  1000000, &validation, scratch, layout,
+                                                  &(size_t){1000000}, &validation, scratch, layout,
                                                   sizeof layout / sizeof *layout, &evidence),
                    ==, TC_FFI_ARGUMENT);
   free(validation.data);

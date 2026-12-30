@@ -122,6 +122,6 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_path_check_revocation(NativeBytes* chain, nuint count,
         nuint anchor, NativeTrust* trust, NativeBytes* responses, nuint responseCount, nuint maxResponses,
-        nuint maxCertificates, DeltaPolicy delta, uint skew, uint maxAge, nuint work,
+        nuint maxCertificates, DeltaPolicy delta, uint skew, uint maxAge, nuint* work,
         NativeWorkspace* workspace, nuint* row, nuint capacity);
 }

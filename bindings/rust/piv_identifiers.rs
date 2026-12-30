@@ -124,6 +124,8 @@ impl<'a> Identifiers<'a> {
 }
 
 /// Select the slot. PIV Authentication needs the GUID from the authenticated CHUID.
+///
+/// Convert to `validation::CardKey` to validate the certificate of the slot.
 pub enum Slot<'a> {
     /// Card authentication key in slot 9E.
     CardAuthentication,

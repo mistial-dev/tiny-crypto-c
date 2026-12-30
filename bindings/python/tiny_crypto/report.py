@@ -173,7 +173,8 @@ class _PivInventoryMixin:
         row = (ffi.c_size_t * (3 + width * _Host.PIV_INVENTORY_MAX))()
         with _temporary_output(_unsigned(pool_bytes, maximum)) as output:
             self._call("piv_inventory_read", flags, _unsigned(max_object_bytes, maximum),
-                       _unsigned(work, maximum), _buffer_view(output), row, len(row))
+                       ffi.byref(ffi.c_size_t(_unsigned(work, maximum))), _buffer_view(output),
+                       row, len(row))
             if row[0] > _Host.PIV_INVENTORY_MAX or row[2] > pool_bytes:
                 raise RuntimeError("invalid inventory size")
             pool = memoryview(output).cast("B")[:row[2]].toreadonly()
@@ -219,7 +220,7 @@ class _PivInventoryMixin:
                                                           compatibility)
             operation, extra = "piv_inventory_prove_evidence", (ffi.byref(native),)
         self._call(operation, policy._fields(), _unsigned(int(keys), 0xffffffff),
-                   ffi.byref(source), _unsigned(proof_work, 0xffffffff), piv_legacy, rules, count,
+                   ffi.byref(source), ffi.byref(ffi.c_uint32(_unsigned(proof_work, 0xffffffff))), piv_legacy, rules, count,
                    certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row),
                    *extra)
         return _piv_report(row, count)
@@ -398,9 +399,8 @@ class _ReportMethods(_PathMethods):
         args = _cvc_chain(card, signer, curve, intermediate, expected_uuid)
         inputs, budget, _storage, workspace = self._prepare_validation(
             "piv_cvc_validate", trust, at, revocation, purpose, key_usage, work, compatibility)
-        remaining = ffi.c_size_t(budget)
         row = _CVC_LAYOUT()
-        status = self._ops["piv_cvc_validate"](*args, profile, ffi.byref(inputs), ffi.byref(remaining),
+        status = self._ops["piv_cvc_validate"](*args, profile, ffi.byref(inputs), ffi.byref(budget),
                                                ffi.byref(workspace), row, len(row))
         _check_validation(status)
-        return PivCvcReport(PivCvc._from_layout(card, row), remaining.value)
+        return PivCvcReport(PivCvc._from_layout(card, row), budget.value)

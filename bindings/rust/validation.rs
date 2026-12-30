@@ -11,7 +11,7 @@ use super::{
         borrowed, check, narrow, span, spans, workspace, Error, Layout, ParseLimits, Storage,
         BAD_LAYOUT,
     },
-    piv_objects::{biometric::Format, PivApplication},
+    piv_objects::{biometric::Format, identifiers::Slot, PivApplication},
 };
 
 /// Verify ordered segments under the supplied DER AlgorithmIdentifier and
@@ -189,6 +189,9 @@ pub enum CardProfile {
 
 #[derive(Clone, Copy, Debug)]
 /// Expected key slot and card identity to match against certificate fields.
+///
+/// [Slot] names the same two slots for reading certificate identifiers. This
+/// type adds the TWIC reader rule that validation applies when it compares them.
 pub enum CardKey<'a> {
     /// 9E. The profile selects the accepted card authentication EKU.
     CardAuthentication,
@@ -199,6 +202,19 @@ pub enum CardKey<'a> {
         /// Whether to apply TWIC reader rules for equivalent identifiers.
         twic_reader_policy: bool,
     },
+}
+
+impl<'a> From<Slot<'a>> for CardKey<'a> {
+    /// The TWIC reader rule starts off. Build the variant directly to enable it.
+    fn from(slot: Slot<'a>) -> Self {
+        match slot {
+            Slot::CardAuthentication => Self::CardAuthentication,
+            Slot::PivAuthentication(card_guid) => Self::PivAuthentication {
+                card_guid,
+                twic_reader_policy: false,
+            },
+        }
+    }
 }
 
 /// DER response for the leaf. CRLs still cover issuer revocation.
@@ -467,7 +483,8 @@ pub struct Trust<'a> {
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
     pub key_usage: u16,
-    /// Work budget available to this operation.
+    /// Work budget of the calls that borrow this value. Each call charges what
+    /// it spends, after success and failure, so one value bounds a series.
     pub work: usize,
 }
 
@@ -630,13 +647,13 @@ impl<'a> Trust<'a> {
     }
 
     /// Validate a DER certificate against this policy, evaluation time and trust anchors.
-    pub fn validate_certificate(&self, encoded: &[u8]) -> Result<Report, Error> {
+    pub fn validate_certificate(&mut self, encoded: &[u8]) -> Result<Report, Error> {
         self.validate(encoded, Target::Certificate)
     }
 
     /// Check the DER content signer against the card profile, path, time and revocation policy.
     pub fn validate_content_signer(
-        &self,
+        &mut self,
         signer: &[u8],
         profile: CardProfile,
     ) -> Result<Report, Error> {
@@ -645,7 +662,7 @@ impl<'a> Trust<'a> {
 
     /// Verify the signature and build its path before revocation checks.
     pub fn build_cms_path(
-        &self,
+        &mut self,
         input: CmsPathInput<'_>,
         request: &CmsRequest<'_>,
     ) -> Result<CmsPath, Error> {
@@ -668,7 +685,7 @@ impl<'a> Trust<'a> {
         };
         let mut members: [_; ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize] =
             core::array::from_fn(|_| span(&[]));
-        self.with_native(|trust, scratch| {
+        self.with_native(|trust, scratch, work| {
             // SAFETY: All byte spans and descriptors stay live. Output slots are disjoint.
             unsafe {
                 ffi::TC_FFI_cms_path_build(
@@ -677,7 +694,7 @@ impl<'a> Trust<'a> {
                     span(digest),
                     span(certificates),
                     trust,
-                    self.work,
+                    work,
                     scratch,
                     &mut report,
                     members.as_mut_ptr(),
@@ -699,7 +716,11 @@ impl<'a> Trust<'a> {
     }
 
     /// Verify the selected CMS signer and validate its certificate against this trust policy.
-    pub fn validate_cms(&self, encoded: &[u8], request: &CmsRequest<'_>) -> Result<Report, Error> {
+    pub fn validate_cms(
+        &mut self,
+        encoded: &[u8],
+        request: &CmsRequest<'_>,
+    ) -> Result<Report, Error> {
         request.check()?;
         self.validate(encoded, Target::Cms(request))
     }
@@ -707,7 +728,7 @@ impl<'a> Trust<'a> {
     /// Check the DER 9E certificate, signed CHUID and selected dependent objects.
     /// The anchor identifies the card path. Revocation coverage includes all checked paths.
     pub fn validate_credential(
-        &self,
+        &mut self,
         card: &[u8],
         request: &Credential<'_>,
     ) -> Result<Report, Error> {
@@ -716,7 +737,7 @@ impl<'a> Trust<'a> {
 
     /// Validate a single card certificate at the configured time under the selected profile.
     pub fn validate_card_certificate<'der>(
-        &self,
+        &mut self,
         encoded: &'der [u8],
         profile: CardProfile,
         key: CardKey<'_>,
@@ -772,8 +793,8 @@ impl<'a> Trust<'a> {
 
     // Keep the borrowed descriptors and their backing storage live for one native call.
     pub(crate) fn with_native(
-        &self,
-        invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace) -> i32,
+        &mut self,
+        invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace, &mut usize) -> i32,
     ) -> Result<(), Error> {
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
@@ -808,17 +829,17 @@ impl<'a> Trust<'a> {
             set_max_depth(trust, self.max_depth);
             trust.initial_policies = policies.as_ptr();
             trust.initial_policy_count = policies.len();
-            check(invoke(trust, &scratch))
+            check(invoke(trust, &scratch, &mut self.work))
         })
     }
 
-    fn validate(&self, encoded: &[u8], target: Target<'_>) -> Result<Report, Error> {
+    fn validate(&mut self, encoded: &[u8], target: Target<'_>) -> Result<Report, Error> {
         let mut report = ffi::TC_FFI_validation_report {
             anchor_index: usize::MAX,
             remaining: 0,
             revocation_checked: 0,
         };
-        self.with_native(|trust, scratch| match target {
+        self.with_native(|trust, scratch, work| match target {
             Target::Credential(request) => {
                 let (value, format, kind, current) = match &request.biometric {
                     Some(b) if !b.value.is_empty() => {
@@ -880,7 +901,7 @@ impl<'a> Trust<'a> {
                             request.allow_unchecked_signing_certificate,
                         ),
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -893,7 +914,7 @@ impl<'a> Trust<'a> {
                         span(encoded),
                         profile as u32,
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -908,7 +929,7 @@ impl<'a> Trust<'a> {
                         row.as_mut_ptr(),
                         row.len(),
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -923,7 +944,7 @@ impl<'a> Trust<'a> {
                         span(encoded),
                         &message,
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -932,7 +953,7 @@ impl<'a> Trust<'a> {
             Target::Certificate => {
                 // SAFETY: the same bounds and lifetimes hold for certificate validation.
                 unsafe {
-                    ffi::TC_FFI_x509_validate(span(encoded), trust, self.work, scratch, &mut report)
+                    ffi::TC_FFI_x509_validate(span(encoded), trust, work, scratch, &mut report)
                 }
             }
         })?;
@@ -1017,7 +1038,7 @@ impl Trust<'_> {
     /// A set [Trust::max_depth] or [Trust::initial_policies] gives
     /// `TC_FFI_ARGUMENT`.
     pub fn check_path_revocation(
-        &self,
+        &mut self,
         chain: &[&[u8]],
         anchor_index: usize,
         options: &RevocationOptions<'_>,
@@ -1030,7 +1051,7 @@ impl Trust<'_> {
         let members = spans(chain);
         let responses = spans(options.responses);
         let mut row = [0; 19];
-        self.with_native(|trust, storage| {
+        self.with_native(|trust, storage, work| {
             // SAFETY: Both descriptor lists and their backing slices stay live.
             // Validation scratch and the output row are exclusively borrowed.
             unsafe {
@@ -1046,7 +1067,7 @@ impl Trust<'_> {
                     options.delta as u32,
                     options.skew_seconds,
                     options.max_age_seconds,
-                    self.work,
+                    work,
                     storage,
                     row.as_mut_ptr(),
                     row.len(),

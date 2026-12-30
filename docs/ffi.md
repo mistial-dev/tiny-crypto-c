@@ -1520,7 +1520,7 @@ content signers, the objects read before secure messaging and up to
 Select the application on your transport before reading its catalog. In
 Python, use `with link.inventory() as inventory`. In .NET, use
 `using var inventory = link.ReadInventory();`. In Rust, call
-`link.inventory(Plan::default())` and keep the returned capture alive
+`link.inventory(&mut Plan::default())` and keep the returned capture alive
 while you borrow entries. The default plan skips the pairing code.
 
 Look up container `0x3000` to inspect the CHUID. Check the entry state
@@ -1599,6 +1599,14 @@ Trust decisions retain their native validation status.
 - Rust uses [validation.rs](../bindings/rust/validation.rs) alongside `ffi`,
   `cms` and `parse`. Set `Trust::new` with anchor slices and a `UtcTime`, then
   pass the encoded bytes to `validate_certificate` or `validate_cms`.
+
+The validation, card check and inventory calls take `size_t* work`, and the
+two proof calls also take `uint32_t* proof_work`. Each counter holds the
+remaining budget after success and after failure. A call that returns before
+any work, such as on an invalid argument, leaves it unchanged. In Rust,
+`Trust`, `Policy`, `OcspPolicy`, `Plan` and `ProofPlan` hold these budgets.
+Their calls take `&mut` and charge them, so one value bounds a series of calls.
+Python and .NET calls start with the `work` argument of each call.
 
 The default requires complete revocation evidence. Missing coverage returns
 `TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`, and one

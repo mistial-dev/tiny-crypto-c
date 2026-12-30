@@ -90,6 +90,16 @@ static inline int ffi_workspace_valid(const TC_FFI_workspace* workspace, size_t 
                                      sizeof *workspace);
 }
 
+/* Writable spans of one validation call: the validation workspace, up to two
+ * outputs and the caller's work and proof work counters. Unused slots stay
+ * empty. */
+enum { FFI_WRITE_WORK = 3, FFI_WRITE_PROOF_WORK = 4, FFI_VALIDATION_WRITES = 5 };
+
+static inline TC_bytes ffi_counter(const size_t* work)
+{
+  return (TC_bytes){(const uint8_t*)work, sizeof *work};
+}
+
 static inline int ffi_workspace_disjoint(const TC_FFI_workspace* workspace, const void* data,
                                          size_t size)
 {

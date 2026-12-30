@@ -3744,13 +3744,18 @@ fn check_validation(mode: &str) {
         .check_path_revocation(&[&issuer, &revoked], 0, &policy)
         .unwrap();
     assert_eq!(rejected.revoked.unwrap().certificate_index, 1);
+    let before = trust.work;
     let report = trust.validate_certificate(&good).unwrap();
     assert_eq!(report.anchor_index, Some(0));
-    assert!(report.revocation_checked && report.remaining < trust.work);
+    assert!(report.revocation_checked && report.remaining < before);
+    assert_eq!(trust.work, report.remaining);
+    // A rejected certificate is charged to the same budget.
+    let before = trust.work;
     assert_eq!(
         trust.validate_certificate(&revoked),
         Err(parse::Error(TC_FFI_REVOKED))
     );
+    assert!(trust.work < before);
     trust.work = 0;
     assert_eq!(
         trust.validate_certificate(&good),
@@ -3933,7 +3938,7 @@ fn check_cms_signer_rules(base: &Path) {
     assert!(verify(None, true).is_ok());
 }
 
-fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
+fn check_piv_inventory(base: &Path, trust: &mut validation::Trust<'_>) {
     use piv_link::{Link, Options};
     use piv_objects::{
         inventory::{ObjectState, Plan, ProofKeys, ProofPlan},
@@ -3984,7 +3989,7 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
         let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
         link.select(PivApplication::Twic, false, &mut scratch)
             .unwrap();
-        let inventory = link.inventory(Plan::default()).unwrap();
+        let inventory = link.inventory(&mut Plan::default()).unwrap();
         assert_eq!(inventory.entries().len(), 12);
         let item = inventory.find(0x3000).unwrap().unwrap();
         assert_eq!(item.state, ObjectState::Present);
@@ -3994,10 +3999,11 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
         let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
         link.select(PivApplication::Twic, false, &mut scratch)
             .unwrap();
+        let at = trust.at;
         let plan = |requirements, unchecked| ProofPlan {
             keys: ProofKeys::CARD_AUTHENTICATION,
             policy: KeyPolicy {
-                at: trust.at,
+                at,
                 profile: validation::CardProfile::TwicNexgen,
                 rsa_padding: RsaPadding::Pkcs1V15,
                 allow_rsa1024: false,
@@ -4027,7 +4033,7 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
             },
         ];
         let report = link
-            .prove_keys(plan(&key_proof_and_chuid[..1], false), trust, &mut entropy)
+            .prove_keys(&mut plan(&key_proof_and_chuid[..1], false), trust, &mut entropy)
             .unwrap();
         assert!(report.accepted);
         assert_eq!(
@@ -4040,12 +4046,47 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
             link.select(PivApplication::Twic, false, &mut scratch)
                 .unwrap();
             let report = link
-                .prove_keys(plan(&key_proof_and_chuid, unchecked), trust, &mut entropy)
+                .prove_keys(&mut plan(&key_proof_and_chuid, unchecked), trust, &mut entropy)
                 .unwrap();
             assert_eq!(report.accepted, unchecked);
         }
     }
     assert!(pairs.next().is_none());
+}
+
+fn check_profile_conversions() {
+    use piv_objects::{identifiers::Slot, ObjectProfile, OidProfile, PivApplication};
+    use piv_proof::{ProofKey, RsaPadding};
+    use validation::{CardKey, CardProfile};
+    for (card, oids) in [
+        (CardProfile::Piv, OidProfile::Piv),
+        (CardProfile::TwicLegacy, OidProfile::TwicCompatible),
+        (CardProfile::TwicNexgen, OidProfile::TwicCompatible),
+        (CardProfile::PivI, OidProfile::PivI),
+        (CardProfile::Civ, OidProfile::Civ),
+    ] {
+        assert_eq!(OidProfile::from(card), oids);
+    }
+    assert_eq!(PivApplication::from(ObjectProfile::Piv), PivApplication::Piv);
+    assert_eq!(PivApplication::from(ObjectProfile::Twic), PivApplication::Twic);
+    let guid = [7; 16];
+    let key = CardKey::from(Slot::PivAuthentication(&guid));
+    assert!(matches!(
+        key,
+        CardKey::PivAuthentication {
+            twic_reader_policy: false,
+            ..
+        }
+    ));
+    assert!(matches!(ProofKey::from(key), ProofKey::PivAuthentication));
+    assert!(matches!(
+        ProofKey::from(CardKey::from(Slot::CardAuthentication)),
+        ProofKey::CardAuthentication
+    ));
+    assert!(matches!(
+        RsaPadding::from(asymmetric::RsaScheme::Pkcs1v15),
+        RsaPadding::Pkcs1V15
+    ));
 }
 
 fn check_nexgen_validation(base: &Path, full: bool) {
@@ -4142,6 +4183,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
     );
     let profile = CardProfile::TwicNexgen;
     let key = CardKey::CardAuthentication;
+    check_profile_conversions();
     for other in [CardProfile::PivI, CardProfile::Civ] {
         assert!(trust
             .validate_card_certificate(&card, other, key, None)
@@ -4287,13 +4329,13 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             container: 0,
         }];
         let report = inventory
-            .check(&trust, &required, false, false, false)
+            .check(&mut trust, &required, false, false, false)
             .unwrap();
         assert!(report.accepted);
         assert_eq!(report.first_matches[0].unwrap().container, 0x3000);
         assert!(
             !inventory
-                .check(&trust, &[], false, false, false)
+                .check(&mut trust, &[], false, false, false)
                 .unwrap()
                 .accepted
         );
@@ -4312,7 +4354,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         };
         for unchecked in [false, true] {
             let report = inventory
-                .check(&trust, &required, false, false, unchecked)
+                .check(&mut trust, &required, false, false, unchecked)
                 .unwrap();
             assert_eq!(report.accepted, unchecked);
         }
@@ -4356,7 +4398,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         request.security = Some((&security_bytes, SecurityCheck::Digest(0x6010, b"changed")));
         assert!(trust.validate_credential(&card, &request).is_err());
     }
-    check_piv_inventory(base, &trust);
+    check_piv_inventory(base, &mut trust);
     let signed = chuid.signature.unwrap();
     let mut cms_limits = parse::ParseLimits {
         max_input: 65536,

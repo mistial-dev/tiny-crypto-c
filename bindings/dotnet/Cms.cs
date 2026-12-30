@@ -518,7 +518,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_path_build(NativeBytes encoded, CmsRequest* request,
-        NativeBytes digest, NativeBytes certificates, NativeTrust* trust, nuint work,
+        NativeBytes digest, NativeBytes certificates, NativeTrust* trust, nuint* work,
         NativeWorkspace* workspace, NativeValidationReport* report, NativeBytes* path, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]

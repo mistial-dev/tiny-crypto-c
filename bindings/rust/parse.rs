@@ -9,7 +9,7 @@ use super::ffi;
 /// Inclusive input and value bytes, element count, nesting depth and work.
 /// Operations taking `&mut ParseLimits` charge the work they use to `work`, so
 /// one value bounds a series of calls. Operations taking a value charge no work.
-/// A policy structure holding limits gives each call its full `work`.
+/// The calls that borrow a policy structure holding limits charge it too.
 #[derive(Debug, Clone, Copy)]
 pub struct ParseLimits {
     /// Maximum input size in bytes.

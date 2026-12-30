@@ -41,6 +41,9 @@ pub enum PivApplication {
 }
 
 /// Select the accepted OID namespace before classifying an identifier.
+///
+/// [CardProfile] names the credential. Both TWIC profiles read the same
+/// namespace, so several card profiles map to one value here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum OidProfile {
@@ -88,6 +91,17 @@ layout_enum!(
         SoftwarePolicy = PIV_OID_POLICY_SOFTWARE,
     }
 );
+
+impl From<CardProfile> for OidProfile {
+    fn from(profile: CardProfile) -> Self {
+        match profile {
+            CardProfile::Piv => Self::Piv,
+            CardProfile::TwicLegacy | CardProfile::TwicNexgen => Self::TwicCompatible,
+            CardProfile::PivI => Self::PivI,
+            CardProfile::Civ => Self::Civ,
+        }
+    }
+}
 
 impl OidProfile {
     /// Pass only the OID contents. Malformed or unrecognized input yields
@@ -336,6 +350,9 @@ fn optional_byte(value: usize) -> Result<Option<u8>, Error> {
 }
 
 /// Application-specific parsing rules for Discovery and Printed Information.
+///
+/// [PivApplication] records the selected application and can be `None`. This
+/// type selects parsing rules, so it always names one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum ObjectProfile {
@@ -343,6 +360,15 @@ pub enum ObjectProfile {
     Piv = constants::PIV_DISCOVERY_PIV as u32,
     /// Transportation Worker Identification Credential profile.
     Twic = constants::PIV_DISCOVERY_TWIC as u32,
+}
+
+impl From<ObjectProfile> for PivApplication {
+    fn from(profile: ObjectProfile) -> Self {
+        match profile {
+            ObjectProfile::Piv => Self::Piv,
+            ObjectProfile::Twic => Self::Twic,
+        }
+    }
 }
 
 /// Reference selected by the native Discovery Object policy reader.

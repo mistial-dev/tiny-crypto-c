@@ -40,23 +40,25 @@ typedef struct {
 
 static int32_t inventory_inputs(uint32_t application, uint32_t profile, const uint16_t* responses,
                                 const TC_FFI_bytes* data, size_t count, TC_FFI_workspace scratch,
-                                TC_bytes writes[3], size_t* layout, size_t capacity)
+                                TC_bytes writes[FFI_VALIDATION_WRITES], size_t* layout,
+                                size_t capacity)
 {
   if (count > TC_FFI_PIV_INVENTORY_MAX || scratch.capacity < sizeof(inventory_storage))
     return TC_FFI_LIMIT;
-  if (!count || !layout || profile > TC_FFI_CARD_CIV || application < TC_PIV_APPLICATION_PIV ||
-      application > TC_PIV_APPLICATION_TWIC || capacity > SIZE_MAX / sizeof *layout ||
+  if (!count || !layout || !writes[FFI_WRITE_WORK].data || profile > TC_FFI_CARD_CIV ||
+      application < TC_PIV_APPLICATION_PIV || application > TC_PIV_APPLICATION_TWIC ||
+      capacity > SIZE_MAX / sizeof *layout ||
       !ffi_workspace_valid(&scratch, TC_FFI_piv_inventory_alignment()))
     return TC_FFI_ARGUMENT;
   writes[1] = (TC_bytes){scratch.data, scratch.capacity};
   writes[2] = (TC_bytes){(const uint8_t*)layout, capacity * sizeof *layout};
   const TC_bytes reads[] = {{(const uint8_t*)responses, count * 2 * sizeof *responses},
                             {(const uint8_t*)data, count * sizeof *data}};
-  if (!tc_internal_writes_disjoint(writes, 3, reads, 2))
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, reads, 2))
     return TC_FFI_ARGUMENT;
   for (size_t i = 0; i < count; ++i) {
     const TC_bytes bytes = ffi_bytes(data[i]);
-    if (!tc_internal_writes_disjoint(writes, 3, &bytes, 1))
+    if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, &bytes, 1))
       return TC_FFI_ARGUMENT;
   }
   return TC_FFI_OK;
@@ -143,7 +145,8 @@ typedef struct {
 } check_evidence;
 
 /* Evidence descriptors and bytes stay outside every writable region. */
-static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence, const TC_bytes writes[3],
+static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence,
+                               const TC_bytes writes[FFI_VALIDATION_WRITES],
                                const TC_FFI_workspace* job)
 {
   if (!evidence)
@@ -154,11 +157,12 @@ static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence, const T
   if (!evidence->content_trust != !content ||
       (evidence->plain_count && (!evidence->plain_responses || !evidence->plain_data)))
     return TC_FFI_ARGUMENT;
-  TC_bytes all[5] = {writes[0], writes[1], writes[2], {0}, {0}};
+  TC_bytes all[FFI_VALIDATION_WRITES + 2] = {{0}};
+  memcpy(all, writes, FFI_VALIDATION_WRITES * sizeof *writes);
   if (content)
-    all[3] = (TC_bytes){content->data, content->capacity};
+    all[FFI_VALIDATION_WRITES] = (TC_bytes){content->data, content->capacity};
   if (job)
-    all[4] = (TC_bytes){job->data, job->capacity};
+    all[FFI_VALIDATION_WRITES + 1] = (TC_bytes){job->data, job->capacity};
   const TC_bytes reads[] = {
       {(const uint8_t*)evidence, sizeof *evidence},
       {(const uint8_t*)content, content ? sizeof *content : 0},
@@ -167,16 +171,17 @@ static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence, const T
       {(const uint8_t*)evidence->plain_data, evidence->plain_count * sizeof *evidence->plain_data},
       {(const uint8_t*)evidence->ocsp_responses,
        evidence->ocsp_responses ? TC_FFI_PIV_CARD_SLOTS * sizeof *evidence->ocsp_responses : 0}};
-  if (!tc_internal_writes_disjoint(all, 5, reads, sizeof reads / sizeof reads[0]))
+  if (!tc_internal_writes_disjoint(all, sizeof all / sizeof *all, reads,
+                                   sizeof reads / sizeof reads[0]))
     return TC_FFI_ARGUMENT;
   for (size_t i = 0; i < evidence->plain_count; ++i) {
     const TC_bytes bytes = ffi_bytes(evidence->plain_data[i]);
-    if (!tc_internal_writes_disjoint(all, 5, &bytes, 1))
+    if (!tc_internal_writes_disjoint(all, sizeof all / sizeof *all, &bytes, 1))
       return TC_FFI_ARGUMENT;
   }
   for (size_t i = 0; evidence->ocsp_responses && i < TC_FFI_PIV_CARD_SLOTS; ++i) {
     const TC_bytes bytes = ffi_bytes(evidence->ocsp_responses[i]);
-    if (!tc_internal_writes_disjoint(all, 5, &bytes, 1))
+    if (!tc_internal_writes_disjoint(all, sizeof all / sizeof *all, &bytes, 1))
       return TC_FFI_ARGUMENT;
   }
   return TC_FFI_OK;
@@ -185,12 +190,14 @@ static int32_t evidence_inputs(const TC_FFI_piv_card_evidence* evidence, const T
 /* Build the card and content contexts and the OCSP descriptor. */
 static int32_t evidence_contexts(check_evidence* out, const TC_FFI_piv_card_evidence* evidence,
                                  TC_FFI_bytes input, const TC_FFI_trust* trust,
-                                 const TC_FFI_workspace* validation, const TC_bytes writes[3],
+                                 const TC_FFI_workspace* validation,
+                                 const TC_bytes writes[FFI_VALIDATION_WRITES],
                                  const TC_FFI_workspace* job, uint32_t signing_certificate,
                                  size_t* work)
 {
   const TC_FFI_workspace* content = evidence ? evidence->content_validation : NULL;
-  TC_bytes card_writes[3] = {writes[0], writes[1], writes[2]};
+  TC_bytes card_writes[FFI_VALIDATION_WRITES];
+  memcpy(card_writes, writes, sizeof card_writes);
   const TC_FFI_workspace* const card_others[2] = {job, content};
   int32_t status = ffi_piv_report_context(input, trust, validation, card_writes, card_others,
                                           signing_certificate, work, &out->card);
@@ -198,7 +205,9 @@ static int32_t evidence_contexts(check_evidence* out, const TC_FFI_piv_card_evid
     return status;
   out->content = out->card;
   if (content) {
-    TC_bytes content_writes[3] = {{0}, writes[1], writes[2]};
+    TC_bytes content_writes[FFI_VALIDATION_WRITES];
+    memcpy(content_writes, writes, sizeof content_writes);
+    content_writes[0] = (TC_bytes){0};
     const TC_FFI_workspace* const others[2] = {job, validation};
     status = ffi_piv_report_context(input, evidence->content_trust, content, content_writes, others,
                                     signing_certificate, work, &out->content);
@@ -305,7 +314,7 @@ static TC_result write_report(inventory_storage* storage, size_t remaining, cons
 int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity,
     const TC_FFI_piv_card_evidence* evidence)
 {
@@ -315,13 +324,14 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
     return TC_FFI_ARGUMENT;
   if (required > TC_FFI_PIV_REQUIREMENTS_MAX)
     return TC_FFI_LIMIT;
-  TC_bytes writes[3] = {{validation->data, validation->capacity}};
+  TC_bytes writes[FFI_VALIDATION_WRITES] = {
+      {validation->data, validation->capacity}, {0}, {0}, ffi_counter(work), {0}};
   int32_t status = inventory_inputs(application, profile, responses, data, count, scratch, writes,
                                     layout, capacity);
   if (status != TC_FFI_OK)
     return status;
   const TC_bytes rules = {(const uint8_t*)requirements, required * 3 * sizeof *requirements};
-  if (!tc_internal_writes_disjoint(writes, 3, &rules, 1))
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, &rules, 1))
     return TC_FFI_ARGUMENT;
   if (!requirements_valid(requirements, required))
     return TC_FFI_ARGUMENT;
@@ -331,7 +341,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
   check_evidence checked = {0};
   const TC_FFI_bytes descriptors = {(const uint8_t*)data, count * sizeof *data};
   status = evidence_contexts(&checked, evidence, descriptors, trust, validation, writes, NULL,
-                             signing_certificate, &work);
+                             signing_certificate, work);
   if (status != TC_FFI_OK) {
     if (checked.card)
       evidence_clear(evidence, validation);
@@ -348,9 +358,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
   if (result == TC_RESULT_OK) {
     inventory.link.interface = contactless ? TC_PIV_CONTACTLESS : TC_PIV_CONTACT;
     result = check_inventory(storage, &inventory, NULL, (TC_bytes){0}, selected, piv_legacy,
-                             &checked, &work);
+                             &checked, work);
     if (result == TC_PIV_OK)
-      result = write_report(storage, work, requirements, required, layout, capacity);
+      result = write_report(storage, *work, requirements, required, layout, capacity);
   }
   evidence_clear(evidence, validation);
   TC_PIV_inventory_clear(&inventory);
@@ -381,7 +391,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check_evidence(
 int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity)
 {
   return TC_FFI_piv_card_check_evidence(application, profile, contactless, piv_legacy, responses,
@@ -399,22 +409,12 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
 #if TC_PIV_NEEDS_CARD_CRL_TARGETS
   if (include_retired > 1)
     return TC_FFI_ARGUMENT;
-  TC_bytes writes[3] = {{output.data, output.capacity}};
+  TC_bytes writes[FFI_VALIDATION_WRITES] = {
+      {output.data, output.capacity}, {0}, {0}, ffi_counter(work), {0}};
   const int32_t status = inventory_inputs(application, profile, responses, data, count, scratch,
                                           writes, layout, capacity);
   if (status != TC_FFI_OK)
     return status;
-  const TC_bytes counter = {(const uint8_t*)work, sizeof *work};
-  const TC_bytes arrays[] = {{(const uint8_t*)responses, count * 2 * sizeof *responses},
-                             {(const uint8_t*)data, count * sizeof *data}};
-  if (!work || !tc_internal_writes_disjoint(&counter, 1, writes, 3) ||
-      !tc_internal_writes_disjoint(&counter, 1, arrays, 2))
-    return TC_FFI_ARGUMENT;
-  for (size_t i = 0; i < count; ++i) {
-    const TC_bytes bytes = ffi_bytes(data[i]);
-    if (!tc_internal_writes_disjoint(&counter, 1, &bytes, 1))
-      return TC_FFI_ARGUMENT;
-  }
   inventory_storage* storage = scratch.data;
   TC_PIV_inventory inventory = {0};
   TC_result result = inventory_read(&inventory, storage->objects, application,
@@ -478,18 +478,20 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_crl_targets(uint32_t application, uint32_t p
 }
 
 int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint32_t flags,
-                                              size_t max_object_bytes, size_t work,
+                                              size_t max_object_bytes, size_t* work,
                                               TC_FFI_workspace pool, size_t* layout,
                                               size_t capacity)
 {
 #if TC_PIV_NEEDS_INVENTORY && TC_ENABLE_PIV_COMMAND && TC_PIV_COMMAND_NEEDS_LINK
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !layout || !pool.capacity || capacity > SIZE_MAX / sizeof *layout ||
+  if (!link || !work || !layout || !pool.capacity || capacity > SIZE_MAX / sizeof *layout ||
       (flags & ~(uint32_t)TC_PIV_INVENTORY_PAIRING_CODE))
     return TC_FFI_ARGUMENT;
   const TC_bytes writes[] = {{pool.data, pool.capacity},
-                             {(const uint8_t*)layout, capacity * sizeof *layout}};
-  if (!tc_internal_writes_disjoint(writes, 2, NULL, 0) ||
+                             {(const uint8_t*)layout, capacity * sizeof *layout},
+                             ffi_counter(work)};
+  if (!tc_internal_writes_disjoint(writes, 3, NULL, 0) ||
+      !ffi_workspace_disjoint(job, work, sizeof *work) ||
       !ffi_workspace_disjoint(job, pool.data, pool.capacity) ||
       !ffi_workspace_disjoint(job, layout, capacity * sizeof *layout))
     return TC_FFI_ARGUMENT;
@@ -498,10 +500,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
   TC_PIV_object objects[TC_FFI_PIV_INVENTORY_MAX];
   TC_PIV_inventory inventory = {.objects = objects, .capacity = TC_FFI_PIV_INVENTORY_MAX};
   const TC_PIV_inventory_plan plan = {(unsigned)flags, max_object_bytes};
-  const TC_result result = TC_PIV_inventory_read(link, &plan, ffi_buffer(pool), &work, &inventory);
+  const TC_result result = TC_PIV_inventory_read(link, &plan, ffi_buffer(pool), work, &inventory);
   if (result == TC_PIV_OK) {
     layout[0] = inventory.count;
-    layout[1] = work;
+    layout[1] = *work;
     layout[2] = inventory.pool_used;
     for (size_t i = 0; i < inventory.count; ++i) {
       const TC_PIV_object* object = &objects[i];
@@ -537,9 +539,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
 
 int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
-    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const TC_FFI_entropy* entropy, uint32_t* proof_work, uint32_t piv_legacy,
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* validation,
     TC_FFI_workspace scratch, size_t* layout, size_t capacity,
     const TC_FFI_piv_card_evidence* evidence)
 {
@@ -548,25 +550,29 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
                          TC_PIV_CARD_PROVE_PIV_AUTHENTICATION |
                          TC_PIV_CARD_PROVE_CARD_AUTHENTICATION;
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !policy || !trust || !validation || !entropy || !entropy->fill || !layout ||
-      capacity > SIZE_MAX / sizeof *layout || piv_legacy > 1 || !keys || (keys & ~known) ||
-      signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
+  if (!link || !policy || !trust || !work || !proof_work || !validation || !entropy ||
+      !entropy->fill || !layout || capacity > SIZE_MAX / sizeof *layout || piv_legacy > 1 ||
+      !keys || (keys & ~known) || signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
       !ffi_workspace_valid(&scratch, TC_FFI_piv_inventory_alignment()))
     return TC_FFI_ARGUMENT;
   if (required > TC_FFI_PIV_REQUIREMENTS_MAX || scratch.capacity <= sizeof(inventory_storage) ||
       capacity < 3 + required + TC_FFI_PIV_REQUIREMENTS_MAX * TC_FFI_PIV_CHECK_FIELDS)
     return TC_FFI_LIMIT;
-  TC_bytes writes[3] = {{validation->data, validation->capacity},
-                        {scratch.data, scratch.capacity},
-                        {(const uint8_t*)layout, capacity * sizeof *layout}};
+  TC_bytes writes[FFI_VALIDATION_WRITES] = {{validation->data, validation->capacity},
+                                            {scratch.data, scratch.capacity},
+                                            {(const uint8_t*)layout, capacity * sizeof *layout},
+                                            ffi_counter(work),
+                                            {(const uint8_t*)proof_work, sizeof *proof_work}};
   const TC_bytes reads[] = {{(const uint8_t*)policy, 9 * sizeof *policy},
                             {(const uint8_t*)entropy, sizeof *entropy},
                             {(const uint8_t*)requirements, required * 3 * sizeof *requirements}};
-  if (!tc_internal_writes_disjoint(writes, 3, reads, 3))
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, reads, 3))
     return TC_FFI_ARGUMENT;
+  for (size_t i = 0; i < FFI_VALIDATION_WRITES; ++i)
+    if (!ffi_workspace_disjoint(job, writes[i].data, writes[i].length))
+      return TC_FFI_ARGUMENT;
   for (size_t i = 0; i < 3; ++i)
-    if (!ffi_workspace_disjoint(job, writes[i].data, writes[i].length) ||
-        !ffi_workspace_disjoint(job, reads[i].data, reads[i].length))
+    if (!ffi_workspace_disjoint(job, reads[i].data, reads[i].length))
       return TC_FFI_ARGUMENT;
   if (!requirements_valid(requirements, required))
     return TC_FFI_ARGUMENT;
@@ -583,7 +589,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
   check_evidence checked = {0};
   const TC_FFI_bytes fields = {reads[0].data, reads[0].length};
   status = evidence_contexts(&checked, evidence, fields, trust, validation, writes, job,
-                             signing_certificate, &work);
+                             signing_certificate, work);
   if (status != TC_FFI_OK) {
     if (checked.card)
       evidence_clear(evidence, validation);
@@ -592,7 +598,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
   inventory_storage* storage = scratch.data;
   const TC_buffer pool = {(uint8_t*)(storage + 1), scratch.capacity - sizeof *storage};
   TC_PIV_inventory inventory = {.objects = storage->objects, .capacity = TC_FFI_PIV_INVENTORY_MAX};
-  TC_result result = TC_PIV_inventory_read(link, NULL, pool, &work, &inventory);
+  TC_result result = TC_PIV_inventory_read(link, NULL, pool, work, &inventory);
   if (result == TC_PIV_OK)
     result = plain_copies_read(&checked.plain, storage, evidence, inventory.link.application,
                                selected.profile);
@@ -603,18 +609,19 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
     card_cvc = ffi_piv_link_peer(job)->certificate;
 #endif
     result = check_inventory(storage, &inventory, link, card_cvc, selected.profile, piv_legacy,
-                             &checked, &work);
+                             &checked, work);
   }
   ffi_random source = {*entropy, 0};
   if (result == TC_PIV_OK) {
     const TC_PIV_card_proof_request request = {
         (unsigned)keys, selected, {ffi_entropy_fill, &source}, &checked.card->options->signatures};
-    TC_work_budget budget = {proof_work};
+    TC_work_budget budget = {*proof_work};
     TC_PIV_key_proof_workspace proof;
     TC_PIV_card_report* report = &storage->operation.check.report;
     result = TC_PIV_card_prove_keys(link, &request, &proof, &budget, report);
+    *proof_work = budget.remaining;
     if (result == TC_PIV_OK)
-      result = write_report(storage, work, requirements, required, layout, capacity);
+      result = write_report(storage, *work, requirements, required, layout, capacity);
     if (result == TC_PIV_OK) {
       const TC_PIV_check_requirement all_keys = {TC_PIV_CHECK_KEY_PROOF, 0, 0};
       layout[0] &= (size_t)TC_PIV_card_report_accepts(report, &all_keys, 1);
@@ -647,9 +654,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
 
 int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
-    const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
+    const TC_FFI_entropy* entropy, uint32_t* proof_work, uint32_t piv_legacy,
     const uint16_t* requirements, size_t required, uint32_t signing_certificate,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* validation,
     TC_FFI_workspace scratch, size_t* layout, size_t capacity)
 {
   return TC_FFI_piv_inventory_prove_evidence(job, policy, keys, entropy, proof_work, piv_legacy,
