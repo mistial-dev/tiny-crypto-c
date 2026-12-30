@@ -15,13 +15,23 @@ typedef struct {
   size_t index, remaining, bytes_left;
 } tc_pki_store_candidates;
 
+/* 1 for a parse status that condemns one candidate. Exhaustion and argument
+ * errors end the search. */
+static inline int tc_pki_candidate_unreadable(TC_TLV_result result)
+{
+  return result == TC_TLV_INVALID || result == TC_TLV_UNSUPPORTED || result == TC_TLV_MORE;
+}
+
 /* The source guards returned bytes against the operation's writable storage.
  * Keep its snapshot stable. Advance the cursor only after a successful parse.
+ * With unreadable set, a candidate that cannot be parsed is passed over too:
+ * the call returns OK with its status in *unreadable and out unspecified.
  * Callback state, parser scratch and work remain provisional on failure. */
 static inline TC_TLV_result tc_pki_store_candidate_next(void* context,
                                                         const tc_pki_tree_workspace* tree,
                                                         const TC_X509_workspace* parser,
-                                                        TC_X509_certificate* out)
+                                                        TC_X509_certificate* out,
+                                                        TC_TLV_result* unreadable)
 {
   tc_pki_store_candidates* reader = context;
   if (!reader || !reader->source || !tree || !tree->work || !parser || !out ||
@@ -40,8 +50,11 @@ static inline TC_TLV_result tc_pki_store_candidate_next(void* context,
       tc_pki_work_charge(tree->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   result = tc_x509_read(encoded, &reader->limits, parser, out);
-  if (result != TC_TLV_OK)
-    return result;
+  if (result != TC_TLV_OK) {
+    if (!unreadable || !tc_pki_candidate_unreadable(result))
+      return result;
+    *unreadable = result;
+  }
   ++reader->index;
   --reader->remaining;
   reader->bytes_left -= encoded.length;
@@ -57,7 +70,7 @@ typedef TC_TLV_result (*tc_pki_candidate_attempt)(const void* context,
                                                   TC_X509_search_report* out);
 typedef TC_TLV_result (*tc_pki_candidate_next)(void* context, const tc_pki_tree_workspace* tree,
                                                const TC_X509_workspace* parser,
-                                               TC_X509_certificate* out);
+                                               TC_X509_certificate* out, TC_TLV_result* unreadable);
 
 /* Per-candidate checks of one search. filter decides whether a candidate is
  * worth a path attempt, and attempt builds and validates that path. Each
@@ -69,9 +82,11 @@ typedef struct {
   const void* attempt_context;
 } tc_pki_candidate_checks;
 
-/* next supplies one parsed, borrowed certificate. Charge one unit per candidate
- * in addition to callback work. Failed paths may be retried. Source errors stop
- * the search. Caller keeps input, cursor, scratch and output storage disjoint. */
+/* next supplies one parsed, borrowed certificate, or reports an unreadable one.
+ * Charge one unit per candidate in addition to callback work. Failed paths may
+ * be retried. An unreadable candidate is skipped, and UNSUPPORTED from it
+ * remains the result when no other candidate succeeds. Source errors stop the
+ * search. Caller keeps input, cursor, scratch and output storage disjoint. */
 static inline TC_TLV_result tc_pki_certificate_search(
     void* cursor, tc_pki_candidate_next next, const tc_pki_candidate_checks* checks,
     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
@@ -87,7 +102,8 @@ static inline TC_TLV_result tc_pki_certificate_search(
     TC_X509_certificate candidate;
     TC_X509_search_report found;
     size_t before = *tree->work;
-    TC_TLV_result result = next(cursor, tree, &parser, &candidate);
+    TC_TLV_result unreadable = TC_TLV_OK;
+    TC_TLV_result result = next(cursor, tree, &parser, &candidate, &unreadable);
     if (*tree->work > before) {
       *tree->work = 0;
       result = TC_TLV_ARGUMENT;
@@ -101,6 +117,10 @@ static inline TC_TLV_result tc_pki_certificate_search(
     }
     if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
       return TC_TLV_LIMIT;
+    if (unreadable != TC_TLV_OK) {
+      tc_x509_path_remember(tc_x509_path_status(unreadable), &failure);
+      continue;
+    }
     int matched = 0;
     before = *tree->work;
     result = checks->filter(checks->filter_context, &candidate, limits, tree, &matched);

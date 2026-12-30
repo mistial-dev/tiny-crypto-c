@@ -231,10 +231,13 @@ TC_TLV_result tc_cms_path_source_init(const tc_cms_candidates* candidates,
   return TC_TLV_OK;
 }
 
-TC_TLV_result tc_cms_x509_candidate_next(tc_cms_candidates* reader, tc_pki_candidate_filter filter,
-                                         const void* context, const tc_pki_tree_workspace* tree,
-                                         const TC_X509_workspace* parser,
-                                         TC_X509_certificate* scratch, TC_bytes* out)
+/* tc_cms_x509_candidate_next that can also pass over an unparseable record,
+ * reporting it in *unreadable when that is set. */
+static TC_TLV_result cms_x509_candidate(tc_cms_candidates* reader, tc_pki_candidate_filter filter,
+                                        const void* context, const tc_pki_tree_workspace* tree,
+                                        const TC_X509_workspace* parser,
+                                        TC_X509_certificate* scratch, TC_bytes* out,
+                                        TC_TLV_result* unreadable)
 {
   tc_cms_candidates next;
   tc_cms_certificate_choice choice;
@@ -256,8 +259,14 @@ TC_TLV_result tc_cms_x509_candidate_next(tc_cms_candidates* reader, tc_pki_candi
     if (tc_pki_work_charge(tree->work, choice.encoded.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     result = tc_x509_read(choice.encoded, &next.collection.embedded.limits, parser, scratch);
-    if (result != TC_TLV_OK)
-      return result;
+    if (result != TC_TLV_OK) {
+      if (!unreadable || !tc_pki_candidate_unreadable(result))
+        return result;
+      *unreadable = result;
+      *reader = next;
+      *out = choice.encoded;
+      return TC_TLV_OK;
+    }
     if (filter) {
       const size_t before = *tree->work;
       result = filter(context, scratch, &next.collection.embedded.limits, tree, &matched);
@@ -281,11 +290,20 @@ TC_TLV_result tc_cms_x509_candidate_next(tc_cms_candidates* reader, tc_pki_candi
   }
 }
 
+TC_TLV_result tc_cms_x509_candidate_next(tc_cms_candidates* reader, tc_pki_candidate_filter filter,
+                                         const void* context, const tc_pki_tree_workspace* tree,
+                                         const TC_X509_workspace* parser,
+                                         TC_X509_certificate* scratch, TC_bytes* out)
+{
+  return cms_x509_candidate(reader, filter, context, tree, parser, scratch, out, NULL);
+}
+
 static TC_TLV_result cms_next_candidate(void* context, const tc_pki_tree_workspace* tree,
-                                        const TC_X509_workspace* parser, TC_X509_certificate* out)
+                                        const TC_X509_workspace* parser, TC_X509_certificate* out,
+                                        TC_TLV_result* unreadable)
 {
   TC_bytes encoded;
-  return tc_cms_x509_candidate_next(context, NULL, NULL, tree, parser, out, &encoded);
+  return cms_x509_candidate(context, NULL, NULL, tree, parser, out, &encoded, unreadable);
 }
 
 tc_pki_store_candidates tc_cms_store_cursor(const tc_cms_candidates* source)
