@@ -286,6 +286,8 @@ TC_TEST(civ_initial_policies)
   munit_assert_true(tc_test_all_value(&civ.report, sizeof civ.report, 0xa5));
 
   /* The call charges the caller's counter on success and on failure. */
+  policies[0] = (TC_FFI_bytes){other_oid, sizeof other_oid};
+  civ.trust.initial_policies = policies;
   size_t work = FIXTURE_WORK;
   munit_assert_int(TC_FFI_x509_validate(civ.signer, &civ.trust, &work, &civ.workspace, &civ.report),
                    ==, TC_FFI_OK);
