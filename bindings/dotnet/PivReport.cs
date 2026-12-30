@@ -134,7 +134,7 @@ public sealed record PivCardEvidence
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeCardEvidence
+internal unsafe struct NativePivCardEvidence
 {
     internal NativeTrust* ContentTrust;
     internal NativeWorkspace* ContentValidation;
@@ -147,7 +147,7 @@ internal unsafe struct NativeCardEvidence
 
 public static unsafe partial class Validation
 {
-    private delegate void EvidenceOperation(NativeCardEvidence* evidence);
+    private delegate void EvidenceOperation(NativePivCardEvidence* evidence);
 
     // The operation receives null when the caller supplied no evidence.
     private static void WithEvidence(PivCardEvidence? evidence, DateTimeOffset at,
@@ -182,7 +182,7 @@ public static unsafe partial class Validation
             fixed (ushort* words = pairs)
             fixed (NativeBytes* spans = plain.Descriptors, stapledResponses = responses.Descriptors)
             {
-                var native = new NativeCardEvidence
+                var native = new NativePivCardEvidence
                 {
                     ContentTrust = trust,
                     ContentValidation = validation,
@@ -390,7 +390,7 @@ internal static unsafe partial class NativeCrypto
         CardProfile profile, uint contactless, uint pivLegacy, ushort* responses, NativeBytes* data,
         nuint count, ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust,
         nuint* work, NativeWorkspace* validation, NativeWorkspace scratch, nuint* layout, nuint capacity,
-        NativeCardEvidence* evidence);
+        NativePivCardEvidence* evidence);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

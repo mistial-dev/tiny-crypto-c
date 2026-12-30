@@ -1278,7 +1278,10 @@ stable while using the views. Parsing alone establishes no authenticity.
 `TC_FFI_cms_digest_algorithms_check_envelope` checks a signer's digest against
 the digestAlgorithms SET. Pass the `TC_FFI_TLV_DER` or `TC_FFI_TLV_BER` profile
 that read the SignedData. `TC_FFI_cms_digest_algorithms_check` accepts BER
-wherever the build has it.
+wherever the build has it, for a SET held on its own. Python calls it through
+`crypto.cms_digest_algorithm_set_check`, .NET through
+`CmsSignedData.CheckDigestAlgorithmSet` and Rust through
+`cms::check_digest_algorithm_set`.
 
 `TC_FFI_cms_signer_info_read` reads one SignerInfo.
 `TC_FFI_cms_signers_read` walks the complete signerInfos SET once, in encoded
@@ -1514,6 +1517,12 @@ captured inventory alone cannot establish that a card holds a private key.
 take a `TC_FFI_piv_card_evidence` record. It supplies a separate trust for the
 content signers, the objects read before secure messaging and up to
 `TC_FFI_PIV_CARD_SLOTS` OCSP responses. A null record matches the shorter calls.
+
+Python takes a `PivCardEvidence` as the `evidence` argument of
+`check_piv_card` and `link.prove_keys`. .NET takes a `PivCardEvidence` as the
+same argument of `Validation.CheckPivCard` and `link.ProveKeys`. Rust takes a
+`piv_objects::report::Evidence` in `Inventory::check_with_evidence` and
+`link.prove_keys_with_evidence`.
 
 ### Read a catalog and check key possession
 

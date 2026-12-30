@@ -3426,10 +3426,16 @@ fn check_lds(full: bool) {
     assert_eq!(parsed.hash(1, &mut limits), Ok(Some(&der[27..59])));
     assert_eq!(parsed.hash(2, &mut limits), Ok(None));
     assert_eq!(parsed.check(1, &[b"a", b"bc"], &mut limits), Ok(Some(true)));
-    assert_eq!(parsed.check(1, &[b"bc", b"a"], &mut limits), Ok(Some(false)));
+    assert_eq!(
+        parsed.check(1, &[b"bc", b"a"], &mut limits),
+        Ok(Some(false))
+    );
     assert_eq!(parsed.check(16, &[], &mut limits), Ok(Some(true)));
     assert_eq!(parsed.check(2, &[], &mut limits), Ok(None));
-    assert_eq!(parsed.hash(17, &mut limits), Err(lds::Error(TC_FFI_ARGUMENT)));
+    assert_eq!(
+        parsed.hash(17, &mut limits),
+        Err(lds::Error(TC_FFI_ARGUMENT))
+    );
     // Check raw ABI failure atomicity beyond the safe wrappers.
     let mut remaining = 10000usize;
     let mut range = [usize::MAX; 2];
@@ -4033,7 +4039,11 @@ fn check_piv_inventory(base: &Path, trust: &mut validation::Trust<'_>) {
             },
         ];
         let report = link
-            .prove_keys(&mut plan(&key_proof_and_chuid[..1], false), trust, &mut entropy)
+            .prove_keys(
+                &mut plan(&key_proof_and_chuid[..1], false),
+                trust,
+                &mut entropy,
+            )
             .unwrap();
         assert!(report.accepted);
         assert_eq!(
@@ -4041,12 +4051,30 @@ fn check_piv_inventory(base: &Path, trust: &mut validation::Trust<'_>) {
             CheckOutcome::Passed
         );
         drop(link);
+        {
+            let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
+            link.select(PivApplication::Twic, false, &mut scratch)
+                .unwrap();
+            let report = link
+                .prove_keys_with_evidence(
+                    &mut plan(&key_proof_and_chuid[..1], false),
+                    trust,
+                    &mut entropy,
+                    &piv_objects::report::Evidence::default(),
+                )
+                .unwrap();
+            assert!(report.accepted);
+        }
         for unchecked in [false, true] {
             let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
             link.select(PivApplication::Twic, false, &mut scratch)
                 .unwrap();
             let report = link
-                .prove_keys(&mut plan(&key_proof_and_chuid, unchecked), trust, &mut entropy)
+                .prove_keys(
+                    &mut plan(&key_proof_and_chuid, unchecked),
+                    trust,
+                    &mut entropy,
+                )
                 .unwrap();
             assert_eq!(report.accepted, unchecked);
         }
@@ -4067,8 +4095,14 @@ fn check_profile_conversions() {
     ] {
         assert_eq!(OidProfile::from(card), oids);
     }
-    assert_eq!(PivApplication::from(ObjectProfile::Piv), PivApplication::Piv);
-    assert_eq!(PivApplication::from(ObjectProfile::Twic), PivApplication::Twic);
+    assert_eq!(
+        PivApplication::from(ObjectProfile::Piv),
+        PivApplication::Piv
+    );
+    assert_eq!(
+        PivApplication::from(ObjectProfile::Twic),
+        PivApplication::Twic
+    );
     let guid = [7; 16];
     let key = CardKey::from(Slot::PivAuthentication(&guid));
     assert!(matches!(
@@ -4293,7 +4327,7 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         assert!(matches!(schema, identity::ChuidProfile::TwicSigned));
         let template = read("piv-fingerprint.bin");
         let signed_chuid = read("signed-chuid.bin");
-        use piv_objects::report::{CheckKind, Inventory, Requirement, Response};
+        use piv_objects::report::{CheckKind, Evidence, Inventory, Requirement, Response};
         let cert = read("card-auth-cert.bin");
         let responses = [
             Response {
@@ -4333,6 +4367,35 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             .unwrap();
         assert!(report.accepted);
         assert_eq!(report.first_matches[0].unwrap().container, 0x3000);
+        // Evidence reaches the CopyMatch check, which has no plaintext copy without it.
+        let copies = [Requirement {
+            kind: CheckKind::CopyMatch,
+            key_reference: 0,
+            container: 0x3000,
+        }];
+        assert!(
+            !inventory
+                .check(&mut trust, &copies, false, false, false)
+                .unwrap()
+                .accepted
+        );
+        let content = validation::Trust {
+            anchors: trust.anchors,
+            candidates: trust.candidates,
+            crls: trust.crls,
+            ..validation::Trust::new(trust.anchors, trust.at)
+        };
+        let evidence = Evidence {
+            content_trust: Some(&content),
+            plain_responses: &responses[1..],
+            ..Evidence::default()
+        };
+        assert!(
+            inventory
+                .check_with_evidence(&mut trust, &copies, false, false, false, &evidence)
+                .unwrap()
+                .accepted
+        );
         assert!(
             !inventory
                 .check(&mut trust, &[], false, false, false)
@@ -4492,7 +4555,13 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         &object.signer.signed_attributes.unwrap()[1..]
     );
     assert!(cms::Encoding::Der
-        .read_piv(signed, cms::PivCmsKind::Security, policy, None, &mut cms_limits)
+        .read_piv(
+            signed,
+            cms::PivCmsKind::Security,
+            policy,
+            None,
+            &mut cms_limits
+        )
         .is_err());
     assert!(
         trust
@@ -4752,7 +4821,10 @@ fn check_cms(full: bool) {
     assert_eq!(first.subject_key_id, Some(&[128, 1, 1][..]));
     assert_eq!(first.digest_algorithm.oid, &[42, 3]);
     assert_eq!(first.signature_algorithm.parameters, None);
-    assert_eq!(first, Der.read_signer_info(first.encoded, &mut limits).unwrap());
+    assert_eq!(
+        first,
+        Der.read_signer_info(first.encoded, &mut limits).unwrap()
+    );
     assert_eq!(all.next().unwrap().unwrap().signature, &[4, 1, 2]);
     assert!(all.next().is_none());
     drop(all);
@@ -4875,7 +4947,9 @@ fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
         return;
     }
 
-    let envelope = cms::Encoding::Der.read_signed_data(&data, &mut limits).unwrap();
+    let envelope = cms::Encoding::Der
+        .read_signed_data(&data, &mut limits)
+        .unwrap();
     let mut slots = [cms::SignerSlot::EMPTY];
     let signer = cms::Encoding::Der
         .read_signers(envelope.signers, &mut limits, &mut slots)
@@ -4887,6 +4961,22 @@ fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
         .check_digest_algorithm(&signer.digest_algorithm, &mut limits)
         .unwrap();
     assert_eq!(algorithm, Sha256);
+    assert_eq!(envelope.encoding, cms::Encoding::Der);
+    // An indefinite-length set passes only where BER framing is accepted.
+    let mut indefinite = decode_hex("3180300b0609608648016503040201");
+    indefinite.extend([0, 0]);
+    assert_eq!(
+        cms::check_digest_algorithm_set(&indefinite, &signer.digest_algorithm, &mut limits),
+        Ok(Sha256)
+    );
+    let framed_as_der = cms::SignedData {
+        digest_algorithms: &indefinite,
+        ..envelope
+    };
+    assert_eq!(
+        framed_as_der.check_digest_algorithm(&signer.digest_algorithm, &mut limits),
+        Err(Error(TC_FFI_INVALID))
+    );
     let absent = cms::Algorithm {
         oid: &decode_hex("608648016503040203"),
         parameters: None,
@@ -4921,7 +5011,10 @@ fn check_cms_attributes(full: bool, mut limits: parse::ParseLimits) {
         envelope.check_digest_algorithm(&signer.digest_algorithm, &mut short),
         Err(limit)
     );
-    assert_eq!(read_signed_attributes(original, policy, &mut short), Err(limit));
+    assert_eq!(
+        read_signed_attributes(original, policy, &mut short),
+        Err(limit)
+    );
     assert_eq!(
         content_digest(encoded, algorithm, &mut short, &mut output),
         Err(limit)

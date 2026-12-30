@@ -6,8 +6,8 @@ import sys
 
 from tiny_crypto_constants import Host as _Host
 from ._session import (
-    _CardCertificateRequest, _CmsRequest, _Entropy, _Limits, _PackedBuffer, _PackedSpan, _Span,
-    _Trust, _ValidationReport, _Workspace,
+    _CardCertificateRequest, _CmsRequest, _Entropy, _Limits, _PackedBuffer, _PackedSpan,
+    _PivCardEvidence, _Span, _Trust, _ValidationReport, _Workspace,
 )
 
 
@@ -394,7 +394,7 @@ _SIGNATURES = {
         ffi.POINTER(_Workspace), ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(_Entropy),
         ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), _SIZE_OUT, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT,
-        ffi.c_void_p)),
+        ffi.POINTER(_PivCardEvidence))),
     "piv_inventory_size": (ffi.c_size_t, ()),
     "piv_inventory_alignment": (ffi.c_size_t, ()),
     "piv_card_check": (ffi.c_int32, (
@@ -405,7 +405,7 @@ _SIGNATURES = {
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16),
         ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), _SIZE_OUT, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT,
-        ffi.c_void_p)),
+        ffi.POINTER(_PivCardEvidence))),
     "piv_card_crl_targets": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span),
         ffi.c_size_t, _Limits, _SIZE_OUT, _Workspace, _Workspace, *_PARSE_LAYOUT)),

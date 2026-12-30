@@ -150,6 +150,109 @@ pub struct Inventory<'a> {
     pub responses: &'a [Response<'a>],
 }
 
+/// Further evidence for a card check. Every member is optional.
+pub struct Evidence<'a> {
+    /// Trust for the CHUID, Security Object, biometric and secure messaging
+    /// signers. `None` uses the card trust. The call charges the card trust's
+    /// work budget for these paths too.
+    pub content_trust: Option<&'a Trust<'a>>,
+    /// Objects read before secure messaging, checked by [CheckKind::CopyMatch].
+    pub plain_responses: &'a [Response<'a>],
+    /// DER OCSPResponse for the PIV Authentication certificate, or empty.
+    pub piv_authentication_ocsp: &'a [u8],
+    /// DER OCSPResponse for the Digital Signature certificate, or empty.
+    pub digital_signature_ocsp: &'a [u8],
+    /// DER OCSPResponse for the Key Management certificate, or empty.
+    pub key_management_ocsp: &'a [u8],
+    /// DER OCSPResponse for the Card Authentication certificate, or empty.
+    pub card_authentication_ocsp: &'a [u8],
+    /// Most single responses inspected in each OCSP response.
+    pub ocsp_max_responses: usize,
+    /// Most certificates read from each OCSP response.
+    pub ocsp_max_certificates: usize,
+}
+
+impl Default for Evidence<'_> {
+    fn default() -> Self {
+        Self {
+            content_trust: None,
+            plain_responses: &[],
+            piv_authentication_ocsp: &[],
+            digital_signature_ocsp: &[],
+            key_management_ocsp: &[],
+            card_authentication_ocsp: &[],
+            ocsp_max_responses: 8,
+            ocsp_max_certificates: 4,
+        }
+    }
+}
+
+/// Container and status pairs with one data descriptor for each response.
+fn response_fields(
+    responses: &[Response<'_>],
+) -> Result<(Vec<u16>, Vec<ffi::TC_FFI_bytes>), Error> {
+    if responses.len() > ffi::TC_FFI_PIV_INVENTORY_MAX as usize {
+        return Err(Error(ffi::TC_FFI_LIMIT));
+    }
+    Ok((
+        responses
+            .iter()
+            .flat_map(|r| [r.container, r.status])
+            .collect(),
+        responses.iter().map(|r| span(r.data)).collect(),
+    ))
+}
+
+/// Lend the native evidence record, if any, to one call and return its status.
+pub(super) fn with_evidence(
+    evidence: Option<&Evidence<'_>>,
+    invoke: impl FnOnce(Option<&ffi::TC_FFI_piv_card_evidence>) -> i32,
+) -> i32 {
+    let Some(evidence) = evidence else {
+        return invoke(None);
+    };
+    let (pairs, data) = match response_fields(evidence.plain_responses) {
+        Ok(fields) => fields,
+        Err(Error(status)) => return status,
+    };
+    // Card certificate slot order: 9A, 9C, 9D, 9E.
+    let slots = [
+        evidence.piv_authentication_ocsp,
+        evidence.digital_signature_ocsp,
+        evidence.key_management_ocsp,
+        evidence.card_authentication_ocsp,
+    ];
+    let ocsp = slots.map(span);
+    let mut native = ffi::TC_FFI_piv_card_evidence {
+        content_trust: core::ptr::null(),
+        content_validation: core::ptr::null(),
+        plain_responses: pairs.as_ptr(),
+        plain_data: data.as_ptr(),
+        plain_count: data.len(),
+        ocsp_responses: if slots.iter().all(|slot| slot.is_empty()) {
+            core::ptr::null()
+        } else {
+            ocsp.as_ptr()
+        },
+        ocsp_max_responses: evidence.ocsp_max_responses,
+        ocsp_max_certificates: evidence.ocsp_max_certificates,
+    };
+    let Some(content) = evidence.content_trust else {
+        return invoke(Some(&native));
+    };
+    let mut status = ffi::TC_FFI_OK;
+    let lent = content.with_sources(|sources, validation| {
+        native.content_trust = sources;
+        native.content_validation = validation;
+        status = invoke(Some(&native));
+        status
+    });
+    match lent {
+        Ok(()) => status,
+        Err(Error(error)) => error,
+    }
+}
+
 struct Inputs {
     pairs: Vec<u16>,
     data: Vec<ffi::TC_FFI_bytes>,
@@ -158,9 +261,7 @@ struct Inputs {
 
 impl Inventory<'_> {
     fn inputs(&self) -> Result<Inputs, Error> {
-        if self.responses.len() > ffi::TC_FFI_PIV_INVENTORY_MAX as usize {
-            return Err(Error(ffi::TC_FFI_LIMIT));
-        }
+        let (pairs, data) = response_fields(self.responses)?;
         // SAFETY: Both layout queries are argument-free.
         let (size, alignment) = unsafe {
             (
@@ -169,12 +270,8 @@ impl Inventory<'_> {
             )
         };
         Ok(Inputs {
-            pairs: self
-                .responses
-                .iter()
-                .flat_map(|r| [r.container, r.status])
-                .collect(),
-            data: self.responses.iter().map(|r| span(r.data)).collect(),
+            pairs,
+            data,
             scratch: Storage::new(size, alignment)?,
         })
     }
@@ -233,33 +330,99 @@ impl Inventory<'_> {
         piv_legacy: bool,
         allow_unchecked_signing_certificate: bool,
     ) -> Result<Report, Error> {
+        self.run_check(
+            trust,
+            required,
+            contactless,
+            piv_legacy,
+            allow_unchecked_signing_certificate,
+            None,
+        )
+    }
+
+    /// [Inventory::check] with content signer trust, plaintext copies and OCSP
+    /// responses. [CheckKind::SmCvc] needs the live link of
+    /// `Link::prove_keys_with_evidence` and is not checkable here.
+    pub fn check_with_evidence(
+        &self,
+        trust: &mut Trust<'_>,
+        required: &[Requirement],
+        contactless: bool,
+        piv_legacy: bool,
+        allow_unchecked_signing_certificate: bool,
+        evidence: &Evidence<'_>,
+    ) -> Result<Report, Error> {
+        self.run_check(
+            trust,
+            required,
+            contactless,
+            piv_legacy,
+            allow_unchecked_signing_certificate,
+            Some(evidence),
+        )
+    }
+
+    fn run_check(
+        &self,
+        trust: &mut Trust<'_>,
+        required: &[Requirement],
+        contactless: bool,
+        piv_legacy: bool,
+        allow_unchecked_signing_certificate: bool,
+        evidence: Option<&Evidence<'_>>,
+    ) -> Result<Report, Error> {
         let mut inputs = self.inputs()?;
         let (rules, mut row) = Report::buffers(required)?;
+        let certificate_rule =
+            super::super::cms::signing_certificate_rule(allow_unchecked_signing_certificate);
         trust.with_native(|sources, validation, work| {
-            // SAFETY: Per-response pairs and requirement triples live through the call.
-            // Both workspaces and the result array are separate exclusive buffers.
-            unsafe {
-                ffi::TC_FFI_piv_card_check(
-                    self.application as u32,
-                    self.profile as u32,
-                    contactless.into(),
-                    piv_legacy.into(),
-                    inputs.pairs.as_ptr(),
-                    inputs.data.as_ptr(),
-                    inputs.data.len(),
-                    rules.as_ptr(),
-                    required.len(),
-                    super::super::cms::signing_certificate_rule(
-                        allow_unchecked_signing_certificate,
-                    ),
-                    sources,
-                    work,
-                    validation,
-                    workspace(inputs.scratch.as_mut_slice()),
-                    row.as_mut_ptr(),
-                    row.len(),
-                )
-            }
+            with_evidence(evidence, |extra| {
+                let scratch = workspace(inputs.scratch.as_mut_slice());
+                // SAFETY: Per-response pairs, requirement triples and evidence live
+                // through the call. Both workspaces and the result array are separate
+                // exclusive buffers.
+                unsafe {
+                    match extra {
+                        None => ffi::TC_FFI_piv_card_check(
+                            self.application as u32,
+                            self.profile as u32,
+                            contactless.into(),
+                            piv_legacy.into(),
+                            inputs.pairs.as_ptr(),
+                            inputs.data.as_ptr(),
+                            inputs.data.len(),
+                            rules.as_ptr(),
+                            required.len(),
+                            certificate_rule,
+                            sources,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                        ),
+                        Some(extra) => ffi::TC_FFI_piv_card_check_evidence(
+                            self.application as u32,
+                            self.profile as u32,
+                            contactless.into(),
+                            piv_legacy.into(),
+                            inputs.pairs.as_ptr(),
+                            inputs.data.as_ptr(),
+                            inputs.data.len(),
+                            rules.as_ptr(),
+                            required.len(),
+                            certificate_rule,
+                            sources,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                            extra,
+                        ),
+                    }
+                }
+            })
         })?;
         Report::decode(&row, required.len())
     }

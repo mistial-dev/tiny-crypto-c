@@ -11,7 +11,7 @@ use super::super::{
 };
 use super::{
     check, constants, ffi, layout_enum, narrow,
-    report::{Report, Requirement},
+    report::{with_evidence, Evidence, Report, Requirement},
     Error, Layout, BAD_LAYOUT,
 };
 
@@ -212,6 +212,28 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         trust: &mut Trust<'_>,
         entropy: &mut E,
     ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, None)
+    }
+
+    /// [Link::prove_keys] with content signer trust, plaintext copies and OCSP
+    /// responses. A link with secure messaging also runs the SmCvc check.
+    pub fn prove_keys_with_evidence<E: FnMut(&mut [u8]) -> bool>(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+        evidence: &Evidence<'_>,
+    ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, Some(evidence))
+    }
+
+    fn run_proof<E: FnMut(&mut [u8]) -> bool>(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+        evidence: Option<&Evidence<'_>>,
+    ) -> Result<Report, Error> {
         // SAFETY: Layout queries have no pointer parameters.
         let (size, align) = unsafe {
             (
@@ -228,30 +250,55 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         let mut scratch = Storage::new(total, align)?;
         let (rules, mut row) = Report::buffers(plan.requirements)?;
         let source = entropy_source(entropy);
+        let certificate_rule =
+            super::super::cms::signing_certificate_rule(plan.allow_unchecked_signing_certificate);
+        let link = self.native();
+        let policy = plan.policy.fields();
         trust.with_native(|inputs, validation, work| {
-            // SAFETY: Both callbacks are synchronously borrowed. All outputs and
-            // workspaces are exclusive for the whole inventory and proof operation.
-            unsafe {
-                ffi::TC_FFI_piv_inventory_prove(
-                    &self.native(),
-                    plan.policy.fields().as_ptr(),
-                    plan.keys.0,
-                    &source,
-                    &mut plan.proof_work,
-                    plan.piv_legacy.into(),
-                    rules.as_ptr(),
-                    plan.requirements.len(),
-                    super::super::cms::signing_certificate_rule(
-                        plan.allow_unchecked_signing_certificate,
-                    ),
-                    inputs,
-                    work,
-                    validation,
-                    workspace(scratch.as_mut_slice()),
-                    row.as_mut_ptr(),
-                    row.len(),
-                )
-            }
+            with_evidence(evidence, |extra| {
+                let scratch = workspace(scratch.as_mut_slice());
+                // SAFETY: Both callbacks are synchronously borrowed. All outputs and
+                // workspaces are exclusive for the whole inventory and proof operation.
+                unsafe {
+                    match extra {
+                        None => ffi::TC_FFI_piv_inventory_prove(
+                            &link,
+                            policy.as_ptr(),
+                            plan.keys.0,
+                            &source,
+                            &mut plan.proof_work,
+                            plan.piv_legacy.into(),
+                            rules.as_ptr(),
+                            plan.requirements.len(),
+                            certificate_rule,
+                            inputs,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                        ),
+                        Some(extra) => ffi::TC_FFI_piv_inventory_prove_evidence(
+                            &link,
+                            policy.as_ptr(),
+                            plan.keys.0,
+                            &source,
+                            &mut plan.proof_work,
+                            plan.piv_legacy.into(),
+                            rules.as_ptr(),
+                            plan.requirements.len(),
+                            certificate_rule,
+                            inputs,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                            extra,
+                        ),
+                    }
+                }
+            })
         })?;
         Report::decode(&row, plan.requirements.len())
     }

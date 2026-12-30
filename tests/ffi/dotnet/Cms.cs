@@ -19,6 +19,7 @@ internal static unsafe partial class Program
             RequireUnsupported(() => CmsSignerInfo.Read(data, limits));
             RequireUnsupported(() => CmsSigners.Read(data, limits, 2));
             RequireUnsupported(() => default(CmsSignedData).CheckDigestAlgorithm(default, limits));
+            RequireUnsupported(() => CmsSignedData.CheckDigestAlgorithmSet(data, default, limits));
             RequireUnsupported(() => CmsContent.ComputeDigest(data, DigestAlgorithm.Sha256, limits, new byte[32]));
             RequireUnsupported(() => CmsSignedAttributes.Read(data, limits, CmsAttributeEncoding.Der,
                 CmsAttributeOids.Cms, CmsOtherAttributes.Reject));
@@ -50,6 +51,10 @@ internal static unsafe partial class Program
             throw new InvalidOperationException("Accepted signer digest outside the CMS algorithm set.");
         }
         catch (ArgumentException) { }
+        var signerDigest = members[0].DigestAlgorithm;
+        Require(CmsSignedData.CheckDigestAlgorithmSet(envelope.DigestAlgorithms, signerDigest, limits)
+            == DigestAlgorithm.Sha256, "CMS digest set without an envelope");
+        RequireArgumentError(() => CmsSignedData.CheckDigestAlgorithmSet(data, default, limits));
         RequireArgumentError(() => CmsSignedData.Read(data.AsSpan(2), limits));
         try
         {

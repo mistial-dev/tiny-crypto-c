@@ -127,6 +127,28 @@ public readonly unsafe ref struct CmsSignedData
                 new NativeBytes(parameters, selected.Parameters.Length), limits.Native, &work, &algorithm));
         return (DigestAlgorithm)algorithm;
     }
+
+    /// <summary>Check a digest identifier against a digestAlgorithms SET held on its own.</summary>
+    /// <param name="digestAlgorithms">Complete SET in any framing the build reads, BER included.</param>
+    /// <param name="selected">Digest AlgorithmIdentifier from the signer being checked.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Digest selected by the signer and listed in the set.</returns>
+    /// <remarks>For a set read with <see cref="Read"/>, call <see cref="CheckDigestAlgorithm"/>,
+    /// which keeps the framing of that read.</remarks>
+    public static DigestAlgorithm CheckDigestAlgorithmSet(ReadOnlySpan<byte> digestAlgorithms,
+        DerAlgorithmIdentifier selected, ParseLimits limits)
+    {
+        NativeAbi.CheckAbi();
+        nuint work = limits.Work;
+        uint algorithm;
+        fixed (byte* members = digestAlgorithms)
+        fixed (byte* oid = selected.Oid)
+        fixed (byte* parameters = selected.Parameters)
+            CmsLayout.Check(NativeCrypto.TC_FFI_cms_digest_algorithms_check(
+                new NativeBytes(members, digestAlgorithms.Length), new NativeBytes(oid, selected.Oid.Length),
+                new NativeBytes(parameters, selected.Parameters.Length), limits.Native, &work, &algorithm));
+        return (DigestAlgorithm)algorithm;
+    }
 }
 
 /// <summary>Borrowed SignerInfo fields. Missing optional fields have empty spans.</summary>

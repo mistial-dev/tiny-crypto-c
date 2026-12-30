@@ -264,5 +264,5 @@ internal static unsafe partial class NativeCrypto
     internal static partial int TC_FFI_piv_inventory_prove_evidence(NativeWorkspace* job, uint* policy,
         PivProofKeys keys, Entropy* entropy, uint* proofWork, uint pivLegacy, ushort* requirements,
         nuint required, uint signingCertificate, NativeTrust* trust, nuint* work, NativeWorkspace* validation,
-        NativeWorkspace scratch, nuint* layout, nuint capacity, NativeCardEvidence* evidence);
+        NativeWorkspace scratch, nuint* layout, nuint capacity, NativePivCardEvidence* evidence);
 }

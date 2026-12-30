@@ -5293,6 +5293,8 @@ def check_cms_attributes(crypto, full):
     if not full:
         attrs = CmsSignedAttributes(memoryview(kind), memoryview(digest), (b"\x31", memoryview(encoded)[1:]))
         rejects(NotImplementedError, select, algorithms, selected, limits)
+        rejects(NotImplementedError, crypto.cms_digest_algorithm_set_check, algorithms, selected,
+                limits)
         rejects(NotImplementedError, read, encoded, limits, **strict)
         rejects(NotImplementedError, compute, content, sha, limits)
         rejects(NotImplementedError, compare, attrs, kind, sha, digest, limits.work)
@@ -5436,6 +5438,10 @@ def check_cms(crypto, full):
     check = crypto.cms_digest_algorithms_check
     rejects(ValueError, check, indefinite, selected, limits)
     expect("CMS BER digest set", check(indefinite, selected, limits, TlvProfile.BER), Digest.SHA256)
+    bare = crypto.cms_digest_algorithm_set_check
+    expect("CMS digest set without an envelope", bare(indefinite, selected, limits), Digest.SHA256)
+    rejects(OverflowError, bare, indefinite, selected, limits._replace(work=0))
+    rejects(TypeError, bare, indefinite, sha256_oid, limits)
     rejects(OverflowError, signers, members, limits, 1)
     rejects(OverflowError, signers, members, limits._replace(work=10), 2)
     rejects(ValueError, signers, field(49, member(b"a") + field(48, b"")), limits, 2)

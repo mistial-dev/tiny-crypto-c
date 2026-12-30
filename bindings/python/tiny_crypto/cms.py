@@ -222,13 +222,27 @@ class _CmsMethods(_CryptoBase):
 
         profile is the framing that read the SignedData with cms_signed_data.
         """
+        return self._cms_digest_check("cms_digest_algorithms_check_envelope", (profile,),
+                                      algorithms, selected, limits)
+
+    def cms_digest_algorithm_set_check(self, algorithms: bytes, selected: DerAlgorithmIdentifier,
+                                       limits: ParseLimits) -> Digest:
+        """Check a digest identifier against a digestAlgorithms SET held on its own.
+
+        The SET may use any framing the build reads, BER included. For a SET taken
+        from cms_signed_data, call cms_digest_algorithms_check with its profile.
+        """
+        return self._cms_digest_check("cms_digest_algorithms_check", (), algorithms, selected,
+                                      limits)
+
+    def _cms_digest_check(self, operation, framing, algorithms, selected, limits):
         if not isinstance(selected, DerAlgorithmIdentifier):
             raise TypeError("expected a DerAlgorithmIdentifier")
         bounds, work = _parse_limits(limits)
         parameters = _Span() if selected.parameters is None else _Span.borrow(selected.parameters)
         algorithm = ffi.c_uint32()
-        _cms_status(self._ops["cms_digest_algorithms_check_envelope"](
-            _Span.borrow(algorithms), profile, _Span.borrow(selected.oid), parameters, bounds,
+        _cms_status(self._ops[operation](
+            _Span.borrow(algorithms), *framing, _Span.borrow(selected.oid), parameters, bounds,
             ffi.byref(work), ffi.byref(algorithm)))
         return Digest(algorithm.value)
 

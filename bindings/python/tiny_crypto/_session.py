@@ -302,6 +302,13 @@ class _Trust(ffi.Structure):
          ("initial_policies", ffi.POINTER(_Span)), ("initial_policy_count", ffi.c_size_t)]
 
 
+class _PivCardEvidence(ffi.Structure):
+    _fields_ = [("content_trust", ffi.POINTER(_Trust)), ("content_validation", ffi.POINTER(_Workspace)),
+                ("plain_responses", ffi.POINTER(ffi.c_uint16)), ("plain_data", ffi.POINTER(_Span)),
+                ("plain_count", ffi.c_size_t), ("ocsp_responses", ffi.POINTER(_Span)),
+                ("ocsp_max_responses", ffi.c_size_t), ("ocsp_max_certificates", ffi.c_size_t)]
+
+
 class _CardCertificateRequest(ffi.Structure):
     _fields_ = [("card_guid", _Span), ("ocsp", _Span), ("max_responses", ffi.c_size_t),
                 ("max_certificates", ffi.c_size_t), ("profile", ffi.c_uint32),

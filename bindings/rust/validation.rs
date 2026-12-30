@@ -796,6 +796,17 @@ impl<'a> Trust<'a> {
         &mut self,
         invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace, &mut usize) -> i32,
     ) -> Result<(), Error> {
+        let mut work = self.work;
+        let result = self.with_sources(|trust, scratch| invoke(trust, scratch, &mut work));
+        self.work = work;
+        result
+    }
+
+    // The same descriptors for a source whose work budget the call leaves alone.
+    pub(crate) fn with_sources(
+        &self,
+        invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace) -> i32,
+    ) -> Result<(), Error> {
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -829,7 +840,7 @@ impl<'a> Trust<'a> {
             set_max_depth(trust, self.max_depth);
             trust.initial_policies = policies.as_ptr();
             trust.initial_policy_count = policies.len();
-            check(invoke(trust, &scratch, &mut self.work))
+            check(invoke(trust, &scratch))
         })
     }
 

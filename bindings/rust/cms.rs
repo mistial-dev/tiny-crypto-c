@@ -25,6 +25,8 @@ pub enum Encoding {
 /// Original fields from a ContentInfo carrying SignedData.
 #[derive(Debug, Eq, PartialEq)]
 pub struct SignedData<'a> {
+    /// Framing that read this object.
+    pub encoding: Encoding,
     /// Version declared by the encoded object.
     pub version: u32,
     /// Encoded set of digest algorithms declared by SignedData.
@@ -196,12 +198,17 @@ impl Encoding {
                 row.len(),
             )
         })?;
-        Self::decode_signed_data(input, &row)
+        self.decode_signed_data(input, &row)
     }
 
-    fn decode_signed_data<'a>(input: &'a [u8], row: &[usize]) -> Result<SignedData<'a>, Error> {
+    fn decode_signed_data<'a>(
+        self,
+        input: &'a [u8],
+        row: &[usize],
+    ) -> Result<SignedData<'a>, Error> {
         let fields = Layout { input, row };
         Ok(SignedData {
+            encoding: self,
             version: u32::try_from(row[0]).map_err(|_| BAD_LAYOUT)?,
             digest_algorithms: fields.required(2)?,
             content_type: fields.required(4)?,
@@ -284,6 +291,19 @@ pub enum DigestAlgorithm {
     Sha384 = ffi::TC_FFI_SHA384,
     /// SHA-512 with a 64-byte digest.
     Sha512 = ffi::TC_FFI_SHA512,
+}
+
+impl DigestAlgorithm {
+    fn from_native(id: u32) -> Result<Self, Error> {
+        match id {
+            ffi::TC_FFI_SHA1 => Ok(Self::Sha1),
+            ffi::TC_FFI_SHA224 => Ok(Self::Sha224),
+            ffi::TC_FFI_SHA256 => Ok(Self::Sha256),
+            ffi::TC_FFI_SHA384 => Ok(Self::Sha384),
+            ffi::TC_FFI_SHA512 => Ok(Self::Sha512),
+            _ => Err(BAD_LAYOUT),
+        }
+    }
 }
 
 impl From<DigestAlgorithm> for super::hashing::Algorithm {
@@ -398,37 +418,58 @@ pub struct SignedAttributes<'a> {
 
 impl SignedData<'_> {
     /// Check a signer's digest identifier and parameters against digestAlgorithms
-    /// (RFC 5652 section 5.1). Hashing separately checks provider availability.
+    /// (RFC 5652 section 5.1) under the framing that read this object. Hashing
+    /// separately checks provider availability.
     pub fn check_digest_algorithm(
         &self,
         algorithm: &Algorithm<'_>,
         limits: &mut ParseLimits,
     ) -> Result<DigestAlgorithm, Error> {
-        let parameters = algorithm.parameters.map(span).unwrap_or(ffi::TC_FFI_bytes {
-            data: core::ptr::null(),
-            length: 0,
-        });
         let mut id = 0;
         // SAFETY: Inputs stay borrowed and both writable regions are separate.
         check(unsafe {
-            ffi::TC_FFI_cms_digest_algorithms_check(
+            ffi::TC_FFI_cms_digest_algorithms_check_envelope(
                 span(self.digest_algorithms),
+                self.encoding as u32,
                 span(algorithm.oid),
-                parameters,
+                parameters(algorithm),
                 limits.native(),
                 &mut limits.work,
                 &mut id,
             )
         })?;
-        match id {
-            ffi::TC_FFI_SHA1 => Ok(DigestAlgorithm::Sha1),
-            ffi::TC_FFI_SHA224 => Ok(DigestAlgorithm::Sha224),
-            ffi::TC_FFI_SHA256 => Ok(DigestAlgorithm::Sha256),
-            ffi::TC_FFI_SHA384 => Ok(DigestAlgorithm::Sha384),
-            ffi::TC_FFI_SHA512 => Ok(DigestAlgorithm::Sha512),
-            _ => Err(BAD_LAYOUT),
-        }
+        DigestAlgorithm::from_native(id)
     }
+}
+
+/// Check a digest identifier and parameters against a complete digestAlgorithms
+/// SET held on its own, in any framing the build reads, BER included. For a set
+/// read into [SignedData], call [SignedData::check_digest_algorithm].
+pub fn check_digest_algorithm_set(
+    digest_algorithms: &[u8],
+    algorithm: &Algorithm<'_>,
+    limits: &mut ParseLimits,
+) -> Result<DigestAlgorithm, Error> {
+    let mut id = 0;
+    // SAFETY: Inputs stay borrowed and both writable regions are separate.
+    check(unsafe {
+        ffi::TC_FFI_cms_digest_algorithms_check(
+            span(digest_algorithms),
+            span(algorithm.oid),
+            parameters(algorithm),
+            limits.native(),
+            &mut limits.work,
+            &mut id,
+        )
+    })?;
+    DigestAlgorithm::from_native(id)
+}
+
+fn parameters(algorithm: &Algorithm<'_>) -> ffi::TC_FFI_bytes {
+    algorithm.parameters.map(span).unwrap_or(ffi::TC_FFI_bytes {
+        data: core::ptr::null(),
+        length: 0,
+    })
 }
 
 /// Read a complete signedAttrs field. Authenticate the signature and signer separately.
@@ -621,7 +662,7 @@ impl Encoding {
             _ => return Err(BAD_LAYOUT),
         };
         Ok(PivCms {
-            envelope: Self::decode_signed_data(input, data)?,
+            envelope: self.decode_signed_data(input, data)?,
             signer,
             attributes,
             certificate: Layout { input, row: tail }.optional(0)?,

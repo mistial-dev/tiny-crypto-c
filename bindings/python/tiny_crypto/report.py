@@ -12,8 +12,8 @@ from typing import Any, TYPE_CHECKING, NamedTuple, Optional
 
 from tiny_crypto_constants import Host as _Host, Native as _Native
 from ._session import (
-    Status, _CallbackGuard, _Span, _Trust, _Workspace, _aligned_workspace, _buffer_view, _output_bytes,
-    _strict_enums, _temporary_output, _unsigned, EntropySource,
+    Status, _CallbackGuard, _PivCardEvidence, _Span, _Trust, _Workspace, _aligned_workspace,
+    _buffer_view, _output_bytes, _strict_enums, _temporary_output, _unsigned, EntropySource,
 )
 from ._abi import _CVC_LAYOUT
 from ._core import (
@@ -48,13 +48,6 @@ def _piv_requirements(required):
     start = 3 + len(rules)
     row = (ffi.c_size_t * (start + width * _Host.PIV_REQUIREMENTS_MAX))()
     return policy, len(rules), row
-
-
-class _CardEvidence(ffi.Structure):
-    _fields_ = [("content_trust", ffi.POINTER(_Trust)), ("content_validation", ffi.POINTER(_Workspace)),
-                ("plain_responses", ffi.POINTER(ffi.c_uint16)), ("plain_data", ffi.POINTER(_Span)),
-                ("plain_count", ffi.c_size_t), ("ocsp_responses", ffi.POINTER(_Span)),
-                ("ocsp_max_responses", ffi.c_size_t), ("ocsp_max_certificates", ffi.c_size_t)]
 
 
 def _piv_report(row, count):
@@ -214,15 +207,16 @@ class _PivInventoryMixin:
         extra = _unsigned(pool_bytes, ffi.c_size_t(-1).value - size)
         _buffer, scratch = _aligned_workspace(size + extra, crypto._ops["piv_inventory_alignment"]())
         source = _entropy_source(entropy, self._guard)
-        operation, extra = "piv_inventory_prove", ()
-        if evidence is not None:
+        arguments = (policy._fields(), _unsigned(int(keys), 0xffffffff), ffi.byref(source),
+                     ffi.byref(ffi.c_uint32(_unsigned(proof_work, 0xffffffff))), piv_legacy, rules,
+                     count, certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace),
+                     scratch, row, len(row))
+        if evidence is None:
+            self._call("piv_inventory_prove", *arguments)
+        else:
             native, _keep = crypto._prepare_card_evidence(evidence, policy.at, revocation, work,
                                                           compatibility)
-            operation, extra = "piv_inventory_prove_evidence", (ffi.byref(native),)
-        self._call(operation, policy._fields(), _unsigned(int(keys), 0xffffffff),
-                   ffi.byref(source), ffi.byref(ffi.c_uint32(_unsigned(proof_work, 0xffffffff))), piv_legacy, rules, count,
-                   certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row),
-                   *extra)
+            self._call("piv_inventory_prove_evidence", *arguments, ffi.byref(native))
         return _piv_report(row, count)
 
 
@@ -240,7 +234,7 @@ class _ReportMethods(_PathMethods):
                  evidence.key_management_ocsp, evidence.card_authentication_ocsp)
         ocsp = _validation_spans(slots)
         maximum = ffi.c_size_t(-1).value
-        native = _CardEvidence(
+        native = _PivCardEvidence(
             plain_responses=pairs, plain_data=data, plain_count=len(data),
             ocsp_max_responses=_unsigned(evidence.ocsp_max_responses, maximum),
             ocsp_max_certificates=_unsigned(evidence.ocsp_max_certificates, maximum))
@@ -309,15 +303,15 @@ class _ReportMethods(_PathMethods):
         pairs, data, _storage, scratch = self._piv_inventory(application, profile, responses)
         inputs, budget, _state, workspace = self._prepare_validation(
             "piv_card_check", trust, at, revocation, b"", 0, work, compatibility)
-        operation: str = "piv_card_check"
-        extra: tuple = ()
-        if evidence is not None:
+        arguments = (application, profile, contactless, piv_legacy, pairs, data, len(data), policy,
+                     count, certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch,
+                     row, len(row))
+        if evidence is None:
+            status = self._ops["piv_card_check"](*arguments)
+        else:
             native, _keep = self._prepare_card_evidence(evidence, at, revocation, work, compatibility)
-            operation, extra = "piv_card_check_evidence", (ffi.byref(native),)
-        _check_validation(self._ops[operation](
-            application, profile, contactless, piv_legacy, pairs, data, len(data), policy, count,
-            certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row),
-            *extra))
+            status = self._ops["piv_card_check_evidence"](*arguments, ffi.byref(native))
+        _check_validation(status)
         return _piv_report(row, count)
 
     def piv_card_chuid_profile(self, application: PivApplication, profile: CardProfile, *,
