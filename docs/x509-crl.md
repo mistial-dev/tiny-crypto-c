@@ -115,8 +115,11 @@ using the index. Frame and OID scratch are reusable after initialization. An emp
 accepts NULL/0 input and record arrays.
 
 A malformed CRL stops initialization and leaves the index result unchanged, with record storage
-possibly partly written. Extension-policy failures stay in their records, so selection can try
-alternatives later.
+possibly partly written. Malformed includes an extension that cannot be decoded, such as a
+negative cRLNumber, so one such CRL fails the whole collection. Filter or check CRLs from
+untrusted sources one at a time with `TC_X509_crl_read` and `TC_X509_crl_extensions_read` before
+indexing them. A CRL that decodes and fails the extension policy stays in its record, so selection
+can try alternatives later.
 
 In Rust, select `x509-crl-index` and build `x509::crl_index::Index` over a caller-owned slice of
 `RecordSlot`s. Call `push_der` with a `CertificateWorkspace` and a remaining work budget.
