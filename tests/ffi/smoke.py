@@ -2388,7 +2388,7 @@ def check_piv_secured_read(crypto):
             return context.update(data)
 
     def icv(first):
-        return cipher(CipherMode.AES_ECB, CipherDirection.ENCRYPT, encryption_key,
+        return cipher(CipherMode.AES_DYNAMIC_BLOCK, CipherDirection.ENCRYPT, encryption_key,
                       bytes((first,)) + counter[1:])
 
     def pad(data):
@@ -2402,9 +2402,9 @@ def check_piv_secured_read(crypto):
         chained = bytes(16) + pad(command[:4]) + protected
         expect("command MAC", mac, crypto.mac(Mac.AES_CMAC, mac_key, chained, 16)[:8])
         expect("protected tag list",
-               cipher(CipherMode.AES_CBC, CipherDirection.DECRYPT, encryption_key,
+               cipher(CipherMode.AES_DYNAMIC_CBC, CipherDirection.DECRYPT, encryption_key,
                       protected[3:19], icv(0)), pad(bytes.fromhex("5c035fc107")))
-        encrypted = cipher(CipherMode.AES_CBC, CipherDirection.ENCRYPT, encryption_key,
+        encrypted = cipher(CipherMode.AES_DYNAMIC_CBC, CipherDirection.ENCRYPT, encryption_key,
                            pad(value), icv(0x80))
         answer = bytes((0x87, len(encrypted) + 1, 1)) + encrypted + bytes.fromhex("99029000")
         tag = crypto.mac(Mac.AES_CMAC, response_key, bytes(16) + answer, 16)[:8]
