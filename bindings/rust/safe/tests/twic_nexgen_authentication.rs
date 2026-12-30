@@ -676,7 +676,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             let mut chuid = vec![0; LIMITS.max_input];
             let mut security = vec![0; LIMITS.max_input];
             #[cfg(tc_nexgen_live_biometric)]
-            let key = PrivacyKey::new(core::array::from_fn(|i| 0x30 + i as u8));
+            let key = PrivacyKey::new(&core::array::from_fn(|i| 0x30 + i as u8));
             #[cfg(all(
                 tc_nexgen_live_biometric,
                 tc_capability = "piv-biometric-authenticate-fingerprint"

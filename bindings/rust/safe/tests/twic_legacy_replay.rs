@@ -427,7 +427,7 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
         #[cfg(tc_legacy_live_biometric)]
         let result = if requested {
             let key = if matches!(fault, Fault::WrongPrivacyKey) {
-                PrivacyKey::new([0; 16])
+                PrivacyKey::new(&[0; 16])
             } else {
                 let tpk = read("tpk.bin");
                 assert_eq!(&tpk[2..4], &[0xc0, 0x10]);

@@ -56,7 +56,7 @@ macro_rules! blake2 {
                 status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) })
                     .map_err(|_| Error::Argument)?;
                 // SAFETY: successful initialization writes the whole context.
-                Ok(Self(unsafe { state.assume_init() }))
+                Ok(Self(unsafe { crate::take_keyed(&mut state) }))
             }
 
             /// Append a chunk. Exceeding the native byte counter returns

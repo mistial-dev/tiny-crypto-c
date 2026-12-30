@@ -126,7 +126,7 @@ impl Authenticator {
         // SAFETY: The key remains readable and disjoint from the fresh context.
         status(unsafe { sys::TC_DES_CMAC_init(state.as_mut_ptr(), span(key)) })?;
         // SAFETY: The DES schedule and CMAC state are initialized on success.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Replace the zero initial chaining block before the first nonempty update.

@@ -129,7 +129,7 @@ impl Key {
         status(unsafe { sys::TC_AES_dynamic_key_init(state.as_mut_ptr(), span(key)) })?;
         Ok(Self {
             // SAFETY: The initializer succeeded and all backing bytes started at zero.
-            state: unsafe { state.assume_init() },
+            state: unsafe { crate::take_keyed(&mut state) },
             width,
         })
     }
@@ -258,7 +258,7 @@ impl Cmac {
         // SAFETY: The native stream retains no borrow and writes only to its own state.
         status(unsafe { sys::TC_AES_dynamic_CMAC_init(state.as_mut_ptr(), span(key)) })?;
         // SAFETY: A successful initializer has keyed the state. Its backing bytes started at zero.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb the next chunk. An empty slice leaves the message unchanged.

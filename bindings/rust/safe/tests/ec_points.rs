@@ -21,7 +21,7 @@ fn fixture<const N: usize>(name: &str) -> [u8; N] {
 #[test]
 fn icao_mapped_generator_and_point_contracts() {
     let base = fixture("mapped_generator");
-    let scalar = curve::PrivateKey::from_bytes(fixture("terminal_private"));
+    let scalar = curve::PrivateKey::from_bytes(&fixture("terminal_private"));
     let mut workspace = KeyWorkspace::new();
     let mul = curve::work_units(Operation::PointMultiply).unwrap();
     let add = curve::work_units(Operation::PointAdd).unwrap();
@@ -31,7 +31,7 @@ fn icao_mapped_generator_and_point_contracts() {
     let mut two = [0; curve::COORDINATE_BYTES];
     two[two.len() - 1] = 2;
     let doubled = curve::point_multiply(
-        &curve::PrivateKey::from_bytes(two),
+        &curve::PrivateKey::from_bytes(&two),
         &base,
         &mut workspace,
         &mut budget,
@@ -39,7 +39,7 @@ fn icao_mapped_generator_and_point_contracts() {
     .unwrap();
     let sum = curve::point_add(&base, &base, &mut workspace, &mut budget).unwrap();
     assert_eq!(sum.as_bytes(), doubled.as_bytes());
-    let zero = curve::PrivateKey::from_bytes([0; curve::COORDINATE_BYTES]);
+    let zero = curve::PrivateKey::from_bytes(&[0; curve::COORDINATE_BYTES]);
     assert!(matches!(
         curve::point_multiply(&zero, &base, &mut workspace, &mut budget),
         Err(Error::Invalid)

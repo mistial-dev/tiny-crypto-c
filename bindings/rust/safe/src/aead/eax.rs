@@ -11,7 +11,7 @@ Seal a message with a full-length tag when `aes128-eax-seal` is enabled.
 use tiny_crypto_rust::aead::eax::{Aes128, TagLength};
 
 # fn seal_message(key: [u8; 16], nonce: &[u8; 16]) -> Result<(), tiny_crypto_rust::Error> {
-let key = Aes128::new(key);
+let key = Aes128::new(&key);
 let mut message = *b"packet";
 let tag = key.seal_in_place(nonce, b"header", &mut message, TagLength::FULL)?;
 assert_eq!(tag.as_bytes().len(), 16);
@@ -141,9 +141,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the key bytes.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
+            /// Copy the key bytes. The caller owns and clears its own copy.
+            pub fn new(key: &[u8; $bytes]) -> Self {
+                Self(KeyMaterial(*key))
             }
 
             #[cfg(tc_capability = $seal)]

@@ -126,7 +126,7 @@ fn wycheproof_aes_siv_and_siv_aead() {
                 let mut in_place = ciphertext.to_vec();
                 macro_rules! check {
                     ($key_type:ident) => {{
-                        let cipher = siv::$key_type::new(key.try_into().unwrap());
+                        let cipher = siv::$key_type::new(&key.try_into().unwrap());
                         assert_eq!(
                             cipher.open_into(associated_data, ciphertext, &mut output, &tag),
                             verdict,
@@ -236,7 +236,7 @@ fn wycheproof_aes_gcm() {
             let mut in_place = ciphertext.clone();
             macro_rules! check {
                 ($key_type:ident) => {{
-                    let key = gcm::$key_type::new(key.try_into().unwrap());
+                    let key = gcm::$key_type::new(&key.try_into().unwrap());
                     assert_eq!(
                         open_vector!(
                             key,
@@ -446,7 +446,7 @@ fn wycheproof_aes_gmac() {
             // GMAC authenticates only associated data. The GCM payload is empty.
             macro_rules! check {
                 ($key_type:ident) => {{
-                    let cipher = gcm::$key_type::new(key.try_into().unwrap());
+                    let cipher = gcm::$key_type::new(&key.try_into().unwrap());
                     assert_eq!(
                         open_vector!(
                             cipher,

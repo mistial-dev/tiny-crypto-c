@@ -190,7 +190,7 @@ impl Authenticator {
             sys::TC_KMAC256_init(state.as_mut_ptr(), span(key), span(customization))
         })?;
         // SAFETY: The initialized sponge now owns all state needed for streaming.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb a chunk of message bytes.

@@ -17,7 +17,7 @@ Generate a tag with the `aes128-cmac-generate` feature.
 use tiny_crypto_rust::mac::cmac::Aes128;
 
 # fn main() -> Result<(), tiny_crypto_rust::Error> {
-let key = Aes128::new([0x2b; 16]); // Use an application-provisioned key.
+let key = Aes128::new(&[0x2b; 16]); // Use an application-provisioned key.
 let mut stream = key.authenticator()?;
 stream.update(b"first chunk")?;
 stream.update(b"second chunk")?;
@@ -40,7 +40,7 @@ An AES-128 generation-only key has no verification method.
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::cmac::Aes128;
 
-let key = Aes128::new([0; 16]);
+let key = Aes128::new(&[0; 16]);
 key.verify(b"message", &[0; 16]).unwrap();
 ```
 "#
@@ -54,7 +54,7 @@ key.verify(b"message", &[0; 16]).unwrap();
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::cmac::Aes128;
 
-let key = Aes128::new([0; 16]);
+let key = Aes128::new(&[0; 16]);
 key.authenticator().unwrap();
 ```
 "#
@@ -68,7 +68,7 @@ key.authenticator().unwrap();
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::cmac::Aes128;
 
-let key = Aes128::new([0; 16]);
+let key = Aes128::new(&[0; 16]);
 key.authenticate(b"message").unwrap();
 ```
 "#
@@ -137,7 +137,7 @@ impl Authenticator {
         // SAFETY: The key remains readable and disjoint from the fresh context.
         status(unsafe { sys::TC_AES_CMAC_init(state.as_mut_ptr(), span(key)) })?;
         // SAFETY: The keyed CMAC initializer returned success.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Replace the zero initial chaining block before the first nonempty update.

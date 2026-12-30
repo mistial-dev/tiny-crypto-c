@@ -168,7 +168,7 @@ macro_rules! algorithm {
                 // SAFETY: C consumes the key during this call into exclusive storage.
                 status(unsafe { sys::$init(state.as_mut_ptr(), span(key)) })?;
                 // SAFETY: The selected HMAC initializer returned a complete context.
-                Ok($stream(unsafe { state.assume_init() }))
+                Ok($stream(unsafe { crate::take_keyed(&mut state) }))
             }
 
             #[cfg(tc_capability = $verify)]

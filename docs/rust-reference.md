@@ -378,7 +378,7 @@ use tiny_crypto_rust::{keywrap::Aes128, Error};
 
 fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
     let mut wrapped = [0; 24];
-    Aes128::new(kek).wrap_into(key, &mut wrapped)?;
+    Aes128::new(&kek).wrap_into(key, &mut wrapped)?;
     Ok(wrapped)
 }
 ```

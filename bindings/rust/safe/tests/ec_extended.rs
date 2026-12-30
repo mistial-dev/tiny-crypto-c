@@ -33,7 +33,7 @@ mod enabled {
             let hex = |value| cavp::decode_hex(value, stringify!($module));
             let mut scalar = [0; COORDINATE_BYTES];
             scalar[COORDINATE_BYTES - 1] = 1;
-            let private = ec::$module::PrivateKey::from_bytes(scalar);
+            let private = ec::$module::PrivateKey::from_bytes(&scalar);
             let mut key_workspace = ec::KeyWorkspace::new();
             let mut budget = WorkBudget::new(u32::MAX);
             let public =

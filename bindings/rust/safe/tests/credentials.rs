@@ -197,7 +197,7 @@ const CIPHERTEXT: [u8; 16] = [
 #[test]
 fn twic_object_encrypt_matches_openssl_and_preserves_unused_capacity() {
     use credentials::twic::PrivacyKey;
-    let key = PrivacyKey::new(KEY);
+    let key = PrivacyKey::new(&KEY);
     let mut output = [0xee; 24];
     let cleartext = b"TWIC synthetic";
     output[..cleartext.len()].copy_from_slice(cleartext);
@@ -220,7 +220,7 @@ fn twic_object_encrypt_matches_openssl_and_preserves_unused_capacity() {
 #[test]
 fn twic_object_decrypt_rejects_bad_padding_and_clears_output() {
     use credentials::twic::PrivacyKey;
-    let key = PrivacyKey::new(KEY);
+    let key = PrivacyKey::new(&KEY);
     let mut ciphertext = CIPHERTEXT;
     assert_eq!(
         key.decrypt_in_place(&mut ciphertext[..15]),

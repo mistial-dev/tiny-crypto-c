@@ -39,9 +39,10 @@ impl<const N: usize> PublicKey<N> {
 pub struct Secret<const N: usize>([u8; N]);
 
 impl<const N: usize> Secret<N> {
-    /// Store secret bytes. Curve operations validate inputs before use.
-    pub fn from_bytes(bytes: [u8; N]) -> Self {
-        Self(bytes)
+    /// Copy secret bytes. Curve operations validate inputs before use. The
+    /// caller owns and clears its own copy.
+    pub fn from_bytes(bytes: &[u8; N]) -> Self {
+        Self(*bytes)
     }
 
     /// Borrow the encoded secret.

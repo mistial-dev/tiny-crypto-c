@@ -38,8 +38,6 @@ let _read_card = tiny_crypto_rust::credentials::twic::PrivacyKey::from_card;
 "#
 )]
 
-#[cfg(tc_twic_tpk)]
-use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
 
 use crate::{status, Error};
@@ -100,10 +98,10 @@ pub struct PrivacyKey(ffi::TC_TWIC_tpk);
 
 #[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 impl PrivacyKey {
-    /// Create a key from an existing 16-byte secret.
+    /// Copy an existing 16-byte secret. The caller owns and clears its own copy.
     #[cfg(tc_twic_crypto)]
-    pub const fn new(key: [u8; 16]) -> Self {
-        Self(ffi::TC_TWIC_tpk { key })
+    pub const fn new(key: &[u8; 16]) -> Self {
+        Self(ffi::TC_TWIC_tpk { key: *key })
     }
 
     /// Read one complete DFC101 container returned by the card.
@@ -134,16 +132,11 @@ impl PrivacyKey {
 
     #[cfg(tc_twic_tpk)]
     fn read(input: &[u8], encoding: ffi::TC_TWIC_tpk_encoding) -> Result<Self, Error> {
-        let mut output = MaybeUninit::uninit();
-        // SAFETY: The native reader writes all key bytes on success and borrows input only for the call.
-        unsafe {
-            status(ffi::TC_TWIC_tpk_read(
-                crate::span(input),
-                encoding,
-                output.as_mut_ptr(),
-            ))?;
-            Ok(Self(output.assume_init()))
-        }
+        // Read into the returned object, which wipes itself if reading fails.
+        let mut key = Self(ffi::TC_TWIC_tpk { key: [0; 16] });
+        // SAFETY: The native reader borrows input only for the call and writes the owned key.
+        status(unsafe { ffi::TC_TWIC_tpk_read(crate::span(input), encoding, &mut key.0) })?;
+        Ok(key)
     }
 
     /// Size an encrypted TWIC object, including a full padding block for aligned input.

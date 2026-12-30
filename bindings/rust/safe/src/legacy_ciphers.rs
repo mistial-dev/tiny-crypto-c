@@ -20,7 +20,7 @@ impl Blowfish {
         // SAFETY: the writable context and borrowed key are disjoint.
         status(unsafe { sys::TC_Blowfish_init(ctx.as_mut_ptr(), span(key)) })?;
         // SAFETY: successful initialization writes the context.
-        Ok(Self(unsafe { ctx.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut ctx) }))
     }
 
     /// Encrypt one block in place.
@@ -77,7 +77,7 @@ impl Lrp {
         // SAFETY: the writable context and borrowed key are disjoint.
         status(unsafe { sys::TC_LRP_init(ctx.as_mut_ptr(), span(key), index) })?;
         // SAFETY: successful initialization writes the context.
-        Ok(Self(unsafe { ctx.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut ctx) }))
     }
 
     /// Evaluate packed nibbles in high-first order.

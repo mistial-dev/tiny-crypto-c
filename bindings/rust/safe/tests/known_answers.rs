@@ -313,7 +313,7 @@ macro_rules! ec_cases {
                 let mut work =
                     WorkBudget::new($curve::work_units(Operation::DerivePublicKey).unwrap());
                 let point = $curve::derive_public_key(
-                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &$curve::PrivateKey::from_bytes(&scalar()),
                     &mut ec::KeyWorkspace::new(),
                     &mut work,
                 )
@@ -337,7 +337,7 @@ macro_rules! ec_cases {
             fn agree() {
                 let mut work = WorkBudget::new($curve::work_units(Operation::Agree).unwrap());
                 let secret = $curve::agree(
-                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &$curve::PrivateKey::from_bytes(&scalar()),
                     &generator(),
                     &mut ec::KeyWorkspace::new(),
                     &mut work,
@@ -467,7 +467,7 @@ macro_rules! deterministic_vector {
         #[test]
         fn $case() {
             use tiny_crypto_rust::ec::{$curve, Operation, SigningWorkspace, WorkBudget};
-            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let key = $curve::PrivateKey::from_bytes(&hex($secret));
             let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
             let mut workspace = SigningWorkspace::new();
             let attempts = 1 $(+ $rejected)?;
@@ -783,7 +783,7 @@ macro_rules! random_sign_vector {
                     Ok(())
                 }
             }
-            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let key = $curve::PrivateKey::from_bytes(&hex($secret));
             let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
             let mut workspace = SigningWorkspace::new();
             let mut entropy = FixedNonce($nonce);
@@ -841,7 +841,7 @@ macro_rules! gcm_vector {
         fn $name() {
             use tiny_crypto_rust::aead::gcm::{$key, Nonce};
 
-            let key = $key::new([0; $size]);
+            let key = $key::new(&[0; $size]);
             let nonce = Nonce::new(&[0; 12]).unwrap();
             let ciphertext = hex::<16>($cipher);
             let tag = hex::<16>($tag);
@@ -1091,7 +1091,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $wrap)]
             #[test]
             fn wrap() {
-                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let key = $key::new(&core::array::from_fn::<_, $len, _>(|i| i as u8));
                 let plain = hex::<16>("00112233445566778899aabbccddeeff");
                 let expected = hex::<24>($expected);
                 let mut output = [0xa5; 32];
@@ -1108,7 +1108,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $unwrap)]
             #[test]
             fn unwrap() {
-                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let key = $key::new(&core::array::from_fn::<_, $len, _>(|i| i as u8));
                 let plain = hex::<16>("00112233445566778899aabbccddeeff");
                 let mut wrapped = hex::<24>($expected);
                 let mut output = [0xa5; 24];
@@ -1125,7 +1125,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $wrap_padded)]
             #[test]
             fn wrap_padded() {
-                let key = $key::new(hex($padded_key));
+                let key = $key::new(&hex($padded_key));
                 let mut output = [0xa5; 24];
                 let expected = hex::<16>($padded_expected);
                 assert_eq!(key.wrap_padded_into(&[$padded_plain], &mut output).unwrap(), expected);
@@ -1138,7 +1138,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $unwrap_padded)]
             #[test]
             fn unwrap_padded() {
-                let key = $key::new(hex($padded_key));
+                let key = $key::new(&hex($padded_key));
                 let mut wrapped = hex::<16>($padded_expected);
                 let mut output = [0xa5; 16];
                 assert_eq!(key.unwrap_padded_into(&wrapped, &mut output).unwrap(), [$padded_plain]);
@@ -1242,7 +1242,7 @@ macro_rules! cmac_vector {
             #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
             use tiny_crypto_rust::Error;
 
-            let key = $key::new(hex($key_hex));
+            let key = $key::new(&hex($key_hex));
             let message = hex::<40>(
                 "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
             );
@@ -1721,7 +1721,7 @@ macro_rules! ccm_vector {
                 Error,
             };
 
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let nonce_bytes = hex::<{ $nonce.len() / 2 }>($nonce);
             let nonce = Nonce::new(&nonce_bytes).unwrap();
             let aad = hex::<{ $aad.len() / 2 }>($aad);
@@ -1882,7 +1882,7 @@ fn ccm_nonce_payload_limit() {
     assert_eq!(nonce.maximum_payload_bytes(), 65535);
     let mut payload = [0xa5; 65536];
     assert_eq!(
-        Aes128::new([0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::FULL),
+        Aes128::new(&[0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::FULL),
         Err(Error::Limit)
     );
     assert!(payload.iter().all(|&byte| byte == 0xa5));
@@ -1952,7 +1952,7 @@ macro_rules! eax_vector {
             };
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
             let aad = hex::<{ $aad.len() / 2 }>($aad);
             let plaintext = hex::<LEN>($plain);
@@ -2083,7 +2083,7 @@ macro_rules! eax_prime_vector {
             use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let header = hex::<{ $header.len() / 2 }>($header);
             let plaintext = hex::<LEN>($plain);
             let ciphertext = hex::<LEN>($cipher);
@@ -2277,7 +2277,7 @@ macro_rules! siv_vector {
             };
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let aad = hex::<{ $aad.len() / 2 }>($aad);
             let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
             let components = [AssociatedData::new(&aad), AssociatedData::new(&nonce)];

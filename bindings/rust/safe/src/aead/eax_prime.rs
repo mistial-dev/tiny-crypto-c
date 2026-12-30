@@ -57,9 +57,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the key bytes.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
+            /// Copy the key bytes. The caller owns and clears its own copy.
+            pub fn new(key: &[u8; $bytes]) -> Self {
+                Self(KeyMaterial(*key))
             }
 
             #[cfg(tc_capability = $seal)]

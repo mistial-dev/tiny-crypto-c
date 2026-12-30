@@ -171,9 +171,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
         impl Key<$size> {
-            /// Store an AES key-encryption key of this width.
-            pub fn new(bytes: [u8; $size]) -> Self {
-                Self(bytes)
+            /// Copy an AES key-encryption key. The caller owns and clears its own copy.
+            pub fn new(bytes: &[u8; $size]) -> Self {
+                Self(*bytes)
             }
 
             wrap_methods!($wrap, wrap_into, wrap_in_place, TC_AES_KW_wrap, false,

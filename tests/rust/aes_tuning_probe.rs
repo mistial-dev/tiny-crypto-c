@@ -59,7 +59,7 @@ fn main() {
     block_key.decrypt_block(&mut block).unwrap();
     assert_eq!(block, [0; 16]);
 
-    let key = Aes128::new(key_bytes);
+    let key = Aes128::new(&key_bytes);
     let nonce = Nonce::new(&[0; 12]).unwrap();
     let mut ciphertext = [0; 16];
     let tag = key

@@ -208,7 +208,7 @@ fn gcm_cavp_checks_every_seal_and_open() {
                 let tag = gcm::Tag::from_bytes(&case.bytes("Tag")).unwrap();
                 macro_rules! check {
                     ($aes:ty) => {{
-                        let cipher = <$aes>::new(key.try_into().unwrap());
+                        let cipher = <$aes>::new(&key.try_into().unwrap());
                         if open {
                             let result = open_vector!(
                                 cipher,

@@ -111,7 +111,7 @@ fn nist_cavp_ecdh_agrees_and_derives_the_public_point() {
             ($curve:ident) => {{
                 use ec::$curve::{self as curve, COORDINATE_BYTES, PUBLIC_KEY_BYTES};
                 let private = curve::PrivateKey::from_bytes(
-                    scalar::<COORDINATE_BYTES>(&case, "dIUT").unwrap(),
+                    &scalar::<COORDINATE_BYTES>(&case, "dIUT").unwrap(),
                 );
                 let peer =
                     point::<COORDINATE_BYTES, PUBLIC_KEY_BYTES>(&case, "QCAVSx", "QCAVSy").unwrap();
@@ -203,7 +203,7 @@ fn wycheproof_ecdh_sec1_and_der_peers() {
                         } else {
                             let padded = format!("{scalar:0>len$}", len = 2 * width);
                             let private = ec::$module::PrivateKey::from_bytes(
-                                decode_hex(&padded, &context).try_into().unwrap(),
+                                &decode_hex(&padded, &context).try_into().unwrap(),
                             );
                             let peer = wycheproof_ecdh_peer(
                                 &encoded,
@@ -286,7 +286,7 @@ fn nist_cavp_ecdsa_keys() {
                         assert_eq!(result, expected, "{location}");
                     } else {
                         let private = curve::PrivateKey::from_bytes(
-                            scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
+                            &scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
                         );
                         let derived =
                             curve::derive_public_key(&private, &mut workspace, &mut budget)
@@ -333,7 +333,7 @@ fn nist_cavp_ecdsa_signs_and_verifies() {
                     let signature = signature::<COORDINATE_BYTES, SIGNATURE_BYTES>(&case);
                     if generate {
                         let private = curve::PrivateKey::from_bytes(
-                            scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
+                            &scalar::<COORDINATE_BYTES>(&case, "d").unwrap(),
                         );
                         let mut entropy =
                             FixedNonce(Some(scalar::<COORDINATE_BYTES>(&case, "k").unwrap()));

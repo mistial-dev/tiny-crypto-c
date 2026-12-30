@@ -98,7 +98,7 @@ impl Authenticator {
             sys::TC_DES_ISO9797_init(state.as_mut_ptr(), algorithm, padding, span(key))
         })?;
         // SAFETY: The selected mode initialized its context over zeroed storage.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb the next chunk of a message.

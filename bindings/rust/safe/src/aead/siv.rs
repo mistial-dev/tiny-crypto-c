@@ -14,7 +14,7 @@ Seal a message when `aes128-siv-seal` is enabled.
 use tiny_crypto_rust::aead::siv::{Aes128, AssociatedData};
 
 # fn seal_message(key: [u8; 32], nonce: &[u8]) -> Result<(), tiny_crypto_rust::Error> {
-let key = Aes128::new(key);
+let key = Aes128::new(&key);
 let associated_data = [AssociatedData::new(b"header"), nonce.into()];
 let mut payload = *b"packet";
 let tag = key.seal_in_place(&associated_data, &mut payload)?;
@@ -109,9 +109,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the CMAC key followed by the CTR key.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
+            /// Copy the key bytes. The caller owns and clears its own copy.
+            pub fn new(key: &[u8; $bytes]) -> Self {
+                Self(KeyMaterial(*key))
             }
 
             #[cfg(tc_capability = $seal)]

@@ -157,7 +157,7 @@ impl Sealer {
         status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) })?;
         Ok(Self {
             // SAFETY: Both initializer variants fill the keyed state on success.
-            state: unsafe { state.assume_init() },
+            state: unsafe { crate::take_keyed(&mut state) },
             length,
         })
     }
@@ -207,9 +207,9 @@ macro_rules! width {
 
         #[cfg(any($oneshot, $stream, $open))]
         impl Key<$bytes> {
-            /// Take ownership of fixed-length AES key bytes.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
+            /// Copy the key bytes. The caller owns and clears its own copy.
+            pub fn new(key: &[u8; $bytes]) -> Self {
+                Self(KeyMaterial(*key))
             }
 
             #[cfg($stream)]

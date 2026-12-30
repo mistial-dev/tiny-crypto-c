@@ -63,6 +63,23 @@ pub use tiny_crypto_c_sys::{
 #[cfg(tc_aes_hardware_ghash)]
 mod ghash_provider;
 
+/// Take a keyed native state out of its initialization storage and wipe that
+/// storage, so the constructor leaves no second copy of the key schedule.
+///
+/// # Safety
+///
+/// `storage` must be fully initialized.
+#[allow(dead_code)]
+unsafe fn take_keyed<T>(storage: &mut core::mem::MaybeUninit<T>) -> T {
+    // SAFETY: The caller initialized the value. Native states have no destructor.
+    let value = unsafe { storage.assume_init_read() };
+    // SAFETY: The storage is exclusively borrowed and spans size_of::<T>() bytes.
+    unsafe {
+        tiny_crypto_c_sys::TC_secure_zero(storage.as_mut_ptr().cast(), core::mem::size_of::<T>())
+    };
+    value
+}
+
 /// The answer to a yes-or-no security check.
 ///
 /// An `Ok` result only reports that the check ran, so read the verdict.

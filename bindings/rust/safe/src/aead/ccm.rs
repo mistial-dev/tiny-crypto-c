@@ -12,7 +12,7 @@ Seal a packet when `aes128-ccm-seal` is enabled.
 use tiny_crypto_rust::aead::ccm::{Aes128, Nonce, TagLength};
 
 # fn seal_packet(key: [u8; 16], nonce: &[u8; 13]) -> Result<(), tiny_crypto_rust::Error> {
-let key = Aes128::new(key);
+let key = Aes128::new(&key);
 let nonce = Nonce::new(nonce)?;
 let mut payload = *b"packet";
 let tag = key.seal_in_place(nonce, b"packet header", &mut payload, TagLength::FULL)?;
@@ -171,9 +171,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the key bytes.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
+            /// Copy the key bytes. The caller owns and clears its own copy.
+            pub fn new(key: &[u8; $bytes]) -> Self {
+                Self(KeyMaterial(*key))
             }
 
             #[cfg(tc_capability = $seal)]
