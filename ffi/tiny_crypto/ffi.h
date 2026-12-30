@@ -3073,7 +3073,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace*
 
 /** Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
  * same link. Supply key policy as nine fields, with the same time as trust.
- * Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
+ * Scratch holds piv_inventory_size() bytes plus the requested pool bytes. A
+ * scratch without any pool byte returns LIMIT.
  * signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
  * in the decision. The inventory and proof storage are wiped before return. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
