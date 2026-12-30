@@ -215,7 +215,9 @@ After reviewing a change, regenerate the inventory with
 Run `make check` for changed-file formatting, feature consistency and binding checks. Run
 `make verify` to include focused tests for recognized changes or both fast host suites for
 shared changes. The default comparison includes local edits and new files. Use
-`make verify BASE=origin/master` to include committed branch changes.
+`make verify BASE=origin/master` to include committed branch changes. The native runs compare
+against OpenSSL and need the OpenSSL 3 development files. A change under `src/` or to the build
+configuration also runs the host matrix.
 
 Changes to the host ABI or its Python, .NET or Rust clients run the installed
 [host matrix](ffi.md). Run `python3 tests/ffi/matrix.py` directly to test Python,

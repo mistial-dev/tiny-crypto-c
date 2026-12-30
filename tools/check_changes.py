@@ -160,52 +160,30 @@ def family(path):
     return None
 
 
+def reaches_clients(path):
+    if path.startswith("src/"):
+        return Path(path).suffix in {".c", ".h", ".inc"}
+    if path in {"cmake/Tests.cmake", "cmake/TestProfiles.cmake"}:
+        return False
+    return path == "CMakeLists.txt" or path.startswith("cmake/")
+
+
+# Checks that read the documentation.
+DOC_CHECKS = ("tests/test_doc_sync.py", "tests/test_package_boundaries.py",
+              "tests/test_vector_manifests.py")
+
+
 def test(files, build_dir):
     families = {family(path) for path in files}
     for name, sources in FFI_TESTS.items():
         if (sources | {"ffi/internal_ffi.h", "ffi/tiny_crypto/ffi.h"}).intersection(files):
             families.add(f"ffi_{name}")
     cargo = ["cargo", "+stable", "test", "--locked"]
-    # Changes shared by the native library and installed clients need both suites.
-    if {"src/piv_sm.c", "src/piv_sm_message.c", "src/tiny_crypto/piv_sm.h",
-        "src/hkdf.c", "src/tiny_crypto/hkdf.h", "src/sskdf.c", "src/tiny_crypto/sskdf.h",
-        "src/kdf.c", "src/tiny_crypto/kdf.h",
-        "src/snapshot.c", "src/snapshot_internal.h", "src/x509_store.c",
-        "src/tiny_crypto/x509_store.h", "src/tiny_crypto/snapshot.h",
-        "src/ec.c", "src/tiny_crypto/ec.h", "src/tiny_crypto/config_ec.h",
-        "src/cms.c", "src/cms_collections.c", "src/tiny_crypto/cms.h",
-        "src/lds.c", "src/lds_internal.h", "src/tiny_crypto/lds.h",
-        "src/fascn.c", "src/tiny_crypto/fascn.h", "src/piv_chuid.c",
-        "src/tiny_crypto/piv_chuid.h", "src/piv_security.c", "src/tiny_crypto/piv_security.h",
-        "src/twic_ccl.c", "src/twic_ccl_internal.h", "src/tiny_crypto/twic_ccl.h", "src/tlv.c", "src/tlv_write.c",
-        "src/x509_trust_anchor.c", "src/tiny_crypto/x509_trust_anchor.h",
-        "src/x509_ocsp.c", "src/tiny_crypto/x509_ocsp.h",
-        "src/x509_crl.c", "src/x509_crl_entries.c", "src/x509_crl_extensions.c", "src/tiny_crypto/x509_crl.h",
-        "src/piv_certificate.c", "src/piv_certificate_decode.c", "src/tiny_crypto/piv_certificate.h",
-        "src/piv_oid.c", "src/twic_oid.c", "src/tiny_crypto/piv_oid.h",
-        "src/x509_name.c", "src/x509_name_constraints.c", "src/x509_time.c",
-        "src/x509_ext.c", "src/x509.c", "src/tiny_crypto/x509.h", "src/tiny_crypto/config_readers.h",
-        "src/eac_cvc.c", "src/tiny_crypto/eac_cvc.h",
-        "src/piv_cbeff.c", "src/piv_biometric.c", "src/twic_object_rules.c",
-        "src/tiny_crypto/piv_cbeff.h", "src/tiny_crypto/piv_biometric.h",
-        "src/piv_discovery.c", "src/twic_discovery.c", "src/tiny_crypto/piv_discovery.h",
-        "src/piv_printed.c", "src/twic_printed.c", "src/tiny_crypto/piv_printed.h",
-        "src/piv_catalog.c", "src/twic_catalog.c", "src/piv_ccc.c", "src/piv_key_history.c",
-        "src/piv_bit_group.c", "src/tiny_crypto/piv_catalog.h", "src/tiny_crypto/piv_card_objects.h",
-        "src/tlv_walk.c",
-        "src/tiny_crypto/tlv.h", "src/aes.c", "src/aes_modes.c", "src/des.c",
-        "src/des_internal.h", "src/des_modes.c", "src/block_modes.c",
-        "src/tiny_crypto/aes.h", "src/tiny_crypto/aes_dynamic.h", "src/aes_eax.c",
-        "src/kmac.c", "src/kmac_internal.h", "src/keccak.c", "src/keccak_internal.h", "src/des_mac.c", "src/des_iso9797_internal.h",
-        "src/tiny_crypto/kmac.h", "src/tiny_crypto/des.h", "src/aes_cmac.c", "src/hash.c",
-        "src/hash_core.c", "src/sha512.c", "src/tiny_crypto/hash.h", "src/edwards.c", "src/edwards_internal.h",
-        "src/ed25519.c", "src/ed448.c", "src/eddsa_internal.h", "src/curve25519_internal.h", "src/field_internal.h",
-        "src/tiny_crypto/eddsa.h", "src/tiny_crypto/keccak.h", "src/mldsa.c", "src/mldsa_internal.h",
-        "src/tiny_crypto/mldsa.h"}.intersection(files):
-        families.add("ffi")
-    # Changes to native SCP code also affect the installed session clients.
-    if "scp" in families and any(path.startswith("src/") and path.endswith((".c", ".h"))
-                                 and family(path) == "scp" for path in files):
+    # The native suite compares against OpenSSL, as the full suite does.
+    openssl = "TINY_CRYPTO_TEST_OPENSSL=ON"
+    # The host library and every installed client build from src/ and the build
+    # system, so a change there runs the client matrix too.
+    if any(reaches_clients(path) for path in files):
         families.add("ffi")
     if "ffi" in families:
         run(sys.executable, "tests/ffi/matrix.py", "--build-dir", f"{build_dir}-ffi")
@@ -214,11 +192,12 @@ def test(files, build_dir):
             return
     if not families or None in families:
         print("Running both fast host suites for shared or unclassified changes.", flush=True)
-        run("make", "test", f"BUILD_DIR={build_dir}")
+        run("make", "test", f"BUILD_DIR={build_dir}", openssl)
         run(*cargo, "--workspace", "--all-features")
         return
     if "docs" in families:
-        run(sys.executable, "tests/test_doc_sync.py")
+        for script in DOC_CHECKS:
+            run(sys.executable, script)
         run(*cargo, "--workspace", "--all-features", "--doc")
         families.remove("docs")
     if not families:
@@ -228,7 +207,7 @@ def test(files, build_dir):
         run(sys.executable, "tests/rust/check_native_archive.py", "--family", "apdu")
     native = sorted({"test_" + name for key in families for name in FOCUS[key][0]})
     rust = sorted({name for key in families for name in FOCUS[key][1]})
-    run("make", "configure", f"BUILD_DIR={build_dir}")
+    run("make", "configure", f"BUILD_DIR={build_dir}", openssl)
     run("cmake", "--build", build_dir, "--target", *native)
     # Keep the per-call guards. Only a complete suite can check aggregate coverage.
     run("ctest", "--test-dir", build_dir, "--output-on-failure", "--no-tests=error",
