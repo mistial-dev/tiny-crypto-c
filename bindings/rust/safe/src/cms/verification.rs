@@ -3,7 +3,10 @@ use super::VerificationPolicy;
 use crate::{
     span, status,
     tlv::{Frames, Limits},
-    x509::{resolved_digest_provider, PublicKey, SignatureBudget, SignedDigest},
+    x509::{
+        message_digest_provider, resolved_digest_provider, PublicKey, SignatureBudget,
+        SignatureInput, SignedDigest,
+    },
     Error,
 };
 use core::mem::MaybeUninit;
@@ -76,7 +79,39 @@ impl SignerVerification<'_> {
         budget: &mut SignatureBudget,
         verify: impl FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        self.verify(VerificationInput::Digest(digest), workspace, budget, verify)
+        let mut verify = verify;
+        let provider = resolved_digest_provider(&mut verify);
+        self.verify(
+            VerificationInput::Digest(digest),
+            workspace,
+            budget,
+            provider,
+        )
+    }
+
+    /// Authenticate an independently computed content digest for any signer
+    /// with signed attributes, including EdDSA and ML-DSA. The callback
+    /// receives [SignatureInput] as described for
+    /// `verify_content_with_messages`.
+    #[cfg(tc_cms_verify_digest)]
+    pub fn verify_digest_with_messages<const DEPTH: usize>(
+        &self,
+        digest: &[u8],
+        workspace: &mut SignatureWorkspace<'_, DEPTH>,
+        budget: &mut SignatureBudget,
+        mut verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let provider = message_digest_provider(&mut verify);
+        self.verify(
+            VerificationInput::Digest(digest),
+            workspace,
+            budget,
+            provider,
+        )
     }
 
     /// Hash and authenticate the original content.
@@ -90,13 +125,46 @@ impl SignerVerification<'_> {
         content: Content<'_>,
         workspace: &mut SignatureWorkspace<'_, DEPTH>,
         budget: &mut SignatureBudget,
-        verify: impl FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+        mut verify: impl FnMut(
+            &SignedDigest<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
     ) -> Result<(), Error> {
+        let provider = resolved_digest_provider(&mut verify);
         self.verify(
             VerificationInput::Content(content),
             workspace,
             budget,
-            verify,
+            provider,
+        )
+    }
+
+    /// Hash and authenticate the original content, including signers whose
+    /// scheme signs a message.
+    ///
+    /// EdDSA and ML-DSA sign the encoded attributes or content. The callback
+    /// receives those bytes as [SignatureInput::Message], in one or two parts
+    /// to verify as their concatenation. RSA and ECDSA signers reach it as
+    /// [SignatureInput::Digest].
+    #[cfg(tc_cms_verify_content)]
+    pub fn verify_content_with_messages<const DEPTH: usize>(
+        &self,
+        content: Content<'_>,
+        workspace: &mut SignatureWorkspace<'_, DEPTH>,
+        budget: &mut SignatureBudget,
+        mut verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let provider = message_digest_provider(&mut verify);
+        self.verify(
+            VerificationInput::Content(content),
+            workspace,
+            budget,
+            provider,
         )
     }
 
@@ -105,11 +173,7 @@ impl SignerVerification<'_> {
         input: VerificationInput<'_>,
         workspace: &mut SignatureWorkspace<'_, DEPTH>,
         budget: &mut SignatureBudget,
-        mut verify: impl FnMut(
-            &SignedDigest<'_>,
-            &PublicKey<'_>,
-            &mut SignatureBudget,
-        ) -> Result<(), Error>,
+        provider: sys::TC_X509_signature_provider,
     ) -> Result<(), Error> {
         let policy = self.policy.native()?;
         let limits = self.limits.into();
@@ -128,7 +192,6 @@ impl SignerVerification<'_> {
         // SAFETY: The checked reader initialized the signer on success.
         let signer = unsafe { signer.assume_init() };
         let key = self.key.native();
-        let provider = resolved_digest_provider(&mut verify);
         let request = sys::TC_CMS_signer_verify_request {
             signer: &signer,
             content_type: span(self.content_type_oid),

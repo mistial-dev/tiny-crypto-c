@@ -191,16 +191,21 @@ unsafe fn lend_signed_der(
 ) -> sys::TC_X509_signature_result {
     // SAFETY: The provider owns the work counter until it returns to C.
     with_signature_budget(unsafe { &mut *work }, |budget| {
-        if count != 1 {
+        // CMS passes signed attributes as the SET tag and the received
+        // contents. Every other signed input is one part.
+        if !(1..=2).contains(&count) {
             return Err(Error::NativeFailure);
         }
         let call = ();
         // SAFETY: All descriptor spans remain readable until this callback returns.
         let bytes = |part| unsafe { lend(part, &call) };
-        // SAFETY: The count check guarantees a single message descriptor.
-        let parts = [MessagePart::new(bytes(unsafe { message.read() })?)];
+        let mut parts = [MessagePart::new(&[]), MessagePart::new(&[])];
+        for (index, part) in parts.iter_mut().take(count).enumerate() {
+            // SAFETY: C lends count initialized message descriptors.
+            *part = MessagePart::new(bytes(unsafe { message.add(index).read() })?);
+        }
         let signed = SignedMessage {
-            parts: &parts,
+            parts: &parts[..count],
             // SAFETY: The callback receives an initialized DER algorithm descriptor.
             algorithm: AlgorithmIdentifier::from_native_spans(unsafe { algorithm.read() }, bytes)?,
             signature: bytes(signature)?,
@@ -342,7 +347,7 @@ pub enum SignerPathSignature<'a> {
     Certificate(&'a SignedMessage<'a>),
 }
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub(super) mod provider_input {
     use super::{SignedDigest, SignedMessage};
 
@@ -355,10 +360,10 @@ pub(super) mod provider_input {
     }
 }
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 use provider_input::SignatureInput;
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub(crate) fn message_digest_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
     F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,

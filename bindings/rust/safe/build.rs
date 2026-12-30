@@ -377,7 +377,8 @@ fn main() {
                 || path_validation
                 || cms_signer_path
                 || ocsp_verify
-                || piv_cvc_verify,
+                || piv_cvc_verify
+                || cms_verify,
         ),
         (
             "tc_x509_digest_input",
@@ -398,7 +399,7 @@ fn main() {
         ),
         (
             "tc_x509_signed_callback",
-            path_discovery || ocsp_verify || piv_cvc_verify || cms_signer_path,
+            path_discovery || ocsp_verify || piv_cvc_verify || cms_signer_path || cms_verify,
         ),
         ("tc_x509_ocsp_derive", ocsp_derive),
         ("tc_x509_ocsp_issuer", ocsp_derive || ocsp_verify),
