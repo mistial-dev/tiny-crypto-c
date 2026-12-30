@@ -4,7 +4,176 @@
 
 # Changelog
 
-## Unreleased
+## 4.1.0
+
+This release changes parts of the C, C++, safe Rust, Python and .NET APIs, the EAX' and SCP02
+R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every client. See
+[Migrating to 4.1](docs/migration-4.1.md).
+
+### Changed
+
+- `TC_FFI_ABI_VERSION` is 5 and advances separately from the release major. The shared library is
+  named for it (`libtiny-crypto-c-ffi.so.5` or `.5.dylib`), so a client linked against ABI 4 fails
+  to load. Exported functions take readable data as `TC_FFI_bytes` and writable data as the new
+  `TC_FFI_buffer`. `TC_FFI_LAYOUT_BUFFER` identifies the record.
+- Host validation, card check, inventory, path, CRL target and OCSP request calls take
+  `size_t* work`, and the two key proof calls also take `uint32_t* proof_work`. Each counter holds
+  the remaining budget after success and after failure. The Rust host charges the `ParseLimits`,
+  `Trust`, `Policy`, `OcspPolicy`, `Plan` and `ProofPlan` values the caller passes by `&mut`.
+- Host statuses follow one policy. A short output or an exhausted KBKDF counter returns
+  `TC_FFI_LIMIT`, a cleared or wrong-state object `TC_FFI_STATE` and a failed entropy callback
+  `TC_FFI_ENTROPY`. Rejected AEAD nonce, tag or AAD lengths and overlap return `TC_FFI_ARGUMENT`,
+  and a live GCM stream stays usable.
+- `TC_FFI_x509_path_check` returns `TC_FFI_ARGUMENT` for exception or unknown bits in `flags`.
+  Exceptions go in `trust->path_flags`. OCSP verification rejects policy processing bits there.
+- The Rust host adapters report transport, key and peer checks as `Result<(), Error>`, share one
+  `Error` type and require `Send` authorization callbacks. APDU channels and PIV links take the same
+  transport shape, and `twic_ccl` store `acquire` returns `None` before the first publication.
+- `TC_PIV_catalog_at` and `TC_PIV_catalog_find` are replaced by `TC_PIV_catalog_get` and
+  `TC_PIV_catalog_lookup`, which copy an entry into caller storage. `TC_PIV_object` embeds its
+  entry. The C++ wrappers and the safe Rust `Entry` follow.
+- EAX' clears the top bit of counter bytes 12 and 14, takes the last four bytes of the CMAC' sum in
+  order and tags an empty message with the header MAC alone (ANSI C12.22). Ciphertext and tags from
+  4.0 EAX' fail to verify.
+- SCP02 `BEGIN R-MAC SESSION` succeeds with `9000` alone. `TC_SCP02_begin_rmac` adds the command
+  pair to the MAC chain, and response protection starts with the next command (GPCS 2.3.1 sections
+  E.4.5 and E.5.3.6).
+- SCP01 and SCP02 report a call in the wrong role or phase as `TC_SCP_INVALID`. OSDP reports a
+  failed AES key setup as `TC_OSDP_SC_ERROR`. `TC_SCP03_session_keys_clear` wipes the three key
+  buffers and keeps them bound.
+- Path validation returns `ERROR` for unknown `key_usage` bits,
+  `REQUIRE_EXTENDED_KEY_USAGE` without a purpose and both SCP11 roles at once.
+- A CMSVersion above 32 bits is `INVALID`. An oversized CRL version is `INVALID`, an oversized
+  trust anchor version `UNSUPPORTED` and an oversized LDS number out of range.
+- `TC_CMS_signed_data` carries the `envelope` framing that read it, and
+  `TC_CMS_digest_algorithms_check` parses `digestAlgorithms` under it. A zeroed value selects DER.
+- `TC_PIV_CARD_CHECKS_MAX` must be at least 52, the entries a full card needs.
+  `TC_PIV_SM_CARD_CVC_MAX_BYTES` is 276, so a CS7 card CVC with a maximal signature is accepted
+  (SP 800-73-5 Part 2). The key response and peer buffers grow by one byte with it.
+- `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` is 33,792, which funds P-521 verification. A 16-bit
+  target lowers `signature_work` to the widest curve it accepts.
+- The PIV card check records `NOT_CHECKABLE/NO_EVIDENCE` for a CCC or Printed Information object
+  that the Security Object omits, adds a `REVOCATION` entry for each evaluated biometric signer and
+  adds no entry for an absent optional object. `TC_PIV_card_prove_keys` returns `TC_PIV_LIMIT`
+  before sending a command when the report lacks room, and leaves the report unchanged.
+- TWIC content signer and card authentication checks accept the PIV and TWIC purpose OIDs that
+  TSA TWIC Part 2 v5 section 6 pairs. A nonempty content signer purpose is still required exactly.
+  `TC_PIV_CHUID_report.twic_reader_policy` carries the policy to the biometric and security
+  validators. Composed validators accept TWIC profiles only with `TC_ENABLE_TWIC`.
+- C++ `get_c_ctx` is now `native`, which returns a pointer. `twic::uuid_match` writes `int`, and
+  `twic::privacy_key` is a class that wipes its key and cannot be copied. The security object
+  operations moved to `tiny_crypto::validation`, and `piv::sm_peer_matches` and
+  `piv::sm_ciphertext_size` are the `PIVSM` members `peer_matches` and `ciphertext_size`.
+- C++ Blowfish, LRP and DRBG `random_source` results are `[[nodiscard]]`, also on MSVC C++17.
+  `TLVReader::init` rejects temporary arrays.
+- Safe Rust keys borrow their bytes, so constructors such as `Aes128::new` take `&[u8; N]`. GCM,
+  CCM and EAX open calls take the expected `TagLength`, and short tags need the `_short_tag` forms
+  (NIST SP 800-38D section 5.2.1.2).
+- Safe Rust yes-or-no checks return `Verdict`, and path, CRL and OCSP results are `must_use`.
+- Safe Rust SCP01 and SCP02 use `apdu::Command`, `apdu::Response` and `SecurityLevel`.
+  `TransitionError` converts to `Error` only through `into_error`, and a request refused before
+  processing keeps the session stage.
+- Safe Rust SCP11 `authorizations` and `authorization_rules` return `None` for a certificate without
+  BF20, so callers can tell it from an empty BF20, which grants nothing.
+- Safe Rust entropy sources and card policy callbacks must be `Send`. Short-tag MAC methods are
+  `authenticate_short_tag` and `verify_short_tag`. `catalog::Entry::tag()` replaces the `tag` field.
+  `card_report::Report::from_native` and `validation::Workspace::credential` are private.
+- Safe Rust reports transport failures as `Error::Io`, and length and order mistakes in AEAD and
+  other primitives as `Error::Limit` or `Error::Argument`.
+- Python is the `tiny_crypto` package. The earlier `tiny_crypto_scp03`, `tiny_crypto_scp11`,
+  `tiny_crypto_scp_tdea` and `tiny_crypto_osdp` names remain as aliases.
+- Python raises `TypeError` for a plain integer where an enum is declared and `ValueError` for
+  rejected lengths and malformed responses. SCP TDEA `begin_*` calls name their first parameter
+  `configuration`. Publishing a TWIC list against an old revision raises `StaleRevisionError`.
+  `cms_digest_algorithms_check` parses DER unless `profile` selects BER.
+- .NET `ApduTransmit` writes the response into a span and returns its length. Statuses, security
+  levels, catalog flags and trust anchor fields are enums, and `ValidationTrust` is a record.
+- .NET reports short destinations, bad request values and rejected RSA keys with argument or
+  cryptographic exceptions, and overlapping calls on one stateful object with
+  `InvalidOperationException`. Python and .NET secure channels raise standard types for argument
+  and limit errors.
+- The credential workflow and TWIC authentication examples require CRL evidence for the card path
+  unless the request accepts unchecked revocation. `twic_authenticate` needs `--card-crl` or
+  `--chuid-crl`, and `--allow-rsa1024-signer` covers content signer paths.
+
+### Added
+
+- Optional hardware hooks for AES, AES-CCM, SHA-256, SHA-512, HMAC, ECDH and ECDSA verification,
+  with software fallback, and adapters for STM32WB55 AES1, RP2350 SHA-256 and TRNG and nRF52840
+  CryptoCell. See [hardware acceleration](docs/hardware-acceleration.md).
+- `TC_APDU_proprietary_command_size`, and C++ array overloads and `native` accessors.
+- The host ABI takes card check evidence (`TC_FFI_piv_card_check_evidence` and
+  `TC_FFI_piv_inventory_prove_evidence`), TrustAnchorList anchors
+  (`TC_FFI_TRUST_ANCHOR_LISTS`), policy processing bits and the CMS envelope
+  (`TC_FFI_cms_digest_algorithms_check_envelope`). Python and .NET expose them, with typed path
+  flags.
+- The `tiny-crypto-host` crate packages the Rust host client with safe wrappers and examples.
+- Safe Rust verifies EdDSA and ML-DSA CMS signers, verifies tags from streaming MAC states, starts
+  SCP11 messaging from derived keys, exposes data encryption keys, receipts and APDU command fields,
+  exchanges SCP01 and SCP02 over an APDU channel, and places large Blowfish and X.509 verifier state
+  in caller storage. Public types have an opaque `Debug` form, and caller-owned state is `Send`.
+- The Rust build takes `[hardware]` providers and more `[tuning]` keys, and the raw crate binds
+  every public constant.
+- Python accepts any contiguous byte buffer for consumed secrets and adds `_into` forms for HKDF,
+  unwrap, AEAD and SIV open, RSA private operations and key generation. It ships type annotations
+  and adds `TinyCryptoError`, `NativeError`, card status and refusal errors and `close` on stores
+  and path workspaces.
+- .NET adds `NativeLibraryLocation.Use`, card status and refusal exceptions, nullable annotations
+  and AOT analysis.
+- Runnable Python and .NET examples.
+
+### Fixed
+
+- Security: MD2, MD4 and MD5 signatures are `INVALID` before the signature provider runs, under
+  every flag. RFC 6149, RFC 6150 and RFC 6151.
+- Security: an authenticated CRL revocation, or CRL evidence that blocks a good result, overrides an
+  OCSP good answer. A skipped OCSP entry that says revoked or unknown makes the response
+  `UNSUPPORTED`. RFC 6960.
+- Security: a cached CRL signer node that relied on an uncovered path member is reported that way
+  when reused.
+- Security: a trust anchor whose extension lists hold a `keyUsage` without `keyCertSign` is
+  `INVALID`. Under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`, a DNS name constraint of a lone period
+  used to match every name, and wildcard names are now `INVALID` against it. RFC 5280 sections
+  4.2.1.3 and 4.2.1.10.
+- Security: a rejected RSA-PSS call used to wipe past the end of a short workspace and now leaves
+  it unchanged. A unit RSA factor is `INVALID` before CRT derivation can divide by zero.
+- Security: the PIV card check requires each object's value to be the value of its encoding, so
+  the Security Object digest and the parsers read the same bytes. It also checks every evidence
+  span against the writable ranges.
+- Security: safe Rust clears a response window before lending it to a transport, keeps a TWIC list
+  image borrowed for the life of its store, wipes temporary key copies and clears failed biometric
+  decryptions.
+- Security: Python leaves APDU data and SCP03 keys out of `repr` and refuses a DRBG in a forked
+  process. .NET pins the PIV inventory pool so disposal wipes its only copy.
+- Security: card utilities read secrets and random bytes without stdio buffers. `piv_inspect`
+  rejects a card whose TWIC application fails to select or check. An SCP03 card compares the
+  `EXTERNAL AUTHENTICATE` cryptogram and MAC before reporting either failure.
+- An unparseable signer candidate is passed over, and a CRL whose issuer cannot be hashed is
+  compared with every scope while the others stay indexed.
+- CMS compares message signatures in `cmsAlgorithmProtection` for EdDSA and ML-DSA signers and reads
+  protected digests under the attribute profile. A malformed ESS serial number is `INVALID`, and an
+  empty certification path is an error before revocation checks. RFC 6211 and RFC 5035.
+- CRL target collection walks indefinite-length certificate sets and reports limits from signed
+  objects. It reads the PIV CHUID of a TWIC card in builds without the legacy CHUID option.
+- OCSP keeps `LIMIT` statuses, and request encoding rejects a workspace array that overlaps an
+  argument. A failed CRL plan stops at the first target.
+- A corrected `6CXX` step honors the channel's response limit. An SCP02 session survives a caller
+  argument or capacity error in the unprotect calls.
+- RSA work budgets are computed in 32 bits, so AVR key validation succeeds, and anchor path lengths
+  saturate on 16-bit targets. The `full` target compiles for AVR without warnings.
+- The host GET DATA object starts at the start of the response buffer under secure messaging. Host
+  CMS validation reports unchecked noRevAvail signers in `revocation_checked`, the host EC point
+  size is reported in generation and signing builds, and RSA work estimates name their failure.
+- The Python module imports on Python 3.9. Python and .NET callback exceptions reach the caller
+  unchanged.
+- C++ digest and tag size constants link, `eac::Extensions` is unusable after a failed `init`, and
+  CMS verification links in builds with one hash selected.
+- AVR keeps the card catalogs, validation presets, CRC, DigestInfo, curve, OID and RSA sieve tables
+  in program memory. The full atmega2560 library has 1,832 bytes of initialized data, down from
+  2,890.
+- Path, CRL, OCSP and CMS validation repeat less parsing, hashing and compatibility work, so they
+  charge less of each budget. FAST AES uses wider rounds in larger profiles, and GCM processes
+  separate buffers without a preliminary copy.
 
 ## 4.0.0
 
