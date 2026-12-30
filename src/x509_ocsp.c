@@ -593,7 +593,18 @@ typedef struct {
   TC_bytes issuer, serial;
 } ocsp_target;
 
+/* Cached issuer name and key digests for one hash algorithm across the
+ * SingleResponse loop in response_data. */
+typedef struct {
+  TC_hash_algorithm hash;
+  uint8_t has_name;
+  uint8_t has_key;
+  uint8_t name[32];
+  uint8_t key[32];
+} ocsp_target_hashes;
+
 static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target,
+                                     ocsp_target_hashes* cache,
                                      const TC_X509_ocsp_verify_request* request, size_t* work,
                                      int* matched)
 {
@@ -601,7 +612,6 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target
   ocsp_cert_id id;
   TC_hash_algorithm hash;
   tc_hash_info info;
-  uint8_t computed[32];
   TC_TLV_result status = read_cert_id(encoded, request->parsing, &id);
   if (status != TC_TLV_OK)
     return status;
@@ -620,15 +630,25 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target
     return TC_TLV_INVALID;
   /* RFC 6960 section 4.1.1: issuerNameHash covers the DER of the issuer
    * field in the certificate being checked. */
-  status = digest(hash, target->issuer, request->parsing, computed, work);
-  if (status != TC_TLV_OK)
-    return status;
-  if (memcmp(id.name_hash.data, computed, info.digest_length))
+  if (cache->hash != hash || !cache->has_name) {
+    status = digest(hash, target->issuer, request->parsing, cache->name, work);
+    if (status != TC_TLV_OK)
+      return status;
+    if (cache->hash != hash)
+      cache->has_key = 0;
+    cache->hash = hash;
+    cache->has_name = 1;
+  }
+  if (memcmp(id.name_hash.data, cache->name, info.digest_length))
     return TC_TLV_OK;
-  status = digest(hash, issuer->public_key.key, request->parsing, computed, work);
-  if (status == TC_TLV_OK)
-    *matched = !memcmp(id.key_hash.data, computed, info.digest_length);
-  return status;
+  if (!cache->has_key) {
+    status = digest(hash, issuer->public_key.key, request->parsing, cache->key, work);
+    if (status != TC_TLV_OK)
+      return status;
+    cache->has_key = 1;
+  }
+  *matched = !memcmp(id.key_hash.data, cache->key, info.digest_length);
+  return TC_TLV_OK;
 }
 
 /* Extension check state. Only responseExtensions may carry a nonce. */
@@ -752,6 +772,7 @@ static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
 }
 
 static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target,
+                                     ocsp_target_hashes* cache,
                                      const TC_X509_ocsp_verify_request* request,
                                      const TC_X509_path_workspace* workspace, size_t* work,
                                      ocsp_response* parsed)
@@ -764,7 +785,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   TC_TLV_result status = open_single_response(encoded, request->parsing, &reader, &cert_id);
   if (status != TC_TLV_OK)
     return status;
-  status = cert_id_matches(cert_id, target, request, work, &matched);
+  status = cert_id_matches(cert_id, target, cache, request, work, &matched);
   if (status == TC_TLV_UNSUPPORTED) {
     /* Another entry can name the target under a supported hash. */
     parsed->unsupported_id = 1;
@@ -802,12 +823,13 @@ static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_targ
   if (status != TC_TLV_OK)
     return status;
   size_t count = 0;
+  ocsp_target_hashes cache = {0};
   while ((status = tc_tlv_next(&responses, &field)) == TC_TLV_OK) {
     if (++count > request->max_responses)
       return TC_TLV_LIMIT;
     if (!tc_tlv_tag_is(&field, TC_ASN1_SEQUENCE))
       return TC_TLV_INVALID;
-    status = single_response(field.encoded, target, request, workspace, work, parsed);
+    status = single_response(field.encoded, target, &cache, request, workspace, work, parsed);
     if (status != TC_TLV_OK)
       return status;
   }
@@ -1292,7 +1314,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_LIMIT;
   }
 
-  uint8_t name_hash[64], key_hash[64];
+  uint8_t name_hash[32], key_hash[32];
   if (info.digest_length > sizeof name_hash)
     return TC_TLV_UNSUPPORTED;
   /* RFC 6960 section 4.1.1: hash the certificate's issuer encoding. The
