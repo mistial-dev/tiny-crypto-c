@@ -352,6 +352,15 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
         if usage == KeyUsage::CommandEncryption {
             let command = Command::new(0x80, 0xca, [1, 2]).with_data(&aid);
             let required = host.protect_command_capacity(&command).unwrap();
+            // The two-way call is refused and returns the session.
+            assert!(host.is_command_only());
+            let host = match host.protect_command(&command, &mut wire_command) {
+                Err(tiny_crypto_rust::TransitionError::Rejected {
+                    state,
+                    error: Error::Invalid,
+                }) => state,
+                _ => panic!("expected a refused command"),
+            };
             let (host, protected) = host
                 .protect_offline_command(&command, &mut wire_command[..required])
                 .unwrap();

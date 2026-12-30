@@ -148,17 +148,25 @@ pub fn storage_words(width: KeyWidth) -> Option<usize> {
     crate::scp::session_words(storage_layout(width)?)
 }
 
-struct Storage<'a>(&'a mut [u64]);
+/// Borrowed native session words and the MAC width of the negotiated mode.
+struct Storage<'a>(&'a mut [u64], usize);
 
 impl<'a> Storage<'a> {
-    fn new(words: &'a mut [u64], configuration: &Configuration<'_>) -> Result<Self, Error> {
+    fn new(
+        words: &'a mut [u64],
+        configuration: &Configuration<'_>,
+        challenges: &Challenges<'_>,
+    ) -> Result<Self, Error> {
         if configuration.encryption_key.len() != configuration.mac_key.len() {
             return Err(Error::Argument);
         }
         let width =
             KeyWidth::from_bytes(configuration.encryption_key.len()).ok_or(Error::Unsupported)?;
         let required = storage_words(width).ok_or(Error::Unsupported)?;
-        Ok(Self(words.get_mut(..required).ok_or(Error::Limit)?))
+        Ok(Self(
+            words.get_mut(..required).ok_or(Error::Limit)?,
+            challenges.host.len(),
+        ))
     }
 
     fn native(&mut self) -> sys::TC_buffer {
@@ -215,7 +223,7 @@ impl Host {
         challenges: Challenges<'_>,
         card_cryptogram: &[u8],
     ) -> Result<HostHandshake<'storage>, Error> {
-        let mut storage = Storage::new(words, configuration)?;
+        let mut storage = Storage::new(words, configuration, &challenges)?;
         // SAFETY: The exclusively borrowed storage is disjoint from all inputs.
         status(unsafe {
             sys::TC_SCP03_host_begin(
@@ -238,7 +246,7 @@ impl Card {
         challenges: Challenges<'_>,
         output: &'out mut [u8],
     ) -> Result<(CardHandshake<'storage>, &'out [u8]), Error> {
-        let mut storage = Storage::new(words, configuration)?;
+        let mut storage = Storage::new(words, configuration, &challenges)?;
         let mut cryptogram = MaybeUninit::uninit();
         // SAFETY: Storage and output are disjoint exclusive borrows. The native
         // operation initializes the cryptogram descriptor on success.
@@ -267,7 +275,10 @@ impl<'a> HostHandshake<'a> {
         class: u8,
         security: SecurityLevel,
         output: &'out mut [u8],
-    ) -> Result<(PendingHostAuthentication<'a>, Command<'out>), Error> {
+    ) -> Result<(PendingHostAuthentication<'a>, Command<'out>), crate::TransitionError<Self>> {
+        // The command carries the host cryptogram and the MAC.
+        let required = 2 * self.0 .1;
+        self = crate::scp::check_output(self, required, output.len())?;
         let mut command = MaybeUninit::uninit();
         // SAFETY: Native storage, output and the command descriptor are
         // independent exclusive borrows.
@@ -295,7 +306,9 @@ impl<'a> HostHandshake<'a> {
     ) -> Result<ActiveHost<'a>, Error> {
         let mut body = [0; 32];
         let mut answer = [0; 2];
-        let (pending, command) = self.external_authenticate(class, security, &mut body)?;
+        let (pending, command) = self
+            .external_authenticate(class, security, &mut body)
+            .map_err(crate::TransitionError::into_error)?;
         let response = channel.exchange_proprietary(&command, &mut answer)?;
         pending.finish(response)
     }
@@ -326,10 +339,13 @@ impl<'a> CardHandshake<'a> {
     pub fn accept_external_authentication(
         mut self,
         command: &Command<'_>,
-    ) -> Result<ActiveCard<'a>, Error> {
+    ) -> Result<ActiveCard<'a>, crate::TransitionError<Self>> {
         let (command, expected) = scp_command_parts(command);
         if expected != 0 {
-            return Err(Error::Invalid);
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
         // SAFETY: Command data stays readable throughout verification and
         // is disjoint from the exclusively borrowed session.
@@ -374,14 +390,16 @@ impl<'a> ActiveHost<'a> {
         command: &Command<'_>,
         output: &'out mut [u8],
     ) -> Result<(PendingHostResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        let required = self.protect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (command, clear_ne) = scp_command_parts(command);
-        let mut protected_ne = 0;
-        // SAFETY: Native storage and the result descriptor are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
-        })?;
+        let protected_ne = match self.protected_ne(clear_ne) {
+            Ok(value) => value,
+            Err(error) => {
+                return Err(crate::TransitionError::Rejected { state: self, error });
+            }
+        };
         let mut protected = MaybeUninit::uninit();
         let mut written = 0;
         // SAFETY: Input, output and live session storage are disjoint.
@@ -404,22 +422,51 @@ impl<'a> ActiveHost<'a> {
             command,
         ))
     }
+    fn protected_ne(&mut self, clear_ne: u32) -> Result<u32, Error> {
+        let mut protected_ne = 0;
+        // SAFETY: Native storage and the result descriptor are disjoint.
+        status(unsafe {
+            sys::TC_SCP03_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
+        })?;
+        Ok(protected_ne)
+    }
+
     /// Send and verify one protected exchange. Scratch holds the protected
     /// command body and wire response. The returned response borrows output.
-    /// On any error the session is cleared. Handle procedure status words
-    /// at the application layer.
+    /// Both buffers are checked before anything is sent: `output` must hold the
+    /// largest response the command requests. A refusal returns the session
+    /// stage. Errors after transmission clear the session. Handle procedure
+    /// status words at the application layer.
     pub fn exchange<'out>(
         self,
         channel: &mut Channel<'_, impl Transport>,
         command: &Command<'_>,
         scratch: &mut SecureExchangeScratch<'_>,
         output: &'out mut [u8],
-    ) -> Result<(ActiveHost<'a>, Response<'out>), Error> {
-        let (pending, command) = self.protect_command(command, scratch.command)?;
+    ) -> Result<(ActiveHost<'a>, Response<'out>), crate::TransitionError<Self>> {
+        let (mut ready, required) =
+            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
+        ready = crate::scp::check_output(ready, required, scratch.command.len())?;
+        let clear_ne = scp_command_parts(command).1;
+        let protected_ne = match ready.protected_ne(clear_ne) {
+            Ok(value) => value,
+            Err(error) => {
+                return Err(crate::TransitionError::Rejected {
+                    state: ready,
+                    error,
+                });
+            }
+        };
+        let required =
+            crate::scp::response_bound(clear_ne, protected_ne, ready.0 .1, scratch.response.len());
+        ready = crate::scp::check_output(ready, required, output.len())?;
+        let (pending, command) = ready
+            .protect_command(command, scratch.command)
+            .map_err(|error| error.into_error())?;
         let response = channel.exchange_proprietary(&command, scratch.response)?;
         pending
             .unprotect_response(response, output)
-            .map_err(Error::from)
+            .map_err(|error| error.into_error().into())
     }
 }
 
@@ -443,8 +490,10 @@ impl<'a> PendingHostResponse<'a> {
         response: Response<'_>,
         output: &'out mut [u8],
     ) -> Result<(ActiveHost<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.unprotect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) = crate::scp::preflight(self, |pending| {
+            pending.unprotect_response_capacity(response)
+        })?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let status_word = response.status();
         let mut written = 0;
         // SAFETY: Input, output and live session storage are disjoint.
@@ -499,8 +548,9 @@ impl<'a> ActiveCard<'a> {
         command: &Command<'_>,
         output: &'out mut [u8],
     ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (command, expected) = scp_command_parts(command);
         let mut clear = MaybeUninit::uninit();
         // SAFETY: Input, output and live session storage are disjoint.
@@ -537,8 +587,9 @@ impl<'a> PendingCardResponse<'a> {
         response: Response<'_>,
         output: &'out mut [u8],
     ) -> Result<(ActiveCard<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.protect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.protect_response_capacity(response))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let status_word = response.status();
         let mut written = 0;
         // SAFETY: Input, output and live session storage are disjoint.

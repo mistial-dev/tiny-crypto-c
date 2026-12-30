@@ -52,8 +52,27 @@ pub enum TransitionError<S> {
         /// Output bytes needed for this operation.
         required: usize,
     },
+    /// A check made before processing failed. The session is unchanged and
+    /// nothing was sent, so the returned stage stays usable.
+    Rejected {
+        /// The original, unchanged session stage.
+        state: S,
+        /// Why the request was refused.
+        error: crate::Error,
+    },
     /// The operation failed and the session was cleared.
     Failed(crate::Error),
+}
+
+impl<S> TransitionError<S> {
+    /// The plain error for this outcome. A retained session is dropped and
+    /// wiped, so match on the variants to keep it.
+    pub fn into_error(self) -> crate::Error {
+        match self {
+            Self::Buffer { .. } => crate::Error::Limit,
+            Self::Rejected { error, .. } | Self::Failed(error) => error,
+        }
+    }
 }
 
 impl<S> core::fmt::Debug for TransitionError<S> {
@@ -62,6 +81,10 @@ impl<S> core::fmt::Debug for TransitionError<S> {
             Self::Buffer { required, .. } => formatter
                 .debug_struct("Buffer")
                 .field("required", required)
+                .finish_non_exhaustive(),
+            Self::Rejected { error, .. } => formatter
+                .debug_struct("Rejected")
+                .field("error", error)
                 .finish_non_exhaustive(),
             Self::Failed(error) => formatter.debug_tuple("Failed").field(error).finish(),
         }
@@ -72,7 +95,7 @@ impl<S> core::fmt::Display for TransitionError<S> {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Buffer { required, .. } => write!(formatter, "output requires {required} bytes"),
-            Self::Failed(error) => error.fmt(formatter),
+            Self::Rejected { error, .. } | Self::Failed(error) => error.fmt(formatter),
         }
     }
 }
@@ -82,16 +105,6 @@ impl<S> core::error::Error for TransitionError<S> {}
 impl<S> From<crate::Error> for TransitionError<S> {
     fn from(error: crate::Error) -> Self {
         Self::Failed(error)
-    }
-}
-
-impl<S> From<TransitionError<S>> for crate::Error {
-    /// Convert to a plain error, dropping any retained session.
-    fn from(error: TransitionError<S>) -> Self {
-        match error {
-            TransitionError::Buffer { .. } => Self::Limit,
-            TransitionError::Failed(error) => error,
-        }
     }
 }
 
@@ -160,5 +173,39 @@ mod tests {
             session_layout(9, alignment * 2).and_then(session_words),
             None
         );
+    }
+}
+
+/// Keep the stage when a read-only preflight query fails.
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub(crate) fn preflight<S, T>(
+    state: S,
+    query: impl FnOnce(&S) -> Result<T, crate::Error>,
+) -> Result<(S, T), TransitionError<S>> {
+    match query(&state) {
+        Ok(value) => Ok((state, value)),
+        Err(error) => Err(TransitionError::Rejected { state, error }),
+    }
+}
+
+/// Clear output bytes needed before a protected exchange is sent. Response data
+/// is the wire data less its MAC when the response is protected.
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn response_bound(
+    clear_ne: u32,
+    protected_ne: u32,
+    mac_bytes: usize,
+    wire_capacity: usize,
+) -> usize {
+    let wire = (protected_ne as usize).min(wire_capacity.saturating_sub(2));
+    if protected_ne > clear_ne {
+        wire.min((protected_ne as usize).saturating_sub(mac_bytes))
+    } else {
+        wire
     }
 }

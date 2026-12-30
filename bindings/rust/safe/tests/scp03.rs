@@ -294,8 +294,16 @@ fn uses_one_channel_exchange_per_protected_apdu() {
         command: &mut [0; 16],
         response: &mut [0; 16],
     };
+    // A buffer short of the requested response is refused before anything is
+    // sent, and the session stays usable.
+    let (active, required) = match active.exchange(&mut channel, &command, &mut scratch, &mut []) {
+        Err(tiny_crypto_rust::TransitionError::Buffer { state, required }) => (state, required),
+        _ => panic!("expected a short output"),
+    };
+    assert_eq!(channel.exchanges_left(), 2);
+    let mut output = vec![0; required];
     let (active, answer) = active
-        .exchange(&mut channel, &command, &mut scratch, &mut [])
+        .exchange(&mut channel, &command, &mut scratch, &mut output)
         .unwrap();
     assert_eq!(answer.status().to_bytes(), [0x6c, 0x02]);
     assert_eq!(channel.exchanges_left(), 1);
@@ -533,7 +541,9 @@ fn protected_exchange_separates_wire_and_clear_response_limits() {
                 assert_eq!(answer.status().to_bytes(), [0x90, 0]);
                 drop(host);
             }
-            (Err(Error::Invalid), false) => assert_eq!(output, [0; 256]),
+            (Err(tiny_crypto_rust::TransitionError::Failed(Error::Invalid)), false) => {
+                assert_eq!(output, [0; 256]);
+            }
             _ => panic!("unexpected exchange result"),
         }
         drop(channel);

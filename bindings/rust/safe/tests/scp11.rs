@@ -171,7 +171,9 @@ fn verify_host_receipt_and_clear_keys() {
                         assert_eq!(answer.status().to_bytes(), [0x90, 0]);
                         drop(active);
                     }
-                    Err(Error::Invalid) if bad_reply => assert_eq!(output, [0; 64]),
+                    Err(tiny_crypto_rust::TransitionError::Failed(Error::Invalid)) if bad_reply => {
+                        assert_eq!(output, [0; 64]);
+                    }
                     _ => panic!("unexpected secure response result"),
                 }
                 assert_eq!(channel.exchanges_left(), 1);

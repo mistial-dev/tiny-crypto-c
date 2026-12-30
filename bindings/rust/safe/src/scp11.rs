@@ -400,6 +400,8 @@ pub fn storage_words(width: KeyWidth) -> Option<usize> {
 struct MessagingStorage<'a> {
     words: &'a mut [u64],
     offline: bool,
+    #[cfg(tc_capability = "scp11-host-core")]
+    mac_bytes: usize,
 }
 
 impl MessagingStorage<'_> {
@@ -463,6 +465,8 @@ impl SessionKeys<'_> {
         })?;
         Ok(MessagingStorage {
             words,
+            #[cfg(tc_capability = "scp11-host-core")]
+            mac_bytes: mode as usize,
             offline: parameters.key_usage == KeyUsage::CommandEncryption as u8,
         })
     }
@@ -495,16 +499,21 @@ impl<'a> ActiveHost<'a> {
         output: &'out mut [u8],
     ) -> Result<(PendingHostResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
         if self.0.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.protect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (_, clear_ne) = scp_command_parts(command);
-        let mut protected_ne = 0;
-        // SAFETY: Native storage and the result descriptor are disjoint.
-        status(unsafe {
-            sys::TC_SCP11_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
-        })?;
+        let protected_ne = match self.protected_ne(clear_ne) {
+            Ok(value) => value,
+            Err(error) => {
+                return Err(crate::TransitionError::Rejected { state: self, error });
+            }
+        };
         let command = self.protect(command, protected_ne, output)?;
         Ok((
             PendingHostResponse {
@@ -523,13 +532,26 @@ impl<'a> ActiveHost<'a> {
         output: &'out mut [u8],
     ) -> Result<(Self, Command<'out>), crate::TransitionError<Self>> {
         if !self.0.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.protect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (_, expected) = scp_command_parts(command);
         let command = self.protect(command, expected, output)?;
         Ok((self, command))
+    }
+
+    fn protected_ne(&mut self, clear_ne: u32) -> Result<u32, Error> {
+        let mut protected_ne = 0;
+        // SAFETY: Native storage and the result descriptor are disjoint.
+        status(unsafe {
+            sys::TC_SCP11_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
+        })?;
+        Ok(protected_ne)
     }
 
     fn protect<'out>(
@@ -557,19 +579,55 @@ impl<'a> ActiveHost<'a> {
 
     /// Send exactly one protected APDU and verify its response.
     /// Protected command and wire response scratch remain caller-owned.
-    /// Any error clears the session.
+    /// The session type and both buffers are checked before anything is sent:
+    /// `output` must hold the largest response the command requests. A refusal
+    /// returns the session stage. Errors after transmission clear the session.
     pub fn exchange<'out>(
         self,
         channel: &mut Channel<'_, impl Transport>,
         command: &Command<'_>,
         scratch: &mut SecureExchangeScratch<'_>,
         output: &'out mut [u8],
-    ) -> Result<(Self, Response<'out>), Error> {
-        let (pending, protected_command) = self.protect_command(command, scratch.command)?;
+    ) -> Result<(Self, Response<'out>), crate::TransitionError<Self>> {
+        if self.0.offline {
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
+        }
+        let (mut ready, required) =
+            crate::scp::preflight(self, |host| host.protect_command_capacity(command))?;
+        ready = crate::scp::check_output(ready, required, scratch.command.len())?;
+        let clear_ne = scp_command_parts(command).1;
+        let protected_ne = match ready.protected_ne(clear_ne) {
+            Ok(value) => value,
+            Err(error) => {
+                return Err(crate::TransitionError::Rejected {
+                    state: ready,
+                    error,
+                });
+            }
+        };
+        let required = crate::scp::response_bound(
+            clear_ne,
+            protected_ne,
+            ready.0.mac_bytes,
+            scratch.response.len(),
+        );
+        ready = crate::scp::check_output(ready, required, output.len())?;
+        let (pending, protected_command) = ready
+            .protect_command(command, scratch.command)
+            .map_err(|error| error.into_error())?;
         let response = channel.exchange_proprietary(&protected_command, scratch.response)?;
         pending
             .unprotect_response(response, output)
-            .map_err(Error::from)
+            .map_err(|error| error.into_error().into())
+    }
+
+    /// Whether this is an SCP11c command-only session, which uses
+    /// [Self::protect_offline_command].
+    pub const fn is_command_only(&self) -> bool {
+        self.0.offline
     }
 
     /// Wipe the session keys and end the session.
@@ -609,8 +667,10 @@ impl<'a> PendingHostResponse<'a> {
         response: Response<'_>,
         output: &'out mut [u8],
     ) -> Result<(ActiveHost<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.unprotect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) = crate::scp::preflight(self, |pending| {
+            pending.unprotect_response_capacity(response)
+        })?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let status_word = response.status();
         let mut written = 0;
         // SAFETY: Response, output and active storage are disjoint.

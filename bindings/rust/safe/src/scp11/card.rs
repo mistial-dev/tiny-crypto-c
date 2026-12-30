@@ -303,10 +303,14 @@ impl<'a> ProvisionalCard<'a> {
         output: &'out mut [u8],
     ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
         if self.0.storage.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (state, command) = self.0.unprotect(command, output, false)?;
         Ok((PendingCardResponse(state), command))
     }
@@ -319,10 +323,14 @@ impl<'a> ProvisionalCard<'a> {
         output: &'out mut [u8],
     ) -> Result<(ActiveCard<'a>, Command<'out>), crate::TransitionError<Self>> {
         if !self.0.storage.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (state, command) = self.0.unprotect(command, output, true)?;
         Ok((ActiveCard(state), command))
     }
@@ -357,10 +365,14 @@ impl<'a> ActiveCard<'a> {
         output: &'out mut [u8],
     ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
         if self.0.storage.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (state, command) = self.0.unprotect(command, output, false)?;
         Ok((PendingCardResponse(state), command))
     }
@@ -373,10 +385,14 @@ impl<'a> ActiveCard<'a> {
         output: &'out mut [u8],
     ) -> Result<(ActiveCard<'a>, Command<'out>), crate::TransitionError<Self>> {
         if !self.0.storage.offline {
-            return Err(Error::Invalid.into());
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let (state, command) = self.0.unprotect(command, output, true)?;
         Ok((ActiveCard(state), command))
     }
@@ -405,8 +421,9 @@ impl<'a> PendingCardResponse<'a> {
         response: Response<'_>,
         output: &'out mut [u8],
     ) -> Result<(ActiveCard<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.protect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
+        let (ready, required) =
+            crate::scp::preflight(self, |card| card.protect_response_capacity(response))?;
+        self = crate::scp::check_output(ready, required, output.len())?;
         let mut written = 0;
         // SAFETY: The response data, output and session are disjoint.
         status(unsafe {

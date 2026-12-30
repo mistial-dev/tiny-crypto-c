@@ -110,7 +110,12 @@ stage's `*_capacity` method to measure each command or response buffer while
 retaining the current stage. The decryption capacity includes padding until
 authentication completes. If the supplied buffer is short, a split message
 operation returns `TransitionError::Buffer` with the unchanged stage and the
-required capacity. Other failures clear the session.
+required capacity. A request refused before processing, such as a two-way
+call on a command-only session, returns `TransitionError::Rejected` with the
+unchanged stage. Other failures clear the session. `exchange` checks both
+buffers before sending, so `output` must hold the largest response the command
+requests. `TransitionError` does not convert into `Error` implicitly. Call
+`into_error` to drop the session.
 
 Split command protection and response verification when the transport
 owns the exchange. C callers can query the protected length with
