@@ -426,19 +426,19 @@ TC_TLV_result tc_x509_policy_graph_output(const tc_x509_policy_graph* graph,
         int allowed = anchor_unrestricted;
         if (is_any(initial[j]))
           continue;
+        if (!wildcard) {
+          result = equal(node->oid, initial[j], work, &same);
+          if (result != TC_TLV_OK)
+            return result;
+          if (!same)
+            continue;
+        }
         if (!allowed) {
           result = anchor_policy_contains(anchor_set, limits, initial[j], work, &allowed);
           if (result != TC_TLV_OK)
             return result;
         }
         if (!allowed)
-          continue;
-        if (!wildcard) {
-          result = equal(node->oid, initial[j], work, &same);
-          if (result != TC_TLV_OK)
-            return result;
-        }
-        if (!same)
           continue;
         result = append_policy(initial[j], output, capacity, &used, work);
         if (result != TC_TLV_OK)
