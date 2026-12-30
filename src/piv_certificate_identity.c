@@ -71,9 +71,13 @@ TC_TLV_result tc_piv_card_authentication_eku(TC_bytes encoded, TC_PIV_card_profi
   for (size_t i = 0; i < count; ++i) {
     if (TC_PIV_oid_identify(oids[i], oids_profile) != TC_PIV_OID_CARD_AUTHENTICATION)
       continue;
-    if (purpose.length)
-      return TC_TLV_INVALID;
-    purpose = oids[i];
+    for (size_t j = 0; j < i; ++j)
+      if (tc_pki_equal(oids[j], oids[i]))
+        return TC_TLV_INVALID;
+    /* A TWIC card may assert the PIV and the TWIC purpose together (TWIC
+     * Part 2 v5 section 6). The other profiles identify one OID. */
+    if (!purpose.length)
+      purpose = oids[i];
   }
   if (!purpose.length)
     return TC_TLV_INVALID;

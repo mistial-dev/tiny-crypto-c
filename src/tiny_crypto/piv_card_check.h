@@ -481,8 +481,10 @@ typedef struct {
  * certificate, another key reference, 9A on a TWIC profile, a
  * twic_reader_policy other than 0 or 1 or with 9E, a card_guid without 16
  * bytes for 9A, a context purpose other than card authentication, or an
- * incomplete context. INVALID for a malformed certificate, no or several
- * card authentication EKUs on 9E, a failed path or bad identifiers.
+ * incomplete context. INVALID for a malformed certificate, a 9E certificate
+ * without a card authentication EKU or with a repeated one, a failed path or
+ * bad identifiers. A TWIC profile accepts id-PIV-cardAuth, id-TWIC-cardAuth
+ * or both (TWIC Part 2 v5 section 6).
  * REVOKED, UNAVAILABLE, UNSUPPORTED and LIMIT follow TC_X509_validate and
  * the identifier readers. out changes only on VALID. */
 TC_credential_status

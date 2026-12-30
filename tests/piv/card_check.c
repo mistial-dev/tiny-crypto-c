@@ -10,6 +10,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #include <tiny_crypto/piv_sm_apdu.h>
 #include <tiny_crypto/piv_vci.h>
+#include "piv_certificate_identity_internal.h"
 #include "../credential/validation_fixture.h"
 #include "card_simulator.h"
 #include "source_internal.h"
@@ -1594,6 +1595,32 @@ TC_TEST(crl_targets)
   return MUNIT_OK;
 }
 
+/* TWIC accepts either card authentication EKU or the pair (TWIC Part 2 v5
+ * section 6). PIV reads only its own OID. */
+TC_TEST(card_authentication_eku_pair)
+{
+  static const uint8_t pair[] = {0x30, 0x16, 0x06, 0x08, 0x60, 0x86, 0x48, 0x01,
+                                 0x65, 0x03, 0x06, 0x08, 0x06, 0x0a, 0x2b, 0x06,
+                                 0x01, 0x04, 0x01, 0x81, 0xe3, 0x52, 0x06, 0x08};
+  static const uint8_t repeated[] = {0x30, 0x14, 0x06, 0x08, 0x60, 0x86, 0x48, 0x01,
+                                     0x65, 0x03, 0x06, 0x08, 0x06, 0x08, 0x60, 0x86,
+                                     0x48, 0x01, 0x65, 0x03, 0x06, 0x08};
+  static const TC_PIV_card_profile profiles[] = {TC_PIV_CARD, TC_TWIC_LEGACY_CARD,
+                                                 TC_TWIC_NEXGEN_CARD};
+  const TC_TLV_limits limits = {64, 64, 8, 2};
+  for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+    TC_bytes oids[4], purpose = {NULL, 0};
+    munit_assert_int(tc_piv_card_authentication_eku((TC_bytes){pair, sizeof pair}, profiles[i],
+                                                    &limits, oids, 4, &purpose),
+                     ==, TC_TLV_OK);
+    munit_assert_ptr_equal(purpose.data, pair + 4);
+    munit_assert_int(tc_piv_card_authentication_eku((TC_bytes){repeated, sizeof repeated},
+                                                    profiles[i], &limits, oids, 4, &purpose),
+                     ==, TC_TLV_INVALID);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(pivi_civ_profiles)
 {
   const TC_PIV_card_profile profiles[] = {TC_PIVI_CARD, TC_CIV_CARD};
@@ -1636,6 +1663,8 @@ int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/crl-targets", crl_targets, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/card-authentication-eku-pair", card_authentication_eku_pair, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-contact", card2_contact, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-contactless", card2_contactless, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-without-pin", card2_without_pin, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
