@@ -1,9 +1,9 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_cbeff_internal.h"
+#include "progmem_internal.h"
 #if TC_PIV_NEEDS_CBEFF_READ
 #include "pki_storage_internal.h"
-#include "progmem_internal.h"
 
 TC_TLV_result tc_piv_cbeff_read(TC_bytes encoded, TC_PIV_CBEFF* out)
 {

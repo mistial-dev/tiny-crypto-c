@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/validation.h>
+#include "progmem_internal.h"
 #if TC_VALIDATION_NEEDS_WORKSPACE
 #include "internal.h"
 #include "progmem_internal.h"
