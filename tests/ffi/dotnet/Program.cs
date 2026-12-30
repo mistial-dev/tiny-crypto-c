@@ -29,6 +29,8 @@ internal static unsafe partial class Native
 
 internal static unsafe partial class Program
 {
+    private const int Limit = 2;
+    private const int Unsupported = 3;
     private const int Invalid = 4;
 
     private static void Main(string[] args)

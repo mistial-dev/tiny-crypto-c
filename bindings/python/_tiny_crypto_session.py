@@ -87,7 +87,7 @@ class _StatusError(RuntimeError):
         if standard is not None and not issubclass(cls, standard):
             key = cls, standard
             if key not in _VARIANTS:
-                _VARIANTS[key] = type(cls.__name__, (cls, standard), {})
+                _VARIANTS[key] = type(cls.__name__, (cls, standard), {"__module__": cls.__module__})
             cls = _VARIANTS[key]
         return RuntimeError.__new__(cls, operation, status)
 
