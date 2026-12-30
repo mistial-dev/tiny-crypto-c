@@ -2,11 +2,13 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/rsa.h>
 #include "internal_ffi.h"
-#include "rsa_internal.h"
 #include "rsa_key_internal.h"
-#include "rsa_padding_internal.h"
 
 #if TC_ENABLE_RSA
+#define TC_MP_WORD_BITS TC_RSA_WORD_BITS
+#include "rsa_internal.h"
+#include "rsa_padding_internal.h"
+
 typedef struct {
   TC_RSA_private_key key;
   TC_RSA_crt crt;
