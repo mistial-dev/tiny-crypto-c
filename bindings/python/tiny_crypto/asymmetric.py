@@ -586,7 +586,7 @@ class _AsymmetricMethods(_CryptoBase):
     def rsa_cost(self, options: RsaOptions, key: Sequence[bytes]) -> int:
         """Work units for the key, scheme, label and randomness limits."""
         cost = ffi.c_uint32()
-        _check(self._ops["rsa_cost"](*options._arguments(key), ffi.byref(cost)), "RSA cost")
+        _check_encoding(self._ops["rsa_cost"](*options._arguments(key), ffi.byref(cost)), "RSA cost")
         return cost.value
 
     def rsa_execute(self, options: RsaOptions, key: Sequence[bytes], data: bytes,
