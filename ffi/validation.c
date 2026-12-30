@@ -538,12 +538,10 @@ static TC_result check_cms(validation_state* state, const TC_CMS_validation_requ
     return TC_RESULT_ARGUMENT;
   TC_result status;
   if (!path) {
-    uint8_t checked = 1;
-    if (state->options.revocation == TC_VALIDATION_REVOCATION_REQUIRED)
-      status = TC_CMS_credential_validate(request, &state->source, &options, &revocation,
-                                          state->context.workspace, work);
-    else
-      status = TC_CMS_validate(request, &state->context, work, &checked);
+    /* TC_CMS_validate applies every revocation mode and records whether CRL
+     * evidence covered the signer path. */
+    uint8_t checked = 0;
+    status = TC_CMS_validate(request, &state->context, work, &checked);
     if (status == TC_RESULT_OK)
       *report = (TC_FFI_validation_report){SIZE_MAX, *work, checked};
     return status;

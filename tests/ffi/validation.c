@@ -333,10 +333,53 @@ TC_TEST(civ_initial_policies)
 }
 #endif
 
+#if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_X509_NATIVE_SELECTED(DIGEST)
+#define NOREVAVAIL_VECTORS TC_VECTOR_DIR "/cms/norevavail/"
+
+/* A signer under noRevAvail (RFC 9608) has no CRL evidence. Every mode that
+ * accepts it reports revocation_checked=0. */
+TC_TEST(cms_no_rev_avail)
+{
+  static uint8_t root_bytes[FIXTURE_FILE_BYTES], signed_bytes[FIXTURE_FILE_BYTES];
+  const TC_bytes root = fixture_read(NOREVAVAIL_VECTORS "root.der", root_bytes);
+  const TC_bytes message = fixture_read(NOREVAVAIL_VECTORS "signed.p7s", signed_bytes);
+  static const uint8_t data_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+  const TC_FFI_bytes anchor = {root.data, root.length};
+  const TC_FFI_bytes encoded = {message.data, message.length};
+  const TC_FFI_cms_request request = {.expected_type = {data_oid, sizeof data_oid}};
+  TC_FFI_workspace workspace = {NULL, TC_FFI_validation_size()};
+  workspace.data = malloc(workspace.capacity);
+  munit_assert_not_null(workspace.data);
+  TC_FFI_trust trust = {
+      .anchors = &anchor, .anchor_count = 1, .year = 2027, .month = 1, .day = 1};
+  const uint32_t accepting[] = {TC_FFI_REVOCATION_REQUIRED, TC_FFI_REVOCATION_WHEN_AVAILABLE};
+  for (size_t i = 0; i < sizeof accepting / sizeof *accepting; ++i) {
+    trust.revocation = accepting[i];
+    TC_FFI_validation_report report = {0, 0, 1};
+    munit_assert_int(
+        TC_FFI_cms_validate(encoded, &request, &trust, FIXTURE_WORK, &workspace, &report), ==,
+        TC_FFI_OK);
+    munit_assert_uint32(report.revocation_checked, ==, 0);
+  }
+  trust.revocation = TC_FFI_REVOCATION_REQUIRED_FOR_ALL;
+  TC_FFI_validation_report report;
+  memset(&report, 0xa5, sizeof report);
+  munit_assert_int(
+      TC_FFI_cms_validate(encoded, &request, &trust, FIXTURE_WORK, &workspace, &report), !=,
+      TC_FFI_OK);
+  munit_assert_true(tc_test_all_value(&report, sizeof report, 0xa5));
+  free(workspace.data);
+  return MUNIT_OK;
+}
+#endif
+
 static MunitTest tests[] = {
     {"/boundaries", boundaries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_ENABLE_CREDENTIAL
     {"/civ_initial_policies", civ_initial_policies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_X509_NATIVE_SELECTED(DIGEST)
+    {"/cms_no_rev_avail", cms_no_rev_avail, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ffi/validation", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

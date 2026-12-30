@@ -3777,6 +3777,23 @@ def check_no_rev_avail(crypto):
         target, trust, at, revocation=Revocation.REQUIRED_FOR_ALL))
 
 
+def check_cms_no_rev_avail(crypto):
+    """CMS validation reports an unchecked noRevAvail signer (RFC 9608)."""
+    from datetime import datetime, timezone
+    from tiny_crypto import Revocation, Trust, ValidationError
+
+    directory = CLIENTS.parent / "vectors/cms/norevavail"
+    root, signed = ((directory / name).read_bytes() for name in ("root.der", "signed.p7s"))
+    trust = Trust([root])
+    at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    data = bytes.fromhex("2a864886f70d010701")
+    for revocation in (Revocation.REQUIRED, Revocation.WHEN_AVAILABLE):
+        report = crypto.validate_cms(signed, data, trust=trust, at=at, revocation=revocation)
+        expect("noRevAvail CMS signer unchecked", report.revocation_checked, False)
+    rejects(ValidationError, lambda: crypto.validate_cms(
+        signed, data, trust=trust, at=at, revocation=Revocation.REQUIRED_FOR_ALL))
+
+
 def check_civ_initial_policies(crypto):
     """A CIV signer under another issuer's policy needs that policy in the trust.
 
@@ -3883,6 +3900,7 @@ def check_validation(crypto, full):
     rejects(ValidationError, lambda: crypto.check_path_revocation(
         [issuer, good], 0, Trust([root], [issuer, root]), at))
     check_no_rev_avail(crypto)
+    check_cms_no_rev_avail(crypto)
     report = verify(good, trust, at)
     expect("trusted root", report.anchor_index, 0)
     expect("explicit CRL order", verify(good, trust, at, compatibility=Compat.CRL_THIS_UPDATE).anchor_index, 0)
