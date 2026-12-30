@@ -2408,7 +2408,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_end_rmac(const TC_FFI_worksp
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_response_ne(const TC_FFI_workspace* workspace,
                                                                 uint32_t clear_ne,
                                                                 uint32_t* protected_ne);
-/** Clear keys and abort the initialized session. Clear the storage before reuse. */
+/** Clear keys and abort the initialized session. Clear the storage before reuse.
+ * An initialized SCP11 session returns TC_FFI_ARGUMENT and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_abort(const TC_FFI_workspace* workspace);
 
 /** Encode the host's EXTERNAL AUTHENTICATE body. Send it using the supplied
@@ -2498,7 +2499,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_clear(const TC_FFI_workspace
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_response_ne(const TC_FFI_workspace* workspace,
                                                                 uint32_t clear_ne,
                                                                 uint32_t* protected_ne);
-/** Clear keys and abort the initialized session. Clear the storage before reuse. */
+/** Clear keys and abort the initialized session. Clear the storage before reuse.
+ * An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_abort(const TC_FFI_workspace* workspace);
 
 enum { TC_FFI_SCP11_A = 0x11, TC_FFI_SCP11_B = 0x12, TC_FFI_SCP11_C = 0x13 };

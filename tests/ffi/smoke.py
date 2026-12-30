@@ -659,6 +659,8 @@ def check_scp03_storage(library, enabled):
         ctypes.byref(workspace), ctypes.byref(configuration), ctypes.byref(challenges),
         ctypes.byref(peer)), OK)
     before = ctypes.string_at(workspace.data, workspace.capacity)
+    expect("SCP11 abort rejects SCP03 storage", library.TC_FFI_scp11_session_abort(
+        ctypes.byref(workspace)), ARGUMENT)
     expect("SCP11 clear rejects SCP03 storage", library.TC_FFI_scp11_session_clear(
         ctypes.byref(workspace)), ARGUMENT)
     expect("SCP03 host preserved", ctypes.string_at(workspace.data, workspace.capacity), before)

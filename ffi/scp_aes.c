@@ -91,12 +91,23 @@ static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspa
 
 static int32_t session_abort(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
 {
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
   if (!ops->abort_session)
     return TC_FFI_UNSUPPORTED;
   if (!ffi_workspace_valid(workspace, ops->alignment()))
     return TC_FFI_ARGUMENT;
-  ops->abort_session(ffi_buffer(*workspace));
+  const TC_buffer storage = ffi_buffer(*workspace);
+  /* Storage without this protocol's session is cleared. The other protocol's
+   * session returns ARGUMENT and stays intact with its keys. */
+  if (!tc_scp_aes_session_get(storage, ops->protocol))
+    return ffi_result(tc_scp_aes_session_clear(ops->protocol, storage));
+  ops->abort_session(storage);
   return TC_FFI_OK;
+#else
+  (void)ops;
+  (void)workspace;
+  return TC_FFI_UNSUPPORTED;
+#endif
 }
 
 static int32_t response_ne(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace,
