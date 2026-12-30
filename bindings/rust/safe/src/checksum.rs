@@ -41,7 +41,7 @@ macro_rules! checksum {
 checksum!(
     CrcA,
     u16,
-    0x6363,
+    tiny_crypto_c_sys::TC_CRC16_ISO14443A_INIT,
     0,
     TC_CRC16_update,
     "CRC-A checksum used by ISO/IEC 14443-A. The result is returned as a 16-bit integer."
@@ -50,7 +50,7 @@ checksum!(
 checksum!(
     CrcB,
     u16,
-    0xffff,
+    tiny_crypto_c_sys::TC_CRC16_ISO14443B_INIT,
     0xffff,
     TC_CRC16_update,
     "CRC-B checksum used by ISO/IEC 14443-B. The result is returned as a 16-bit integer."
@@ -59,7 +59,7 @@ checksum!(
 checksum!(
     Crc32,
     u32,
-    0xffffffff,
+    tiny_crypto_c_sys::TC_CRC32_INIT,
     0xffffffff,
     TC_CRC32_update,
     "CRC-32 checksum with the standard reflected register and final XOR."
@@ -68,7 +68,7 @@ checksum!(
 checksum!(
     DesfireCrc32,
     u32,
-    0xffffffff,
+    tiny_crypto_c_sys::TC_CRC32_INIT,
     0,
     TC_CRC32_update,
     "DESFire CRC-32 variant, which omits the final XOR."

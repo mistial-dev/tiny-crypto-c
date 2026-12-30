@@ -4,7 +4,7 @@
 //! The tables below name each manifest key, the native option it sets and what
 //! the selection must contain. Accepted values come from `cmake/features.json`.
 
-use crate::Registry;
+use crate::registry::Registry;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -289,6 +289,12 @@ impl bindgen::callbacks::ParseCallbacks for NativeTuning {
                 .replace(']', "\\]")
                 .replace('<', "\\<"),
         )
+    }
+
+    fn item_name(&self, item: bindgen::callbacks::ItemInfo<'_>) -> Option<String> {
+        item.name
+            .strip_prefix("TC_RUST_CONST_")
+            .map(|name| format!("TC_{name}"))
     }
 
     fn int_macro(&self, name: &str, value: i64) -> Option<bindgen::callbacks::IntKind> {

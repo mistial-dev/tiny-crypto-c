@@ -215,7 +215,7 @@ def native_clients():
 
     host.update(host_adapters.shims(declarations(True).keys(), definitions))
 
-    build = (BINDINGS / "rust/sys/build.rs").read_text()
+    build = (BINDINGS / "rust/sys/buildsys/bindings.rs").read_text()
     patterns = [re.compile(pattern) for pattern in
                 re.findall(r'\.allowlist_function\("([^"]+)"\)', build)]
     safe, direct, macros, adapters = set(), set(), set(), set()
