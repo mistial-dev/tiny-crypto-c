@@ -660,16 +660,24 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
 }
 
 /* Caller options checked at the entry, before any work is charged: a valid
- * validation time, and initial policies and a purpose with well-formed OID
- * contents (X.690 section 8.19). bytes receives the OID bytes examined, which
+ * validation time, initial policies and a purpose with well-formed OID
+ * contents (X.690 section 8.19), known keyUsage bits, a purpose beside
+ * REQUIRE_EXTENDED_KEY_USAGE and at most one SCP11 role. bytes receives the OID bytes examined, which
  * validation charges once the storage checks pass. The caller has bounded
  * initial_policy_count by the parsing element limit. */
 static int path_options_valid(const TC_X509_path_options* options, size_t* bytes)
 {
   size_t i, examined = 0;
   if (tc_x509_time_check(&options->at) != TC_TLV_OK ||
-      (options->initial_policy_count && !options->initial_policies))
+      (options->initial_policy_count && !options->initial_policies) ||
+      (options->key_usage & ~(unsigned)TC_KEY_USAGE_ALL) ||
+      ((options->flags & TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE) && !options->purpose.length) ||
+      (options->purpose.length && !options->purpose.data))
     return 0;
+#if TC_SCP_ENABLE_11
+  if ((options->flags & TC_X509_PATH_SCP11_OCE) && (options->flags & TC_X509_PATH_SCP11_SD))
+    return 0;
+#endif
   for (i = 0; i < options->initial_policy_count; ++i) {
     const TC_bytes oid = options->initial_policies[i];
     if (tc_der_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
