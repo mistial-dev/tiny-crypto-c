@@ -244,7 +244,8 @@ typedef struct {
 /** Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
  * size to length. The certificate, issuer and nonce stay borrowed and unchanged
  * during the call and must be disjoint from encoded. workspace supplies frames,
- * oids and names to parse the certificate and compare its issuer.
+ * oids and names to parse the certificate and compare its issuer. Its arrays
+ * must be disjoint from every input and output.
  *
  * Sizing: pass encoded = {NULL, 0} to query the size. When encoded is too
  * small the result is LIMIT, *length holds the required size and encoded is
@@ -253,7 +254,8 @@ typedef struct {
  *
  * OK: encoded[0..*length) holds the DER request.
  * ARGUMENT: a required pointer or issuer span is NULL, the nonce length is
- *   outside 32..128, or encoded overlaps an input, request, work or length.
+ *   outside 32..128, or encoded or a workspace array overlaps an input,
+ *   request, work or length.
  *   Outputs unchanged.
  * UNSUPPORTED: hash is other than SHA-1 or SHA-256, is disabled for request
  *   encoding by TC_X509_OCSP_REQUEST_HASH_ALGORITHMS, or the

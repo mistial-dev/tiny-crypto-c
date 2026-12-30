@@ -249,19 +249,31 @@ typedef struct {
 /* revokedInfo: revocationTime GeneralizedTime, revocationReason [0] EXPLICIT
  * CRLReason OPTIONAL (RFC 6960 4.2.1). removeFromCRL appears only in delta
  * CRLs (RFC 5280 5.3.1), so a response that carries it is INVALID. */
+/* Read a required GeneralizedTime field. Limits keep their status. */
+static TC_TLV_result time_field(TC_TLV_reader* reader, TC_X509_time* out)
+{
+  TC_TLV_element field;
+  const TC_TLV_result result = tc_pki_field(reader, 0x18, &field);
+  return result == TC_TLV_OK ? time_value(&field, out) : result;
+}
+
 static TC_TLV_result revoked_info(TC_bytes contents, const TC_TLV_limits* limits,
                                   ocsp_single_times* result)
 {
   TC_TLV_reader revoked;
   TC_TLV_element field;
-  if (tc_pki_contents_reader(&revoked, contents, limits) != TC_TLV_OK ||
-      tc_pki_field(&revoked, 0x18, &field) != TC_TLV_OK ||
-      time_value(&field, &result->revocation_time) != TC_TLV_OK)
-    return TC_TLV_INVALID;
+  TC_TLV_result status = tc_pki_contents_reader(&revoked, contents, limits);
+  if (status == TC_TLV_OK)
+    status = time_field(&revoked, &result->revocation_time);
+  if (status != TC_TLV_OK)
+    return status;
   if (!tc_pki_end(&revoked)) {
-    if (tc_pki_field(&revoked, 0xa0, &field) != TC_TLV_OK ||
-        tc_pki_crl_reason_read(field.value, &result->reason) != TC_TLV_OK ||
-        result->reason == TC_PKI_CRL_REASON_REMOVE)
+    status = tc_pki_field(&revoked, 0xa0, &field);
+    if (status == TC_TLV_OK)
+      status = tc_pki_crl_reason_read(field.value, &result->reason);
+    if (status != TC_TLV_OK)
+      return status;
+    if (result->reason == TC_PKI_CRL_REASON_REMOVE)
       return TC_TLV_INVALID;
     result->has_reason = 1;
   }
@@ -295,19 +307,23 @@ static TC_TLV_result read_single_status(TC_TLV_reader* reader, const TC_TLV_limi
   default:
     return TC_TLV_UNSUPPORTED;
   }
-  if (tc_pki_field(reader, 0x18, &field) != TC_TLV_OK ||
-      time_value(&field, &result->this_update) != TC_TLV_OK)
-    return TC_TLV_INVALID;
+  TC_TLV_result status = time_field(reader, &result->this_update);
+  if (status != TC_TLV_OK)
+    return status;
   if (!tc_pki_end(reader)) {
     TC_TLV_reader date;
     TC_TLV_reader probe = *reader;
-    if (tc_tlv_next(&probe, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+    status = tc_tlv_next(&probe, &field);
+    if (status != TC_TLV_OK)
+      return status == TC_TLV_MORE ? TC_TLV_INVALID : status;
     if (tc_tlv_tag_is(&field, 0xa0)) {
       *reader = probe;
-      if (tc_pki_contents_reader(&date, field.value, limits) != TC_TLV_OK ||
-          tc_pki_field(&date, 0x18, &field) != TC_TLV_OK || !tc_pki_end(&date) ||
-          time_value(&field, &result->next_update) != TC_TLV_OK)
+      status = tc_pki_contents_reader(&date, field.value, limits);
+      if (status == TC_TLV_OK)
+        status = time_field(&date, &result->next_update);
+      if (status != TC_TLV_OK)
+        return status;
+      if (!tc_pki_end(&date))
         return TC_TLV_INVALID;
       result->has_next_update = 1;
     }
@@ -837,7 +853,9 @@ static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_targ
     if (status != TC_TLV_OK)
       return status;
   }
-  if (status != TC_TLV_END || !count)
+  if (status != TC_TLV_END)
+    return status == TC_TLV_MORE ? TC_TLV_INVALID : status;
+  if (!count)
     return TC_TLV_INVALID;
   if (!parsed->matched)
     return parsed->unsupported_id ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
@@ -1280,15 +1298,22 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_ARGUMENT;
   /* encoded, length and work are written. Every borrowed input stays clear
    * of them. */
-  TC_bytes writes[3];
+  TC_bytes writes[8];
   tc_pki_storage_plan plan;
-  tc_pki_storage_plan_begin(&plan, writes, 3, SIZE_MAX);
+  tc_pki_storage_plan_begin(&plan, writes, 8, SIZE_MAX);
   tc_pki_storage_plan_write_span(&plan, (TC_bytes){encoded.data, encoded.capacity});
+  TC_PKI_PLAN_WRITE(&plan, workspace->frames.data, workspace->frames.capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->oids, workspace->oid_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.left, workspace->names.scalar_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.right, workspace->names.scalar_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.matched, workspace->names.attribute_capacity);
   TC_PKI_PLAN_WRITE(&plan, length, 1);
   TC_PKI_PLAN_WRITE(&plan, work, 1);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, request, 1);
   TC_PKI_PLAN_INPUT(&plan, issuer, 1);
+  TC_PKI_PLAN_INPUT(&plan, parsing, 1);
+  TC_PKI_PLAN_INPUT(&plan, workspace, 1);
   const TC_bytes inputs[] = {certificate, issuer->name, issuer->public_key.key, nonce};
   tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
   if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
