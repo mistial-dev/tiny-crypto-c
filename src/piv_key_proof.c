@@ -11,6 +11,11 @@
 #include "piv_template_internal.h"
 #include "twic_key_policy_internal.h"
 
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+typedef char tc_piv_nexgen_seed_fits
+    [TC_PIV_KEY_PROOF_REQUEST_BYTES >= TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES ? 1 : -1];
+#endif
+
 /* Key references of Part 1 Table 5 that sign challenges on the PIV
  * application. */
 static int key_reference_valid(uint8_t key)
@@ -173,9 +178,8 @@ static TC_PIV_result prepare_proof(TC_PIV_link* link, const TC_PIV_key_proof_req
   if (result == TC_PIV_OK) {
 #if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
     if (profile.application != TC_PIV_APPLICATION_NONE) {
-      enum { CHALLENGE_BYTES = 127 };
-      /* The request buffer has room for the seed and is reused for the APDU. */
-      const TC_buffer seed = {workspace->request, CHALLENGE_BYTES};
+      /* The request buffer holds the seed and is reused for the APDU. */
+      const TC_buffer seed = {workspace->request, TC_TWIC_NEXGEN_CHALLENGE_SEED_BYTES};
       result = challenge_result(tc_key_challenge_prepare_random_message(
           key, &parameters.challenge, random, seed, &workspace->challenge, work, &challenge));
     } else
