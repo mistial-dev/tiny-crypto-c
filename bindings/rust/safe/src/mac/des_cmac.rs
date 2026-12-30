@@ -18,7 +18,7 @@ use tiny_crypto_rust::mac::des_cmac::Tdea2Key;
 
 # fn main() -> Result<(), tiny_crypto_rust::Error> {
 // Replace this example key with the key provisioned for the application.
-let key = Tdea2Key::new([
+let key = Tdea2Key::new(&[
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
     0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
 ]);
@@ -43,7 +43,7 @@ DES generation and two-key TDEA verification leave DES verification unavailable.
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::des_cmac::Des;
 
-Des::new([0; 8]).verify(b"message", &[0; 8]).unwrap();
+Des::new(&[0; 8]).verify(b"message", &[0; 8]).unwrap();
 ```
 "#
 )]
@@ -58,7 +58,7 @@ The one-shot selector exposes `authenticate` on the DES key.
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::des_cmac::Des;
 
-Des::new([0; 8]).authenticator().unwrap();
+Des::new(&[0; 8]).authenticator().unwrap();
 ```
 "#
 )]

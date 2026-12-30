@@ -205,7 +205,7 @@ fn config(
 ```compile_fail,E0597
 use tiny_crypto_rust::{drbg::{hash::Sha256, Options}, Entropy};
 
-fn bad(mut source: impl Entropy) {
+fn bad(mut source: impl Entropy + Send) {
     let generator;
     {
         let mut short_lived = source;
@@ -240,7 +240,7 @@ use tiny_crypto_rust::{
     Entropy, Error,
 };
 
-fn fill_session_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error> {
+fn fill_session_key(entropy: &mut (impl Entropy + Send), key: &mut [u8; 32]) -> Result<(), Error> {
     let mut generator = Sha256::instantiate(entropy, Options::default())?;
     generator.generate(key, &[], PredictionResistance::Automatic)
 }
