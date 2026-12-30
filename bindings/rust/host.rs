@@ -15,6 +15,7 @@ pub mod cms;
 pub mod der;
 pub mod drbg;
 pub mod eac_cvc;
+#[rustfmt::skip]
 pub mod ffi;
 pub mod gcm;
 pub mod gzip;

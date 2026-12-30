@@ -143,9 +143,10 @@ def family(path):
     for name in FFI_TESTS:
         if path == f"tests/ffi/{name}.c":
             return f"ffi_{name}"
-    # Installed Rust ABI clients are siblings of ffi.rs. Cargo owns safe/ and sys/.
+    # Installed Rust ABI clients are siblings of ffi.rs, packaged by host/.
+    # Cargo owns safe/ and sys/.
     if (path.startswith(("ffi/", "tests/ffi/", "bindings/python/", "bindings/dotnet/"))
-            or Path(path).match("bindings/rust/*.rs")
+            or Path(path).match("bindings/rust/*.rs") or path.startswith("bindings/rust/host/")
             or path == "tests/bindings/generate_rust_ffi.py"):
         return "ffi"
     if path == "README.md" or path.startswith("docs/") and path.endswith(".md"):

@@ -843,7 +843,7 @@ impl<'a> Trust<'a> {
                         parts.len(),
                         single.into(),
                         unsigned.into(),
-                        crate::cms::signing_certificate_rule(
+                        super::cms::signing_certificate_rule(
                             request.allow_unchecked_signing_certificate,
                         ),
                         trust,

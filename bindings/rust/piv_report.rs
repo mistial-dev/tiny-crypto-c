@@ -249,7 +249,9 @@ impl Inventory<'_> {
                     inputs.data.len(),
                     rules.as_ptr(),
                     required.len(),
-                    crate::cms::signing_certificate_rule(allow_unchecked_signing_certificate),
+                    super::super::cms::signing_certificate_rule(
+                        allow_unchecked_signing_certificate,
+                    ),
                     sources,
                     trust.work,
                     validation,

@@ -385,6 +385,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiny-crypto-host"
+version = "4.0.0"
+
+[[package]]
 name = "tiny-crypto-rust"
 version = "4.0.0"
 dependencies = [

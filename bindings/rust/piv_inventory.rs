@@ -244,7 +244,9 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                     plan.piv_legacy.into(),
                     rules.as_ptr(),
                     plan.requirements.len(),
-                    crate::cms::signing_certificate_rule(plan.allow_unchecked_signing_certificate),
+                    super::super::cms::signing_certificate_rule(
+                        plan.allow_unchecked_signing_certificate,
+                    ),
                     inputs,
                     trust.work,
                     validation,
