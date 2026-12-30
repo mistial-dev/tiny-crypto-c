@@ -169,6 +169,9 @@ pub struct Channel {
     format: LengthFormat,
 }
 
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for Channel {}
+
 struct Frame {
     bytes: ffi::TC_FFI_bytes,
     capacity: usize,

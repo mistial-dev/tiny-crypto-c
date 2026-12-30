@@ -57,3 +57,19 @@ pub mod x509_ocsp;
 pub mod x509_path;
 pub mod x509_store;
 pub mod x509_trust_anchor;
+
+// Sessions, channels and pending challenges move between threads.
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<apdu::Channel>();
+    send::<key_challenge::Challenge>();
+    send::<scp_aes::Session<'static>>();
+    send::<scp_aes::SessionKeys>();
+    send::<scp11::Authorize<'static>>();
+    send::<scp_tdea::SessionKeys<'static>>();
+    send::<scp_tdea::HostAuthentication>();
+    send::<scp_tdea::HostConfirmation>();
+    send::<scp_tdea::CardAuthentication>();
+    send::<scp_tdea::Host>();
+    send::<scp_tdea::Card>();
+};

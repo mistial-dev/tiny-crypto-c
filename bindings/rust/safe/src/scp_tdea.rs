@@ -185,6 +185,10 @@ pub struct SessionStorage {
     scratch: Workspace,
 }
 
+// SAFETY: The only pointer in the native session refers to the workspace in this
+// same value, and every use writes it again before the call.
+unsafe impl Send for SessionStorage {}
+
 impl SessionStorage {
     /// Creates empty, zeroed storage.
     pub const fn new() -> Self {

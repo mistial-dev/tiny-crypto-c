@@ -305,6 +305,9 @@ struct State {
     descriptor: ffi::TC_FFI_workspace,
 }
 
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for State {}
+
 impl State {
     fn new(protocol: Protocol) -> Result<Self, Error> {
         if !ffi::layouts_match() {

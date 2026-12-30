@@ -44,16 +44,23 @@ pub enum PredictionResistance {
 }
 
 /// Instantiated generator with exclusive access to its entropy source.
+///
+/// The source must be [Send], so the generator can move between tasks or live
+/// in a `critical_section` mutex.
 pub struct Drbg<'entropy> {
     state: MaybeUninit<sys::TC_DRBG>,
-    entropy: PhantomData<&'entropy mut dyn Entropy>,
+    entropy: PhantomData<&'entropy mut (dyn Entropy + Send)>,
 }
+
+// SAFETY: The state's only external pointer is the exclusively borrowed entropy
+// source, and every constructor requires that source to be Send.
+unsafe impl Send for Drbg<'_> {}
 
 impl<'entropy> Drbg<'entropy> {
     /// Bytes occupied by the native state and scratch buffers in this build.
     pub const WORKSPACE_BYTES: usize = size_of::<sys::TC_DRBG>();
 
-    fn instantiate<R: Entropy>(
+    fn instantiate<R: Entropy + Send>(
         entropy: &'entropy mut R,
         options: Options<'_>,
         mut config: sys::TC_DRBG_config,
@@ -159,7 +166,7 @@ macro_rules! digest_mechanism {
             impl $name {
                 /// Instantiate with an exclusive borrow of the entropy source.
                 pub fn instantiate<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, config(sys::$mechanism, sys::$hash, 0, false))
@@ -281,7 +288,7 @@ pub mod ctr {
                 /// Instantiate with the SP 800-90A block-cipher derivation function.
                 #[cfg(tc_capability = $with_df)]
                 pub fn instantiate_with_df<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, Self::config(true))
@@ -293,7 +300,7 @@ pub mod ctr {
                 /// and the maximum for each personalization or additional input.
                 #[cfg(tc_capability = $no_df)]
                 pub fn instantiate_without_df<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, Self::config(false))

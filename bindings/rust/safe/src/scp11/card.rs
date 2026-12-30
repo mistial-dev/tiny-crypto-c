@@ -34,6 +34,9 @@ pub struct CardHandshake<'a> {
     command: &'a [u8],
 }
 
+// SAFETY: The parameter pointers refer to immutable bytes borrowed for 'a.
+unsafe impl Send for CardHandshake<'_> {}
+
 impl<'a> CardHandshake<'a> {
     /// Parse authentication command data with the key version from APDU P1.
     pub fn parse(curve: Curve, key_version: u8, command_data: &'a [u8]) -> Result<Self, Error> {
@@ -305,11 +308,11 @@ pub struct CardCommand<'a> {
 /// Command authorization invoked in Rust after the native core verifies and
 /// decrypts a command. Returning false or unwinding clears the session and
 /// the command plaintext.
-pub struct CardPolicy<'a>(&'a mut dyn FnMut(CardCommand<'_>) -> bool);
+pub struct CardPolicy<'a>(&'a mut (dyn FnMut(CardCommand<'_>) -> bool + Send));
 
 impl<'a> CardPolicy<'a> {
     /// Borrow a callback that decides whether the card permits the supplied command.
-    pub fn new(authorize: &'a mut dyn FnMut(CardCommand<'_>) -> bool) -> Self {
+    pub fn new(authorize: &'a mut (dyn FnMut(CardCommand<'_>) -> bool + Send)) -> Self {
         Self(authorize)
     }
 }

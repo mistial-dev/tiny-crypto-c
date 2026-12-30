@@ -33,6 +33,9 @@ pub struct Challenge {
     range: core::ops::Range<usize>,
 }
 
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for Challenge {}
+
 impl Challenge {
     /// Fill every entropy request with fresh cryptographic randomness or return false.
     pub fn prepare<F: FnMut(&mut [u8]) -> bool>(

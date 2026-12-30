@@ -133,6 +133,9 @@ pub struct PathWorkspace<'arena> {
     _arena: core::marker::PhantomData<&'arena mut [PathStorage]>,
 }
 
+// SAFETY: The workspace pointers refer only to the arena it borrows exclusively.
+unsafe impl Send for PathWorkspace<'_> {}
+
 impl<'arena> PathWorkspace<'arena> {
     /// Partition the caller's arena according to `capacity`. Returns an error if the arena is too
     /// small.

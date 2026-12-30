@@ -485,7 +485,7 @@ pub struct CardKeys<'a> {
 
 /// Decide whether an authenticated command may be dispatched. The data
 /// borrow lasts for this invocation. Rejection or a panic aborts the session.
-pub type Authorize<'a> = Box<dyn FnMut([u8; 4], &[u8]) -> bool + 'a>;
+pub type Authorize<'a> = Box<dyn FnMut([u8; 4], &[u8]) -> bool + Send + 'a>;
 
 // The native session retains both addresses. Rc keeps them stable when
 // Session moves. The callback can borrow application state for its lifetime.
@@ -493,6 +493,10 @@ pub(crate) struct Policy<'a> {
     descriptor: Rc<ffi::TC_FFI_scp11_policy>,
     _context: Rc<RefCell<Authorize<'a>>>,
 }
+
+// SAFETY: The reference counts never leave this value, so both allocations move
+// together, and the callback they hold is Send.
+unsafe impl Send for Policy<'_> {}
 
 impl<'a> Policy<'a> {
     fn new(callback: Authorize<'a>) -> Self {
