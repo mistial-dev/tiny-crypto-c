@@ -4,6 +4,8 @@
 #include "fascn_fixture.h"
 #include <doctest.h>
 #include <cstring>
+#include <new>
+#include <type_traits>
 
 using namespace tiny_crypto;
 
@@ -97,7 +99,7 @@ TEST_CASE("TWIC privacy key reads a container and processes only the padded obje
   twic::privacy_key key{};
   REQUIRE(twic::read_key({card, sizeof card}, TC_TWIC_TPK_CARD, key) == TC_TLV_OK);
   CHECK(twic::read_key({card, 2}, TC_TWIC_TPK_CARD, key) == TC_TLV_INVALID);
-  CHECK(key.key[15] == 15);
+  CHECK(key.native()->key[15] == 15);
   uint8_t data[32] = {1, 2, 3};
   size_t encrypted = 0, recovered = 0;
   CHECK(twic::encrypt(key, {data, 15}, 3, encrypted) == TC_ERROR);
@@ -106,5 +108,19 @@ TEST_CASE("TWIC privacy key reads a container and processes only the padded obje
   REQUIRE(twic::decrypt(key, {data, encrypted}, recovered) == TC_OK);
   CHECK(recovered == 3);
   CHECK(std::memcmp(data, "\1\2\3", 3) == 0);
-  TC_secure_zero(&key, sizeof key);
+  key.clear();
+  CHECK(key.native()->key[15] == 0);
+}
+
+static_assert(!std::is_copy_constructible<twic::PrivacyKey>::value, "the key has one owner");
+static_assert(!std::is_copy_assignable<twic::PrivacyKey>::value, "the key has one owner");
+
+TEST_CASE("TWIC privacy key storage is wiped at destruction")
+{
+  alignas(twic::PrivacyKey) unsigned char storage[sizeof(twic::PrivacyKey)];
+  twic::PrivacyKey* key = new (storage) twic::PrivacyKey;
+  std::memset(key->native()->key, 0xa5, sizeof key->native()->key);
+  key->~PrivacyKey();
+  for (size_t i = 0; i < sizeof storage; ++i)
+    CHECK(storage[i] == 0);
 }

@@ -297,7 +297,9 @@ identifiers. Check the status before using the match flag. For private objects,
 read a `twic::privacy_key` with `twic::read_key` and check for `TC_TLV_OK`.
 `twic::encrypt` needs room for padding. Pass exactly the resulting byte count
 to `twic::decrypt`. Authenticate the recovered signed object before using it.
-Clear the key and any writable copies with `TC_secure_zero` after use.
+`twic::PrivacyKey`, also named `twic::privacy_key`, wipes its key at destruction and
+cannot be copied. `native` borrows the C key. Wipe the encoded source with
+`secure_zero` after use.
 
 ## Blowfish and LRP
 
