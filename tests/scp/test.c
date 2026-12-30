@@ -444,6 +444,40 @@ TC_TEST(scp03_samsung_external_authenticate_mac)
   munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
   auth_data[15] ^= 1;
   munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
+
+  /* Bad cryptogram with a recomputed valid MAC must also fail and abort. */
+  {
+    uint8_t bad_crypto_data[16];
+    uint8_t bad_crypto_chain[16];
+    const TC_SCP_command bad_crypto_cmd = {0x84, 0x82, 0x33, 0x00, {bad_crypto_data, 8}};
+    const TC_SCP_command bad_crypto_auth = {
+        0x84, 0x82, 0x33, 0x00, {bad_crypto_data, sizeof bad_crypto_data}};
+    memcpy(bad_crypto_data, samsung_host_192_s8, sizeof samsung_host_192_s8);
+    bad_crypto_data[0] ^= 1;
+    munit_assert_int(TC_SCP03_command_mac((TC_bytes){session_mac, sizeof session_mac}, TC_SCP03_S8,
+                                          (TC_bytes){chaining, sizeof chaining}, bad_crypto_cmd,
+                                          (TC_buffer){bad_crypto_data + 8, 8},
+                                          (TC_buffer){bad_crypto_chain, sizeof bad_crypto_chain}),
+                     ==, TC_SCP_OK);
+    munit_assert_int(TC_SCP03_card_begin(card_session, &configuration, challenges,
+                                         (TC_buffer){card_tag, sizeof card_tag}, &card_cryptogram),
+                     ==, TC_SCP_OK);
+    munit_assert_int(TC_SCP03_card_external_accept(card_session, bad_crypto_auth), ==,
+                     TC_SCP_INVALID);
+    munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==,
+                     TC_SCP_INVALID);
+  }
+
+  /* Both bad cryptogram and bad MAC must fail and abort. */
+  munit_assert_int(TC_SCP03_card_begin(card_session, &configuration, challenges,
+                                       (TC_buffer){card_tag, sizeof card_tag}, &card_cryptogram),
+                   ==, TC_SCP_OK);
+  auth_data[0] ^= 1;
+  auth_data[15] ^= 1;
+  munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
+  auth_data[0] ^= 1;
+  auth_data[15] ^= 1;
+  munit_assert_int(TC_SCP03_card_external_accept(card_session, authentication), ==, TC_SCP_INVALID);
   TC_SCP03_session_clear(card_session);
 #endif
 

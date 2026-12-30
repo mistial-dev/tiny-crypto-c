@@ -44,9 +44,9 @@ TC_SCP_result TC_SCP03_session_keys_init(TC_SCP03_session_keys* keys, TC_buffer 
 
 /* Amendment D v1.2 section 4.1.5 places the one-byte counter after L.
  * This differs from the fixed input accepted by the generic KBKDF API. */
-static TC_status scp03_kdf(TC_bytes key, uint8_t constant, uint16_t output_bits,
-                           TC_bytes first_context, TC_bytes second_context, uint8_t* output,
-                           size_t output_length)
+static TC_status scp03_kdf_with_cmac(const TC_AES_dynamic_CMAC* base, uint8_t constant,
+                                     uint16_t output_bits, TC_bytes first_context,
+                                     TC_bytes second_context, uint8_t* output, size_t output_length)
 {
   uint8_t input[48] = {0};
   uint8_t tag[16];
@@ -64,11 +64,10 @@ static TC_status scp03_kdf(TC_bytes key, uint8_t constant, uint16_t output_bits,
   memcpy(input + 16, first_context.data, first_context.length);
   memcpy(input + 16 + first_context.length, second_context.data, second_context.length);
   while (written < output_length) {
-    TC_AES_dynamic_CMAC cmac;
+    TC_AES_dynamic_CMAC cmac = *base;
     size_t take = output_length - written;
     input[15] = counter++;
-    if (TC_AES_dynamic_CMAC_init(&cmac, key) != TC_OK ||
-        TC_AES_dynamic_CMAC_update(&cmac, (TC_bytes){input, input_length}) != TC_OK ||
+    if (TC_AES_dynamic_CMAC_update(&cmac, (TC_bytes){input, input_length}) != TC_OK ||
         TC_AES_dynamic_CMAC_final(&cmac, (TC_buffer){tag, sizeof tag}) != TC_OK) {
       TC_AES_dynamic_CMAC_clear(&cmac);
       TC_secure_zero(input, sizeof input);
@@ -83,6 +82,21 @@ static TC_status scp03_kdf(TC_bytes key, uint8_t constant, uint16_t output_bits,
   TC_secure_zero(input, sizeof input);
   TC_secure_zero(tag, sizeof tag);
   return TC_OK;
+}
+
+static TC_status scp03_kdf(TC_bytes key, uint8_t constant, uint16_t output_bits,
+                           TC_bytes first_context, TC_bytes second_context, uint8_t* output,
+                           size_t output_length)
+{
+  TC_AES_dynamic_CMAC base;
+  TC_status status;
+
+  if (TC_AES_dynamic_CMAC_init(&base, key) != TC_OK)
+    return TC_ERROR;
+  status = scp03_kdf_with_cmac(&base, constant, output_bits, first_context, second_context, output,
+                               output_length);
+  TC_AES_dynamic_CMAC_clear(&base);
+  return status;
 }
 
 TC_SCP_result TC_SCP03_pseudorandom_card_challenge(TC_bytes static_encryption, TC_SCP03_mode mode,
@@ -119,12 +133,22 @@ static TC_SCP_result scp03_derive_keys(TC_bytes static_encryption, TC_bytes stat
                                        TC_SCP03_session_keys* keys)
 {
   const uint16_t key_bits = (uint16_t)(keys->key_length * 8u);
+  TC_AES_dynamic_CMAC mac_base;
+  TC_status status;
+
   if (scp03_kdf(static_encryption, 0x04, key_bits, host_challenge, card_challenge,
                 keys->encryption.data, keys->key_length) != TC_OK ||
-      scp03_kdf(static_mac, 0x06, key_bits, host_challenge, card_challenge, keys->command_mac.data,
-                keys->key_length) != TC_OK ||
-      scp03_kdf(static_mac, 0x07, key_bits, host_challenge, card_challenge, keys->response_mac.data,
-                keys->key_length) != TC_OK) {
+      TC_AES_dynamic_CMAC_init(&mac_base, static_mac) != TC_OK) {
+    TC_SCP03_session_keys_clear(keys);
+    return TC_SCP_ERROR;
+  }
+  status = scp03_kdf_with_cmac(&mac_base, 0x06, key_bits, host_challenge, card_challenge,
+                               keys->command_mac.data, keys->key_length);
+  if (status == TC_OK)
+    status = scp03_kdf_with_cmac(&mac_base, 0x07, key_bits, host_challenge, card_challenge,
+                                 keys->response_mac.data, keys->key_length);
+  TC_AES_dynamic_CMAC_clear(&mac_base);
+  if (status != TC_OK) {
     TC_SCP03_session_keys_clear(keys);
     return TC_SCP_ERROR;
   }
@@ -473,11 +497,13 @@ TC_SCP_result TC_SCP03_card_external_accept(TC_buffer storage, TC_SCP_command co
   const TC_bytes received = {command.data.data + width, width};
   command.data.length = width;
   TC_SCP_result result = scp03_external_mac(session, command, expected, chaining);
-  if (result == TC_SCP_OK && TC_ct_equal((TC_bytes){expected, width}, received) != TC_OK)
-    result = TC_SCP_INVALID;
-  if (result == TC_SCP_OK &&
-      TC_ct_equal((TC_bytes){session->chaining_value, width}, command.data) != TC_OK)
-    result = TC_SCP_INVALID;
+  if (result == TC_SCP_OK) {
+    const TC_status mac_ok = TC_ct_equal((TC_bytes){expected, width}, received);
+    const TC_status cryptogram_ok =
+        TC_ct_equal((TC_bytes){session->chaining_value, width}, command.data);
+    if (mac_ok != TC_OK || cryptogram_ok != TC_OK)
+      result = TC_SCP_INVALID;
+  }
   if (result == TC_SCP_OK) {
     memcpy(session->chaining_value, chaining, sizeof chaining);
     scp03_activate(session, command.p1);
