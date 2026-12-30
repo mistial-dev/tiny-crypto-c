@@ -69,17 +69,18 @@ def shims(exposed, definitions, load=functions):
                      "return finish(drbg, result == TC_OK ? TC_RESULT_OK : TC_RESULT_ERROR);")):
         verified.add("TC_DRBG_random")
 
-    # Command size has a second proprietary mode on the host. Its standard
-    # branch must forward caller data, Ne, CLA and format, and publish on OK.
+    # Command size has a second proprietary mode on the host. Both branches
+    # forward caller data, Ne, CLA, format and the size output.
     size = "if (result == TC_APDU_OK) *size = form.size;"
-    if (check("src/apdu_encode.c", "TC_APDU_command_size", "tc_apdu_command_check",
-              "tc_apdu_command_check(command, format, &form, 0)", size)
-            and host("apdu", "apdu_command_size", "tc_apdu_command_check",
+    if (check("src/apdu_encode.c", "TC_APDU_command_size", "command_check",
+              "return command_size(command, format, size, 0);")
+            and check("src/apdu_encode.c", "command_size", "command_check",
+                      "command_check(command, format, &form, proprietary)", size)
+            and host("apdu", "apdu_command_size", "TC_APDU_command_size",
                      "{ffi_bytes(data), ne, cla, 0, 0, 0}",
-                     "if (kind == TC_FFI_APDU_STANDARD) return ffi_result("
-                     "TC_APDU_command_size(&command, command_format(format), size));",
-                     "tc_apdu_command_check(&command, command_format(format), &form, 1)",
-                     size, "return ffi_result(result);")):
+                     "return ffi_result(kind == TC_FFI_APDU_STANDARD"
+                     "? TC_APDU_command_size(&command, command_format(format), size)"
+                     ": TC_APDU_proprietary_command_size(&command, command_format(format), size));")):
         verified.add("TC_APDU_command_size")
 
     # Host clients drive the same split exchange as safe Rust. The initial

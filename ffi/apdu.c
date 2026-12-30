@@ -1,6 +1,5 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include "apdu_internal.h"
 #include "internal_ffi.h"
 
 #if TC_APDU_ENABLE_COMMAND
@@ -25,13 +24,9 @@ int32_t TC_FFI_CALL TC_FFI_apdu_command_size(uint8_t cla, TC_FFI_bytes data, uin
   const TC_APDU_command command = {ffi_bytes(data), ne, cla, 0, 0, 0};
   if (!command_valid(format, kind, command.data, size))
     return TC_FFI_ARGUMENT;
-  if (kind == TC_FFI_APDU_STANDARD)
-    return ffi_result(TC_APDU_command_size(&command, command_format(format), size));
-  tc_apdu_form form = {0, 0};
-  TC_APDU_result result = tc_apdu_command_check(&command, command_format(format), &form, 1);
-  if (result == TC_APDU_OK)
-    *size = form.size;
-  return ffi_result(result);
+  return ffi_result(kind == TC_FFI_APDU_STANDARD
+                        ? TC_APDU_command_size(&command, command_format(format), size)
+                        : TC_APDU_proprietary_command_size(&command, command_format(format), size));
 #else
   (void)cla;
   (void)data;
