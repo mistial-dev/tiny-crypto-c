@@ -29,6 +29,8 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - The Rust host adapters report transport, key and peer checks as `Result<(), Error>`, share one
   `Error` type and require `Send` authorization callbacks. APDU channels and PIV links take the same
   transport shape, and `twic_ccl` store `acquire` returns `None` before the first publication.
+  `cms::SignedData` records its `encoding`, and `check_digest_algorithm` applies it, so BER framing
+  in data read as DER is rejected.
 - `TC_PIV_catalog_at` and `TC_PIV_catalog_find` are replaced by `TC_PIV_catalog_get` and
   `TC_PIV_catalog_lookup`, which copy an entry into caller storage. `TC_PIV_object` embeds its
   entry. The C++ wrappers and the safe Rust `Entry` follow.
@@ -40,9 +42,12 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   E.4.5 and E.5.3.6).
 - SCP01 and SCP02 report a call in the wrong role or phase as `TC_SCP_INVALID`. OSDP reports a
   failed AES key setup as `TC_OSDP_SC_ERROR`. `TC_SCP03_session_keys_clear` wipes the three key
-  buffers and keeps them bound.
+  buffers and keeps them bound. C++ `SCP03SessionKeys::clear` also releases the wrapper's binding,
+  so `init` can follow it.
 - Path validation returns `ERROR` for unknown `key_usage` bits,
   `REQUIRE_EXTENDED_KEY_USAGE` without a purpose and both SCP11 roles at once.
+- DSA with SHA-1 follows the SHA-1 rule. It is `INVALID` unless `TC_X509_PATH_ALLOW_SHA1` is set,
+  where 4.0 reported `UNSUPPORTED`.
 - A CMSVersion above 32 bits is `INVALID`. An oversized CRL version is `INVALID`, an oversized
   trust anchor version `UNSUPPORTED` and an oversized LDS number out of range.
 - `TC_CMS_signed_data` carries the `envelope` framing that read it, and
@@ -60,6 +65,9 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   TSA TWIC Part 2 v5 section 6 pairs. A nonempty content signer purpose is still required exactly.
   `TC_PIV_CHUID_report.twic_reader_policy` carries the policy to the biometric and security
   validators. Composed validators accept TWIC profiles only with `TC_ENABLE_TWIC`.
+- C and safe Rust CHUID, Security Object and biometric validation share one set of card profile
+  rules. The C biometric validator reports an encrypted CBEFF record as `UNSUPPORTED` before it
+  reads the record.
 - C++ `get_c_ctx` is now `native`, which returns a pointer. `twic::uuid_match` writes `int`, and
   `twic::privacy_key` is a class that wipes its key and cannot be copied. The security object
   operations moved to `tiny_crypto::validation`, and `piv::sm_peer_matches` and
@@ -70,6 +78,10 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   CCM and EAX open calls take the expected `TagLength`, and short tags need the `_short_tag` forms
   (NIST SP 800-38D section 5.2.1.2).
 - Safe Rust yes-or-no checks return `Verdict`, and path, CRL and OCSP results are `must_use`.
+- Safe Rust bounded operations take `&mut WorkBudget`, which replaces the `&mut usize` work
+  parameters, the 32-bit public-key budget and the separate gzip and LDS budgets. The type is no
+  longer `Copy`, work queries return `usize`, `SignatureBudget` is another name for it, and
+  public-key operations need a `usize` of at least 32 bits.
 - Safe Rust SCP01 and SCP02 use `apdu::Command`, `apdu::Response` and `SecurityLevel`.
   `TransitionError` converts to `Error` only through `into_error`, and a request refused before
   processing keeps the session stage.
@@ -78,23 +90,29 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - Safe Rust entropy sources and card policy callbacks must be `Send`. Short-tag MAC methods are
   `authenticate_short_tag` and `verify_short_tag`. `catalog::Entry::tag()` replaces the `tag` field.
   `card_report::Report::from_native` and `validation::Workspace::credential` are private.
-- Safe Rust reports transport failures as `Error::Io`, and length and order mistakes in AEAD and
-  other primitives as `Error::Limit` or `Error::Argument`.
+- Safe Rust `apdu::Channel` reports transport failures as `Error::Io`, and safe Rust reports length
+  and order mistakes in AEAD and other primitives as `Error::Limit` or `Error::Argument`.
 - Python is the `tiny_crypto` package. The earlier `tiny_crypto_scp03`, `tiny_crypto_scp11`,
   `tiny_crypto_scp_tdea` and `tiny_crypto_osdp` names remain as aliases.
 - Python raises `TypeError` for a plain integer where an enum is declared and `ValueError` for
-  rejected lengths and malformed responses. SCP TDEA `begin_*` calls name their first parameter
-  `configuration`. Publishing a TWIC list against an old revision raises `StaleRevisionError`.
-  `cms_digest_algorithms_check` parses DER unless `profile` selects BER.
+  rejected lengths, malformed responses and a malformed key passed to `rsa_cost`.
+  `NotImplementedError` is kept for a valid key width that the build omits. SCP TDEA `begin_*` calls
+  name their first parameter `configuration`. Publishing a TWIC list against an old revision raises
+  `StaleRevisionError`. `cms_digest_algorithms_check` parses DER unless `profile` selects BER.
 - .NET `ApduTransmit` writes the response into a span and returns its length. Statuses, security
   levels, catalog flags and trust anchor fields are enums, and `ValidationTrust` is a record.
 - .NET reports short destinations, bad request values and rejected RSA keys with argument or
-  cryptographic exceptions, and overlapping calls on one stateful object with
-  `InvalidOperationException`. Python and .NET secure channels raise standard types for argument
-  and limit errors.
+  cryptographic exceptions, exhausted limits with `OverflowException`, and overlapping calls on one
+  stateful object with `InvalidOperationException`. A short SCP11 response, receipt or KBKDF fixed
+  input destination raises `ArgumentException`. Python and .NET secure channels raise standard types
+  for argument and limit errors.
 - The credential workflow and TWIC authentication examples require CRL evidence for the card path
   unless the request accepts unchecked revocation. `twic_authenticate` needs `--card-crl` or
-  `--chuid-crl`, and `--allow-rsa1024-signer` covers content signer paths.
+  `--chuid-crl`, and `--allow-rsa1024-signer` covers content signer paths. `credential_validate`
+  reports a card path without CRL evidence as unavailable, and the credential workflow reports an
+  unavailable CCL freshness result the same way.
+- `tools/generate_des_vectors.py` and the vector drift check need `cryptography`, which replaces the
+  `pycryptodome` fallback.
 
 ### Added
 
@@ -102,11 +120,17 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   with software fallback, and adapters for STM32WB55 AES1, RP2350 SHA-256 and TRNG and nRF52840
   CryptoCell. See [hardware acceleration](docs/hardware-acceleration.md).
 - `TC_APDU_proprietary_command_size`, and C++ array overloads and `native` accessors.
+- `TC_VALIDATION_ARENA_BYTES` and `TC_VALIDATION_ARENA_BYTES_OF` size a validation arena at compile
+  time, from counts or the `TC_VALIDATION_*_CAPACITY` preset lists. Safe Rust adds the const
+  `validation::Profile::storage_len` for static storage.
 - The host ABI takes card check evidence (`TC_FFI_piv_card_check_evidence` and
-  `TC_FFI_piv_inventory_prove_evidence`), TrustAnchorList anchors
-  (`TC_FFI_TRUST_ANCHOR_LISTS`), policy processing bits and the CMS envelope
-  (`TC_FFI_cms_digest_algorithms_check_envelope`). Python and .NET expose them, with typed path
-  flags.
+  `TC_FFI_piv_inventory_prove_evidence`), TrustAnchorList anchors (`TC_FFI_TRUST_ANCHOR_LISTS`),
+  policy processing bits and the CMS envelope (`TC_FFI_cms_digest_algorithms_check_envelope`).
+  Python and .NET expose them, with typed path flags. The Rust host takes card check evidence in
+  `Inventory::check_with_evidence` and `Link::prove_keys_with_evidence`.
+- Python, .NET and the Rust host check a `digestAlgorithms` SET held on its own with
+  `cms_digest_algorithm_set_check`, `CmsSignedData.CheckDigestAlgorithmSet` and
+  `cms::check_digest_algorithm_set`.
 - The `tiny-crypto-host` crate packages the Rust host client with safe wrappers and examples.
 - Safe Rust verifies EdDSA and ML-DSA CMS signers, verifies tags from streaming MAC states, starts
   SCP11 messaging from derived keys, exposes data encryption keys, receipts and APDU command fields,
@@ -120,7 +144,8 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   and path workspaces.
 - .NET adds `NativeLibraryLocation.Use`, card status and refusal exceptions, nullable annotations
   and AOT analysis.
-- Runnable Python and .NET examples.
+- Runnable Python and .NET examples, and safe Rust examples for X.509 paths, CMS signers, PIV CHUIDs
+  and SCP03.
 
 ### Fixed
 
@@ -149,28 +174,37 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   rejects a card whose TWIC application fails to select or check. An SCP03 card compares the
   `EXTERNAL AUTHENTICATE` cryptogram and MAC before reporting either failure.
 - An unparseable signer candidate is passed over, and a CRL whose issuer cannot be hashed is
-  compared with every scope while the others stay indexed.
+  compared with every scope while the others stay indexed. A name attribute type without a matching
+  rule, such as organizationIdentifier, is hashed by its type, so CRLs from those issuers stay
+  indexed.
 - CMS compares message signatures in `cmsAlgorithmProtection` for EdDSA and ML-DSA signers and reads
   protected digests under the attribute profile. A malformed ESS serial number is `INVALID`, and an
   empty certification path is an error before revocation checks. RFC 6211 and RFC 5035.
 - CRL target collection walks indefinite-length certificate sets and reports limits from signed
-  objects. It reads the PIV CHUID of a TWIC card in builds without the legacy CHUID option.
+  objects. In builds without the legacy CHUID option it reads the PIV application CHUID in the
+  current PIV form. A CHUID that carries the SP 800-73-2 key map needs the legacy option.
 - OCSP keeps `LIMIT` statuses, and request encoding rejects a workspace array that overlaps an
   argument. A failed CRL plan stops at the first target.
 - A corrected `6CXX` step honors the channel's response limit. An SCP02 session survives a caller
-  argument or capacity error in the unprotect calls.
+  argument or capacity error in the unprotect calls. SCP01 and SCP02 card command unprotect accepts
+  a short APDU with its Le byte, which 4.0 answered by ending the session.
 - RSA work budgets are computed in 32 bits, so AVR key validation succeeds, and anchor path lengths
   saturate on 16-bit targets. The `full` target compiles for AVR without warnings.
 - The host GET DATA object starts at the start of the response buffer under secure messaging. Host
   CMS validation reports unchecked noRevAvail signers in `revocation_checked`, the host EC point
   size is reported in generation and signing builds, and RSA work estimates name their failure.
 - The Python module imports on Python 3.9. Python and .NET callback exceptions reach the caller
-  unchanged.
+  unchanged, so a handler for the callback's own exception type catches them.
 - C++ digest and tag size constants link, `eac::Extensions` is unusable after a failed `init`, and
-  CMS verification links in builds with one hash selected.
-- AVR keeps the card catalogs, validation presets, CRC, DigestInfo, curve, OID and RSA sieve tables
-  in program memory. The full atmega2560 library has 1,832 bytes of initialized data, down from
-  2,890.
+  CMS verification links in builds with one hash selected. Builds that select only CBEFF format
+  identification, only the validation workspace or only OCSP requests built from a certificate
+  compile.
+- A Rust manifest that selects an SCP03 or SCP11 role core, wire mode or AES width without the
+  selectors it depends on fails with a message that names them.
+- AVR keeps the card catalogs, validation presets, CRC, DigestInfo, curve constant, OID and RSA
+  sieve tables in program memory, and assigns the EC curve records in code. The full atmega2560
+  library has 1,832 bytes of initialized data, down from 2,890. A build with SCP01 or SCP02 alone
+  compiles the shared session code into that protocol.
 - Path, CRL, OCSP and CMS validation repeat less parsing, hashing and compatibility work, so they
   charge less of each budget. FAST AES uses wider rounds in larger profiles, and GCM processes
   separate buffers without a preliminary copy.
