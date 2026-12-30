@@ -137,6 +137,7 @@ pub struct Keys<'a> {
 crate::opaque_debug!(['a] Keys<'a>, Keys);
 
 /// Static keys and exchange values for an explicit session.
+#[non_exhaustive]
 pub enum Explicit<'a> {
     /// SCP01 with eight-byte host and card challenges.
     #[cfg(tc_scp01)]
