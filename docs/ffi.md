@@ -207,6 +207,10 @@ session. In standalone Rust, call `ffi::layouts_match()` once after loading the
 library to check the version and every record. Rebuild clients and the shared
 library from the same ABI 4 source revision.
 
+An operation on an object in the wrong state returns `TC_FFI_STATE`, a failed
+entropy source `TC_FFI_ENTROPY` and an exhausted limit or short output
+`TC_FFI_LIMIT`. The status enum in the C header states the full policy.
+
 For standalone operations, Python and .NET translate `TC_FFI_ARGUMENT` to
 `ValueError` and `ArgumentException`. Resource limits raise `OverflowError` or
 `OverflowException`. Operations that identify an undersized destination separately
@@ -1259,6 +1263,11 @@ including any constructed BER chunks. A detached message has no content field.
 An attached empty value still has a tag and length. Keep the original bytes
 stable while using the views. Parsing alone establishes no authenticity.
 
+`TC_FFI_cms_digest_algorithms_check_envelope` checks a signer's digest against
+the digestAlgorithms SET. Pass the `TC_FFI_TLV_DER` or `TC_FFI_TLV_BER` profile
+that read the SignedData. `TC_FFI_cms_digest_algorithms_check` accepts BER
+wherever the build has it.
+
 `TC_FFI_cms_signer_info_read` reads one SignerInfo.
 `TC_FFI_cms_signers_read` walks the complete signerInfos SET once, in encoded
 order. Reserve 24 `size_t` entries per signer. A short array returns
@@ -1488,6 +1497,11 @@ acceptance flag, then use the matching entries to explain the decision.
 The first match helps locate a check. Acceptance covers every match. A
 captured inventory alone cannot establish that a card holds a private key.
 
+`TC_FFI_piv_card_check_evidence` and `TC_FFI_piv_inventory_prove_evidence` also
+take a `TC_FFI_piv_card_evidence` record. It supplies a separate trust for the
+content signers, the objects read before secure messaging and up to
+`TC_FFI_PIV_CARD_SLOTS` OCSP responses. A null record matches the shorter calls.
+
 ### Read a catalog and check key possession
 
 Select the application on your transport before reading its catalog. In
@@ -1602,6 +1616,12 @@ For a TLS server certificate, add `TC_X509_PATH_BASELINE_REQUIREMENTS` to
 [TLS server profile](x509-path.md#tls-server-profile) to the target path. Other operations on the
 trust return `TC_FFI_ARGUMENT` for it, and a build without the profile returns
 `TC_FFI_UNSUPPORTED`.
+
+Operations that build a target path also accept the
+`TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY`, `TC_FFI_X509_PATH_INHIBIT_MAPPING`
+and `TC_FFI_X509_PATH_INHIBIT_ANY_POLICY` bits for that path. Add
+`TC_FFI_TRUST_ANCHOR_LISTS` when the anchor records are TrustAnchorList
+encodings, which keeps each anchor's name, path and policy controls.
 
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for
