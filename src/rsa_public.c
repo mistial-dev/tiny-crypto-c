@@ -80,12 +80,12 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
   if (result != TC_RSA_OK)
     return result;
-  const size_t length = key->modulus.length;
-  if (!(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
-    return TC_RSA_UNSUPPORTED;
   result = tc_rsa_public_key_check(key);
   if (result != TC_RSA_OK)
     return result;
+  const size_t length = key->modulus.length;
+  if (!(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
   if (input.length != length)
     return TC_RSA_INVALID;
   if (output.capacity < length ||

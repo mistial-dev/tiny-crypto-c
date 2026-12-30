@@ -48,7 +48,7 @@ typedef struct {
  * signatures (RFC 5758 section 3.2, FIPS 186-5 section 6.4.2) and RSA PKCS #1
  * v1.5 and PSS (RFC 8017 sections 8.2.2 and 8.1.2, RFC 4055 section 3), and
  * in builds that enable them Ed25519 and Ed448 (RFC 8032, RFC 8410) and ML-DSA
- * (FIPS 204, RFC 9881). EdDSA and ML-DSA sign the message, so it is served by verify alone: verify_digest returns
+ * (FIPS 204, RFC 9881). EdDSA and ML-DSA sign the message, so only verify serves them: verify_digest returns
  * UNSUPPORTED for it. The
  * returned provider borrows workspace, so keep the descriptor and its scratch
  * alive while the provider is used. Building the provider charges no work.
