@@ -139,11 +139,8 @@ static TC_status tc_aes_kwp_check(const uint8_t a[TC_AES_KW_SEMIBLOCK], const ui
 /* KW-AD check (section 6.2 Algorithm 4 step 3): MSB64(S) = ICV1. */
 static TC_status tc_aes_kw_check(const uint8_t a[TC_AES_KW_SEMIBLOCK])
 {
-  uint32_t bad = 0;
-  unsigned k;
-  for (k = 0; k < TC_AES_KW_SEMIBLOCK; ++k)
-    bad |= (uint32_t)(a[k] ^ 0xa6u);
-  return tc_internal_mask_barrier(bad) == 0 ? TC_OK : TC_MISMATCH;
+  const uint8_t icv1[TC_AES_KW_SEMIBLOCK] = {0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6};
+  return TC_ct_equal((TC_bytes){a, TC_AES_KW_SEMIBLOCK}, (TC_bytes){icv1, sizeof icv1});
 }
 
 #endif
