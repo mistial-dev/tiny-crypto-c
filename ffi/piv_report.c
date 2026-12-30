@@ -442,8 +442,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   if (result == TC_PIV_OK)
     result =
         check_inventory(storage, &inventory, link, selected.profile, piv_legacy, context, &work);
+  ffi_random source = {*entropy, 0};
   if (result == TC_PIV_OK) {
-    TC_FFI_entropy source = *entropy;
     const TC_PIV_card_proof_request request = {
         (unsigned)keys, selected, {ffi_entropy_fill, &source}, &context->options->signatures};
     TC_work_budget budget = {proof_work};
@@ -460,7 +460,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   TC_PIV_inventory_clear(&inventory);
   TC_secure_zero(storage, sizeof *storage);
   TC_secure_zero(validation->data, TC_FFI_validation_size());
-  return ffi_result(result);
+  return ffi_random_status(&source, ffi_result(result));
 #else
   (void)job;
   (void)policy;

@@ -218,14 +218,14 @@ int32_t TC_FFI_CALL TC_FFI_ec_generate_key_pair(uint32_t curve, TC_FFI_workspace
                               {(const uint8_t*)work, sizeof *work}};
   if (!tc_internal_writes_disjoint(outputs, 3, &source, 1))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy random = *entropy;
+  ffi_random random = {*entropy, 0};
   TC_EC_execution execution = {{ffi_entropy_fill, &random}, attempts, {*work}};
   TC_EC_workspace scratch;
   const TC_EC_result result = TC_EC_generate_key_pair(ffi_ec_curve(curve), ffi_buffer(private_key),
                                                       ffi_buffer(public_key), &scratch, &execution);
   *work = execution.work.remaining;
   TC_secure_zero(&scratch, sizeof scratch);
-  return ffi_result(result);
+  return ffi_random_status(&random, ffi_result(result));
 #else
   (void)curve;
   (void)private_key;
@@ -290,7 +290,7 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_sign_digest_external_random(
   if (!entropy || !entropy->fill ||
       !signing_buffers_valid(private_key, public_key, digest, signature, entropy, work))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy random = *entropy;
+  ffi_random random = {*entropy, 0};
   TC_EC_execution execution = {{ffi_entropy_fill, &random}, attempts, {*work}};
   TC_ECDSA_workspace scratch;
   const TC_EC_result result = TC_ECDSA_sign_digest_external_random(
@@ -298,7 +298,7 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_sign_digest_external_random(
       ffi_buffer(signature), &scratch, &execution);
   *work = execution.work.remaining;
   TC_secure_zero(&scratch, sizeof scratch);
-  return ffi_result(result);
+  return ffi_random_status(&random, ffi_result(result));
 #else
   (void)curve;
   (void)private_key;

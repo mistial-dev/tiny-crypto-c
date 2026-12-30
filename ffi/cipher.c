@@ -378,7 +378,7 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
     if (n % TC_AES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
     if (!ctx->loaded)
-      return TC_FFI_ERROR;
+      return TC_FFI_STATE;
     TC_status result = entry->run.cbc(&ctx->key, (TC_buffer){ctx->iv, sizeof ctx->iv}, data);
     if (result != TC_OK)
       ctx->loaded = 0;
@@ -403,7 +403,7 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
       if (n % TC_BLOWFISH_BLOCKLEN)
         return TC_FFI_ARGUMENT;
       if (!state->blowfish.loaded)
-        return TC_FFI_ERROR;
+        return TC_FFI_STATE;
       return ffi_result(TC_Blowfish_CBC_decrypt(
           &state->blowfish.key, (TC_buffer){state->blowfish.iv, sizeof state->blowfish.iv}, data));
     }
@@ -425,6 +425,8 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
       workspace->capacity < HEADER)
     return TC_FFI_ARGUMENT;
   uint8_t* storage = workspace->data;
+  if (!storage[0])
+    return TC_FFI_STATE;
   const cipher_entry* entry = NULL;
   size_t size;
 #if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20

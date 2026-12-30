@@ -228,6 +228,8 @@ static int32_t gcm_apply(const TC_FFI_workspace* workspace, gcm_operation op, TC
       workspace->capacity < GCM_HEADER)
     return TC_FFI_ARGUMENT;
   uint8_t* storage = workspace->data;
+  if (!storage[0])
+    return TC_FFI_STATE;
   if (storage[0] != GCM_TAG || !TC_FFI_gcm_workspace_size(storage[1]))
     return TC_FFI_ARGUMENT;
   struct TC_AES_GCM_ctx ctx;

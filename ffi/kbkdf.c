@@ -9,6 +9,7 @@ typedef TC_status (*two_inputs)(TC_bytes, const struct TC_KBKDF_params*, TC_byte
 typedef TC_status (*one_input)(TC_bytes, const struct TC_KBKDF_params*, TC_bytes, TC_buffer);
 typedef struct {
   uint32_t mac;
+  uint8_t block; /* PRF output bytes */
   two_inputs counter, feedback;
   one_input pipeline;
 } kbkdf_entry;
@@ -16,6 +17,7 @@ typedef struct {
 static const kbkdf_entry algorithms[] = {
     {
         .mac = TC_FFI_HMAC_SHA1,
+        .block = 20,
 #if TC_KBKDF_HMAC_MODE(SHA1, COUNTER)
         .counter = TC_KBKDF_HMAC_SHA1_counter,
 #endif
@@ -28,6 +30,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_HMAC_SHA224,
+        .block = 28,
 #if TC_KBKDF_HMAC_MODE(SHA224, COUNTER)
         .counter = TC_KBKDF_HMAC_SHA224_counter,
 #endif
@@ -40,6 +43,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_HMAC_SHA256,
+        .block = 32,
 #if TC_KBKDF_HMAC_MODE(SHA256, COUNTER)
         .counter = TC_KBKDF_HMAC_SHA256_counter,
 #endif
@@ -52,6 +56,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_HMAC_SHA384,
+        .block = 48,
 #if TC_KBKDF_HMAC_MODE(SHA384, COUNTER)
         .counter = TC_KBKDF_HMAC_SHA384_counter,
 #endif
@@ -64,6 +69,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_HMAC_SHA512,
+        .block = 64,
 #if TC_KBKDF_HMAC_MODE(SHA512, COUNTER)
         .counter = TC_KBKDF_HMAC_SHA512_counter,
 #endif
@@ -76,6 +82,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_AES_CMAC,
+        .block = 16,
 #if TC_AES_CMAC_KDF_MODE_MASK(COUNTER)
         .counter = TC_KBKDF_AES_CMAC_counter,
 #endif
@@ -88,6 +95,7 @@ static const kbkdf_entry algorithms[] = {
     },
     {
         .mac = TC_FFI_DES_CMAC,
+        .block = 8,
 #if TC_DES_CMAC_KDF_MODE_MASK(COUNTER)
         .counter = TC_KBKDF_DES_CMAC_counter,
 #endif
@@ -142,6 +150,9 @@ int32_t TC_FFI_CALL TC_FFI_kbkdf_derive(uint32_t mac, uint32_t mode, uint32_t bi
       (mode == TC_FFI_KBKDF_COUNTER ? (!bits || location) : ((bits == 0) != (location == 0))) ||
       (mode == TC_FFI_KBKDF_PIPELINE && first_length))
     return TC_FFI_ARGUMENT;
+  /* SP 800-108r1 section 4: the counter bounds the number of PRF blocks. */
+  if (bits && bits < 32 && (length - 1) / entry->block >= (UINT32_C(1) << bits) - 1u)
+    return TC_FFI_LIMIT;
   /* Keep the numeric host selectors independent of the native layout. */
   static const uint8_t positions[] = {
       [TC_FFI_KBKDF_NONE] = 0,
@@ -179,6 +190,9 @@ int32_t TC_FFI_CALL TC_FFI_kbkdf_fixed_input(const uint8_t* label, size_t label_
                                              size_t derived_bytes, uint8_t* output, size_t capacity)
 {
 #if TC_KBKDF_FIXED_INPUT_PUBLIC
+  if (label_length <= SIZE_MAX - 5u && context_length <= SIZE_MAX - 5u - label_length &&
+      capacity < label_length + context_length + 5u)
+    return TC_FFI_LIMIT;
   return TC_KBKDF_fixed_input((TC_bytes){label, label_length}, (TC_bytes){context, context_length},
                               derived_bytes, (TC_buffer){output, capacity}) == TC_OK
              ? TC_FFI_OK

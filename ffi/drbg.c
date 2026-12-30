@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/drbg.h>
 #include "internal_ffi.h"
+#include "drbg_internal.h"
 
 #if TC_ENABLE_DRBG
 typedef struct {
@@ -25,10 +26,10 @@ static int valid(const TC_FFI_workspace* state, const TC_FFI_entropy* entropy)
 
 /* The native generator retains its entropy source between calls. Managed
  * clients can move or release a callback as soon as a call returns. */
-static int32_t finish(TC_DRBG* drbg, TC_result result)
+static int32_t finish(TC_DRBG* drbg, const ffi_random* source, TC_result result)
 {
   drbg->entropy = (TC_random_source){NULL, NULL};
-  return ffi_result(result);
+  return ffi_random_status(source, ffi_result(result));
 }
 #endif
 
@@ -70,10 +71,11 @@ int32_t TC_FFI_CALL TC_FFI_drbg_instantiate(const TC_FFI_workspace* state,
       (TC_DRBG_mechanism)mechanism, ffi_sha_algorithm(hash), aes_key_bytes,  derivation_function,
       prediction_resistance,        entropy_bytes,           reseed_interval};
   TC_DRBG* drbg = state->data;
-  TC_FFI_entropy source = *entropy;
-  return finish(drbg,
-                TC_DRBG_instantiate(drbg, &config, (TC_random_source){ffi_entropy_fill, &source},
-                                    ffi_bytes(nonce), ffi_bytes(personalization)));
+  ffi_random source = {*entropy, 0};
+  const TC_result result =
+      TC_DRBG_instantiate(drbg, &config, (TC_random_source){ffi_entropy_fill, &source},
+                          ffi_bytes(nonce), ffi_bytes(personalization));
+  return finish(drbg, &source, result);
 #else
   (void)state;
   (void)entropy;
@@ -97,9 +99,12 @@ int32_t TC_FFI_CALL TC_FFI_drbg_reseed(const TC_FFI_workspace* state, const TC_F
   if (!valid(state, entropy) || !ffi_workspace_disjoint(state, additional.data, additional.length))
     return TC_FFI_ARGUMENT;
   TC_DRBG* drbg = state->data;
-  TC_FFI_entropy source = *entropy;
+  if (!tc_drbg_instantiated(drbg))
+    return TC_FFI_STATE;
+  ffi_random source = {*entropy, 0};
   drbg->entropy = (TC_random_source){ffi_entropy_fill, &source};
-  return finish(drbg, TC_DRBG_reseed(drbg, ffi_bytes(additional)));
+  const TC_result result = TC_DRBG_reseed(drbg, ffi_bytes(additional));
+  return finish(drbg, &source, result);
 #else
   (void)state;
   (void)entropy;
@@ -126,10 +131,13 @@ int32_t TC_FFI_CALL TC_FFI_drbg_generate(const TC_FFI_workspace* state,
       !ffi_workspace_disjoint(state, additional.data, additional.length))
     return TC_FFI_ARGUMENT;
   TC_DRBG* drbg = state->data;
-  TC_FFI_entropy source = *entropy;
+  if (!tc_drbg_instantiated(drbg))
+    return TC_FFI_STATE;
+  ffi_random source = {*entropy, 0};
   drbg->entropy = (TC_random_source){ffi_entropy_fill, &source};
-  return finish(drbg, TC_DRBG_generate(drbg, ffi_buffer(output), prediction_resistance,
-                                       ffi_bytes(additional)));
+  const TC_result result =
+      TC_DRBG_generate(drbg, ffi_buffer(output), prediction_resistance, ffi_bytes(additional));
+  return finish(drbg, &source, result);
 #else
   (void)state;
   (void)entropy;
@@ -147,11 +155,13 @@ int32_t TC_FFI_CALL TC_FFI_drbg_random(const TC_FFI_workspace* state, const TC_F
   if (!can_write(state, entropy, output))
     return TC_FFI_ARGUMENT;
   TC_DRBG* drbg = state->data;
-  TC_FFI_entropy source = *entropy;
+  if (!tc_drbg_instantiated(drbg))
+    return TC_FFI_STATE;
+  ffi_random source = {*entropy, 0};
   drbg->entropy = (TC_random_source){ffi_entropy_fill, &source};
   const TC_random_source random = TC_DRBG_random_source(drbg);
   TC_status result = random.fill(random.context, output.data, output.capacity);
-  return finish(drbg, result == TC_OK ? TC_RESULT_OK : TC_RESULT_ERROR);
+  return finish(drbg, &source, result == TC_OK ? TC_RESULT_OK : TC_RESULT_ERROR);
 #else
   (void)state;
   (void)entropy;

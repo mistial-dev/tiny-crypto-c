@@ -271,7 +271,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_execute(uint32_t operation, const TC_FFI_bytes* k
   if (operation != TC_FFI_RSA_VALIDATE_CRT && operation != TC_FFI_RSA_DERIVE_CRT &&
       (!entropy || !entropy->fill))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy source = entropy ? *entropy : (TC_FFI_entropy){0};
+  ffi_random source = {entropy ? *entropy : (TC_FFI_entropy){0}, 0};
   TC_RSA_execution execution = {{ffi_entropy_fill, &source}, attempts, {*work}};
   /* Signing bounds the scratch of each supported operation at this width. */
   TC_RSA_word words[TC_RSA_SIGN_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
@@ -283,7 +283,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_execute(uint32_t operation, const TC_FFI_bytes* k
   *work = execution.work.remaining;
   if (result == TC_RSA_OK)
     *written = length;
-  return ffi_result(result);
+  return ffi_random_status(&source, ffi_result(result));
 #else
   (void)operation;
   (void)key;

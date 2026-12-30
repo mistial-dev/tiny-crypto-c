@@ -188,7 +188,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_abort(const TC_FFI_workspace* worksp
     return TC_FFI_OK;
 #endif
   default:
-    return TC_FFI_INVALID;
+    return TC_FFI_STATE;
   }
 #else
   (void)workspace;
@@ -386,7 +386,7 @@ static int32_t tdea_proof(const TC_FFI_workspace* workspace, uint32_t sender,
   }
 #endif
   default:
-    return TC_FFI_INVALID;
+    return TC_FFI_STATE;
   }
 #else
   (void)workspace;
@@ -426,8 +426,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_card_cryptogram(const TC_FFI_workspace* work
     SCP01_CARD(storage, card_session_cryptogram, ffi_buffer(output))
     SCP02_CARD(storage, card_session_cryptogram, ffi_buffer(output))
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   return ffi_result(outcome);
 #else
@@ -450,8 +449,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_host_verify(const TC_FFI_workspace* workspac
     SCP01_HOST(storage, session_authenticate_peer, input)
     SCP02_HOST(storage, session_authenticate_peer, input)
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   return ffi_result(outcome);
 #else
@@ -478,8 +476,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_host_external_command(const TC_FFI_workspace
     SCP01_HOST(storage, host_external_command, cla, security_level, ffi_buffer(output), &native)
     SCP02_HOST(storage, host_external_command, cla, security_level, ffi_buffer(output), &native)
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   if (outcome == TC_SCP_OK)
     export_command(command, native);
@@ -506,8 +503,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_host_external_finish(const TC_FFI_workspace*
     SCP01_HOST(storage, host_external_finish, status_word)
     SCP02_HOST(storage, host_external_finish, status_word)
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   return ffi_result(outcome);
 #else
@@ -532,8 +528,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_card_external_accept(const TC_FFI_workspace*
     SCP01_CARD(storage, card_external_accept, native_command(command))
     SCP02_CARD(storage, card_external_accept, native_command(command))
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   return ffi_result(outcome);
 #else
@@ -560,8 +555,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_command_protect(const TC_FFI_workspace* work
     SCP01_HOST(storage, command_protect, native_command(command), ffi_buffer(output), written)
     SCP02_HOST(storage, command_protect, native_command(command), ffi_buffer(output), written)
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   return ffi_result(outcome);
 #else
@@ -590,8 +584,7 @@ int32_t TC_FFI_CALL TC_FFI_scp_tdea_command_unprotect(const TC_FFI_workspace* wo
     SCP01_CARD(storage, command_unprotect, input, ffi_buffer(plaintext), &native)
     SCP02_CARD(storage, command_unprotect, input, ffi_buffer(plaintext), &native)
   default:
-    outcome = TC_SCP_UNSUPPORTED;
-    break;
+    return TC_FFI_STATE;
   }
   if (outcome == TC_SCP_OK)
     export_command(command, native);
@@ -623,7 +616,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_response_protect(const TC_FFI_workspace* worksp
              ? ffi_result(TC_SCP02_response_protect(&storage->session.scp02,
                                                     native_command(command), ffi_bytes(data),
                                                     status_word, ffi_buffer(output), written))
-             : TC_FFI_UNSUPPORTED;
+             : TC_FFI_STATE;
 #else
   (void)workspace;
   (void)command;
@@ -655,7 +648,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_response_unprotect(const TC_FFI_workspace* work
              ? ffi_result(TC_SCP02_response_unprotect(&storage->session.scp02,
                                                       native_command(command), ffi_bytes(response),
                                                       ffi_buffer(plaintext), written, status_word))
-             : TC_FFI_UNSUPPORTED;
+             : TC_FFI_STATE;
 #else
   (void)workspace;
   (void)command;
@@ -679,7 +672,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_begin_rmac(const TC_FFI_workspace* workspace,
     return TC_FFI_ARGUMENT;
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_begin_rmac(&storage->session.scp02, native_command(command)))
-             : TC_FFI_UNSUPPORTED;
+             : TC_FFI_STATE;
 #else
   (void)workspace;
   (void)command;
@@ -702,7 +695,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_card_end_rmac(const TC_FFI_workspace* workspace
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_card_end_rmac(&storage->session.scp02, native_command(command),
                                                  ffi_buffer(current_rmac)))
-             : TC_FFI_UNSUPPORTED;
+             : TC_FFI_STATE;
 #else
   (void)workspace;
   (void)command;
@@ -726,7 +719,7 @@ int32_t TC_FFI_CALL TC_FFI_scp02_host_end_rmac(const TC_FFI_workspace* workspace
   return storage->protocol == TC_FFI_SCP02
              ? ffi_result(TC_SCP02_host_end_rmac(&storage->session.scp02, native_command(command),
                                                  status_word, ffi_bytes(received_rmac)))
-             : TC_FFI_UNSUPPORTED;
+             : TC_FFI_STATE;
 #else
   (void)workspace;
   (void)command;

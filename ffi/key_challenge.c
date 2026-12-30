@@ -101,7 +101,7 @@ int32_t TC_FFI_CALL TC_FFI_key_challenge_prepare(const TC_FFI_workspace* job, TC
   }
   const TC_key_challenge_options options = {{(TC_signature_scheme)scheme, ffi_sha_algorithm(hash),
                                              ffi_sha_algorithm(mgf_hash), salt_length}};
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   const TC_random_source random = {ffi_entropy_fill, &source};
   TC_work_budget budget = {*work};
   TC_bytes input;
@@ -109,7 +109,7 @@ int32_t TC_FFI_CALL TC_FFI_key_challenge_prepare(const TC_FFI_workspace* job, TC
   *work = budget.remaining;
   if (result != TC_RESULT_OK) {
     TC_secure_zero(job->data, job->capacity);
-    return result == TC_RESULT_ERROR ? TC_FFI_ENTROPY : ffi_result(result);
+    return ffi_random_status(&source, ffi_result(result));
   }
   state->address = state;
   state->capacity = job->capacity;

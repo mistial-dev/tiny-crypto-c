@@ -30,7 +30,12 @@ extern "C" {
 /** The host ABI follows the release major. Check it before passing records. */
 #define TC_FFI_ABI_VERSION UINT32_C(4)
 
-/** Function results use int32_t. The enum only names the numeric values. */
+/** Function results use int32_t. The enum only names the numeric values.
+ * ARGUMENT reports a null, overlapping or misaligned argument, an unknown
+ * selector or a wrong fixed size. LIMIT reports an output, workspace or budget
+ * too small for the request. UNSUPPORTED reports a selection outside this
+ * build. STATE reports an operation on a cleared object or one in the wrong
+ * phase. ENTROPY reports a failed entropy callback. */
 enum {
   TC_FFI_OK = 0,
   TC_FFI_ARGUMENT = 1,
@@ -320,7 +325,8 @@ TC_FFI_API uint32_t TC_FFI_CALL TC_FFI_kbkdf_available(uint32_t mac, uint32_t mo
  * For these two modes use zero bits and location to omit the counter.
  * Keep the nonempty output disjoint from all inputs. A disabled mode or MAC
  * returns UNSUPPORTED first. Empty keys or outputs and invalid span or counter
- * arguments return ARGUMENT. A failed derivation returns ERROR. */
+ * arguments return ARGUMENT. An output beyond the counter's block limit
+ * returns LIMIT. A failed derivation returns ERROR. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_kbkdf_derive(uint32_t mac, uint32_t mode, uint32_t bits,
                                                    uint32_t location, const uint8_t* key,
                                                    size_t key_length, const uint8_t* first,
@@ -329,7 +335,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_kbkdf_derive(uint32_t mac, uint32_t mode, 
                                                    size_t length);
 
 /** Write label || 00 || context || [derived_bytes * 8]_32, exactly five
- * bytes longer than label and context combined. Label excludes zero. */
+ * bytes longer than label and context combined. A smaller capacity returns
+ * LIMIT. Label excludes zero. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_kbkdf_fixed_input(const uint8_t* label, size_t label_length,
                                                         const uint8_t* context,
                                                         size_t context_length, size_t derived_bytes,
@@ -3045,7 +3052,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_key_challenge_clear(const TC_FFI_workspace
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_rsa_keygen_size(size_t bits);
 /** Query the work required for one key generation step at the requested modulus size. */
 TC_FFI_API uint32_t TC_FFI_CALL TC_FFI_rsa_keygen_step_work(size_t bits);
-/** Initialize key generation with finite candidate and entropy request limits. */
+/** Initialize key generation with finite candidate and entropy request limits.
+ * job->capacity is exactly TC_FFI_rsa_keygen_size(bits). Less returns LIMIT
+ * and more returns ARGUMENT. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_rsa_keygen_init(const TC_FFI_workspace* job, size_t bits,
                                                       uint32_t candidates, uint32_t requests);
 /** Advance key generation with caller entropy and work limits. Retain the job on IN_PROGRESS. */

@@ -33,14 +33,14 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint3
                             {(const uint8_t*)job, sizeof *job}};
   if (!tc_internal_writes_disjoint(writes, 3, reads, 3))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   TC_PIV_SM_peer* response = ffi_piv_link_peer(job);
   TC_result result = TC_PIV_SM_key_request(
       link, ffi_piv_link_sm(job), (TC_PIV_SM_suite)suite, host_id.data,
       (TC_random_source){ffi_entropy_fill, &source}, ffi_piv_link_peer_buffer(job), response,
       ffi_piv_link_sm_workspace(job));
   if (result != TC_PIV_OK)
-    return ffi_result(result);
+    return ffi_random_status(&source, ffi_result(result));
   const size_t prefix = 1 + response->nonce.length + response->cryptogram.length;
   if (prefix + response->certificate.length > peer.capacity) {
     TC_PIV_link_unsecure(link);

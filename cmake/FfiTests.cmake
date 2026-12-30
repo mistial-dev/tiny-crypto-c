@@ -17,3 +17,4 @@ target_include_directories(test_ffi_piv_link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 tc_sm_fixture_header(test_ffi_piv_link)
 
 tc_add_c_test(test_ffi_host_aead tiny-crypto-c-test-host tests/ffi/host_aead.c)
+tc_add_c_test(test_ffi_host_status tiny-crypto-c-test-host tests/ffi/host_status.c)

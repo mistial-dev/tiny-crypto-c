@@ -82,7 +82,7 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
   signature_scratch signatures;
   const TC_X509_signature_provider provider = signature_provider(&signatures);
   TC_PIV_key_proof_workspace scratch;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   const TC_random_source random = {ffi_entropy_fill, &source};
   TC_work_budget budget = {*work};
   if (policy) {
@@ -108,7 +108,7 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
 #endif
   }
   *work = budget.remaining;
-  return ffi_result(status);
+  return ffi_random_status(&source, ffi_result(status));
 }
 #endif
 

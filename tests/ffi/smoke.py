@@ -1199,8 +1199,8 @@ def check_kbkdf(crypto, full):
     rejects(TypeError, crypto.kbkdf_counter_into, sha, b"key", True, b"", fixed, output)
     rejects(ValueError, lambda: crypto.kbkdf_feedback_into(sha, b"key", b"", fixed, output, bits=8))
     oversized = bytearray(b"x" * (255 * 32 + 1))
-    # A native derivation failure is distinct from an invalid host selector.
-    rejects(RuntimeError, crypto.kbkdf_counter_into, sha, b"key", 8, b"", fixed, oversized)
+    # An exhausted counter is a limit, distinct from an invalid host selector.
+    rejects(OverflowError, crypto.kbkdf_counter_into, sha, b"key", 8, b"", fixed, oversized)
     expect("counter exhausted", bytes(oversized), b"x" * len(oversized))
 
 
@@ -5567,7 +5567,8 @@ def check_crypto_python(path, enabled, full):
             for text in (message, b""):
                 ct, short = crypto.seal(*args, text, tag_length=4, short_tag=True)
                 expect(mode.name, crypto.open(*args, ct, short, short_tag=True), text)
-                rejects(ValueError, crypto.open, *args, ct, short) rejects(ValueError, crypto.seal, *args, text, tag_length=5, short_tag=True)
+                rejects(ValueError, crypto.open, *args, ct, short)
+                rejects(ValueError, crypto.seal, *args, text, tag_length=5, short_tag=True)
         for curve, name, hash_name in (
             (Curve.P192, "secp192r1", "sha256"),
             (Curve.P256, "secp256r1", "sha256"),

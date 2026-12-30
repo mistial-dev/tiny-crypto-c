@@ -7,14 +7,29 @@
 
 #include "internal.h"
 
+/* A host entropy provider for one call. It records a failed request so that
+ * every operation reports the failure as ENTROPY. */
+typedef struct {
+  TC_FFI_entropy provider;
+  int failed;
+} ffi_random;
+
 static inline TC_status ffi_entropy_fill(void* context, uint8_t* output, size_t length)
 {
-  const TC_FFI_entropy* source = context;
+  ffi_random* source = context;
   /* Host providers receive readable mutable slices. Native scratch, including
    * the PSS salt, may be uninitialized before the first fill. */
   if (length)
     TC_secure_zero(output, length);
-  return source->fill(source->context, output, length) == TC_FFI_OK ? TC_OK : TC_ERROR;
+  if (source->provider.fill(source->provider.context, output, length) == TC_FFI_OK)
+    return TC_OK;
+  source->failed = 1;
+  return TC_ERROR;
+}
+
+static inline int32_t ffi_random_status(const ffi_random* source, int32_t status)
+{
+  return source->failed && status != TC_FFI_OK ? TC_FFI_ENTROPY : status;
 }
 
 static inline TC_bytes ffi_bytes(TC_FFI_bytes bytes)

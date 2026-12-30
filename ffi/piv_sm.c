@@ -105,11 +105,11 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_begin(const TC_FFI_workspace* session, uint32_
   if (!tc_internal_writes_disjoint(outputs, 2, inputs, 3))
     return TC_FFI_ARGUMENT;
   TC_PIV_SM_handshake handshake;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   const TC_random_source random = {ffi_entropy_fill, &source};
   if (TC_PIV_SM_begin(&s->channel, (TC_PIV_SM_suite)suite, host_id.data, random, &handshake,
                       &s->scratch) != TC_OK)
-    return TC_FFI_ENTROPY;
+    return ffi_random_status(&source, TC_FFI_ERROR);
   memcpy(public_key.data, handshake.public_key.data, handshake.public_key.length);
   return TC_FFI_OK;
 #else
