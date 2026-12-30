@@ -104,6 +104,30 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_no_wall_clock.py)
     add_test(NAME test_feature_registry
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_feature_registry.py)
+    # Repository checks that need a Unix toolchain, and Git for packaging.
+    if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+      set(tc_repository_checks change_selection constants consumers measure_avr_resources
+        rust_adapters select_sources flipper/test_config)
+      find_program(tc_clang NAMES clang NO_CACHE)
+      if(tc_clang)
+        list(APPEND tc_repository_checks binding_parity host_adapters)
+      endif()
+      if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+        list(APPEND tc_repository_checks flipper/test_package)
+      endif()
+      foreach(check IN LISTS tc_repository_checks)
+        if(check MATCHES "^flipper/test_(.*)$")
+          set(test_name test_flipper_${CMAKE_MATCH_1})
+          set(script tests/${check}.py)
+        else()
+          set(test_name test_${check})
+          set(script tests/test_${check}.py)
+        endif()
+        add_test(NAME ${test_name}
+          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${script}
+          WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+      endforeach()
+    endif()
     if(CMAKE_NM AND NOT MSVC)
       # Each top-level feature alone, with the dependencies config.h requires.
       set(tc_feature_build_cxx)

@@ -115,13 +115,13 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
+        run: ctest --test-dir build -C Release --no-tests=error --output-on-failure --label-exclude '^extended$'
       - name: Replay TWIC captures and PMO scenarios against the installed library
         if: runner.os == 'Linux' && matrix.compiler == 'gcc'
         run: ctest --test-dir build --no-tests=error --output-on-failure -R '^test_twic_scqtl_replay$'
       - name: Run extended host tests
         if: env.TC_PRE_RELEASE == 'true' && runner.os != 'Linux'
-        run: ctest --test-dir build -C Release --output-on-failure --label-regex '^extended$'
+        run: ctest --test-dir build -C Release --no-tests=error --output-on-failure --label-regex '^extended$'
 
   full-native:
     name: Full native tests
@@ -770,7 +770,7 @@ jobs:
           ctest --test-dir build-full --no-tests=error --output-on-failure -R '^test_unicode'
       - name: AVR C++ header gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
-        run: ctest --test-dir build-full --output-on-failure -R test_cpp_headers_avr
+        run: ctest --test-dir build-full --no-tests=error --output-on-failure -R test_cpp_headers_avr
       - name: AVR 32-bit work budget gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: >-
@@ -915,11 +915,11 @@ jobs:
           test_tlv_corpus_reader test_x509_reader test_piv_cvc test_piv_chuid
           test_x509_key test_eac_cvc test_eac_reader --parallel 4
       - name: External length cases
-        run: ctest --test-dir build-parser -R test_tlv_external_lengths --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R test_tlv_external_lengths --output-on-failure
       - name: Certificate and PIV cases
-        run: ctest --test-dir build-parser -R 'test_(x509_schema|x509_key|piv_cvc|piv_chuid|eac_cvc|eac_schema)$' --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R 'test_(x509_schema|x509_key|piv_cvc|piv_chuid|eac_cvc|eac_schema)$' --output-on-failure
       - name: Replay fuzz regression corpora
-        run: ctest --test-dir build-parser -R '^test_fuzz_' --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R '^test_fuzz_' --output-on-failure
       - name: Seed fuzz corpora
         if: env.TC_PRE_RELEASE == 'true'
         run: |
