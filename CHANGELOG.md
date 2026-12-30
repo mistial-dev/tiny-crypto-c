@@ -4,7 +4,9 @@
 
 # Changelog
 
-## Unreleased  ## 4.0.0
+## Unreleased
+
+## 4.0.0
 
 This release changes the C API and the host ABI, which is now version 4. Rebuild every client. See
 [Migrating to 4.0](docs/migration-4.0.md).

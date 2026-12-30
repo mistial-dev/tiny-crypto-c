@@ -125,8 +125,8 @@ build/credential_check/twic_authenticate \
 `--chuid-root` is the approved content-signing root and requires `--chuid-root-sha256` and at least
 one `--chuid-crl`. Card-key and content-signer trust stay separate. Repeat `--chuid-issuer` for up
 to three candidates, or omit it for a directly issued signer. Supply up to four CRLs, counting
-`--card-crl`, covering the content signer's and the card certificate's paths. Missing, stale or unverifiable revocation
-evidence fails.
+`--card-crl`, covering the content signer's and the card certificate's paths. Missing, stale or
+unverifiable revocation evidence fails.
 
 Certificates and the CCL load before reader access. CRLs are scanned once the signed objects are
 read, for the certificates `TC_PIV_card_crl_targets` finds in them, in bounded windows with a
