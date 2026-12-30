@@ -3,7 +3,7 @@
 """Regenerate the checked-in vectors in a scratch tree and compare.
 
 `make regenerate-vectors` runs these generators. They need the Python
-cryptography and pycryptodome packages and an openssl command.
+cryptography package and an openssl command.
 """
 from pathlib import Path
 import shutil
