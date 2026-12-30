@@ -186,7 +186,9 @@ def routes():
             graph = {}
             files = {"aes": ("aes", "aes_modes", "aes_bindings", "common"),
                      "cms_path": ("cms_path", "validation"),
-                     "des": ("des_modes", "des_bindings", "common")}.get(source, (source,))
+                     "des": ("des_modes", "des_bindings", "common"),
+                     # The TWIC NEXGEN entry point shares the PIV proof steps.
+                     "piv_key_proof": ("piv_key_proof", "twic_key_policy")}.get(source, (source,))
             for file in files:
                 ast = generate.translation_unit("clang", f'#include "{file}.c"\n',
                                                 definitions=definitions)

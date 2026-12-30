@@ -305,7 +305,8 @@ class BindingTests(unittest.TestCase):
         for public in ("TC_AES_OFB_crypt", "TC_AES_ECB_encrypt", "TC_DES_CFB64_decrypt",
                        "TC_DES_CBC_encrypt_inverse", "TC_PIV_inventory_read",
                        "TC_APDU_channel_init",
-                       "TC_APDU_transceive", "TC_APDU_transceive_proprietary"):
+                       "TC_APDU_transceive", "TC_APDU_transceive_proprietary",
+                       "TC_PIV_key_prove", "TC_TWIC_nexgen_key_prove"):
             with self.subTest(public=public):
                 self.assertIn(public, clients["safe Rust shims"])
                 self.assertNotIn(public, clients["safe Rust literals"])
