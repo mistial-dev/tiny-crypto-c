@@ -28,6 +28,12 @@ fn certificate_borrows_signed_bytes_and_releases_workspace_after_reading() {
     assert_eq!(view.serial(), [0, 0x80]);
     assert!(!view.serial_negative());
     assert_eq!(view.issuer(), view.subject());
+    let spki = view.subject_public_key_info();
+    assert_eq!(spki.first(), Some(&0x30));
+    assert!(view
+        .signed_bytes()
+        .windows(spki.len())
+        .any(|part| part == spki));
     assert_eq!(view.signature(), [0x41]);
     assert_eq!(view.not_before().date(), (2024, 2, 29));
     assert_eq!(view.version(), 3);

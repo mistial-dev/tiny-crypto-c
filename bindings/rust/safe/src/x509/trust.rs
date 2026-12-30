@@ -565,3 +565,20 @@ impl<'input> Context<'input> {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejected_outcome_becomes_an_error() {
+        assert_eq!(OutcomeFor::Accepted(7).into_result(), Ok(7));
+        let rejection = Rejection::MissingEvidence {
+            certificate_index: 1,
+        };
+        assert_eq!(
+            OutcomeFor::<u8>::Rejected(rejection).into_result(),
+            Err(rejection)
+        );
+    }
+}
