@@ -345,6 +345,7 @@ TC_NOINLINE TC_TLV_result tc_x509_crl_prepare(const TC_X509_certificate* target,
   prepared->target = (TC_bytes){NULL, 0};
   prepared->blocked = TC_TLV_OK;
   prepared->view = (TC_X509_certificate){0};
+  prepared->listed = (TC_bytes){NULL, 0};
   const tc_x509_crl_scope_processing processing = {.index = resolution->index,
                                                    .delta_policy = resolution->delta_policy,
                                                    .order_policy = resolution->order_policy,
@@ -399,6 +400,9 @@ static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const tc_x509_crl_prepared* p
                                                    int* exempt)
 {
   *exempt = 0;
+  if (certificate->encoded.data && certificate->encoded.data == prepared->listed.data &&
+      certificate->encoded.length == prepared->listed.length)
+    return TC_TLV_OK;
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   const TC_TLV_limits* limits = &resolution->options->parsing;
   size_t* work = prepared->workspace->tree->work;
@@ -505,42 +509,72 @@ TC_TLV_result tc_x509_crl_resolve_target(tc_x509_crl_prepared* prepared, TC_byte
                                           path, out);
 }
 
-/* OCSP evidence for the members of one path check. writes is the preflight
- * plan of the validation workspace that OCSP verification modifies. The
- * prepared CRL resolution's write set, which also covers the search path,
- * guards the anchor and delegate candidates. */
+/* OCSP evidence for the members of one path check. The prepared CRL
+ * resolution's write set, which also covers the search path, guards the anchor
+ * and delegate candidates. */
 struct tc_x509_crl_ocsp_members {
   const TC_X509_revocation_options* options;
   const TC_bytes* chain;
-  TC_bytes writes[TC_X509_PATH_STORAGE_COUNT];
+  /* Name and key of chain[described], kept while that member is viewed so the
+   * next member's response needs no second parse of its issuer. described is
+   * SIZE_MAX while empty. */
+  TC_X509_trust_anchor next_issuer;
+  size_t described;
 };
 
 typedef struct {
   tc_x509_crl_prepared* prepared;
-  const tc_x509_crl_ocsp_members* ocsp;
+  tc_x509_crl_ocsp_members* ocsp;
 } x509_crl_path_context;
 
 #if TC_X509_NEEDS_OCSP_VERIFY
+/* Nonzero when the caller supplied an OCSP response for the member. */
+static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
+{
+  return path->ocsp && index < path->ocsp->options->ocsp.count &&
+         path->ocsp->options->ocsp.responses[index].length;
+}
+
+static void x509_ocsp_describe(tc_x509_crl_ocsp_members* ocsp, size_t index,
+                               const TC_X509_certificate* certificate)
+{
+  ocsp->next_issuer.name = certificate->subject;
+  ocsp->next_issuer.public_key = certificate->public_key;
+  ocsp->described = index;
+}
+
+/* Describe chain[index] while the shared view holds it, when the next member
+ * has a response. */
+static void x509_ocsp_note_issuer(const x509_crl_path_context* path, size_t index)
+{
+  const TC_X509_certificate* view = &path->prepared->view;
+  if (x509_ocsp_supplied(path, index + 1) && view->encoded.data == path->ocsp->chain[index].data &&
+      view->encoded.length == path->ocsp->chain[index].length)
+    x509_ocsp_describe(path->ocsp, index, view);
+}
+
 /* The issuer of chain[index]: the selected anchor for the first member,
- * otherwise the previous member, read through the shared view. Every span
- * borrows stable input bytes. */
+ * otherwise the previous member as described. A previous member without a
+ * description is read here. Every span borrows stable input bytes. */
 static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t index,
-                                      TC_X509_trust_anchor* issuer)
+                                      const TC_X509_trust_anchor** issuer)
 {
   tc_x509_crl_prepared* prepared = path->prepared;
+  tc_x509_crl_ocsp_members* ocsp = path->ocsp;
   if (!index) {
-    *issuer = prepared->anchor.trust;
+    *issuer = &prepared->anchor.trust;
     return TC_TLV_OK;
   }
-  const TC_bytes encoded = path->ocsp->chain[index - 1];
-  const TC_TLV_result result = tc_x509_crl_certificate_view(
-      encoded, &path->ocsp->options->signer_policy->parsing, prepared->workspace->validation,
-      prepared->workspace->tree->work, &prepared->view);
-  if (result == TC_TLV_OK) {
-    issuer->name = prepared->view.subject;
-    issuer->public_key = prepared->view.public_key;
+  if (ocsp->described != index - 1) {
+    const TC_TLV_result result = tc_x509_crl_certificate_view(
+        ocsp->chain[index - 1], &ocsp->options->signer_policy->parsing,
+        prepared->workspace->validation, prepared->workspace->tree->work, &prepared->view);
+    if (result != TC_TLV_OK)
+      return result;
+    x509_ocsp_describe(ocsp, index - 1, &prepared->view);
   }
-  return result;
+  *issuer = &ocsp->next_issuer;
+  return TC_TLV_OK;
 }
 
 /* Keep the delegate's three-state result. An unavailable delegate check may
@@ -575,7 +609,7 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   const tc_x509_crl_resolution_workspace* workspace = path->prepared->workspace;
   const tc_x509_ocsp_issuer_path above = {&path->prepared->anchor, path->ocsp->chain, index,
                                           workspace->search->path, workspace->search->capacity};
-  TC_X509_trust_anchor issuer;
+  const TC_X509_trust_anchor* issuer;
   const TC_TLV_result result = x509_ocsp_issuer(path, index, &issuer);
   if (result != TC_TLV_OK)
     return result;
@@ -584,7 +618,7 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   const TC_X509_ocsp_verify_request request = {options->ocsp.responses[index],
                                                certificate,
                                                {NULL, 0},
-                                               &issuer,
+                                               issuer,
                                                &delegates,
                                                options->time,
                                                options->ocsp.max_responses,
@@ -597,13 +631,6 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   return tc_x509_ocsp_response_verify_path(&request, &above, validation, work, verified);
 }
 
-/* Nonzero when the caller supplied an OCSP response for the member. */
-static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
-{
-  return path->ocsp && path->ocsp->options->ocsp.count &&
-         path->ocsp->options->ocsp.responses[index].length;
-}
-
 /* Verify the member's OCSP response and convert an accepted result to CRL
  * evidence with complete reason coverage. Any result other than OK leaves
  * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
@@ -613,6 +640,9 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
 {
   TC_X509_ocsp_report verified;
   TC_TLV_result result = x509_ocsp_member_verify(path, index, certificate, &verified);
+  /* The response no longer needs this member's issuer, and the view still holds
+   * the member. */
+  x509_ocsp_note_issuer(path, index);
   if (result != TC_TLV_OK)
     return result;
   if (verified.responder_certificate.data && !verified.responder_nocheck) {
@@ -722,12 +752,15 @@ static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context*
 {
   tc_x509_crl_prepared* prepared = path->prepared;
   size_t* work = prepared->workspace->tree->work;
+  prepared->listed = (TC_bytes){NULL, 0};
   TC_TLV_result result = tc_pki_storage_input(prepared->writes, CRL_SCOPE_WRITES, encoded, work);
   if (result == TC_TLV_OK)
     result = tc_x509_crl_certificate_view(encoded, &prepared->resolution->options->parsing,
                                           prepared->workspace->validation, work, &prepared->view);
   if (result == TC_TLV_OK)
     result = x509_no_rev_avail(prepared, &prepared->view, exempt);
+  if (result == TC_TLV_OK && !*exempt)
+    prepared->listed = encoded;
   return result;
 }
 
@@ -772,6 +805,12 @@ static TC_TLV_result x509_crl_path_certificate(void* context, size_t index, TC_b
   TC_TLV_result result = x509_member_exempt(path, encoded, &unlisted);
   if (result != TC_TLV_OK)
     return result;
+#if TC_X509_NEEDS_OCSP_VERIFY
+  /* A member with a response takes its own issuer first and is described after
+   * verification. */
+  if (!x509_ocsp_supplied(path, index))
+    x509_ocsp_note_issuer(path, index);
+#endif
   if (unlisted)
     return x509_exempt_member(path, index, encoded, evidence, exempt);
   TC_X509_crl_evidence found = {0};
@@ -786,7 +825,7 @@ static TC_TLV_result x509_crl_path_certificate(void* context, size_t index, TC_b
 TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
                                          const tc_x509_crl_resolution* resolution,
                                          const tc_x509_crl_resolution_workspace* workspace,
-                                         const tc_x509_crl_ocsp_members* ocsp)
+                                         tc_x509_crl_ocsp_members* ocsp)
 {
   tc_x509_crl_prepared prepared;
   if (!held || !held->chain || !held->count || !held->out)
@@ -808,7 +847,8 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_preflight(tc_x509_crl_ocsp_members* o
 {
   const TC_X509_revocation_ocsp* responses = &ocsp->options->ocsp;
   tc_pki_storage_plan plan;
-  tc_pki_storage_plan_begin(&plan, ocsp->writes, TC_X509_PATH_STORAGE_COUNT, *work);
+  TC_bytes writes[TC_X509_PATH_STORAGE_COUNT];
+  tc_pki_storage_plan_begin(&plan, writes, TC_X509_PATH_STORAGE_COUNT, *work);
   tc_x509_path_storage_plan(&plan, validation);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, ocsp->options, 1);
@@ -841,7 +881,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   if (workspace->signer_path_capacity < workspace->search->capacity ||
       workspace->signer_policy_capacity < workspace->validation->policy_capacity)
     return TC_TLV_LIMIT;
-  tc_x509_crl_ocsp_members ocsp = {options, chain, {{NULL, 0}}};
+  tc_x509_crl_ocsp_members ocsp = {.options = options, .chain = chain, .described = SIZE_MAX};
   if (options->ocsp.count) {
     if (!chain)
       return TC_TLV_ARGUMENT;

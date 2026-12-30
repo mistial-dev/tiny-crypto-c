@@ -100,7 +100,9 @@ call and lie outside every workspace array.
 `TC_X509_revocation_workspace` borrows validation and search workspaces and adds:
 
 - `states`: one byte per indexed CRL.
-- `scopes`: one slot per indexed CRL, each carrying three `size_t` links.
+- `scopes`: one slot per indexed CRL, each carrying three `size_t` links and a two `size_t`
+  cache entry. The entry keeps one base and delta compatibility answer, so signer candidates and
+  dependency nodes reuse it. A pair without a free entry is compared again.
 - Nodes: one per distinct path certificate and signer dependency visited, each carrying two
   `size_t` lookup links.
 - `signer_path`: `search.capacity` spans.

@@ -13,9 +13,49 @@
 #include "pki_identifier_internal.h"
 #include "pki_extensions_internal.h"
 
-TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base, size_t* cursor,
-                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-                                     const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
+/* Probes of the compatibility cache before a pair is computed uncached. */
+enum { CRL_DELTA_PROBES = 4 };
+
+/* tc_x509_crl_delta_compatible for two indexed records, cached in the scope
+ * slots. A compatibility answer depends on the two records and the parsing
+ * limits, which stay fixed while one scope index is in use. compared_delta holds
+ * the delta index plus one above the answer bit, and zero marks a free slot. A
+ * miss, a full probe run or no slots computes the answer. Only completed
+ * comparisons are stored. */
+static TC_TLV_result x509_crl_delta_pair(const TC_X509_crl_index* index,
+                                         TC_X509_revocation_scope* slots, size_t base, size_t delta,
+                                         const tc_x509_crl_decode* decode, int* compatible)
+{
+  TC_X509_revocation_scope* slot = NULL;
+  const size_t probes = index->count < CRL_DELTA_PROBES ? index->count : CRL_DELTA_PROBES;
+  for (size_t probe = 0; slots && probe < probes; ++probe) {
+    TC_X509_revocation_scope* at = &slots[(base + delta + probe) % index->count];
+    if (at->compared_delta && (at->compared_base != base || at->compared_delta >> 1 != delta + 1))
+      continue;
+    if (at->compared_delta) {
+      *compatible = (int)(at->compared_delta & 1u);
+      return TC_TLV_OK;
+    }
+    slot = at;
+    break;
+  }
+  const TC_X509_crl_record* complete = &index->records[base];
+  const TC_X509_crl_record* partial = &index->records[delta];
+  const TC_TLV_result result =
+      tc_x509_crl_delta_compatible(&complete->crl, &complete->extensions, &partial->crl,
+                                   &partial->extensions, decode, compatible);
+  if (result == TC_TLV_OK && slot) {
+    slot->compared_base = base;
+    slot->compared_delta = (delta + 1) << 1 | (*compatible ? 1u : 0u);
+  }
+  return result;
+}
+
+/* tc_x509_crl_delta_next with the compatibility cache of slots, or NULL. */
+static TC_TLV_result
+x509_crl_delta_scan(const TC_X509_crl_index* index, TC_X509_revocation_scope* slots, size_t base,
+                    size_t* cursor, const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                    const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
 {
   if (!index || !index->records || base >= index->count || !cursor || *cursor > index->count ||
       !limits || !tree || !tree->work || !names || !out)
@@ -34,9 +74,8 @@ TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base
         !(delta->extensions.present & TC_X509_CRL_EXT_DELTA))
       continue;
     int compatible;
-    result = tc_x509_crl_delta_compatible(
-        &complete->crl, &complete->extensions, &delta->crl, &delta->extensions,
-        &(tc_x509_crl_decode){limits, tree, names, NULL, 0}, &compatible);
+    result = x509_crl_delta_pair(index, slots, base, i,
+                                 &(tc_x509_crl_decode){limits, tree, names, NULL, 0}, &compatible);
     if (result != TC_TLV_OK)
       return result;
     if (!compatible)
@@ -47,6 +86,13 @@ TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base
     return TC_TLV_OK;
   }
   return TC_TLV_END;
+}
+
+TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base, size_t* cursor,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
+{
+  return x509_crl_delta_scan(index, NULL, base, cursor, limits, tree, names, out);
 }
 
 TC_TLV_result
@@ -114,8 +160,8 @@ TC_TLV_result tc_x509_crl_delta_select(const tc_x509_crl_signature_cache* signer
   int conflicting = 0;
   if (!signer || !signer->signer || !time || !tree || !out)
     return TC_TLV_ARGUMENT;
-  while ((result = tc_x509_crl_delta_next(signer->index, base, &cursor, signer->limits, tree,
-                                          signer->names, &candidate)) == TC_TLV_OK) {
+  while ((result = x509_crl_delta_scan(signer->index, signer->scopes, base, &cursor, signer->limits,
+                                       tree, signer->names, &candidate)) == TC_TLV_OK) {
     tc_x509_freshness freshness;
     result = tc_x509_crl_fresh_at(candidate.delta, time, &freshness);
     if (result != TC_TLV_OK)

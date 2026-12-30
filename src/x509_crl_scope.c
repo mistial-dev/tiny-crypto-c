@@ -470,8 +470,10 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(tree->work, index->count) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  for (size_t i = 0; i < index->count; ++i)
+  for (size_t i = 0; i < index->count; ++i) {
     slots[i].head = SIZE_MAX;
+    slots[i].compared_base = slots[i].compared_delta = 0;
+  }
   size_t unhashed = SIZE_MAX;
   for (size_t i = 0; i < index->count; ++i) {
     const TC_X509_crl_record* record = &index->records[i];

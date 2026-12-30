@@ -3772,6 +3772,30 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
               else
                 munit_assert_ptr_equal(cached_pair.delta, indexed_pair.delta);
             }
+            {
+              /* The scope slots keep the pair answer, so a second selection
+               * spends less work and reaches the same result. */
+              TC_X509_revocation_scope slots[2];
+              work = TRUST_WORK_BUDGET;
+              munit_assert_int(
+                  tc_x509_crl_scopes_index(&crl_index, &limits, &tree, &names, slots, 2), ==,
+                  TC_TLV_OK);
+              cache.scopes = slots;
+              size_t spent[2];
+              for (unsigned pass = 0; pass < 2; ++pass) {
+                tc_x509_crl_selected kept = untouched;
+                work = TRUST_WORK_BUDGET;
+                munit_assert_int(tc_x509_crl_delta_select(
+                                     &cache, 0, &(TC_X509_revocation_time){updated.at, 0, 0}, &tree,
+                                     NULL, &kept),
+                                 ==, wrong_key ? TC_TLV_END : TC_TLV_OK);
+                spent[pass] = TRUST_WORK_BUDGET - work;
+              }
+              munit_assert_size(spent[1], <, spent[0]);
+              munit_assert_size(slots[1].compared_base, ==, 0);
+              munit_assert_size(slots[1].compared_delta, ==, (size_t)((1 + 1) << 1 | 1));
+              cache.scopes = NULL;
+            }
             const TC_X509_crl_delta_policy selection_modes[] = {TC_X509_CRL_COMPLETE_ONLY,
                                                                 TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                                 TC_X509_CRL_DELTA_REQUIRED};

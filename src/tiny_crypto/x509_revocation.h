@@ -64,6 +64,8 @@ typedef struct {
 /** One caller-owned slot per indexed CRL, managed during revocation checks. */
 typedef struct {
   size_t representative, next, head;
+  /* One cached delta compatibility answer, keyed by its base and delta. */
+  size_t compared_base, compared_delta;
 } TC_X509_revocation_scope;
 /** Controls whether a complete CRL can be used alone or requires delta evidence. */
 typedef enum {

@@ -130,7 +130,7 @@ typedef struct {
   const tc_x509_crl_path_check* check;
   tc_x509_crl_proposal* proposal;
   tc_x509_crl_proposal* unresolved;
-  const TC_X509_revocation_scope* scopes;
+  TC_X509_revocation_scope* scopes;
   tc_x509_crl_signer_cache* signer_cache;
   /* When set, a grouped search receives the status with which authenticated
    * CRLs in scope block a good result, or TC_TLV_OK. CRLs with a profile
@@ -459,7 +459,7 @@ typedef struct {
   const TC_X509_name_workspace* names;
   uint8_t* states;
   size_t capacity;
-  const TC_X509_revocation_scope* scopes;
+  TC_X509_revocation_scope* scopes;
 } tc_x509_crl_signature_cache;
 /* One CRL scope evaluation: a signer's signature cache, the delta and order
  * policies, the validation time, tree scratch with its work budget, and
@@ -600,6 +600,9 @@ typedef struct {
   /* The certificate parsed last. A path member and its dependency node share
    * this view. */
   TC_X509_certificate view;
+  /* The current path member once it is known to need status evidence, so its
+   * dependency node skips the noRevAvail lookup. */
+  TC_bytes listed;
 } tc_x509_crl_prepared;
 
 /* Validate the resolution and preflight its storage once. target is the
@@ -625,5 +628,5 @@ typedef struct tc_x509_crl_ocsp_members tc_x509_crl_ocsp_members;
 TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
                                          const tc_x509_crl_resolution* resolution,
                                          const tc_x509_crl_resolution_workspace* workspace,
-                                         const tc_x509_crl_ocsp_members* ocsp);
+                                         tc_x509_crl_ocsp_members* ocsp);
 #endif
