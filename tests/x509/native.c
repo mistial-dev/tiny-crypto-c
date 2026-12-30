@@ -103,7 +103,7 @@ TC_TEST(signatures)
           TC_X509_signature_verify_digest((TC_bytes){(const uint8_t*)&ec, DIGEST_BYTES}, &resolved,
                                           signed_value, &key, &provider, &work),
           ==, TC_X509_SIGNATURE_ERROR);
-      if (kind == 0) {
+      if (ecdsa) {
         /* An EC point of the wrong length is bad key data. */
         --key.key.length;
         work = WORK_BUDGET;
@@ -150,7 +150,7 @@ TC_TEST(signatures)
                                                         &key, &provider, &work),
                        ==, TC_X509_SIGNATURE_LIMIT);
       scratch.signature_work = saved_reservation;
-      if (kind == 0)
+      if (ecdsa)
         scratch.ec = NULL;
       else
         scratch.rsa = NULL;
