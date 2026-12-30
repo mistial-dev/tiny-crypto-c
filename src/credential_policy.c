@@ -14,6 +14,7 @@
 
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION ||                                  \
     TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+#include "x509_policy_internal.h"
 #include "pki_internal.h"
 #include "der_internal.h"
 #include "x509_time_internal.h"
@@ -161,7 +162,7 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
     return TC_TLV_ARGUMENT;
 
   /* RFC 5280 section 6.1.1 treats anyPolicy as an unrestricted initial set. */
-  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+  static const uint8_t any[] = {TC_X509_ANY_POLICY_OID_BYTES};
   int unrestricted = count == 0;
   int first = 0, second = 0;
   for (size_t i = 0; i < count; ++i) {

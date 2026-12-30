@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "x509_policy_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
@@ -212,7 +213,7 @@ static TC_TLV_result required_field(TC_TLV_reader* fields, TC_TLV_element* eleme
 #if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out)
 {
-  static const uint8_t any_policy[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+  static const uint8_t any_policy[] = {TC_X509_ANY_POLICY_OID_BYTES};
   TC_TLV_reader next, fields;
   TC_TLV_element element;
   TC_bytes oids[2];

@@ -9,7 +9,7 @@
 #include "pki_budget_internal.h"
 #include "string_internal.h"
 
-const uint8_t tc_x509_any_policy_oid[4] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+const uint8_t tc_x509_any_policy_oid[4] = {TC_X509_ANY_POLICY_OID_BYTES};
 static int is_any(TC_bytes oid)
 {
   return tc_pki_equal(oid, (TC_bytes){tc_x509_any_policy_oid, sizeof tc_x509_any_policy_oid});
