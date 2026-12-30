@@ -109,8 +109,8 @@ public enum CertificateKeyUsage : ushort
 
 /// <summary>Explicit trust anchors, untrusted certificates and CRLs in DER.
 /// Include CRL signers among candidates even when trusted as anchors. The lists
-/// are copied. Keep their underlying bytes unchanged for the lifetime of the store.</summary>
-public sealed class ValidationTrust
+/// are copied. Keep their underlying bytes unchanged for the lifetime of the store. Use a with /// expression to set the validation options of a trust copied from a store.</summary>
+public sealed record ValidationTrust
 {
     internal const int MaxAnchors = 32;
     internal const int MaxCandidates = 128;
