@@ -48,15 +48,18 @@ as `TC_EC_ERROR`.
 An adapter must serialize access to a shared peripheral, release it on every
 exit, and keep borrowed key and input pointers only for the duration of the
 call. Hardware keys, IVs, temporary buffers and peripheral registers need
-cleanup before releasing that ownership. The three AES functions accept a raw
-AES key of 16, 24 or 32 bytes. An adapter can return `TC_RESULT_UNSUPPORTED`
-for widths the chip cannot execute. CBC input length is a whole number of
+cleanup before releasing that ownership. The six AES functions, for encryption
+blocks, decryption blocks, CBC encryption, CBC-MAC, CCM seal and CCM open,
+take a raw AES key of 16, 24 or 32 bytes. An adapter can return
+`TC_RESULT_UNSUPPORTED` for widths the chip cannot execute. CBC input length is
+a whole number of
 blocks; the adapter updates the IV only on success. The CBC-MAC function reads
 complete blocks without changing them and updates the 16-byte chaining value
 only on success. Select the hooks independently. With only
 `TC_AES_HARDWARE_BLOCK=1`, CBC and CMAC stay in the library's software mode
 code but use accelerated AES blocks. With only the CBC or CBC-MAC hook enabled,
-other AES operations use software.
+other AES operations use software. `TC_AES_HARDWARE_DECRYPT_BLOCK` and
+`TC_AES_HARDWARE_CCM` are independent of the three encryption hooks.
 
 The hooks cover only the work in the table. AES modes without a
 direct hook continue through the existing software code or a block hook,

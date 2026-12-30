@@ -386,7 +386,8 @@ rule](x509-revocation.md#freshness). [Path revocation](x509-revocation.md) check
 with CRLs and optional OCSP responses, and [X.509 OCSP](x509-ocsp.md) verifies a single response.
 The CMS, X.509 and credential validators use CRL evidence only, under the [revocation evidence
 policy](validation.md#revocation-evidence-policy) that `TC_validation_options.revocation` selects at
-the application boundary.
+the application boundary. PIV card certificate validation and the card check also accept OCSP
+responses, through `TC_PIV_card_certificate_validate_with_ocsp` and `TC_PIV_card_check_ocsp`.
 
 ## Authenticated encryption
 

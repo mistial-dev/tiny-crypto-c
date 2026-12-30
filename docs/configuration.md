@@ -56,21 +56,22 @@ detects configuration drift. Use the same compiler ABI and library revision thro
 - `micro`: favors small flash and RAM, selects byte-limb EC and RSA arithmetic, bitwise GHASH and
   smaller report limits.
 - `mini`: uses native arithmetic and keeps optional algorithms off.
-- `desktop`: enables the supported capabilities, including SHA-1, DES, MD5 and both PIV
-  secure-messaging suites.
+- `desktop`: enables the common algorithms and formats, including SHA-1, DES, MD5 and both PIV
+  secure-messaging suites. Others stay off, among them P-192, P-521, the Brainpool curves,
+  RSA-1024, Ed25519, Ed448, ML-DSA and SCP11. The tables below list each value.
 
 ## Application targets
 
 `TINY_CRYPTO_TARGET` selects a predefined algorithm set for an application, independent of the
 resource profile:
 
-| Target    | Contents                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `full`    | Every algorithm and format                                                                  |
-| `piv`     | SP 800-73-5 with the SP 800-78-5 algorithms                                                 |
-| `twic`    | `piv` plus SHA-1, RSA-1024, TWIC privacy keys, object encryption and the canceled card list |
-| `desfire` | AES-128 and DES/TDEA ECB, CBC and CMAC, AN10922 key diversification and CRC                 |
-| `mrtd`    | ICAO Doc 9303 ePassport/MRTD: BAC, PACE, passive authentication and EAC certificates        |
+| Target    | Contents                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `full`    | Every algorithm and format except Ed25519 and Ed448, which need an explicit `ON`                                            |
+| `piv`     | SP 800-73-5 with the SP 800-78-5 algorithms                                                                                 |
+| `twic`    | `piv` plus SHA-1, RSA-1024, TWIC privacy keys, object encryption and the canceled card list                                 |
+| `desfire` | AES-128 and DES/TDEA ECB, CBC and CMAC, AN10922 key diversification and CRC                                                 |
+| `mrtd`    | ICAO Doc 9303 ePassport/MRTD: BAC, PACE secure messaging, passive authentication and EAC certificates, with P-256 and P-384 |
 
 A target overrides the profile defaults below. It fixes the feature switches in its definition and
 turns off the others. EC and RSA key generation follow their parent algorithms by default, and

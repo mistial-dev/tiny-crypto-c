@@ -9,7 +9,7 @@
 #   piv      SP 800-73-5 with the SP 800-78-5 algorithms.
 #   twic     piv plus the TWIC Legacy and NEXGEN additions (TWIC Part 2 v5).
 #   desfire  the MIFARE DESFire primitives that dfc-core uses.
-#   mrtd     ICAO Doc 9303 ePassport / MRTD passive, active, BAC/PACE and EAC primitives.
+#   mrtd     ICAO Doc 9303 ePassport / MRTD passive, active, BAC, PACE secure messaging and EAC primitives.
 set(TINY_CRYPTO_TARGET "" CACHE STRING "Application target: full, piv, twic, desfire, mrtd, or empty")
 set(tc_targets full piv twic desfire mrtd)
 set_property(CACHE TINY_CRYPTO_TARGET PROPERTY STRINGS "" ${tc_targets})
