@@ -375,10 +375,8 @@ TC_CPP_NODISCARD inline TC_status aes_cmac_verify_short_tag(bytes key, bytes mes
  * return TC_ERROR until the next successful init. Compare a received tag with
  * aes_cmac_verify or tiny_crypto::ct_equal. The destructor clears the
  * context. */
-class AESCMAC {
+class AESCMAC : public detail::tag_size_constant<TC_AES_CMAC_TAG_MAX> {
 public:
-  static const size_t tag_size = TC_AES_CMAC_TAG_MAX;
-
   AESCMAC() noexcept = default;
   ~AESCMAC() noexcept
   {

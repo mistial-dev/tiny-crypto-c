@@ -770,3 +770,11 @@ TEST_CASE("AES SIV wrappers bind associated data")
     CHECK(untouched_iv[i] == 0xa5);
 }
 #endif
+
+#if TC_AES_ENABLE_CMAC
+TEST_CASE("AES-CMAC tag size binds to a reference")
+{
+  const size_t& tag = tiny_crypto::AESCMAC::tag_size;
+  CHECK(tag == TC_AES_CMAC_TAG_MAX);
+}
+#endif

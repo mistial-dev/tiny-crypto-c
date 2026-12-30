@@ -42,6 +42,15 @@ typedef ::TC_status status;
 /** Decision reported by credential validation, distinct from a parser result. */
 typedef ::TC_credential_status credential_status;
 
+namespace detail {
+/** tag_size for a class that is not a template. The member of a template can be
+ * defined in a header, so code may bind it to a reference. */
+template <size_t Size> struct tag_size_constant {
+  static const size_t tag_size = Size;
+};
+template <size_t Size> const size_t tag_size_constant<Size>::tag_size;
+} // namespace detail
+
 /** Erase exactly the writable span supplied by the caller. */
 inline void secure_zero(buffer storage) noexcept
 {

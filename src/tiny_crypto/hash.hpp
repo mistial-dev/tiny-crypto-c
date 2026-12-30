@@ -73,8 +73,7 @@ namespace detail {
   };
 
 #define TINY_CRYPTO_HMAC_VERIFY(name, C_NAME, digest_len)                                          \
-  struct name {                                                                                    \
-    static const size_t tag_size = digest_len;                                                     \
+  struct name : tag_size_constant<digest_len> {                                                    \
     TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept            \
     {                                                                                              \
       return TC_HMAC_##C_NAME##_verify(key, data, tag);                                            \
@@ -112,9 +111,12 @@ template <class Traits> struct tc_hmac_mac {
   }
 };
 
+template <class Traits> const size_t tc_hmac_mac<Traits>::tag_size;
+
 template <class Mac, class Verifier> struct tc_hmac_oneshot : public Mac, public Verifier {
   static const size_t tag_size = Mac::tag_size;
 };
+template <class Mac, class Verifier> const size_t tc_hmac_oneshot<Mac, Verifier>::tag_size;
 
 #define TINY_CRYPTO_HMAC_ONESHOT(name, C_NAME, digest_len)                                         \
   struct name##_traits {                                                                           \
@@ -374,6 +376,8 @@ private:
   typename Traits::context ctx_;
 };
 
+template <class Traits> const size_t basic_hash<Traits>::digest_size;
+
 namespace detail {
 
 /** Preserve the combined type and expose only the streaming members here. */
@@ -394,6 +398,8 @@ public:
   /** Compute the digest in one call. The output must hold exactly digest_size bytes. */
   TINY_CRYPTO_HASH_DIGEST_METHODS
 };
+
+template <class Traits> const size_t tc_hash_oneshot_only<Traits>::digest_size;
 
 } // namespace detail
 
@@ -469,6 +475,8 @@ public:
 private:
   typename Traits::context ctx_{};
 };
+template <class Traits, class Verifier, class Mac>
+const size_t basic_hmac<Traits, Verifier, Mac>::tag_size;
 
 #if TC_MD5_PUBLIC_STREAM && TC_MD5_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_md5_traits> MD5;

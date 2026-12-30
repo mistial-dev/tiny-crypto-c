@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include <algorithm>
 #include <cstring>
 
 #include "doctest.h"
@@ -222,4 +223,13 @@ TEST_CASE("secure_zero clears just the selected span")
   CHECK(data[0] == 1);
   CHECK(data[1] == 0);
   CHECK(data[2] == 3);
+}
+
+TEST_CASE("Hash and MAC size constants bind to references")
+{
+  using namespace tiny_crypto;
+  CHECK(std::min<size_t>(64, SHA256::digest_size) == 32);
+  const size_t& digest = SHA256::digest_size;
+  const size_t& tag = HMAC_SHA256::tag_size;
+  CHECK(digest == tag);
 }

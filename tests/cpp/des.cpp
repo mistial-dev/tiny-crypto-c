@@ -628,3 +628,13 @@ TEST_CASE("ISO 9797-1 streaming class")
   CHECK(noexcept(mac.finish(tag)));
 }
 #endif
+
+#if TC_DES_ENABLE_CMAC && TC_DES_ENABLE_ISO9797
+TEST_CASE("DES MAC tag sizes bind to references")
+{
+  const size_t& cmac = tiny_crypto::DESCMAC::tag_size;
+  const size_t& iso = tiny_crypto::DESISO9797::tag_size;
+  CHECK(cmac == TC_DES_CMAC_TAG_MAX);
+  CHECK(iso == TC_DES_BLOCKLEN);
+}
+#endif

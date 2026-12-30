@@ -330,10 +330,8 @@ TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes mes
  * then return TC_ERROR until the next successful init. Compare a received tag
  * with des_cmac_verify or tiny_crypto::ct_equal. The destructor clears the
  * context. */
-class DESCMAC {
+class DESCMAC : public detail::tag_size_constant<TC_DES_CMAC_TAG_MAX> {
 public:
-  static const size_t tag_size = TC_DES_CMAC_TAG_MAX;
-
   DESCMAC() noexcept = default;
   ~DESCMAC() noexcept
   {
@@ -420,10 +418,8 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algor
  * arguments keeps the state.
  * Compare a received MAC with des_iso9797_verify or tiny_crypto::ct_equal.
  * The destructor clears the context. */
-class DESISO9797 {
+class DESISO9797 : public detail::tag_size_constant<TC_DES_BLOCKLEN> {
 public:
-  static const size_t tag_size = TC_DES_BLOCKLEN;
-
   DESISO9797() noexcept = default;
   ~DESISO9797() noexcept
   {
