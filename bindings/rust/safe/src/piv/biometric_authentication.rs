@@ -41,6 +41,9 @@ pub enum RecordFormat {
 }
 
 impl RecordFormat {
+    /// Check the record against the header and the card profile. The profile
+    /// selects the face rules, as `TC_PIV_biometric_validate` does, so a
+    /// format of the other application is rejected.
     fn validate(self, header: Format, record: &[u8], _twic: bool) -> Result<(), Error> {
         use super::objects::biometric;
         match (self, header) {
@@ -49,7 +52,7 @@ impl RecordFormat {
                 biometric::FingerprintRecord::read(record)?;
             }
             #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
-            (Self::PivFaceImage, Format::FaceImage) => {
+            (Self::PivFaceImage, Format::FaceImage) if !_twic => {
                 biometric::FaceRecord::read(record, biometric::FaceProfile::Piv)?;
             }
             #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
