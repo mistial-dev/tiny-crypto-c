@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 import sysconfig
 
-MODULES = ("_tiny_crypto_session", "tiny_crypto", "tiny_crypto_constants", "tiny_crypto_osdp",
+MODULES = ("tiny_crypto", "tiny_crypto._session", "tiny_crypto_constants", "tiny_crypto_osdp",
            "tiny_crypto_scp03", "tiny_crypto_scp11", "tiny_crypto_scp_tdea")
 
 
