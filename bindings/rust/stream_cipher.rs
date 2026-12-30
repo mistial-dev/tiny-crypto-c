@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Unauthenticated stream ciphers on the installed host ABI. Declare beside `ffi`.
+//! Unauthenticated stream ciphers on the installed host ABI. Declare beside `ffi` and `parse`.
 //! Use a unique nonce for each message under a key. Authenticate data separately.
 
-use super::ffi;
-
-/// Native status code.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Error(pub i32);
+pub use super::parse::Error;
+use super::{
+    ffi,
+    parse::{check, span, workspace},
+};
 
 /// Select the nonce and counter layout used by the protocol.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,50 +45,31 @@ impl StreamCipher {
         let mut stream = Self {
             storage: vec![0; size],
         };
-        let bytes = |data: &[u8]| ffi::TC_FFI_bytes {
-            data: data.as_ptr(),
-            length: data.len(),
-        };
         // Both inputs remain borrowed and disjoint from the private storage.
-        let status = unsafe {
+        check(unsafe {
             ffi::TC_FFI_stream_cipher_init(
                 id,
-                bytes(key),
-                bytes(nonce),
+                span(key),
+                span(nonce),
                 counter,
-                &stream.workspace(),
+                &workspace(&mut stream.storage),
             )
-        };
-        if status == ffi::TC_FFI_OK {
-            Ok(stream)
-        } else {
-            Err(Error(status))
-        }
+        })?;
+        Ok(stream)
     }
 
     /// XOR in place. Counter exhaustion returns LIMIT before processing any bytes.
     pub fn apply_keystream(&mut self, data: &mut [u8]) -> Result<(), Error> {
         // The private workspace and input are exclusively borrowed for this call.
-        let status =
-            unsafe { ffi::TC_FFI_cipher_update(&self.workspace(), data.as_mut_ptr(), data.len()) };
-        if status == ffi::TC_FFI_OK {
-            Ok(())
-        } else {
-            Err(Error(status))
-        }
-    }
-
-    fn workspace(&mut self) -> ffi::TC_FFI_workspace {
-        ffi::TC_FFI_workspace {
-            data: self.storage.as_mut_ptr().cast(),
-            capacity: self.storage.len(),
-        }
+        check(unsafe {
+            ffi::TC_FFI_cipher_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
+        })
     }
 }
 
 impl Drop for StreamCipher {
     fn drop(&mut self) {
         // The allocation remains live and exclusive until this call returns.
-        unsafe { ffi::TC_FFI_cipher_clear(&self.workspace()) };
+        unsafe { ffi::TC_FFI_cipher_clear(&workspace(&mut self.storage)) };
     }
 }

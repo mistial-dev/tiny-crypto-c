@@ -147,6 +147,14 @@ impl Drop for Workspace {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SinkError;
 
+impl core::fmt::Display for SinkError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the row sink rejected a record")
+    }
+}
+
+impl std::error::Error for SinkError {}
+
 /// Incremental CSV import. Stage records privately until finish succeeds.
 pub struct Stream<F> {
     work: Workspace,
@@ -218,6 +226,14 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
 /// The requested key could not be read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceError;
+
+impl core::fmt::Display for SourceError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the key source failed")
+    }
+}
+
+impl std::error::Error for SourceError {}
 
 /// Owned, validated copy of sorted binary keys.
 pub struct Index(Workspace);

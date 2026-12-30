@@ -4,14 +4,14 @@
 //! Pass the combined CMAC and CTR key and an ordered slice of associated-data
 //! components. An empty component counts. A protocol nonce belongs last.
 
-use super::{ffi, parse::buffers};
+pub use super::parse::Error;
+use super::{
+    ffi,
+    parse::{buffers, check, spans, BAD_LAYOUT},
+};
 
 /// The detached synthetic IV.
 pub type Tag = [u8; ffi::TC_FFI_SIV_TAG_LENGTH as usize];
-
-/// Native status. INVALID means authentication failed on opening.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Error(pub i32);
 
 /// Check combined key length in bytes for encryption.
 pub fn can_seal(key_length: usize) -> bool {
@@ -29,13 +29,7 @@ fn components(ad: &[&[u8]]) -> Result<Vec<ffi::TC_FFI_bytes>, Error> {
     if ad.len() > ffi::TC_FFI_SIV_MAX_AD as usize {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
-    Ok(ad
-        .iter()
-        .map(|part| ffi::TC_FFI_bytes {
-            data: part.as_ptr(),
-            length: part.len(),
-        })
-        .collect())
+    Ok(spans(ad))
 }
 
 fn seal_to(
@@ -62,10 +56,7 @@ fn seal_to(
             tag.len(),
         )
     };
-    match status {
-        ffi::TC_FFI_OK => Ok(tag),
-        other => Err(Error(other)),
-    }
+    check(status).map(|()| tag)
 }
 
 /// Write one byte per plaintext byte and return the separate tag.
@@ -107,10 +98,8 @@ fn open_to<'a>(
             capacity,
         )
     };
-    match status {
-        ffi::TC_FFI_OK => Ok(&output[..length]),
-        other => Err(Error(other)),
-    }
+    check(status)?;
+    output.get(..length).ok_or(BAD_LAYOUT)
 }
 
 /// Return only authenticated plaintext. A mismatch clears the candidate bytes.

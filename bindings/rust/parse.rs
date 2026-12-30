@@ -35,9 +35,42 @@ pub(crate) fn field(input: &[u8], offset: usize, count: usize) -> Option<&[u8]> 
     input.get(offset..)?.get(..count)
 }
 
-/// Native ABI result code.
+/// Native ABI result code shared by every host module. The value is one of the
+/// `TC_FFI_*` status constants.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Error(pub i32);
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let text = match self.0 {
+            ffi::TC_FFI_ARGUMENT => "invalid argument",
+            ffi::TC_FFI_LIMIT => "resource limit reached",
+            ffi::TC_FFI_UNSUPPORTED => "operation or format unsupported",
+            ffi::TC_FFI_INVALID => "input failed validation",
+            ffi::TC_FFI_STATE => "operation not allowed in this state",
+            ffi::TC_FFI_AUTH => "peer authentication failed",
+            ffi::TC_FFI_IO => "transport read or write failed",
+            ffi::TC_FFI_END => "end of input",
+            ffi::TC_FFI_MORE => "more input is required",
+            ffi::TC_FFI_IN_PROGRESS => "operation in progress",
+            ffi::TC_FFI_CANCELLED => "operation cancelled",
+            ffi::TC_FFI_CARD_STATUS => "card returned an error status word",
+            ffi::TC_FFI_REFUSED => "request refused by policy or link state",
+            ffi::TC_FFI_ENTROPY => "randomness source failed",
+            ffi::TC_FFI_REVOKED => "certificate revoked",
+            ffi::TC_FFI_UNAVAILABLE => "required data is unavailable",
+            ffi::TC_FFI_STALE => "data or revision is stale",
+            ffi::TC_FFI_CHECKSUM_MISMATCH => "checksum mismatch",
+            ffi::TC_FFI_SINK_ERROR => "output callback failed",
+            ffi::TC_FFI_SOURCE_ERROR => "input callback failed",
+            ffi::TC_FFI_REVOCATION_UNKNOWN => "revocation status unknown",
+            _ => "native operation failed",
+        };
+        write!(out, "{text} (status {})", self.0)
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// OID contents and optional encoded parameters.
 #[derive(Debug, Eq, PartialEq)]

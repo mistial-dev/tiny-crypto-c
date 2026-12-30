@@ -1,21 +1,13 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! AES-GCM streaming encryption on the installed host ABI. Declare beside `ffi`.
+//! AES-GCM streaming encryption on the installed host ABI. Declare beside `ffi` and `parse`.
 //! Use a fresh nonce under the key for every message (SP 800-38D section 8).
 
-use super::ffi;
-
-/// Native status code.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Error(pub i32);
-
-fn check(status: i32) -> Result<(), Error> {
-    if status == ffi::TC_FFI_OK {
-        Ok(())
-    } else {
-        Err(Error(status))
-    }
-}
+pub use super::parse::Error;
+use super::{
+    ffi,
+    parse::{check, span, workspace},
+};
 
 /// A single message. Finishing or abandoning the stream wipes its workspace.
 pub struct GcmSealer {
@@ -49,18 +41,14 @@ impl GcmSealer {
             storage: vec![0; size],
             tag_length,
         };
-        let bytes = |data: &[u8]| ffi::TC_FFI_bytes {
-            data: data.as_ptr(),
-            length: data.len(),
-        };
         // The key and nonce remain borrowed only during initialization.
         check(unsafe {
             ffi::TC_FFI_gcm_init(
                 policy,
-                bytes(key),
-                bytes(nonce),
+                span(key),
+                span(nonce),
                 tag_length,
-                &stream.workspace(),
+                &workspace(&mut stream.storage),
             )
         })?;
         Ok(stream)
@@ -68,33 +56,32 @@ impl GcmSealer {
 
     /// Supply associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
-        check(unsafe { ffi::TC_FFI_gcm_aad_update(&self.workspace(), aad.as_ptr(), aad.len()) })
+        check(unsafe {
+            ffi::TC_FFI_gcm_aad_update(&workspace(&mut self.storage), aad.as_ptr(), aad.len())
+        })
     }
 
     /// Encrypt in place. Even an empty update ends the associated data phase.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
-        check(unsafe { ffi::TC_FFI_gcm_update(&self.workspace(), data.as_mut_ptr(), data.len()) })
+        check(unsafe {
+            ffi::TC_FFI_gcm_update(&workspace(&mut self.storage), data.as_mut_ptr(), data.len())
+        })
     }
 
     /// Consume the stream and return its authentication tag.
     pub fn finish(mut self) -> Result<Vec<u8>, Error> {
         // Initialization checked the tag length against the selected policy.
         let mut tag = vec![0; self.tag_length];
-        check(unsafe { ffi::TC_FFI_gcm_finish(&self.workspace(), tag.as_mut_ptr(), tag.len()) })?;
+        check(unsafe {
+            ffi::TC_FFI_gcm_finish(&workspace(&mut self.storage), tag.as_mut_ptr(), tag.len())
+        })?;
         Ok(tag)
-    }
-
-    fn workspace(&mut self) -> ffi::TC_FFI_workspace {
-        ffi::TC_FFI_workspace {
-            data: self.storage.as_mut_ptr().cast(),
-            capacity: self.storage.len(),
-        }
     }
 }
 
 impl Drop for GcmSealer {
     fn drop(&mut self) {
         // The allocation stays live and exclusively borrowed for this call.
-        unsafe { ffi::TC_FFI_gcm_clear(&self.workspace()) };
+        unsafe { ffi::TC_FFI_gcm_clear(&workspace(&mut self.storage)) };
     }
 }

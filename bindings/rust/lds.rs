@@ -3,14 +3,11 @@
 //! LDS data-group hashes. Declare beside the ffi and parse modules.
 //! Authenticate the CMS and identify each protocol input independently.
 
+pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{field, ParseLimits},
+    parse::{check as status_check, field, narrow, spans, ParseLimits, BAD_LAYOUT},
 };
-
-/// Native status. Resource limits and excluded operations remain errors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Error(pub i32);
 
 /// Parsed fields borrow the input or the joined DER storage.
 #[derive(Debug)]
@@ -69,11 +66,9 @@ fn decode<'a>(
             layout.len(),
         )
     };
-    if status != ffi::TC_FFI_OK {
-        return Err(Error(status));
-    }
+    status_check(status)?;
     let [copied, offset, size, hashes, length, lds, unicode, algorithm, groups, version] = layout;
-    let error = Error(ffi::TC_FFI_ERROR);
+    let error = BAD_LAYOUT;
     let storage = match copied {
         0 => input,
         1 => &*scratch,
@@ -95,7 +90,7 @@ fn decode<'a>(
         unicode_version: versions.1,
         algorithm: u32::try_from(algorithm).map_err(|_| error)?,
         groups: u16::try_from(groups).map_err(|_| error)?,
-        version: version as u8,
+        version: narrow(version)?,
     })
 }
 
@@ -133,9 +128,7 @@ pub fn hash(der: &[u8], group: u8, limits: ParseLimits) -> Result<Option<&[u8]>,
         )
     };
     match status {
-        ffi::TC_FFI_OK => field(der, range[0], range[1])
-            .map(Some)
-            .ok_or(Error(ffi::TC_FFI_ERROR)),
+        ffi::TC_FFI_OK => field(der, range[0], range[1]).map(Some).ok_or(BAD_LAYOUT),
         ffi::TC_FFI_END => Ok(None),
         other => Err(Error(other)),
     }
@@ -151,13 +144,7 @@ pub fn check(
     if parts.len() > limits.max_elements.min(ffi::TC_FFI_LDS_MAX_PARTS as usize) {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
-    let spans: Vec<_> = parts
-        .iter()
-        .map(|p| ffi::TC_FFI_bytes {
-            data: p.as_ptr(),
-            length: p.len(),
-        })
-        .collect();
+    let spans = spans(parts);
     let mut work = limits.work;
     let mut matched = 0;
     // SAFETY: all slices and descriptors stay live until return.

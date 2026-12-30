@@ -333,6 +333,14 @@ pub enum EventKind<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SinkError;
 
+impl core::fmt::Display for SinkError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the event sink rejected the message")
+    }
+}
+
+impl std::error::Error for SinkError {}
+
 struct Visitor<F> {
     visit: F,
     panic: Option<Box<dyn std::any::Any + Send>>,

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! PIV and TWIC Security Object parsing. Declare beside the generated ffi module.
+//! PIV and TWIC Security Object parsing. Declare beside the ffi and parse modules.
 
-use super::ffi;
-
-/// Native status, including malformed data, incomplete input and disabled operations.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub struct Error(pub i32);
+pub use super::parse::Error;
+use super::{
+    ffi,
+    parse::{check, field, narrow, BAD_LAYOUT},
+};
 
 /// Select the outer 53 container or its contents.
 #[derive(Debug, Clone, Copy)]
@@ -42,20 +42,13 @@ impl Encoding {
                 layout.len(),
             )
         };
-        if status != ffi::TC_FFI_OK {
-            return Err(Error(status));
-        }
+        check(status)?;
         let [start, len, cms, size, groups] = layout;
-        let field = |offset, count| {
-            encoded
-                .get(offset..)
-                .and_then(|rest| rest.get(..count))
-                .ok_or(Error(ffi::TC_FFI_ERROR))
-        };
+        let part = |offset, count| field(encoded, offset, count).ok_or(BAD_LAYOUT);
         Ok(SecurityObject {
-            mapping: field(start, len)?,
-            cms: field(cms, size)?,
-            groups: u16::try_from(groups).map_err(|_| Error(ffi::TC_FFI_ERROR))?,
+            mapping: part(start, len)?,
+            cms: part(cms, size)?,
+            groups: narrow(groups)?,
         })
     }
 
@@ -73,7 +66,7 @@ impl Encoding {
             )
         };
         match status {
-            ffi::TC_FFI_OK => Ok(Some(group as u8)),
+            ffi::TC_FFI_OK => u8::try_from(group).map(Some).map_err(|_| BAD_LAYOUT),
             ffi::TC_FFI_END => Ok(None),
             other => Err(Error(other)),
         }
