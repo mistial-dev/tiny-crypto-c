@@ -207,6 +207,8 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 - Security: the Rust host client checks the library's ABI version and record layouts before any
   safe call reaches it. A library built from another revision returns an error in place of
   undefined behavior.
+- A Rust host PIV transport that panics with a payload whose `Drop` also panics fails the
+  exchange, and the process continues.
 - The host GET DATA object starts at the start of the response buffer under secure messaging. Host
   CMS validation reports unchecked noRevAvail signers in `revocation_checked`, the host EC point
   size is reported in generation and signing builds, and RSA work estimates name their failure.

@@ -8,14 +8,13 @@ use super::parse::abi;
 use super::{
     apdu::LengthFormat,
     ffi,
-    parse::{borrowed, borrowed_mut, check, narrow, span, workspace, Error, Storage, BAD_LAYOUT},
+    parse::{
+        borrowed, borrowed_mut, callback_status, check, narrow, span, workspace, Error, Storage,
+        BAD_LAYOUT,
+    },
     piv_objects::{ApplicationInfo, CardProfile, PivApplication},
 };
-use std::{
-    cell::RefCell,
-    panic::{catch_unwind, AssertUnwindSafe},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 /// Interface selection, APDU options and exchange limits for a card link.
 pub struct Options {
@@ -96,29 +95,40 @@ unsafe extern "C" fn transmit<F: FnMut(&[u8], &mut [u8]) -> Option<usize>>(
     capacity: usize,
     written: *mut usize,
 ) -> i32 {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: the link owns the RefCell at a stable address. The native transport
-        // provides separate command and response buffers for one synchronous call.
-        let (callback, input, output) = unsafe {
-            (
-                &*context.cast::<RefCell<F>>(),
-                borrowed(command, length).ok()?,
-                borrowed_mut(response, capacity).ok()?,
-            )
-        };
-        let mut send = callback.try_borrow_mut().ok()?;
-        send(input, output)
-    }));
-    if let Ok(Some(n)) = result {
-        if n <= capacity {
-            // SAFETY: the caller provides one writable length on each transmission.
-            unsafe {
-                *written = n;
+    let mut count = 0;
+    // The transport is caller code, so its unwinds stop here.
+    let status = callback_status(
+        || {
+            // SAFETY: the link owns the RefCell at a stable address. The native transport
+            // provides separate command and response buffers for one synchronous call.
+            let (callback, input, output) = unsafe {
+                (
+                    &*context.cast::<RefCell<F>>(),
+                    borrowed(command, length),
+                    borrowed_mut(response, capacity),
+                )
+            };
+            let (Ok(mut send), Ok(input), Ok(output)) = (callback.try_borrow_mut(), input, output)
+            else {
+                return false;
+            };
+            match send(input, output) {
+                Some(n) if n <= capacity => {
+                    count = n;
+                    true
+                }
+                _ => false,
             }
-            return ffi::TC_FFI_OK;
+        },
+        ffi::TC_FFI_ERROR,
+    );
+    if status == ffi::TC_FFI_OK {
+        // SAFETY: the caller provides one writable length on each transmission.
+        unsafe {
+            *written = count;
         }
     }
-    ffi::TC_FFI_ERROR
+    status
 }
 
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {

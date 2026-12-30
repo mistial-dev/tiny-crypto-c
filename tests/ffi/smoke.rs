@@ -2574,6 +2574,25 @@ fn check_piv_secure() {
     );
     assert_eq!(link.secure(), Err(Error(TC_FFI_ARGUMENT)));
     link.unsecure().unwrap();
+    check_piv_transport_panic();
+}
+
+/// A panic payload that panics again when dropped stays inside the transport
+/// callback, which the native code calls through `extern "C"`.
+fn check_piv_transport_panic() {
+    use piv_link::{Link, Options};
+    use piv_objects::PivApplication;
+    struct Payload;
+    impl Drop for Payload {
+        fn drop(&mut self) {
+            panic!("panic payload dropped");
+        }
+    }
+    let transport = |_: &[u8], _: &mut [u8]| -> Option<usize> { std::panic::panic_any(Payload) };
+    let mut link = Link::new(transport, Options::new(1)).unwrap();
+    assert!(link
+        .select(PivApplication::Piv, false, &mut [0; 512])
+        .is_err());
 }
 
 fn check_piv_sm(full: bool) {
