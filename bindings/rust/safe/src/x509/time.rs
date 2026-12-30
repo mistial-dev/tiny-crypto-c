@@ -6,6 +6,8 @@
     tc_piv_key_proof
 ))]
 use crate::status;
+// A selection that only names the time type leaves the fallible readers out.
+#[allow(unused_imports)]
 use crate::Error;
 use tiny_crypto_c_sys as sys;
 

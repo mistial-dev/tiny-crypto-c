@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Check CMS envelopes and preserve the original card bytes for later verification.
 
+#[cfg(any(
+    tc_piv_biometric_authentication,
+    all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature)
+))]
+use crate::status;
 use crate::{
     borrowed_span,
     cms::{AttributeOids, VerificationPolicy},
-    read_status, span, status,
+    read_status, span,
     tlv::{Frames, Limits},
     Error,
 };

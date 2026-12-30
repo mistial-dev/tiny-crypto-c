@@ -6,7 +6,6 @@
 use super::BitString;
 use super::{decode, ffi, Error};
 #[cfg(any(
-    tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-public",

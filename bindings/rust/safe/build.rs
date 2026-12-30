@@ -836,7 +836,11 @@ fn main() {
                     | "ml-dsa-44"
                     | "ml-dsa-65"
                     | "ml-dsa-87"
+                    | "cms-verify-ber"
+                    | "x509-baseline-requirements"
             )
+                // SCP11 choices that act through a host or card role.
+                && !(name.starts_with("scp11-") && name.ends_with("-core"))
         });
         if operations.any(|name| name != "osdp-sc" && !is_catalog(name)) {
             println!("cargo:rustc-cfg=tc_has_status_result");
