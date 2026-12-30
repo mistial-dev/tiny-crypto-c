@@ -9,7 +9,7 @@
 use super::{
     certificate_profile::Profile,
     chuid_authentication::{CardCertificate, Request as ChuidRequest},
-    objects::{security::SecurityObject, span_descriptor, Chuid},
+    objects::{security::SecurityObject, Chuid},
     security_authentication::Request as SecurityRequest,
 };
 use crate::{
@@ -134,7 +134,7 @@ pub fn validate_chuid<'input, 'trust>(
     })?;
     Ok(ValidatedChuid {
         encoded: request.encoded,
-        signer: borrowed_span(request.encoded, span_descriptor(&report.signer))?,
+        signer: borrowed_span(request.encoded, crate::copy_span(&report.signer))?,
         report,
         context,
         card_expiration: identity.not_after(),
@@ -372,8 +372,8 @@ impl<'input> ValidatedChuid<'input, '_> {
                 }
             })?;
         let object = SecurityObject::from_native(request.encoded, &raw.object)?;
-        let lds_der = borrowed_span(request.encoded, span_descriptor(&raw.lds.encoded))
-            .or_else(|_| borrowed_span(content, span_descriptor(&raw.lds.encoded)))?;
+        let lds_der = borrowed_span(request.encoded, crate::copy_span(&raw.lds.encoded))
+            .or_else(|_| borrowed_span(content, crate::copy_span(&raw.lds.encoded)))?;
         Ok(AuthenticatedMap {
             raw,
             object,

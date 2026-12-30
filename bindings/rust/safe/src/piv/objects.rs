@@ -47,14 +47,6 @@ pub use chuid::ChuidSignature;
 #[cfg(tc_piv_chuid)]
 pub use chuid::{Chuid, ChuidProfile};
 
-#[cfg(any(tc_piv_chuid, tc_piv_security))]
-pub(super) fn span_descriptor(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
-    tiny_crypto_c_sys::TC_bytes {
-        data: bytes.data,
-        length: bytes.length,
-    }
-}
-
 /// Framing for a card object carried in a `53` template.
 #[cfg(any(
     tc_piv_chuid,

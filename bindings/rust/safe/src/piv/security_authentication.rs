@@ -3,7 +3,7 @@
 
 use super::{
     chuid_authentication::AuthenticatedChuid,
-    objects::{security::DataGroupMap, span_descriptor, ContainerEncoding},
+    objects::{security::DataGroupMap, ContainerEncoding},
     signed_objects::SecurityEnvelope,
 };
 use crate::{
@@ -311,8 +311,8 @@ where
     {
         return Err(Error::Invalid);
     }
-    let lds_der = borrowed_span(octets, span_descriptor(&lds.encoded))
-        .or_else(|_| borrowed_span(content, span_descriptor(&lds.encoded)))?;
+    let lds_der = borrowed_span(octets, crate::copy_span(&lds.encoded))
+        .or_else(|_| borrowed_span(content, crate::copy_span(&lds.encoded)))?;
     Ok(OutcomeFor::Accepted(AuthenticatedSecurity {
         envelope,
         signer,

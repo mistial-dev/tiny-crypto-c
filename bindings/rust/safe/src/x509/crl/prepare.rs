@@ -149,13 +149,6 @@ struct HeldState<'a> {
     _storage: PhantomData<&'a mut [State]>,
 }
 
-fn copy_span(raw: &sys::TC_bytes) -> sys::TC_bytes {
-    sys::TC_bytes {
-        data: raw.data,
-        length: raw.length,
-    }
-}
-
 impl Drop for HeldState<'_> {
     fn drop(&mut self) {
         // SAFETY: The workspace stays borrowed until the record and its views expire.
@@ -194,11 +187,11 @@ impl PreparedCrl<'_> {
     pub fn signature(&self) -> Result<(&[u8], AlgorithmIdentifier<'_>), Error> {
         let raw = &self.record.crl.signature_algorithm;
         let algorithm = sys::TC_DER_algorithm {
-            oid: copy_span(&raw.oid),
-            parameters: copy_span(&raw.parameters),
+            oid: crate::copy_span(&raw.oid),
+            parameters: crate::copy_span(&raw.parameters),
         };
         Ok((
-            borrowed_span(self.metadata, copy_span(&self.record.crl.signature))?,
+            borrowed_span(self.metadata, crate::copy_span(&self.record.crl.signature))?,
             AlgorithmIdentifier::from_native(self.metadata, algorithm)?,
         ))
     }
@@ -235,7 +228,7 @@ impl PreparedCrl<'_> {
 
     /// The complete DER issuer Name.
     pub fn issuer(&self) -> Result<&[u8], Error> {
-        borrowed_span(self.metadata, copy_span(&self.record.crl.issuer))
+        borrowed_span(self.metadata, crate::copy_span(&self.record.crl.issuer))
     }
 
     /// Time for which the issuer asserted this status.
@@ -341,7 +334,7 @@ fn prepared<'a>(
 ) -> Result<PreparedCrl<'a>, Error> {
     // SAFETY: A successful native prepare or finish initialized the record in held state.
     let evidence = unsafe { record.crl.prepared.as_ref() }.ok_or(Error::NativeFailure)?;
-    let digest = copy_span(&evidence.digest);
+    let digest = crate::copy_span(&evidence.digest);
     let digest_end = (digest.data as usize)
         .checked_sub(storage.state as usize)
         .and_then(|offset| offset.checked_add(digest.length))

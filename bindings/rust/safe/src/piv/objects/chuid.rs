@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-use super::{read_status, span_descriptor, ContainerEncoding};
+use super::{read_status, ContainerEncoding};
 use crate::{borrowed_span, optional_borrowed_span, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
@@ -156,33 +156,33 @@ impl<'a> Chuid<'a> {
         input: &'a [u8],
         raw: &ffi::TC_PIV_CHUID,
     ) -> Result<Self, Error> {
-        let expiration = borrowed_span(input, span_descriptor(&raw.expiration))?;
+        let expiration = borrowed_span(input, crate::copy_span(&raw.expiration))?;
         let expiration = core::str::from_utf8(expiration).map_err(|_| Error::NativeFailure)?;
         #[cfg(tc_piv_chuid_signature)]
-        let signature = match optional_borrowed_span(input, span_descriptor(&raw.signature))? {
+        let signature = match optional_borrowed_span(input, crate::copy_span(&raw.signature))? {
             None => None,
             Some(cms) => {
                 let [first, last] = &raw.signed_content;
                 Some(ChuidSignature {
                     cms,
                     signed_content: [
-                        borrowed_span(input, span_descriptor(first))?,
-                        borrowed_span(input, span_descriptor(last))?,
+                        borrowed_span(input, crate::copy_span(first))?,
+                        borrowed_span(input, crate::copy_span(last))?,
                     ],
                 })
             }
         };
         Ok(Self {
-            fascn: fixed_span(borrowed_span(input, span_descriptor(&raw.fascn))?)?,
-            card_uuid: fixed_span(borrowed_span(input, span_descriptor(&raw.card_uuid))?)?,
-            cardholder_uuid: optional_borrowed_span(input, span_descriptor(&raw.cardholder_uuid))?
+            fascn: fixed_span(borrowed_span(input, crate::copy_span(&raw.fascn))?)?,
+            card_uuid: fixed_span(borrowed_span(input, crate::copy_span(&raw.card_uuid))?)?,
+            cardholder_uuid: optional_borrowed_span(input, crate::copy_span(&raw.cardholder_uuid))?
                 .map(fixed_span)
                 .transpose()?,
             expiration,
             #[cfg(tc_capability = "piv-object-chuid-legacy")]
             authentication_key_map: optional_borrowed_span(
                 input,
-                span_descriptor(&raw.authentication_key_map),
+                crate::copy_span(&raw.authentication_key_map),
             )?,
             #[cfg(tc_piv_chuid_signature)]
             signature,

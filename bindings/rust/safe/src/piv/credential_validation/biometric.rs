@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{span_descriptor, Profile, ValidatedChuid};
+use super::{Profile, ValidatedChuid};
 use crate::{
     borrowed_span,
     piv::{
@@ -96,7 +96,7 @@ impl ValidatedChuid<'_, '_> {
                     ))?;
                     report.assume_init()
                 };
-                let signer = borrowed_span(self.signer, span_descriptor(&raw.signer))
+                let signer = borrowed_span(self.signer, crate::copy_span(&raw.signer))
                     .or_else(|_| borrowed_span(request.cbeff, raw.signer))?;
                 Ok(BiometricReport {
                     format: request.format,

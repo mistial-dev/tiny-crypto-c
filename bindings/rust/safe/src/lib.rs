@@ -158,6 +158,15 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+/// Copy a native descriptor. The bytes stay borrowed by the caller.
+#[allow(dead_code)]
+fn copy_span(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
+    tiny_crypto_c_sys::TC_bytes {
+        data: bytes.data,
+        length: bytes.length,
+    }
+}
+
 /// Give a type a Debug form that names it and prints no contents, so keys and
 /// plaintext stay out of logs.
 #[allow(unused_macros)]

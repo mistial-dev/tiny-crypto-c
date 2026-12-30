@@ -192,20 +192,21 @@ impl<'a> ResponseToVerify<'a> {
         let delegate = if raw.responder_certificate.length == 0 {
             None
         } else {
-            let certificate = borrowed_span(self.response, clone_span(&raw.responder_certificate))
-                .or_else(|_| {
-                    self.candidates
-                        .iter()
-                        .take(options.max_certificates)
-                        .find_map(|candidate| {
-                            borrowed_span(
-                                candidate.as_bytes(),
-                                clone_span(&raw.responder_certificate),
-                            )
-                            .ok()
-                        })
-                        .ok_or(Error::NativeFailure)
-                })?;
+            let certificate =
+                borrowed_span(self.response, crate::copy_span(&raw.responder_certificate))
+                    .or_else(|_| {
+                        self.candidates
+                            .iter()
+                            .take(options.max_certificates)
+                            .find_map(|candidate| {
+                                borrowed_span(
+                                    candidate.as_bytes(),
+                                    crate::copy_span(&raw.responder_certificate),
+                                )
+                                .ok()
+                            })
+                            .ok_or(Error::NativeFailure)
+                    })?;
             Some(Delegate {
                 certificate,
                 nocheck: raw.responder_nocheck != 0,
@@ -237,12 +238,5 @@ impl<'a> ResponseToVerify<'a> {
                 .transpose()?,
             delegate,
         })
-    }
-}
-
-fn clone_span(bytes: &sys::TC_bytes) -> sys::TC_bytes {
-    sys::TC_bytes {
-        data: bytes.data,
-        length: bytes.length,
     }
 }
