@@ -108,7 +108,8 @@ internal static unsafe partial class Program
             "Default entropy failed to generate an uncompressed point.");
         session.Clear();
         Expect<CryptographicException>(() => session.Begin(suite, host, ephemeral, _ => 0));
-        Expect<CryptographicException>(() => session.Begin(suite, host, ephemeral, output =>
+        // The reentry error raised inside the entropy callback reaches the caller.
+        Expect<InvalidOperationException>(() => session.Begin(suite, host, ephemeral, output =>
         {
             session.Clear();
             return ScalarOne(output);

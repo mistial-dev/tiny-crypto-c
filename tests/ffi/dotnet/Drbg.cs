@@ -35,6 +35,7 @@ internal static unsafe partial class Program
         {
             Require(calls == 3 && Array.TrueForAll(data, b => b == 0), "DRBG failure cleanup.");
         }
+        RequireArgumentError(() => rng.Generate(new byte[65537]));
         rng.Dispose();
         try
         {

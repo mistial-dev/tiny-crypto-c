@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #nullable enable
 using System;
+using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -62,6 +63,14 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
         return cost;
     }
 
+    // A rejected key and a failed OAEP check report the same type and message.
+    private void Check(int status)
+    {
+        if (status == FfiStatus.Invalid)
+            throw new CryptographicException($"RSA {Operation} rejected the key or input.");
+        FfiStatus.Check(status, "RSA");
+    }
+
     // The first key component is the modulus.
     private int OutputBytes(int modulus) => Operation switch
     {
@@ -86,6 +95,10 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
     /// </param>
     /// <returns>Number of bytes written.</returns>
     /// <exception cref="ArgumentOutOfRangeException">More than eight RSA components were supplied.</exception>
+    /// <exception cref="ArgumentException">The destination is short or a buffer overlaps.</exception>
+    /// <exception cref="CryptographicException">A malformed or inconsistent key, a representative
+    /// outside the modulus, or a ciphertext that fails OAEP decoding.</exception>
+    /// <exception cref="OverflowException">The work budget is exhausted.</exception>
     public int Execute(ReadOnlySpan<ReadOnlyMemory<byte>> key, ReadOnlySpan<byte> input,
         Span<byte> output, ref uint work, DrbgEntropy? entropy = null)
     {
@@ -99,11 +112,11 @@ public readonly unsafe record struct RsaOptions(RsaOperation Operation,
         fixed (NativeBytes* parts = pins.Descriptors)
         fixed (byte* label = Label.Span, data = input, destination = output)
         fixed (uint* budget = &work)
-            FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_rsa_execute(Operation, parts,
+            Check(NativeCrypto.TC_FFI_rsa_execute(Operation, parts,
                 (nuint)key.Length, Hash, Mgf, SaltLength, new(label, Label.Length), Attempts,
                 AnyOdd ? 1u : 0u, new(data, input.Length),
                 new NativeWorkspace { Data = destination, Capacity = (nuint)output.Length },
-                &written, &descriptor, budget), "RSA");
+                &written, &descriptor, budget));
         return checked((int)written);
     }
 }

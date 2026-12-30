@@ -138,11 +138,12 @@ public sealed unsafe class TwicCclIndex : IDisposable
     /// <summary>Copy a nonempty sequence of sorted 25-byte keys with no delimiters or dates.</summary>
     /// <param name="image">Sorted 25-byte binary FASC-Ns without separators. The bytes are copied.</param>
     /// <param name="maxRecords">Inclusive limit on list entries.</param>
-    /// <exception cref="ArgumentException">The image ends with an incomplete identifier.</exception>
+    /// <exception cref="ArgumentException">The image is empty or ends with an incomplete identifier.</exception>
+    /// <exception cref="OverflowException">The image holds more than maxRecords keys.</exception>
     public TwicCclIndex(ReadOnlySpan<byte> image, int maxRecords)
     {
-        if (image.Length % Fascn.EncodedSize != 0)
-            throw new ArgumentException("Incomplete CCL key.", nameof(image));
+        if (image.IsEmpty || image.Length % Fascn.EncodedSize != 0)
+            throw new ArgumentException("Empty or incomplete CCL keys.", nameof(image));
         storage = Allocate(image.Length / Fascn.EncodedSize, maxRecords);
         try
         {

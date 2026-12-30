@@ -252,6 +252,13 @@ internal static unsafe partial class Program
             work = oaep.Cost([modulus, exponent]);
             Require(oaep.Execute([modulus, exponent], "test"u8, encoded, ref work) == modulus.Length,
                 "RSA OAEP ciphertext width");
+            try
+            {
+                uint budget = uint.MaxValue;
+                oaep.Execute([new byte[modulus.Length], exponent], "test"u8, new byte[modulus.Length], ref budget);
+                throw new InvalidOperationException("Accepted a zero RSA modulus.");
+            }
+            catch (System.Security.Cryptography.CryptographicException) { }
         }
         else
             RequireUnsupported(() => oaep.Cost([modulus, exponent]));

@@ -36,7 +36,7 @@ internal static unsafe partial class Program
         var info = job.Info();
         Require(info.Issuer.AsSpan().SequenceEqual(targets[0].Issuer.Span) && info.Digest.Length == 32 &&
             info.ExtensionPolicyStatus == 0 && job.MatchTarget(0) == null, "Unexpected CRL scan result.");
-        RequireUnsupported(() => job.MatchTarget(1));
+        RequireArgumentError(() => job.MatchTarget(1));
         if (mode == "full")
         {
             using var retained = PreparedCrl.Prepare(encoded, targets, limits);
