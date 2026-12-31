@@ -5955,9 +5955,15 @@ def check_crypto_python(path, enabled, full):
                 ct, short = crypto.seal(*args, text, tag_length=4, short_tag=True)
                 expect(mode.name, crypto.open(*args, ct, short, short_tag=True), text)
                 rejects(ValueError, crypto.open, *args, ct, short)
-                # EAX takes every length below the normal minimum of eight. GCM and CCM reject five.
+                # EAX takes 4 to 7 bytes below the normal minimum of eight. GCM and CCM reject five.
                 length = 8 if mode == Aead.EAX else 5
                 rejects(ValueError, crypto.seal, *args, text, tag_length=length, short_tag=True)
+            if mode == Aead.EAX:
+                for below in (1, 2, 3):
+                    rejects(ValueError, crypto.seal, *args, message, tag_length=below,
+                            short_tag=True)
+                    rejects(ValueError, crypto.open, *args, encrypted, tag[:below],
+                            short_tag=True)
             rejects(ValueError, crypto.seal, mode, bytes(17), nonce, aad, message)
             if mode.name != "EAX":  # EAX accepts an empty nonce.
                 rejects(ValueError, crypto.seal, mode, secret, b"", aad, message)

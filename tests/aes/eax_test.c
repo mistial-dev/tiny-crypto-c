@@ -485,12 +485,32 @@ TC_TEST(test_eax_tag_policy)
   munit_assert_true(tc_test_all_value(output, sizeof(output), 0xa5));
   munit_assert_true(tc_test_all_value(tag, sizeof(tag), 0xa5));
 
-  /* Short-tag entry: 1 and min - 1 produce the leading tag bytes. */
+  /* Short-tag entry: 1, 2 and 3 bytes are below the 32-bit floor. */
+  for (size_t length = 1; length < 4; ++length) {
+    munit_assert_int(TC_AES_EAX_encrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, n, a, m,
+                                                  (TC_buffer){output, sizeof(output)},
+                                                  (TC_buffer){tag, length}),
+                     ==, TC_ERROR);
+    munit_assert_int(TC_AES_EAX_decrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, n, a,
+                                                  (TC_bytes){ciphertext, sizeof(ciphertext)},
+                                                  (TC_bytes){full, length},
+                                                  (TC_buffer){output, sizeof(output)}),
+                     ==, TC_ERROR);
+    munit_assert_true(tc_test_all_value(output, sizeof(output), 0xa5));
+    munit_assert_true(tc_test_all_value(tag, sizeof(tag), 0xa5));
+  }
+
+  /* Short-tag entry: 4 and min - 1 produce the leading tag bytes. */
   munit_assert_int(TC_AES_EAX_encrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, n, a, m,
                                                 (TC_buffer){output, sizeof(output)},
-                                                (TC_buffer){tag, 1}),
+                                                (TC_buffer){tag, 4}),
                    ==, TC_OK);
-  munit_assert_uint8(tag[0], ==, full[0]);
+  munit_assert_memory_equal(4, tag, full);
+  munit_assert_int(TC_AES_EAX_decrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, n, a,
+                                                (TC_bytes){ciphertext, sizeof(ciphertext)},
+                                                (TC_bytes){full, 4},
+                                                (TC_buffer){output, sizeof(output)}),
+                   ==, TC_OK);
   munit_assert_int(TC_AES_EAX_encrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, n, a, m,
                                                 (TC_buffer){output, sizeof(output)},
                                                 (TC_buffer){tag, below}),

@@ -201,7 +201,8 @@ if (status != TC_OK)
 
 The one-shot MAC wrappers `aes_cmac`, `des_cmac` and `des_iso9797_mac` each have `*_verify`,
 `*_short_tag` and `*_verify_short_tag` forms. They take the key, message and tag as spans and
-follow the [tag length](api.md#tag-lengths) rules of their C functions. The one-shot GCM, CCM, EAX,
+follow the [tag length](api.md#tag-lengths) rules of their C functions. CCM, EAX and GCM short tags
+are at least 4 bytes. The one-shot GCM, CCM, EAX,
 EAX' and SIV wrappers take the key as `bytes` and accept the widths configured
 for each operation. By default, GCM, CCM, EAX and EAX' use `TC_AES_KEYLEN`.
 The EAX' wrappers require a cleartext header longer than 16 bytes, as

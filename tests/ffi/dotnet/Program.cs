@@ -967,6 +967,18 @@ internal static unsafe partial class Program
         RequireArgumentError(() =>
             Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext.AsSpan(0, 3), shortTag));
         Require(Array.TrueForAll(plaintext, b => b == 0xa5), $"{mode} wrote a short destination.");
+        if (mode == AeadMode.Eax && shortTag)
+        {
+            foreach (int length in new[] { 1, 2, 3 })
+            {
+                byte[] refused = [0xa5, 0xa5, 0xa5, 0xa5];
+                RequireArgumentError(() =>
+                    Aead.Seal(mode, key, nonce, aad, "text"u8, refused, tag.AsSpan(0, length), shortTag));
+                RequireArgumentError(() =>
+                    Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag.AsSpan(0, length), refused, shortTag));
+                Require(Array.TrueForAll(refused, b => b == 0xa5), $"{mode} wrote for a short tag.");
+            }
+        }
         if (!prime)
             return;
         foreach (int length in new[] { 0, 1, 15, 16 })

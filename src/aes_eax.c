@@ -115,13 +115,19 @@ done:
   return status;
 }
 
-/* EAX tags are the leading 1..16 bytes of the OMAC sum. short_tag selects
- * the lengths below TC_MIN_TAG_LEN. */
+/* EAX tags are the leading bytes of the OMAC sum. The paper allows any length.
+ * The library sets a floor of 4 bytes (32 bits), the shortest CCM and GCM tag.
+ * short_tag selects the lengths below TC_MIN_TAG_LEN. */
+#define TC_AES_EAX_FLOOR_TAG_LEN 4u
+
 #if TC_AES_ENABLE_EAX
 int tc_aes_eax_tag_class(size_t length)
 {
   const int short_tag = length < TC_MIN_TAG_LEN;
-  return tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag) ? short_tag : -1;
+  if (length < TC_AES_EAX_FLOOR_TAG_LEN ||
+      !tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag))
+    return -1;
+  return short_tag;
 }
 #endif
 

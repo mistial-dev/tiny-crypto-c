@@ -662,6 +662,17 @@ TEST_CASE("AES EAX wrappers round trip and preserve mismatch")
   CHECK(tiny_crypto::eax_encrypt_short_tag(
             key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
             {ciphertext, sizeof(plaintext)}, {tag, TC_MIN_TAG_LEN}) == TC_ERROR);
+  for (size_t length = 1; length < 4; ++length) {
+    CHECK(tiny_crypto::eax_encrypt_short_tag(
+              key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
+              {ciphertext, sizeof(plaintext)}, {tag, length}) == TC_ERROR);
+    CHECK(tiny_crypto::eax_decrypt_short_tag(key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)},
+                                             {ciphertext, sizeof(ciphertext)}, {tag, length},
+                                             {recovered, sizeof(ciphertext)}) == TC_ERROR);
+  }
+  CHECK(tiny_crypto::eax_encrypt_short_tag(key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)},
+                                           {plaintext, sizeof(plaintext)},
+                                           {ciphertext, sizeof(plaintext)}, {tag, 4}) == TC_OK);
   REQUIRE(tiny_crypto::eax_encrypt_short_tag(
               key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
               {ciphertext, sizeof(plaintext)}, {tag, TC_MIN_TAG_LEN - 1}) == TC_OK);

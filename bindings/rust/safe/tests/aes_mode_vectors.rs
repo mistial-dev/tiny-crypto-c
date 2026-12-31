@@ -30,8 +30,14 @@ fn typed_tag_lengths_follow_native_aead_policy() {
         );
         assert_eq!(
             eax::TagLength::try_from(length).is_ok(),
-            (1..=16).contains(&length)
+            (4..=16).contains(&length)
         );
+        if length <= 16 {
+            assert_eq!(
+                eax::Tag::from_bytes(&[0x5a; 16][..length]).is_ok(),
+                (4..=16).contains(&length)
+            );
+        }
     }
 }
 

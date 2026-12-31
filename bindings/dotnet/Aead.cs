@@ -49,7 +49,7 @@ public static unsafe class Aead
     /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
     /// <param name="plaintext">Message bytes to encrypt.</param>
     /// <param name="ciphertext">Destination with room for one byte per plaintext byte.</param>
-    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
+    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size. CCM, EAX and GCM tags are at least 4 bytes.</param>
     /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
     /// <exception cref="ArgumentException">
     /// A key, nonce, tag, buffer length or overlap violates the selected mode’s requirements.

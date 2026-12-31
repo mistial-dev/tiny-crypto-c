@@ -463,7 +463,7 @@ floor of SP 800-107 Rev. 1 section 5.3.3 and SP 800-185 section 8.4.2.
 | Mode       | Default entry points                                    | `_short_tag` entry points                      |
 | ---------- | ------------------------------------------------------- | ---------------------------------------------- |
 | CCM        | even lengths from `TC_MIN_TAG_LEN` to 16                | even lengths from 4 up to `TC_MIN_TAG_LEN - 1` |
-| EAX        | `TC_MIN_TAG_LEN`..16                                    | 1..`TC_MIN_TAG_LEN - 1`                        |
+| EAX        | `TC_MIN_TAG_LEN`..16                                    | 4..`TC_MIN_TAG_LEN - 1`                        |
 | AES-CMAC   | `TC_MIN_TAG_LEN`..16                                    | 1..`TC_MIN_TAG_LEN - 1`                        |
 | DES-CMAC   | `TC_MIN_TAG_LEN`..8                                     | 1..`TC_MIN_TAG_LEN - 1`                        |
 | GCM        | 12..16                                                  | 4 or 8 (SP 800-38D appendix C)                 |
@@ -483,6 +483,9 @@ EAX' requires a cleartext header longer than 16 bytes, one AES block. With a sho
 can forge a message without the key. EAX' is proven secure when every header is longer than one
 block (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of EAX-Prime", FSE 2013).
 Encrypt and decrypt return `TC_ERROR` for 16 bytes or fewer and write no output.
+
+CCM, EAX and GCM short tags are at least 4 bytes (32 bits). The EAX paper allows any length, and
+the library refuses 1 to 3 bytes because a forger would succeed too often.
 
 ### GCM short-tag limits
 

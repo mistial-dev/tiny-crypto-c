@@ -112,6 +112,20 @@ fn authenticated_encryption(full: bool) {
             Err(INVALID)
         );
         assert_eq!(altered, [0; 5]);
+        if mode == AeadMode::Eax {
+            for length in [1, 2, 3] {
+                let mut refused = *b"hello";
+                assert_eq!(
+                    short.seal_in_place(header, aad, &mut refused, &mut proof[..length]),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(
+                    short.open_in_place(header, aad, &mut refused, &proof[..length]),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(&refused, b"hello");
+            }
+        }
         if mode == AeadMode::EaxPrime {
             for length in [0, 1, 15, 16] {
                 let mut refused = *b"hello";

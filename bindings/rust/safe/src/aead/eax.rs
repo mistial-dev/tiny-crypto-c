@@ -29,8 +29,8 @@ use tiny_crypto_c_sys as sys;
 define_tag_length!(
     /// The number of bytes in a detached EAX tag.
     ///
-    /// Truncation requires limits on failed verification attempts and on data
-    /// processed per key. Prefer the longest tag the protocol supports.
+    /// Lengths from 4 to 16 bytes are accepted. Truncation requires limits on
+    /// failed verification attempts and on data processed per key. Prefer the longest tag the protocol supports.
     tc_aes_eax_tag_class,
     "EAX"
 );

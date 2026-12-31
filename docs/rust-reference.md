@@ -237,14 +237,14 @@ For a 4- or 8-byte tag, enforce the [per-key decryption limit](api.md#gcm-short-
 detached tag when opening. `Nonce::maximum_payload_bytes` gives the payload
 limit for that nonce length. A tag mismatch clears the output.
 
-**EAX and EAX-prime.** Seal or open a whole message in place or into another
-slice. For EAX, pass the nonce and associated data separately.
-`TagLength::FULL` gives a 16-byte tag. EAX-prime uses the cleartext header as
-its nonce and returns a four-byte tag in wire order. The header must be longer
-than 16 bytes, since shorter headers admit forgeries
-([EAX' header length](api.md#tag-lengths)). A shorter header returns
-`Error::Argument` and writes no output. The published C12.22 EAX'
-test vectors use AES-128.
+**EAX and EAX-prime.** Seal or open a whole message in place or into another slice. For
+EAX, pass the nonce and associated data separately. `TagLength::FULL` gives a 16-byte tag.
+EAX, like CCM and GCM, takes no tag shorter than 4 bytes. `TagLength::try_from` returns
+`Error::Argument` for one. EAX-prime uses the cleartext header as its nonce and returns a
+four-byte tag in wire order. The header must be longer than 16 bytes, since shorter
+headers admit forgeries ([EAX' header length](api.md#tag-lengths)). A shorter header
+returns `Error::Argument` and writes no output. The published C12.22 EAX' test vectors use
+AES-128.
 
 **SIV.** Put the CMAC key first and the CTR key second. The selector names
 each key's width. For instance, `aes128-siv-seal` takes 32 key bytes and returns

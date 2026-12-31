@@ -564,6 +564,7 @@ TC_FFI_API uint32_t TC_FFI_CALL TC_FFI_aead_can_open(uint32_t mode, size_t key_l
  * are bytes. For C12.22 EAX-prime, supply the header as nonce, empty AAD,
  * a four-byte tag and TC_FFI_AEAD_SHORT. The header must be longer than 16 bytes,
  * and a shorter one returns ARGUMENT.
+ * CCM, EAX and GCM short tags are at least 4 bytes.
  * Keep inputs stable. Text buffers may alias exactly. Keep tag
  * storage separate. A rejected nonce, tag or AAD length or an overlap returns
  * ARGUMENT, and short output capacity returns LIMIT. On a mismatch open wipes

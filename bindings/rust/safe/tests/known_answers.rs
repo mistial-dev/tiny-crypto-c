@@ -1978,8 +1978,9 @@ macro_rules! eax_vector {
             let ciphertext = hex::<LEN>($cipher);
             let tag = hex::<16>($tag);
 
-            assert_eq!(TagLength::try_from(0), Err(Error::Argument));
-            assert_eq!(TagLength::try_from(17), Err(Error::Argument));
+            for length in [0, 1, 2, 3, 17] {
+                assert_eq!(TagLength::try_from(length), Err(Error::Argument));
+            }
 
             #[cfg(tc_capability = $seal)]
             {

@@ -192,7 +192,8 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
  * - CCM and EAX default entry points take tags of at least TC_MIN_TAG_LEN
  *   bytes (config.h, default 8). Their _short_tag forms take only the
  *   shorter lengths, for protocols that bound failed verifications
- *   (SP 800-38B Appendix A.2). GCM short tags follow SP 800-38D Appendix C.
+ *   (SP 800-38B Appendix A.2). CCM and EAX short tags start at 4 bytes.
+ *   GCM short tags are 4 or 8 bytes and follow SP 800-38D Appendix C.
  * - The text output capacity must be at least the text input length. For
  *   empty text, the output data pointer may be NULL regardless of capacity.
  * - Text input and output are exact aliases or fully disjoint. The tag is
@@ -383,8 +384,8 @@ TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 /** EAX one-shot AEAD (Bellare, Rogaway and Wagner, "The EAX Mode of
  * Operation"). Follows the one-shot AEAD contract above. The tag is the
  * leading bytes of the 16-byte EAX tag. The default entry points take
- * TC_MIN_TAG_LEN..16 bytes. The _short_tag forms take 1..TC_MIN_TAG_LEN - 1
- * bytes. Other tag lengths, including 0, return TC_ERROR. The nonce may have
+ * TC_MIN_TAG_LEN..16 bytes. The _short_tag forms take 4..TC_MIN_TAG_LEN - 1
+ * bytes. Other tag lengths return TC_ERROR before any write. The nonce may have
  * any length, including zero. Each direction accepts its configured key widths. */
 TC_status TC_AES_EAX_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);

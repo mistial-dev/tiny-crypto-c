@@ -1811,7 +1811,8 @@ For AES-GCM, CCM and EAX, check `TC_FFI_aead_can_seal` and
 `TC_FFI_aead_can_open` for each key length in bytes. Use a unique nonce for
 each message under a key and fix the tag length per key. The default policy
 uses the native [AEAD tag limits](api.md). Short tags require explicit
-`TC_FFI_AEAD_SHORT` selection. Enforce the packet and invocation limits
+`TC_FFI_AEAD_SHORT` selection. CCM, EAX and GCM short tags are at least 4
+bytes. Enforce the packet and invocation limits
 in SP 800-38D Appendix C when using short GCM tags. Exact in-place text
 operation is supported. A mismatch clears the affected plaintext bytes
 and returns `TC_FFI_INVALID`. Check status before consuming any output.

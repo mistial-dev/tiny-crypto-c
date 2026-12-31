@@ -338,7 +338,8 @@ length before calling
 `crypto.open(Aead.GCM, key, nonce, aad, ciphertext, tag)`. A mismatch raises
 `ValueError`. The `tag_length` keyword selects the generation length.
 Short tags require `short_tag=True` in both directions and the limits in the
-[host API guide](ffi.md).
+[host API guide](ffi.md). CCM, EAX and GCM short tags are at least 4 bytes, and
+a shorter tag raises `ValueError`.
 
 For incremental generation, query `crypto.mac_stream_size(algorithm)` for
 the full tag size in bytes. A zero result means streaming is unavailable.
