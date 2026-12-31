@@ -160,6 +160,9 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 
 ### Fixed
 
+- The safe Rust GCM, CCM and EAX tag types slice their 16-byte storage through a clamp, so a
+  build for a small target links no integer formatting for a bounds panic. The mixed GCM link
+  probe shrank by about 2.3 KB on RV32 and Cortex-M.
 - Security: MD2, MD4 and MD5 signatures are `INVALID` before the signature provider runs, under
   every flag. RFC 6149, RFC 6150 and RFC 6151.
 - Security: an authenticated CRL revocation, or CRL evidence that blocks a good result, overrides an

@@ -56,7 +56,7 @@ fn seal(
         bytes: [0; 16],
         length,
     };
-    let tag_out = buffer(&mut tag.bytes[..length.bytes()]);
+    let tag_out = buffer(tag.storage());
     let operation = if length.is_short() {
         sys::TC_AES_GCM_encrypt_short_tag
     } else {
@@ -170,12 +170,7 @@ impl Sealer {
             length: self.length,
         };
         // SAFETY: The tag output has the size negotiated at initialization.
-        status(unsafe {
-            sys::TC_AES_GCM_encrypt_finish(
-                &mut self.state,
-                buffer(&mut tag.bytes[..self.length.bytes()]),
-            )
-        })?;
+        status(unsafe { sys::TC_AES_GCM_encrypt_finish(&mut self.state, buffer(tag.storage())) })?;
         Ok(tag)
     }
 }

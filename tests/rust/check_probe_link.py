@@ -76,6 +76,11 @@ def main():
         )
         if re.search(r"\b(?:__aeabi_uidiv(?:mod)?|__u(?:div|mod)si3)$", linked, re.MULTILINE):
             raise SystemExit(f"{args.profile} retained a software division helper")
+    if args.profile == "gcm-mixed":
+        # A bounds check on the tag storage links integer formatting for its
+        # panic message, about 1.6 KB on RV32.
+        if re.search(r"4core3fmt", linked):
+            raise SystemExit("gcm-mixed retained panic formatting")
     if inspect_archive:
         expected = {
             "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",

@@ -56,7 +56,7 @@ fn seal(
         bytes: [0; 16],
         length,
     };
-    let tag_out = buffer(&mut tag.bytes[..length.bytes()]);
+    let tag_out = buffer(tag.storage());
     let operation = if length.is_short() {
         sys::TC_AES_EAX_encrypt_short_tag
     } else {

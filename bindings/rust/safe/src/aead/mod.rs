@@ -92,13 +92,26 @@ macro_rules! define_tag_length {
             pub fn from_bytes(input: &[u8]) -> Result<Self, crate::Error> {
                 let length = TagLength::try_from(input.len())?;
                 let mut tag = Self { bytes: [0; 16], length };
-                tag.bytes[..input.len()].copy_from_slice(input);
+                // TagLength bounds the input at 16 bytes. Pairing the bytes keeps
+                // the copy free of a panic path.
+                for (stored, byte) in tag.bytes.iter_mut().zip(input) {
+                    *stored = *byte;
+                }
                 Ok(tag)
             }
 
             /// Borrow the encoded tag bytes.
             pub fn as_bytes(&self) -> &[u8] {
-                &self.bytes[..self.length.bytes()]
+                // TagLength holds 16 at most. The clamp lets the compiler drop the
+                // bounds check, whose panic links integer formatting into small targets.
+                &self.bytes[..self.length.bytes().min(self.bytes.len())]
+            }
+
+            /// The storage a seal writes the tag into, with the clamp of `as_bytes`.
+            #[allow(dead_code)]
+            fn storage(&mut self) -> &mut [u8] {
+                let length = self.length.bytes().min(self.bytes.len());
+                &mut self.bytes[..length]
             }
         }
     };
