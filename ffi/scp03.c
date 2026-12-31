@@ -3,6 +3,7 @@
 #include <string.h>
 #include <tiny_crypto/scp.h>
 #include "internal_ffi.h"
+#include "scp_aes_message_internal.h"
 
 int32_t TC_FFI_CALL TC_FFI_scp03_implementation_check(uint8_t implementation)
 {
@@ -18,6 +19,11 @@ int32_t TC_FFI_CALL TC_FFI_scp03_implementation_check(uint8_t implementation)
 static int ffi_scp03_workspace_valid(const TC_FFI_workspace* workspace)
 {
   return ffi_workspace_valid(workspace, TC_SCP03_session_alignment());
+}
+
+static int ffi_scp03_session_aborted(const TC_FFI_workspace* workspace)
+{
+  return tc_scp_aes_session_aborted(ffi_buffer(*workspace), TC_SCP03_SESSION_MAGIC);
 }
 
 static int ffi_scp03_begin_buffers(const TC_FFI_workspace* workspace,
@@ -111,6 +117,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_begin_rmac(const TC_FFI_workspace* work
 #if TC_SCP_ENABLE_03
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
+  if (ffi_scp03_session_aborted(workspace))
+    return TC_FFI_STATE;
   return ffi_result(TC_SCP03_session_begin_rmac(ffi_buffer(*workspace), response_security));
 #else
   (void)workspace;
@@ -124,6 +132,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_end_rmac(const TC_FFI_workspace* worksp
 #if TC_SCP_ENABLE_03
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
+  if (ffi_scp03_session_aborted(workspace))
+    return TC_FFI_STATE;
   return ffi_result(TC_SCP03_session_end_rmac(ffi_buffer(*workspace)));
 #else
   (void)workspace;
@@ -148,6 +158,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_command(const TC_FFI_workspace* w
                                    sizeof inputs / sizeof inputs[0]))
     return TC_FFI_ARGUMENT;
 
+  if (ffi_scp03_session_aborted(workspace))
+    return TC_FFI_STATE;
   TC_SCP_command command;
   const TC_SCP_result result = TC_SCP03_host_external_command(
       ffi_buffer(*workspace), cla, security_level, ffi_buffer(*output), &command);
@@ -170,6 +182,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_finish(const TC_FFI_workspace* wo
 #if TC_SCP03_ENABLE_HOST
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
+  if (ffi_scp03_session_aborted(workspace))
+    return TC_FFI_STATE;
   return ffi_result(TC_SCP03_host_external_finish(ffi_buffer(*workspace), status_word));
 #else
   (void)workspace;
@@ -187,6 +201,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_card_external_accept(const TC_FFI_workspace* wo
   if (!ffi_scp03_workspace_valid(workspace) ||
       !tc_internal_writes_disjoint(&(TC_bytes){workspace->data, workspace->capacity}, 1, &body, 1))
     return TC_FFI_ARGUMENT;
+  if (ffi_scp03_session_aborted(workspace))
+    return TC_FFI_STATE;
   return ffi_result(TC_SCP03_card_external_accept(ffi_buffer(*workspace),
                                                   (TC_SCP_command){cla, ins, p1, p2, body}));
 #else

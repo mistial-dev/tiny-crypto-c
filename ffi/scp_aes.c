@@ -117,6 +117,10 @@ static int32_t response_ne(const ffi_scp_operations* ops, const TC_FFI_workspace
     return TC_FFI_UNSUPPORTED;
   if (!protected_ne || !ffi_workspace_disjoint(workspace, protected_ne, sizeof *protected_ne))
     return TC_FFI_ARGUMENT;
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+  if (tc_scp_aes_session_aborted(ffi_buffer(*workspace), ops->protocol))
+    return TC_FFI_STATE;
+#endif
   return ffi_result(ops->response_ne(ffi_buffer(*workspace), clear_ne, protected_ne));
 }
 
@@ -131,6 +135,8 @@ static int32_t message_capacity(const ffi_scp_operations* ops, const TC_FFI_work
       operation > TC_FFI_SCP_RESPONSE_UNPROTECT ||
       !tc_internal_ranges_disjoint(workspace, sizeof *workspace, required, sizeof *required))
     return TC_FFI_ARGUMENT;
+  if (tc_scp_aes_session_aborted(ffi_buffer(*workspace), ops->protocol))
+    return TC_FFI_STATE;
   return ffi_result(ops->capacity(ffi_buffer(*workspace), (TC_SCP_message_operation)operation,
                                   status_word, input_length, required));
 #else
@@ -179,6 +185,8 @@ static int32_t command(const ffi_scp_operations* ops, uint32_t operation,
   const TC_SCP_command request = {*cla, ins, p1, p2, source};
   TC_SCP_command result_command;
   const TC_buffer session = ffi_buffer(*workspace);
+  if (tc_scp_aes_session_aborted(session, ops->protocol))
+    return TC_FFI_STATE;
   const TC_SCP_result result =
       protect ? ops->protect(session, request, target, &result_command, written)
               : ops->unprotect(session, request, target, &result_command);
@@ -218,6 +226,8 @@ static int32_t response(const ffi_scp_operations* ops, uint32_t operation,
   const TC_buffer target = {output, capacity};
   if (!ffi_scp_message_buffers(workspace, ops->alignment(), source, target, NULL, written))
     return TC_FFI_ARGUMENT;
+  if (tc_scp_aes_session_aborted(ffi_buffer(*workspace), ops->protocol))
+    return TC_FFI_STATE;
   return ffi_result(process(ffi_buffer(*workspace), source, status_word, target, written));
 #else
   (void)ops;

@@ -8,6 +8,7 @@ use super::{
 };
 
 const INVALID: Error = Error(ffi::TC_FFI_INVALID);
+const STATE: Error = Error(ffi::TC_FFI_STATE);
 const UNSUPPORTED: Error = Error(ffi::TC_FFI_UNSUPPORTED);
 const LIMIT: Error = Error(ffi::TC_FFI_LIMIT);
 const ARGUMENT: Error = Error(ffi::TC_FFI_ARGUMENT);
@@ -122,7 +123,7 @@ fn check_03(enabled: bool) {
         card.end_rmac().unwrap();
     }
     host.abort().unwrap();
-    assert_eq!(host.begin_rmac(ResponseSecurity::Mac), Err(INVALID));
+    assert_eq!(host.begin_rmac(ResponseSecurity::Mac), Err(STATE));
     card.clear().unwrap();
 }
 
@@ -358,14 +359,14 @@ fn check_11(enabled: bool) {
     );
     assert_eq!(
         card.protect_response(0x9000, b"denied", &mut wire),
-        Err(INVALID)
+        Err(STATE)
     );
     drop(card);
     assert_eq!(calls, 2);
     host.abort().unwrap();
     assert_eq!(
         host.protect_command(&mut header, b"deny", &mut wire),
-        Err(INVALID)
+        Err(STATE)
     );
 
     let auth = AuthCommand {

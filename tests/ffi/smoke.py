@@ -32,6 +32,7 @@ from tiny_crypto_scp03 import _key_signatures
 
 SHA256, P192, P256, P384 = 3, 192, 256, 384
 OK, ARGUMENT, LIMIT, UNSUPPORTED, INVALID = range(5)
+STATE = 6
 LIBRARY_NAME = "tiny-crypto-c-ffi"
 CLIENTS = Path(__file__).resolve().parent
 
@@ -564,7 +565,7 @@ def check_scp11_card(library, enabled):
             expect("SCP11c rejected command plaintext cleared", bytes(clear[:16]), bytes(16))
             expect("SCP11c terminal card session", library.TC_FFI_scp11_response_protect(
                 ctypes.byref(card), 0x9000, None, 0, protected, len(protected),
-                ctypes.byref(written)), INVALID)
+                ctypes.byref(written)), STATE)
             continue
         expect("SCP11c recovered command", bytes(clear[:written.value]), request)
         answer = (ctypes.c_uint8 * 6).from_buffer_copy(b"answer")
@@ -581,7 +582,9 @@ def check_scp11_card(library, enabled):
     expect("SCP11 host session abort", library.TC_FFI_scp11_session_abort(ctypes.byref(host)), OK)
     expect("SCP11 aborted host rejects command protection", library.TC_FFI_scp11_command_protect(
         ctypes.byref(host), ctypes.byref(cla), 0xca, 0, 0, None, 0, None, 0,
-        ctypes.byref(written)), INVALID)
+        ctypes.byref(written)), STATE)
+    expect("SCP11 aborted host has no response Ne", library.TC_FFI_scp11_session_response_ne(
+        ctypes.byref(host), 6, ctypes.byref(ctypes.c_uint32())), STATE)
     expect("SCP11 host session clear", library.TC_FFI_scp11_session_clear(ctypes.byref(host)), OK)
 
 
@@ -721,7 +724,14 @@ def check_scp03_storage(library, enabled):
         expect("SCP03 R-MAC end", library.TC_FFI_scp03_session_end_rmac(ctypes.byref(session)), OK)
         expect("SCP03 session abort", library.TC_FFI_scp03_session_abort(ctypes.byref(session)), OK)
     expect("SCP03 aborted session rejects R-MAC begin", library.TC_FFI_scp03_session_begin_rmac(
-        ctypes.byref(workspace), 0x30), INVALID)
+        ctypes.byref(workspace), 0x30), STATE)
+    expect("SCP03 aborted session rejects R-MAC end", library.TC_FFI_scp03_session_end_rmac(
+        ctypes.byref(workspace)), STATE)
+    expect("SCP03 aborted session rejects EXTERNAL AUTHENTICATE status",
+           library.TC_FFI_scp03_host_external_finish(ctypes.byref(workspace), 0x9000), STATE)
+    required = ctypes.c_size_t()
+    expect("SCP03 aborted session has no message capacity", library.TC_FFI_scp03_message_capacity(
+        ctypes.byref(workspace), 1, 0x9000, 0, ctypes.byref(required)), STATE)
     expect("SCP03 card clear", library.TC_FFI_scp03_session_clear(
         ctypes.byref(card_workspace)), OK)
     expect("SCP03 card storage wiped", ctypes.string_at(card_address, size), bytes(size))
@@ -868,7 +878,7 @@ def check_scp03_python(path, enabled):
         try:
             host.begin_rmac(0x30)
         except Scp03Error as error:
-            expect("Python SCP03 aborted session", error.status, INVALID)
+            expect("Python SCP03 aborted session", error.status, STATE)
         else:
             raise AssertionError("aborted Python SCP03 session was usable")
     try:
@@ -891,11 +901,12 @@ def check_scp03_python(path, enabled):
         expect("SCP03 S16 command ciphertext and tag length", len(protected.data), 32)
         tampered = Command(protected.cla, protected.instruction, protected.p1, protected.p2,
                            bytes([protected.data[0] ^ 1]) + protected.data[1:])
-        for label, command in (("tampered ciphertext", tampered), ("retry after abort", protected)):
+        for label, command, status in (("tampered ciphertext", tampered, INVALID),
+                                       ("retry after abort", protected, STATE)):
             try:
                 card.unprotect_command(command)
             except Scp03Error as error:
-                expect(f"SCP03 S16 rejects {label}", error.status, INVALID)
+                expect(f"SCP03 S16 rejects {label}", error.status, status)
             else:
                 raise AssertionError(f"SCP03 S16 accepted {label}")
 
@@ -1094,7 +1105,7 @@ def check_scp11_python(path, enabled):
         try:
             host.protect_command(command)
         except Scp11Error as error:
-            expect("Python SCP11 aborted session", error.status, INVALID)
+            expect("Python SCP11 aborted session", error.status, STATE)
         else:
             raise AssertionError("aborted Python SCP11 session was usable")
     expect("Python SCP11 callback requests", [command.data for command in calls],
@@ -6302,8 +6313,9 @@ def check_tdea_python(path, full):
                 protected = host.protect_command(command)
                 changed = protected[:-1] + bytes([protected[-1] ^ 1])
                 rejected(lambda: card.unprotect_command(changed), INVALID)
+                rejected(lambda: card.unprotect_command(protected), STATE)
                 host.abort()
-                rejected(lambda: host.protect_command(command), INVALID)
+                rejected(lambda: host.protect_command(command), STATE)
         host.close()
         try:
             host.protect_command(command)

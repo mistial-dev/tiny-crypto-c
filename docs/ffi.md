@@ -1994,7 +1994,9 @@ the original clear limit separately.
 
 Use `TC_FFI_scp_tdea_session_abort`, `TC_FFI_scp03_session_abort`, or
 `TC_FFI_scp11_session_abort` to wipe keys and invalidate a session before
-cleanup.
+cleanup. A rejected peer message or card status can also abort a session. The
+rejecting call reports the failure, and later operations on that session return
+`TC_FFI_STATE`.
 
 For SCP11 session storage, query the size and alignment by AES key length.
 Query the EC workspace size and alignment by the SCP11 key-agreement curve.

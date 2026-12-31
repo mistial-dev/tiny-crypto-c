@@ -558,7 +558,7 @@ internal static unsafe partial class Program
             host.ProtectCommand(ref header, "denied"u8, wire);
             throw new InvalidOperationException("Aborted SCP11 session accepted a command.");
         }
-        catch (Scp11Exception error) when (error.Status == Invalid)
+        catch (Scp11Exception error) when (error.Status == NativeStatus.State)
         {
         }
         card.Dispose();
@@ -686,7 +686,7 @@ internal static unsafe partial class Program
             host.BeginRmac(ResponseLevel);
             throw new InvalidOperationException("Aborted SCP03 session accepted R-MAC.");
         }
-        catch (Scp03Exception error) when (error.Status == Invalid)
+        catch (Scp03Exception error) when (error.Status == NativeStatus.State)
         {
         }
         host.Dispose();

@@ -66,6 +66,12 @@ static inline int scp03_mode_valid(TC_SCP03_mode mode)
 tc_scp_aes_session* tc_scp_aes_session_get(TC_buffer storage, uint32_t protocol);
 TC_SCP_result tc_scp_aes_session_clear(uint32_t protocol, TC_buffer storage);
 void tc_scp_aes_session_abort(uint32_t protocol, TC_buffer storage);
+/* An aborted session keeps its protocol mark until the storage is cleared. */
+static inline int tc_scp_aes_session_aborted(TC_buffer storage, uint32_t protocol)
+{
+  const tc_scp_aes_session* session = tc_scp_aes_session_get(storage, protocol);
+  return session != NULL && session->state == TC_SCP_SESSION_ABORTED;
+}
 TC_SCP_result tc_scp_aes_command_mac(TC_bytes session_mac, TC_SCP03_mode mode,
                                      TC_bytes chaining_value, TC_SCP_command command, TC_buffer mac,
                                      TC_buffer next_chaining_value);

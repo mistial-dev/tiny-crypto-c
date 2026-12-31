@@ -61,7 +61,10 @@ fn response_mac(host: &mut Host, card: &mut Card, tamper: bool) {
     let result = host.finish_response_mac(end, 0x9000, &tag);
     if tamper {
         assert_eq!(result, Err(Error(ffi::TC_FFI_INVALID)));
-        assert!(host.protect(REQUEST, &mut wire).is_err());
+        assert_eq!(
+            host.protect(REQUEST, &mut wire),
+            Err(Error(ffi::TC_FFI_STATE))
+        );
     } else {
         result.unwrap();
     }
@@ -156,6 +159,10 @@ pub fn check(mode: &str) {
         assert_eq!(
             card.unprotect(&tampered, &mut [0; 255]),
             Err(Error(ffi::TC_FFI_INVALID))
+        );
+        assert_eq!(
+            card.unprotect(&tampered, &mut [0; 255]),
+            Err(Error(ffi::TC_FFI_STATE))
         );
         card.abort().unwrap();
     }

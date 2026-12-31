@@ -34,8 +34,8 @@ extern "C" {
  * ARGUMENT reports a null, overlapping or misaligned argument, an unknown
  * selector or a wrong fixed size. LIMIT reports an output, workspace or budget
  * too small for the request. UNSUPPORTED reports a selection outside this
- * build. STATE reports an operation on a cleared object or one in the wrong
- * phase. ENTROPY reports a failed entropy callback. */
+ * build. STATE reports an operation on a cleared or aborted object, or one in
+ * the wrong phase. ENTROPY reports a failed entropy callback. */
 enum {
   TC_FFI_OK = 0,
   TC_FFI_ARGUMENT = 1,
