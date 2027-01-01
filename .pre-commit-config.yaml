@@ -12,6 +12,8 @@ repos:
         stages: [pre-commit]
         types: [file]
         files: &source_files '^(src|ffi|tests|examples|benchmarks|ports)/.*\.(c|cc|cpp|cxx|h|hh|hpp|hxx|ino)$'
+        # ufbt lint checks the Flipper application template with the SDK style.
+        exclude: &ufbt_sources '^ports/flipper/template/'
       - id: clang-format
         alias: clang-format-check
         name: Check clang-format
@@ -20,6 +22,7 @@ repos:
         stages: [manual]
         types: [file]
         files: *source_files
+        exclude: *ufbt_sources
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
