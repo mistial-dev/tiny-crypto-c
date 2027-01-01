@@ -94,10 +94,11 @@ If your format requires CBC or CTR, see [AES block modes](/cpp/aes/).
 For formats with a separate [message authentication code](/cpp/mac/),
 verify the exact bytes the format specifies.
 
-GCM accepts 12- to 16-byte tags through the regular calls. The explicit
-`_short_tag` calls support four or eight bytes. Use those only when the
+GCM accepts 8-byte tags and 12- to 16-byte tags. Use 8 bytes only when the
 protocol also limits packet sizes and verification attempts per key.
-The application must count failed attempts too.
+The application must count failed attempts too. Shorter tags need the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-c/#short-tags), which is off by default
+because a short tag can be forged by guessing.
 
 ## Run the remaining examples
 
@@ -119,16 +120,15 @@ two bytes to encode that length, so the largest payload is 65,535 bytes.
 This example uses a 12-byte nonce, leaving three bytes for the length.
 The receiver needs the same nonce, header bytes and tag length.
 
-Choose a nonce of 7 to 13 bytes. The default tag lengths are 8, 10, 12,
-14 and 16 bytes. The explicit `_short_tag` calls support 4 or 6 bytes
-with the default settings. Use the length fixed by your protocol.
+Choose a nonce of 7 to 13 bytes. The tag lengths are 8, 10, 12, 14 and
+16 bytes. Use the length fixed by your protocol.
 
-The second packet uses a fresh nonce starting with `23` and a six-byte
+The second packet uses a fresh nonce starting with `23` and an eight-byte
 tag. CCM encodes the tag length in the first block of its authentication
-calculation. Request six bytes when sealing the packet. Cutting ten
+calculation. Request eight bytes when sealing the packet. Cutting eight
 bytes off a 16-byte CCM tag would give the wrong result.
 
-The receiver checks the six-byte tag, then changes its last bit and
+The receiver checks the eight-byte tag, then changes its last bit and
 checks that decryption rejects the packet and clears the output.
 These are independent test packets. Never retry a failed check with
 a shorter tag.
@@ -167,22 +167,22 @@ int main()
 
     const uint8_t next_iv[12] = {0x23};
     const tiny_crypto::bytes next_nonce = {next_iv, sizeof next_iv};
-    uint8_t short_tag[6];
-    const tiny_crypto::buffer write_short = {short_tag, sizeof short_tag};
-    const tiny_crypto::bytes read_short = {short_tag, sizeof short_tag};
+    uint8_t compact[8];
+    const tiny_crypto::buffer write_compact = {compact, sizeof compact};
+    const tiny_crypto::bytes read_compact = {compact, sizeof compact};
     if (!failed) {
-        failed = tiny_crypto::ccm_encrypt_short_tag(
-                     secret, next_nonce, aad, message, sealed, write_short) != TC_OK ||
-                 tiny_crypto::ccm_decrypt_short_tag(
-                     secret, next_nonce, aad, received, read_short, output) != TC_OK ||
+        failed = tiny_crypto::ccm_encrypt(
+                     secret, next_nonce, aad, message, sealed, write_compact) != TC_OK ||
+                 tiny_crypto::ccm_decrypt(
+                     secret, next_nonce, aad, received, read_compact, output) != TC_OK ||
                  std::memcmp(clear, input, sizeof input) != 0;
     }
     if (!failed) {
-        short_tag[sizeof short_tag - 1] ^= 1;
-        failed = tiny_crypto::ccm_decrypt_short_tag(
-                     secret, next_nonce, aad, received, read_short, output) != TC_MISMATCH ||
+        compact[sizeof compact - 1] ^= 1;
+        failed = tiny_crypto::ccm_decrypt(
+                     secret, next_nonce, aad, received, read_compact, output) != TC_MISMATCH ||
                  std::memcmp(clear, wiped, sizeof clear) != 0;
-        short_tag[sizeof short_tag - 1] ^= 1;
+        compact[sizeof compact - 1] ^= 1;
     }
     tiny_crypto::secure_zero({clear, sizeof clear});
     tiny_crypto::secure_zero({key, sizeof key});
@@ -192,7 +192,7 @@ int main()
     for (auto byte : ciphertext)
         std::printf("%02x", static_cast<unsigned>(byte));
     std::putchar(' ');
-    for (auto byte : short_tag)
+    for (auto byte : compact)
         std::printf("%02x", static_cast<unsigned>(byte));
     std::putchar('\n');
     std::puts("CCM passed");
@@ -206,9 +206,9 @@ The header `v1` can appear on many packets because EAX takes a separate
 nonce. Allocate a unique nonce under the key for every packet. The library
 accepts any nonce length. Both sides must agree on the exact encoding.
 The normal calls accept tags from `TC_MIN_TAG_LEN` through 16 bytes.
-The `_short_tag` calls cover tags from 4 bytes up to that minimum.
+The default `TC_MIN_TAG_LEN` is 8.
 
-The second packet uses a fresh nonce starting with `23` and a four-byte
+The second packet uses a fresh nonce starting with `23` and an eight-byte
 EAX tag. Use this length only for an existing protocol that requires
 it. A shorter tag is easier to guess. Limit verification attempts under
 each key, including failed checks. Reject an unexpected length before
@@ -248,22 +248,22 @@ int main()
 
     const uint8_t next_iv[12] = {0x23};
     const tiny_crypto::bytes next_nonce = {next_iv, sizeof next_iv};
-    uint8_t short_tag[4];
-    const tiny_crypto::buffer write_short = {short_tag, sizeof short_tag};
-    const tiny_crypto::bytes read_short = {short_tag, sizeof short_tag};
+    uint8_t compact[8];
+    const tiny_crypto::buffer write_compact = {compact, sizeof compact};
+    const tiny_crypto::bytes read_compact = {compact, sizeof compact};
     if (!failed) {
-        failed = tiny_crypto::eax_encrypt_short_tag(
-                     secret, next_nonce, aad, message, sealed, write_short) != TC_OK ||
-                 tiny_crypto::eax_decrypt_short_tag(
-                     secret, next_nonce, aad, received, read_short, output) != TC_OK ||
+        failed = tiny_crypto::eax_encrypt(
+                     secret, next_nonce, aad, message, sealed, write_compact) != TC_OK ||
+                 tiny_crypto::eax_decrypt(
+                     secret, next_nonce, aad, received, read_compact, output) != TC_OK ||
                  std::memcmp(clear, input, sizeof input) != 0;
     }
     if (!failed) {
-        short_tag[sizeof short_tag - 1] ^= 1;
-        failed = tiny_crypto::eax_decrypt_short_tag(
-                     secret, next_nonce, aad, received, read_short, output) != TC_MISMATCH ||
+        compact[sizeof compact - 1] ^= 1;
+        failed = tiny_crypto::eax_decrypt(
+                     secret, next_nonce, aad, received, read_compact, output) != TC_MISMATCH ||
                  std::memcmp(clear, wiped, sizeof clear) != 0;
-        short_tag[sizeof short_tag - 1] ^= 1;
+        compact[sizeof compact - 1] ^= 1;
     }
     tiny_crypto::secure_zero({clear, sizeof clear});
     tiny_crypto::secure_zero({key, sizeof key});
@@ -273,7 +273,7 @@ int main()
     for (auto byte : ciphertext)
         std::printf("%02x", static_cast<unsigned>(byte));
     std::putchar(' ');
-    for (auto byte : short_tag)
+    for (auto byte : compact)
         std::printf("%02x", static_cast<unsigned>(byte));
     std::putchar('\n');
     std::puts("EAX passed");
@@ -294,6 +294,11 @@ an ordinary EAX tag would produce the wrong record.
 Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
 rules, and records sealed by 4.0 fail to verify. Upgrade both ends
 together.
+
+EAX-prime needs the
+[`TC_FOOTGUN_EAX_PRIME` switch](/footguns-c/#eax), which is off by default
+because its four-byte tag can be forged by guessing. Leave it off unless an
+ANSI C12.22 peer requires it. Add `-DTINY_CRYPTO_FOOTGUN_EAX_PRIME=ON` to the CMake configure command and rebuild.
 
 ```cpp
 #include <tiny_crypto/aes.hpp>
@@ -455,10 +460,10 @@ static void print_hex(const char *label, const uint8_t *data, size_t length)
 }
 
 static bool replay(tc::bytes key, tc::bytes nonce, tc::bytes aad, tc::bytes plain,
-                   const uint8_t (&expected)[16], bool short_tag)
+                   const uint8_t (&expected)[16], bool truncated)
 {
     if (aad.length != 64 || plain.length != 64) return false;
-    const size_t n = short_tag ? 8 : 16;
+    const size_t n = truncated ? 8 : 16;
     uint8_t streamed[64], direct[64], tag[16], direct_tag[16], clear[64];
     const uint8_t wiped[64] = {0};
     const tc::bytes received = {streamed, sizeof streamed};
@@ -467,8 +472,7 @@ static bool replay(tc::bytes key, tc::bytes nonce, tc::bytes aad, tc::bytes plai
     tc::GCM stream;
     std::memcpy(streamed, plain.data, sizeof streamed);
 
-    TC_status status = short_tag ? stream.init_short_tag(key, nonce, n)
-                                 : stream.init(key, nonce);
+    TC_status status = stream.init(key, nonce, n);
     bool ok = status == TC_OK && stream.tag_length() == n &&
               stream.aad_update({aad.data, 7}) == TC_OK &&
               stream.aad_update({aad.data + 7, 57}) == TC_OK &&
@@ -479,23 +483,21 @@ static bool replay(tc::bytes key, tc::bytes nonce, tc::bytes aad, tc::bytes plai
 
     const tc::buffer ciphertext = {direct, sizeof direct};
     const tc::buffer reference_tag = {direct_tag, n};
-    auto seal = short_tag ? tc::gcm_encrypt_short_tag : tc::gcm_encrypt;
-    auto open_packet = short_tag ? tc::gcm_decrypt_short_tag : tc::gcm_decrypt;
-    ok = ok && seal(key, nonce, aad, plain, ciphertext, reference_tag) == TC_OK &&
+    ok = ok && tc::gcm_encrypt(key, nonce, aad, plain, ciphertext, reference_tag) == TC_OK &&
          std::memcmp(streamed, direct, sizeof streamed) == 0 &&
          std::memcmp(tag, direct_tag, n) == 0 && std::memcmp(tag, expected, n) == 0 &&
-         open_packet(key, nonce, aad, received, received_tag, output) == TC_OK &&
+         tc::gcm_decrypt(key, nonce, aad, received, received_tag, output) == TC_OK &&
          std::memcmp(clear, plain.data, sizeof clear) == 0;
 
     if (ok) {
         tag[0] ^= 1;
-        status = open_packet(key, nonce, aad, received, received_tag, output);
+        status = tc::gcm_decrypt(key, nonce, aad, received, received_tag, output);
         ok = status == TC_MISMATCH && std::memcmp(clear, wiped, sizeof clear) == 0;
         tag[0] ^= 1;
     }
     if (ok) {
-        if (!short_tag) print_hex("ciphertext", streamed, sizeof streamed);
-        print_hex(short_tag ? "short" : "tag", tag, n);
+        if (!truncated) print_hex("ciphertext", streamed, sizeof streamed);
+        print_hex(truncated ? "short" : "tag", tag, n);
     }
     tc::secure_zero({clear, sizeof clear});
     tc::secure_zero({streamed, sizeof streamed});

@@ -222,8 +222,9 @@ named `TC_DES_ISO9797_ALG3_3KEY_EXTENSION` selects a three-key retail
 variant outside ISO 9797-1. Check the protocol before choosing it.
 With `TC_DES_ISO9797_PAD_NONE`, pass one or more complete eight-byte
 blocks. Method 1 adds zero bytes to a partial block, so include an
-authenticated length if trailing zeros have meaning. The regular
-ISO calls use eight-byte tags. The `_short_tag` calls take four to seven.
+authenticated length if trailing zeros have meaning. The ISO calls use
+eight-byte tags. Shorter tags need the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-c/#short-tags).
 
 ## Give KMAC256 a purpose
 
@@ -284,15 +285,18 @@ call with the seven bytes of `payload`. This program uses the public test
 key `40 41 … 5f` in hex and the KMAC customization string `demo`.
 
 Each line shows the algorithm, the full tag used in this example and a
-four-byte tag for a legacy record. Only use the short calls for a format
-that requires them. Fix the expected tag size before reading the packet.
-A receiver that accepts any length lets a sender choose a shorter check.
+truncated tag for a record with a shorter field. HMAC uses
+`TC_HMAC_MIN_TAG_LEN_FOR`, the shortest length the regular calls accept:
+16 bytes, 24 for SHA-384 and 32 for SHA-512. KMAC256 uses 16 bytes. Fix
+the expected tag size before reading the packet. A receiver that accepts
+any length lets a sender choose a shorter check.
 
-- HMAC keeps the first four bytes of the full tag. Compare the start of
-  the HMAC-SHA-256 result with its last column, `3b3c7b98`. Use SHA-1
-  only when an existing protocol requires it.
+- HMAC keeps the leading bytes of the full tag. Compare the start of the
+  HMAC-SHA-256 result with its last column, which begins `3b3c7b98`.
+  SHA-1 is deprecated, so use it only when an existing protocol requires it.
 - KMAC256 includes the requested length in the calculation. The 32-byte
-  result starts with `d0c2ccac`. Requesting four bytes gives `a9135fa6`.
+  result starts with `d0c2ccac`. Requesting 16 bytes gives a tag that
+  starts with `bb2a342b`.
   Start the second pass with `init` and the same customization string.
 
 Choose the HMAC class for your protocol. The template uses its `tag_size`
@@ -328,8 +332,9 @@ template<class Hmac>
 bool check_hmac(const char *name, bytes key)
 {
     Hmac stream;
-    uint8_t full[Hmac::tag_size], streamed[Hmac::tag_size], compact[4];
-    const bytes tag{full, sizeof full}, received{compact, sizeof compact};
+    uint8_t full[Hmac::tag_size], streamed[Hmac::tag_size], compact[Hmac::tag_size];
+    const size_t n = TC_HMAC_MIN_TAG_LEN_FOR(Hmac::tag_size);
+    const bytes tag{full, sizeof full}, received{compact, n};
 
     if (stream.init(key) != TC_OK ||
         stream.update(first) != TC_OK ||
@@ -338,13 +343,13 @@ bool check_hmac(const char *name, bytes key)
         Hmac::mac(key, message, full) != TC_OK ||
         std::memcmp(full, streamed, sizeof full) != 0 ||
         Hmac::verify(key, message, tag) != TC_OK ||
-        Hmac::mac_short_tag(key, message, {compact, sizeof compact}) != TC_OK ||
-        std::memcmp(full, compact, sizeof compact) != 0 ||
-        Hmac::verify_short_tag(key, message, received) != TC_OK)
+        Hmac::mac(key, message, {compact, n}) != TC_OK ||
+        std::memcmp(full, compact, n) != 0 ||
+        Hmac::verify(key, message, received) != TC_OK)
         return false;
 
     compact[0] ^= 1;
-    if (Hmac::verify_short_tag(key, message, received) != TC_MISMATCH)
+    if (Hmac::verify(key, message, received) != TC_MISMATCH)
         return false;
     compact[0] ^= 1;
     print_tags(name, tag, received);
@@ -356,7 +361,7 @@ bool check_kmac(bytes key)
     const uint8_t label[] = {'d', 'e', 'm', 'o'};
     const bytes custom{label, sizeof label};
     KMAC256 stream;
-    uint8_t full[32], compact[4], streamed[32], streamed_short[4];
+    uint8_t full[32], compact[16], streamed[32], streamed_compact[16];
     const bytes tag{full, sizeof full}, received{compact, sizeof compact};
 
     if (stream.init(key, custom) != TC_OK ||
@@ -371,14 +376,14 @@ bool check_kmac(bytes key)
     if (stream.init(key, custom) != TC_OK ||
         stream.update(first) != TC_OK ||
         stream.update(rest) != TC_OK ||
-        stream.finish_short_tag({streamed_short, sizeof streamed_short}) != TC_OK ||
-        KMAC256::digest_short_tag(key, message, custom, {compact, sizeof compact}) != TC_OK ||
-        std::memcmp(compact, streamed_short, sizeof compact) != 0 ||
-        KMAC256::verify_short_tag(key, message, custom, received) != TC_OK)
+        stream.finish({streamed_compact, sizeof streamed_compact}) != TC_OK ||
+        KMAC256::digest(key, message, custom, {compact, sizeof compact}) != TC_OK ||
+        std::memcmp(compact, streamed_compact, sizeof compact) != 0 ||
+        KMAC256::verify(key, message, custom, received) != TC_OK)
         return false;
 
     compact[0] ^= 1;
-    if (KMAC256::verify_short_tag(key, message, custom, received) != TC_MISMATCH)
+    if (KMAC256::verify(key, message, custom, received) != TC_MISMATCH)
         return false;
     compact[0] ^= 1;
     print_tags("kmac256", tag, received);
@@ -491,8 +496,8 @@ static bool fixed_aes(tc::bytes key, tc::bytes message)
     if (message.length != 16) return false;
     tc::AESCMAC stream;
     const uint8_t iv[16] = {0};
-    uint8_t tag[16], brief[4];
-    const tc::bytes full = {tag, sizeof tag}, short_tag = {brief, sizeof brief};
+    uint8_t tag[16], brief[8];
+    const tc::bytes full = {tag, sizeof tag}, truncated = {brief, sizeof brief};
     bool ok = stream.init(key) == TC_OK &&
               stream.set_iv({iv, sizeof iv}) == TC_OK &&
               stream.update({message.data, 7}) == TC_OK &&
@@ -500,14 +505,14 @@ static bool fixed_aes(tc::bytes key, tc::bytes message)
               stream.finish(tag) == TC_OK;
     stream.clear();
     if (!ok || tc::aes_cmac_verify(key, message, full) != TC_OK ||
-        tc::aes_cmac_short_tag(key, message, {brief, 4}) != TC_OK ||
-        tc::ct_equal(short_tag, {tag, 4}) != TC_OK ||
-        tc::aes_cmac_verify_short_tag(key, message, short_tag) != TC_OK)
+        tc::aes_cmac(key, message, {brief, sizeof brief}) != TC_OK ||
+        tc::ct_equal(truncated, {tag, sizeof brief}) != TC_OK ||
+        tc::aes_cmac_verify(key, message, truncated) != TC_OK)
         return false;
     tag[0] ^= 1;
     brief[0] ^= 1;
     return tc::aes_cmac_verify(key, message, full) == TC_MISMATCH &&
-           tc::aes_cmac_verify_short_tag(key, message, short_tag) == TC_MISMATCH;
+           tc::aes_cmac_verify(key, message, truncated) == TC_MISMATCH;
 }
 
 static bool dynamic_aes(const char *name, tc::bytes key, tc::bytes message)
@@ -540,23 +545,18 @@ static bool tdea_cmac(tc::bytes key, tc::bytes message)
 {
     if (message.length != 7) return false;
     tc::DESCMAC stream;
-    uint8_t tag[8], brief[4];
-    const tc::bytes full = {tag, sizeof tag}, short_tag = {brief, sizeof brief};
+    uint8_t tag[8];
+    const tc::bytes full = {tag, sizeof tag};
     bool ok = stream.init(key) == TC_OK &&
               stream.update({message.data, 3}) == TC_OK &&
               stream.update({message.data + 3, 4}) == TC_OK &&
               stream.finish(tag) == TC_OK;
     stream.clear();
-    if (!ok || tc::des_cmac_verify(key, message, full) != TC_OK ||
-        tc::des_cmac_short_tag(key, message, {brief, 4}) != TC_OK ||
-        tc::ct_equal(short_tag, {tag, 4}) != TC_OK ||
-        tc::des_cmac_verify_short_tag(key, message, short_tag) != TC_OK)
+    if (!ok || tc::des_cmac_verify(key, message, full) != TC_OK)
         return false;
     show("tdea", full);
     tag[0] ^= 1;
-    brief[0] ^= 1;
-    return tc::des_cmac_verify(key, message, full) == TC_MISMATCH &&
-           tc::des_cmac_verify_short_tag(key, message, short_tag) == TC_MISMATCH;
+    return tc::des_cmac_verify(key, message, full) == TC_MISMATCH;
 }
 
 static bool retail_mac(tc::bytes key, tc::bytes message)
@@ -565,23 +565,18 @@ static bool retail_mac(tc::bytes key, tc::bytes message)
     tc::DESISO9797 stream;
     const TC_DES_ISO9797_algorithm mode = TC_DES_ISO9797_ALG3;
     const TC_DES_ISO9797_padding pad = TC_DES_ISO9797_PAD2;
-    uint8_t tag[8], brief[4];
-    const tc::bytes full = {tag, sizeof tag}, short_tag = {brief, sizeof brief};
+    uint8_t tag[8];
+    const tc::bytes full = {tag, sizeof tag};
     bool ok = stream.init(mode, pad, key) == TC_OK &&
               stream.update({message.data, 3}) == TC_OK &&
               stream.update({message.data + 3, 4}) == TC_OK &&
               stream.finish(tag) == TC_OK;
     stream.clear();
-    if (!ok || tc::des_iso9797_verify(mode, pad, key, message, full) != TC_OK ||
-        tc::des_iso9797_mac_short_tag(mode, pad, key, message, {brief, 4}) != TC_OK ||
-        tc::ct_equal(short_tag, {tag, 4}) != TC_OK ||
-        tc::des_iso9797_verify_short_tag(mode, pad, key, message, short_tag) != TC_OK)
+    if (!ok || tc::des_iso9797_verify(mode, pad, key, message, full) != TC_OK)
         return false;
     show("retail", full);
     tag[0] ^= 1;
-    brief[0] ^= 1;
-    return tc::des_iso9797_verify(mode, pad, key, message, full) == TC_MISMATCH &&
-           tc::des_iso9797_verify_short_tag(mode, pad, key, message, short_tag) == TC_MISMATCH;
+    return tc::des_iso9797_verify(mode, pad, key, message, full) == TC_MISMATCH;
 }
 
 int main()
@@ -634,21 +629,23 @@ int main()
 
 The five lines show full tags. The `aes128` line starts with
 `070a16b4`, the `tdea` line with `b15e40d9` and the `retail` line with
-`0cb43f9e`. The program checks that each four-byte tag matches those
-leading bytes, then changes one bit in each full and short tag. Every
-changed tag must produce `TC_MISMATCH`.
+`0cb43f9e`. The AES-128 case also checks an eight-byte truncated tag
+against the leading bytes of the full tag. The program changes one bit in
+each checked tag. Every changed tag must produce `TC_MISMATCH`.
 
 ### Enforce the tag length before verification
 
-Use a four-byte tag only for an existing format that requires one.
+Use a truncated tag only for an existing format that requires one.
 Select the length from the trusted protocol configuration. Reject a
 packet that supplies a different length, and never retry a failed
 verification with fewer bytes. Limit verification attempts under a
-key because short tags are easier to guess.
+key because shorter tags are easier to guess.
 
-The explicit short-tag CMAC calls accept lengths below the configured
-minimum, from one through seven bytes with the default settings.
-The retail MAC short-tag calls accept four through seven bytes.
+The regular CMAC calls accept `TC_MIN_TAG_LEN`, eight bytes by default,
+up to the block size. The DES CMAC and retail MAC tags are eight bytes.
+Tags below eight bytes need the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-c/#short-tags). Leave it off unless a
+protocol requires such a field.
 Dynamic AES-CMAC verification requires all 16 bytes.
 
 Use the message only after `TC_OK`. Treat `TC_ERROR` as a failed

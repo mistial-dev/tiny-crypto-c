@@ -11,8 +11,9 @@ protect that header and encrypt the payload in a single operation.
 
 A `seal` call returns a separate authentication tag. An `open` call takes
 the tag length your protocol requires, checks the tag and recovers the
-plaintext. Tags shorter than the mode's usual minimum go through the
-`open_short_tag` methods. Use the plaintext only after `Ok(())`.
+plaintext. Use the plaintext only after `Ok(())`. Tags below 8 bytes need
+the [`footgun-short-tags` feature](/footguns-rust/#short-tags), which is off by default because
+a short tag can be forged by guessing.
 The examples below change a tag or an authenticated field and check that
 the receiver rejects the packet.
 
@@ -24,7 +25,7 @@ application. Enable both directions of the five modes for this lesson.
 ```sh
 cargo new aead-check
 cd aead-check
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features aes128-gcm-seal,aes128-gcm-open,aes128-ccm-seal,aes128-ccm-open,aes128-eax-seal,aes128-eax-open,aes128-eax-prime-seal,aes128-eax-prime-open,aes128-siv-seal,aes128-siv-open
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features aes128-gcm-seal,aes128-gcm-open,aes128-ccm-seal,aes128-ccm-open,aes128-eax-seal,aes128-eax-open,aes128-eax-prime-seal,aes128-eax-prime-open,aes128-siv-seal,aes128-siv-open,footgun-eax-prime
 ```
 
 Each Rust block is a complete program. Save one at a time in `src/main.rs`
@@ -82,7 +83,7 @@ The second shows that `Tag::from_bytes` checks the tag's size. Only the
 open operation can decide whether that tag belongs to this packet.
 
 Use 16-byte tags when the protocol permits. GCM supports 12 through 16
-bytes and two short sizes, 4 and 8 bytes. For short tags, enforce the
+bytes and 8 bytes. For an 8-byte tag, enforce the
 packet and per-key limits in [NIST SP 800-38D, Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).
 
 To encrypt a message in chunks, start `key.sealer(nonce, TagLength::FULL)?`.
@@ -130,17 +131,17 @@ fn main() -> Result<(), Error> {
 
     number[0] = 0x23;
     let second = Nonce::new(&number)?;
-    let length = TagLength::try_from(6)?;
+    let length = TagLength::try_from(8)?;
     let short = key.seal_into(second, b"v1", b"payload", &mut ciphertext, length)?;
-    key.open_short_tag_into(second, b"v1", &ciphertext, &mut output, &short, length)?;
+    key.open_into(second, b"v1", &ciphertext, &mut output, &short, length)?;
     assert_eq!(&output, b"payload");
 
-    let mut altered = [0; 6];
+    let mut altered = [0; 8];
     altered.copy_from_slice(short.as_bytes());
     altered[0] ^= 1;
     let damaged = Tag::from_bytes(&altered)?;
     assert_eq!(
-        key.open_short_tag_into(second, b"v1", &ciphertext, &mut output, &damaged, length),
+        key.open_into(second, b"v1", &ciphertext, &mut output, &damaged, length),
         Err(Error::Invalid)
     );
     assert_eq!(output, [0; 7]);
@@ -156,13 +157,13 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-CCM permits even tag lengths from 4 through 16 bytes. The second packet
-uses a fresh nonce and selects six bytes before sealing. CCM encodes
+CCM permits even tag lengths from 8 through 16 bytes. The second packet
+uses a fresh nonce and selects eight bytes before sealing. CCM encodes
 the tag length in the first block it authenticates, as shown in
 [RFC 3610, section 2.2](https://www.rfc-editor.org/rfc/rfc3610.html#section-2.2).
-Taking the first six bytes of a 16-byte tag gives the wrong result.
+Taking the first eight bytes of a 16-byte tag gives the wrong result.
 
-Use short tags only for an existing protocol that specifies them.
+Use truncated tags only for an existing protocol that specifies them.
 Enforce its limit on data and verification attempts per key. Check the
 received length against the agreed length before constructing a `Tag`.
 Reject any mismatch without retrying with a different length.
@@ -199,20 +200,20 @@ fn main() -> Result<(), Error> {
     println!("EAX rejected the altered tag");
 
     nonce[0] = 0x23;
-    let length = TagLength::try_from(4)?;
+    let length = TagLength::try_from(8)?;
     let mut second = *b"payload";
     let short = key.seal_in_place(&nonce, b"v1", &mut second, length)?;
     let ciphertext = second;
-    key.open_short_tag_in_place(&nonce, b"v1", &mut second, &short, length)?;
+    key.open_in_place(&nonce, b"v1", &mut second, &short, length)?;
     assert_eq!(&second, b"payload");
 
-    let mut altered = [0; 4];
+    let mut altered = [0; 8];
     altered.copy_from_slice(short.as_bytes());
     altered[0] ^= 1;
     let damaged = Tag::from_bytes(&altered)?;
     second = ciphertext;
     assert_eq!(
-        key.open_short_tag_in_place(&nonce, b"v1", &mut second, &damaged, length),
+        key.open_in_place(&nonce, b"v1", &mut second, &damaged, length),
         Err(Error::Invalid)
     );
     assert_eq!(second, [0; 7]);
@@ -228,11 +229,10 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-EAX accepts a nonce slice and a tag length of 4 to 16 bytes. Open a tag
-shorter than 8 bytes with `open_short_tag_in_place` or `open_short_tag_into`. Use the full
+EAX accepts a nonce slice and a tag length of 8 to 16 bytes. Use the full
 16 bytes when the protocol permits it. The size of the nonce and the
 length of the tag are independent. The second packet keeps the 12-byte
-nonce size, changes its value and selects a four-byte tag for a legacy
+nonce size, changes its value and selects an eight-byte tag for a legacy
 format. A shorter tag makes a successful guess more likely. Enforce the
 format's exact tag length and failure limits. A failed full-tag check
 must end processing for that packet.
@@ -250,6 +250,11 @@ usage limits.
 Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
 rules, and records sealed by 4.0 fail to verify. Upgrade both ends
 together.
+
+EAX-prime needs the [`footgun-eax-prime` feature](/footguns-rust/#eax), which
+is off by default because its four-byte tag can be forged by guessing. Leave
+it off unless an ANSI C12.22 peer requires it. The setup command above enables
+it for this program.
 
 ```rust
 use tiny_crypto_rust::{aead::eax_prime::Aes128, Error};
@@ -328,8 +333,9 @@ bytes and plaintext your application retains. If a legacy format specifies
 In the [standalone Rust client](/rust/operations/), construct
 `aead::Aead::new(mode, &key_bytes)` for GCM, CCM, EAX or EAX-prime.
 Call `seal_in_place` with the nonce, associated data, mutable payload
-and a mutable tag buffer. For EAX-prime, select `Mode::EaxPrime`,
-call `with_short_tag()`, put the header in the nonce argument and pass
+and a mutable tag buffer. For EAX-prime, enable the host crate's
+[`footgun-eax-prime` feature](/footguns-rust-host/#eax), select `Mode::EaxPrime`,
+put the header in the nonce argument and pass
 `&[]` as associated data. Use the same settings for `open_in_place`.
 For SIV, `siv::seal_in_place` and `siv::open_in_place` take the combined
 key and the ordered components as `&[&[u8]]`.
@@ -415,21 +421,13 @@ fn main() -> Result<(), Error> {
         assert_eq!(tag.as_bytes(), &expected_tag[..length.bytes()]);
 
         let mut recovered = [0; 64];
-        if length.is_short() {
-            key.open_short_tag_into(nonce, &header, &ciphertext, &mut recovered, &tag, length)?;
-        } else {
-            key.open_into(nonce, &header, &ciphertext, &mut recovered, &tag, length)?;
-        }
+        key.open_into(nonce, &header, &ciphertext, &mut recovered, &tag, length)?;
         assert_eq!(recovered, plaintext);
 
         let mut damaged = expected_tag;
         damaged[0] ^= 1;
         let altered = Tag::from_bytes(&damaged[..length.bytes()])?;
-        let result = if length.is_short() {
-            key.open_short_tag_into(nonce, &header, &ciphertext, &mut recovered, &altered, length)
-        } else {
-            key.open_into(nonce, &header, &ciphertext, &mut recovered, &altered, length)
-        };
+        let result = key.open_into(nonce, &header, &ciphertext, &mut recovered, &altered, length);
         assert_eq!(result, Err(Error::Invalid));
         assert_eq!(recovered, [0; 64]);
 
@@ -457,6 +455,6 @@ it early. The receiver waits for the complete ciphertext and tag before
 opening. A tag mismatch clears the plaintext output. Use the output only
 after success and clear any plaintext and key copies you keep.
 
-For the installed host library, use `gcm::GcmSealer::new` with a 16-byte
-tag or `gcm::GcmSealer::with_short_tag` for the eight-byte case. The host
+For the installed host library, use `gcm::GcmSealer::new` with the 16- or
+eight-byte tag length. The host
 methods are `update_aad`, `update` and `finish`.

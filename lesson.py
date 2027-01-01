@@ -99,11 +99,14 @@ def check_hash_macs(page, output):
     key = bytes(range(0x40, 0x60))
     expected = []
     for digest in ("sha1", "sha224", "sha256", "sha384", "sha512"):
-        tag = hmac.digest(key, b"payload", digest).hex()
-        expected.append(f"hmac-{digest} {tag} {tag[:8]}")
-    # OpenSSL KMAC256, custom=demo, size=32 and size=4. The output
+        tag = hmac.digest(key, b"payload", digest)
+        # The shortest regular HMAC tag is half the digest and at least 16 bytes.
+        shortest = max(16, len(tag) // 2)
+        expected.append(f"hmac-{digest} {tag.hex()} {tag[:shortest].hex()}")
+    # OpenSSL KMAC256, custom=demo, size=32 and size=16. The output
     # length enters the calculation, so compute each tag separately.
-    expected.append("kmac256 d0c2ccac5a4ce6467ceafb45b320ecd08a7d93e0b8c573402054cf0138a4c9b1 a9135fa6")
+    expected.append("kmac256 d0c2ccac5a4ce6467ceafb45b320ecd08a7d93e0b8c573402054cf0138a4c9b1 "
+                    "bb2a342ba0472c41f68503480c7f4c03")
     if output.lower().splitlines() != expected:
         raise ValueError(f"{page}: unexpected HMAC or KMAC256 results {output!r}")
 
@@ -206,8 +209,8 @@ CHECKS = {
 # Independent PyCryptodome 3.23.0 results for the second packet in each
 # guide. CCM authenticates the selected tag length as part of the input.
 SHORT_PACKETS = {
-    "ccm-short": "ccm-short 3022f709626f3b 066f83ce8e95",
-    "eax-short": "eax-short 8222b646f21af9 203c30ef",
+    "ccm-short": "ccm-short 3022f709626f3b a0903908116c2263",
+    "eax-short": "eax-short 8222b646f21af9 203c30ef647e4694",
 }
 
 

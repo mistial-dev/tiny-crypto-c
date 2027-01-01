@@ -70,6 +70,8 @@ using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
+#pragma warning disable TCDEP003 // TDEA is deprecated.
+
 static void Check(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
     string expected)
 {
@@ -95,7 +97,9 @@ Check(MacAlgorithm.DesCmac,
 ```
 
 `DesCmac` selects DES with an 8-byte key, two-key TDEA with 16 bytes
-and three-key TDEA with 24 bytes. Reserve these for existing protocols.
+and three-key TDEA with 24 bytes. Reserve these for existing protocols. An
+8-byte key needs the [`TC_FOOTGUN_SINGLE_DES` switch](/footguns-dotnet/#one-key-des),
+which is off by default. TDEA is deprecated.
 `AesCmac` uses the build's fixed AES key width. For runtime selection,
 pass `MacAlgorithm.AesDynamicCmac` and the key to `IncrementalMac`.
 Use the full 16-byte tag. Check `IncrementalMac.GetSize` and
@@ -170,9 +174,9 @@ block disposes of the native state if you leave early.
 
 A verification mismatch returns `false`. An unavailable operation throws
 `NotSupportedException`. Check the protocol tag length before verifying.
-Invalid lengths can raise `ArgumentException`. Use `shortTag: true` only
-for a permitted short length required by the protocol, with limits on
-failed attempts.
+Invalid lengths can raise `ArgumentException`. Tags below the ordinary
+minimum need the `Footguns` methods and a library built with the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-dotnet/#short-tags).
 
 ## Authenticate a message in two reads
 
@@ -183,11 +187,13 @@ separate tag for each read would make the result depend on the network.
 
 This program uses a public test key and prints one line per algorithm.
 The middle column holds the full HMAC or a 32-byte KMAC256. The last
-column reproduces an existing four-byte field. Only use short tags when
-a protocol requires them and limits failed attempts. Select the algorithm
-and length from the protocol before accepting a message. The loop below
-compares formats on test data. A receiver should check just the agreed
-format. Reserve SHA-1 for legacy traffic.
+column holds a truncated tag for a record with a shorter field: the HMAC
+minimum from `Mac.GetMinimumSize`, which is 16 bytes, 24 for SHA-384 and
+32 for SHA-512, and 16 bytes for KMAC256. Select the algorithm and length
+from the protocol before accepting a message. The loop below compares
+formats on test data. A receiver should check just the agreed format.
+SHA-1 is deprecated, so reserve it for legacy traffic. The `TCDEP001`
+suppression acknowledges that.
 
 Use the full native build and run this as a separate
 [console program](/dotnet/examples/).
@@ -196,6 +202,8 @@ Use the full native build and run this as a separate
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP001 // HMAC-SHA-1 is deprecated.
 
 byte[] key = new byte[32];
 for (int i = 0; i < key.Length; ++i)
@@ -226,15 +234,12 @@ foreach (var (label, algorithm) in algorithms)
         throw new CryptographicException("HMAC streams disagree.");
     CheckHmac(algorithm, key, message, full);
 
-    if (Mac.GetMinimumSize(algorithm, shortTag: true) is 0 or > 4 ||
-        Mac.GetMinimumSize(algorithm) <= 4)
-        throw new NotSupportedException("Build cannot check four-byte HMACs.");
-    byte[] shortTag = new byte[4];
-    Mac.Compute(algorithm, key, message, shortTag, shortTag: true);
-    if (!shortTag.AsSpan().SequenceEqual(full.AsSpan(0, 4)))
-        throw new CryptographicException("Unexpected short HMAC.");
-    CheckHmac(algorithm, key, message, shortTag, shortTag: true);
-    Console.WriteLine($"{label} {Convert.ToHexString(full)} {Convert.ToHexString(shortTag)}");
+    byte[] compact = new byte[Mac.GetMinimumSize(algorithm)];
+    Mac.Compute(algorithm, key, message, compact);
+    if (!compact.AsSpan().SequenceEqual(full.AsSpan(0, compact.Length)))
+        throw new CryptographicException("Unexpected truncated HMAC.");
+    CheckHmac(algorithm, key, message, compact);
+    Console.WriteLine($"{label} {Convert.ToHexString(full)} {Convert.ToHexString(compact)}");
 }
 
 MacOperation[] operations = [MacOperation.Generate, MacOperation.Stream, MacOperation.Verify];
@@ -242,49 +247,48 @@ foreach (MacOperation operation in operations)
     if (!Kmac256.IsAvailable(operation))
         throw new NotSupportedException($"Build lacks KMAC256 {operation}.");
 
-if (Kmac256.GetMinimumSize(shortTag: true) is 0 or > 4 || Kmac256.GetMinimumSize() <= 4)
-    throw new NotSupportedException("Build cannot check four-byte KMACs.");
+if (Kmac256.GetMinimumSize() is 0 or > 16)
+    throw new NotSupportedException("Build cannot check 16-byte KMACs.");
 byte[] regular = ComputeKmac(key, message, 32);
-byte[] compact = ComputeKmac(key, message, 4, shortTag: true);
-Console.WriteLine($"kmac256 {Convert.ToHexString(regular)} {Convert.ToHexString(compact)}");
+byte[] truncated = ComputeKmac(key, message, 16);
+Console.WriteLine($"kmac256 {Convert.ToHexString(regular)} {Convert.ToHexString(truncated)}");
 
 static void CheckHmac(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
-    byte[] tag, bool shortTag = false)
+    byte[] tag)
 {
-    if (!Mac.Verify(algorithm, key, message, tag, shortTag))
+    if (!Mac.Verify(algorithm, key, message, tag))
         throw new CryptographicException("HMAC rejected.");
     byte[] changed = tag[..];
     changed[0] ^= 1;
-    if (Mac.Verify(algorithm, key, message, changed, shortTag))
+    if (Mac.Verify(algorithm, key, message, changed))
         throw new CryptographicException("Changed HMAC accepted.");
 }
 
-static byte[] ComputeKmac(byte[] key, ReadOnlySpan<byte> message, int size, bool shortTag = false)
+static byte[] ComputeKmac(byte[] key, ReadOnlySpan<byte> message, int size)
 {
     ReadOnlySpan<byte> custom = "demo"u8;
     byte[] tag = new byte[size];
-    Kmac256.Compute(key, message, tag, custom, shortTag);
+    Kmac256.Compute(key, message, tag, custom);
     using var stream = new IncrementalKmac256(key, custom);
     stream.AppendData(message[..3]);
     stream.AppendData(message[3..]);
     byte[] streamed = new byte[size];
-    if (stream.Finish(streamed, shortTag) != size || !streamed.AsSpan().SequenceEqual(tag) ||
-        !Kmac256.Verify(key, message, tag, custom, shortTag))
+    if (stream.Finish(streamed) != size || !streamed.AsSpan().SequenceEqual(tag) ||
+        !Kmac256.Verify(key, message, tag, custom))
         throw new CryptographicException("KMAC256 failed.");
     streamed[0] ^= 1;
-    if (Kmac256.Verify(key, message, streamed, custom, shortTag))
+    if (Kmac256.Verify(key, message, streamed, custom))
         throw new CryptographicException("Changed KMAC256 accepted.");
     return tag;
 }
 ```
 
-The four-byte HMAC-SHA-256 is `3b3c7b98`, the first four bytes of the
-full result. KMAC256 gives `a9135fa6` for four bytes, while its 32-byte
-result starts with `d0c2ccac`. The requested length changes the input.
+The truncated HMAC-SHA-256 is the first 16 bytes of the full result and
+begins `3B3C7B98`. The 16-byte KMAC256 tag begins `BB2A342B`, while the
+32-byte result begins `D0C2CCAC`. The requested length changes the input.
 Open a fresh KMAC256 stream for each length.
-The `shortTag: true` option selects the short-tag API for this field.
 
-## Stream a CMAC and check an existing four-byte format
+## Stream a CMAC and check a truncated tag
 
 Use [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
 for each AES key width. To verify all three dynamic tags, configure
@@ -297,13 +301,16 @@ the tag but keeps its length at 16 bytes.
 
 Run this separate [console program](/dotnet/examples/) with the full
 native build. The public test keys come from the [AES guide](/dotnet/aes/)
-and the legacy examples above. The four-byte checks apply only to
-existing formats that require short tags.
+and the legacy examples above. The eight-byte AES-CMAC check applies to
+existing formats that reserve a shorter field. The `TCDEP003` suppression
+acknowledges that TDEA is deprecated.
 
 ```csharp
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP003 // TDEA is deprecated.
 
 static byte[] Cmac(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message, int split)
 {
@@ -322,17 +329,16 @@ static byte[] Cmac(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> messag
     return tag;
 }
 
-static void CheckShort(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
-                       ReadOnlySpan<byte> full)
+static void CheckTruncated(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
+                           ReadOnlySpan<byte> full)
 {
-    byte[] tag = new byte[4];
-    Mac.Compute(algorithm, key, message, tag, shortTag: true);
-    if (!tag.AsSpan().SequenceEqual(full[..4]) ||
-        !Mac.Verify(algorithm, key, message, tag, shortTag: true))
-        throw new CryptographicException("Four-byte CMAC failed.");
+    byte[] tag = new byte[8];
+    Mac.Compute(algorithm, key, message, tag);
+    if (!tag.AsSpan().SequenceEqual(full[..8]) || !Mac.Verify(algorithm, key, message, tag))
+        throw new CryptographicException("Eight-byte CMAC failed.");
     tag[0] ^= 1;
-    if (Mac.Verify(algorithm, key, message, tag, shortTag: true))
-        throw new CryptographicException("Changed four-byte CMAC accepted.");
+    if (Mac.Verify(algorithm, key, message, tag))
+        throw new CryptographicException("Changed eight-byte CMAC accepted.");
 }
 
 byte[] block = Convert.FromHexString("6BC1BEE22E409F96E93D7E117393172A");
@@ -344,7 +350,7 @@ byte[][] keys = [
 byte[] fixedTag = Cmac(MacAlgorithm.AesCmac, keys[0], block, 7);
 if (Convert.ToHexString(fixedTag) != "070A16B46B4D4144F79BDD9DD04A287C")
     throw new CryptographicException("RFC 4493 mismatch.");
-CheckShort(MacAlgorithm.AesCmac, keys[0], block, fixedTag);
+CheckTruncated(MacAlgorithm.AesCmac, keys[0], block, fixedTag);
 foreach (byte[] key in keys)
 {
     byte[] tag = Cmac(MacAlgorithm.AesDynamicCmac, key, block, 7);
@@ -356,7 +362,6 @@ foreach (byte[] key in keys)
 ReadOnlySpan<byte> message = "payload"u8;
 byte[] tdeaKey = Convert.FromHexString("0123456789ABCDEF23456789ABCDEF01456789ABCDEF0123");
 byte[] tdea = Cmac(MacAlgorithm.DesCmac, tdeaKey, message, 3);
-CheckShort(MacAlgorithm.DesCmac, tdeaKey, message, tdea);
 Console.WriteLine($"tdea {Convert.ToHexString(tdea)}");
 
 const Iso9797Algorithm algorithm = Iso9797Algorithm.Algorithm3;
@@ -372,14 +377,6 @@ full[0] ^= 1;
 if (Iso9797.Verify(algorithm, padding, retailKey, message, full))
     throw new CryptographicException("Changed retail MAC accepted.");
 full[0] ^= 1;
-byte[] shortTag = new byte[4];
-Iso9797.Compute(algorithm, padding, retailKey, message, shortTag, shortTag: true);
-if (!shortTag.AsSpan().SequenceEqual(full.AsSpan(0, 4)) ||
-    !Iso9797.Verify(algorithm, padding, retailKey, message, shortTag, shortTag: true))
-    throw new CryptographicException("Four-byte retail MAC failed.");
-shortTag[0] ^= 1;
-if (Iso9797.Verify(algorithm, padding, retailKey, message, shortTag, shortTag: true))
-    throw new CryptographicException("Changed four-byte retail MAC accepted.");
 Console.WriteLine($"retail {Convert.ToHexString(full)}");
 ```
 
@@ -391,6 +388,8 @@ for each key width in the native build.
 
 The legacy streams process `pay` followed by `load`. Retail MAC padding
 applies once to the complete message. `Finish` writes the full tag and
-consumes the stream. The one-shot calls use a four-byte destination and
-explicitly select the short-tag policy. Enforce the agreed length before
-verification and limit failed attempts. Use full tags for new formats.
+consumes the stream. The TDEA-CMAC and retail MAC tags are eight bytes.
+Tags below eight bytes need the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-dotnet/#short-tags). Enforce the
+agreed length before verification and limit failed attempts.
+Use full tags for new formats.

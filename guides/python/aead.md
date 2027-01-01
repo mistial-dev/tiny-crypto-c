@@ -59,9 +59,14 @@ Those modes need a separate authentication step specified by the protocol.
 An existing packet format determines which mode to use. CCM and EAX
 take the header as associated data and the nonce separately. ANSI C12.22
 EAX-prime takes the entire cleartext header in the nonce argument. Pass
-empty associated data and explicitly select its four-byte tag on both
-calls. The header must be longer than 16 bytes, and a shorter one raises
-`ValueError`. The 23-byte header in this test is made-up data.
+empty associated data. The tag is four bytes. The header must be longer than
+16 bytes, and a shorter one raises `ValueError`. The 23-byte header in this
+test is made-up data.
+
+EAX-prime needs a native library built with the
+[`TC_FOOTGUN_EAX_PRIME` switch](/footguns-python/#eax), and its calls live in
+`tiny_crypto.footguns`. Leave the switch off unless an ANSI C12.22 peer
+requires it, because a four-byte tag can be forged by guessing.
 
 Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
 rules, and records sealed by 4.0 fail to verify. Upgrade both ends
@@ -72,46 +77,53 @@ and nonce patterns are public test values. Each mode uses a different key.
 
 ```python
 import sys
-from tiny_crypto import Aead, Crypto
+from tiny_crypto import Aead, Crypto, footguns
 
 crypto = Crypto(sys.argv[1])
 
 
-def check_packet(mode, key, nonce, header, size, *, short_tag):
-    packet, tag = crypto.seal(mode, key, nonce, header, b"payload",
-                              tag_length=size, short_tag=short_tag)
+def rejects(open_packet):
+    try:
+        open_packet()
+    except ValueError:
+        return True
+    return False
+
+
+def check_packet(mode, key, nonce, header, size):
+    packet, tag = crypto.seal(mode, key, nonce, header, b"payload", tag_length=size)
     if len(tag) != size:
         raise ValueError("Unexpected tag length")
-    if crypto.open(mode, key, nonce, header, packet, tag, short_tag=short_tag) != b"payload":
+    if crypto.open(mode, key, nonce, header, packet, tag) != b"payload":
         raise ValueError("Packet did not round-trip")
 
     changed = bytes([tag[0] ^ 1]) + tag[1:]
-    try:
-        crypto.open(mode, key, nonce, header, packet, changed, short_tag=short_tag)
-    except ValueError:
-        return packet, tag
-    raise AssertionError("Changed tag accepted")
+    if not rejects(lambda: crypto.open(mode, key, nonce, header, packet, changed)):
+        raise AssertionError("Changed tag accepted")
+    return packet, tag
 
 
-for mode, first_byte in [(Aead.CCM, 0x42), (Aead.EAX, 0x43), (Aead.EAX_PRIME, 0x44)]:
+for mode, first_byte in [(Aead.CCM, 0x42), (Aead.EAX, 0x43)]:
     key = bytes([first_byte]) + bytes(15)
     if not crypto.can_seal(mode, len(key)) or not crypto.can_open(mode, len(key)):
         raise NotImplementedError(f"Build lacks {mode.name} with a 16-byte key")
-    if mode == Aead.EAX_PRIME:
-        header = b"meter=0001 message=0042"
-        check_packet(mode, key, header, b"", 4, short_tag=True)
-        try:
-            crypto.seal(mode, key, header[:16], b"", b"payload", tag_length=4, short_tag=True)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("16-byte header accepted")
-    else:
-        check_packet(mode, key, b"\x22" + bytes(11), b"v1", 16, short_tag=False)
-        size = 6 if mode == Aead.CCM else 4
-        packet, tag = check_packet(mode, key, b"\x23" + bytes(11), b"v1", size, short_tag=True)
-        print(mode.name.lower() + "-short", packet.hex(), tag.hex())
+    check_packet(mode, key, b"\x22" + bytes(11), b"v1", 16)
+    packet, tag = check_packet(mode, key, b"\x23" + bytes(11), b"v1", 8)
+    print(mode.name.lower() + "-short", packet.hex(), tag.hex())
     print(mode.name, "rejected the changed tag")
+
+# EAX-prime: the cleartext header is the nonce and the tag is four bytes.
+key = b"\x44" + bytes(15)
+header = b"meter=0001 message=0042"
+packet, tag = footguns.eax_prime_seal(crypto, key, header, b"payload")
+if footguns.eax_prime_open(crypto, key, header, packet, tag) != b"payload":
+    raise ValueError("Packet did not round-trip")
+changed = bytes([tag[0] ^ 1]) + tag[1:]
+if not rejects(lambda: footguns.eax_prime_open(crypto, key, header, packet, changed)):
+    raise AssertionError("Changed tag accepted")
+if not rejects(lambda: footguns.eax_prime_seal(crypto, key, header[:16], b"payload")):
+    raise AssertionError("16-byte header accepted")
+print(Aead.EAX_PRIME.name, "rejected the changed tag")
 ```
 
 Each mode should reject the changed tag. Check the key, nonce and tag
@@ -124,19 +136,21 @@ before the receiver gets to the authentication step.
 - EAX accepts variable-length nonces and normally takes 8 to 16 tag
   bytes. EAX-prime has its own packet layout. Truncating an EAX tag to
   four bytes would give a different result.
-- GCM normally takes 12 to 16 tag bytes. Use `short_tag=True` only when
-  the protocol specifies a supported short length and limits attempts
-  per key. Check the mode and both directions on your installed build.
+- GCM takes 8 tag bytes or 12 to 16. Use 8 only when the protocol limits
+  attempts per key. Check the mode and both directions on your installed build.
+- Tags below 8 bytes need the
+  [`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-python/#short-tags), which is off
+  by default.
 
 ### Select the tag length before encryption
 
 The second CCM and EAX packets use a fresh test nonce beginning with
 `23` in hex. CCM includes the requested length in its authentication
-calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
-to six bytes gives the wrong value. EAX uses the leading bytes of its
-full tag and accepts 4 bytes or more. Here the sender requests four bytes.
+calculation. Ask for eight bytes when sealing. Cutting a 16-byte CCM tag
+to eight bytes gives the wrong value. EAX uses the leading bytes of its
+full tag. Here the sender requests eight bytes.
 
-Use short tags only for existing formats that require them. Set a fixed
+Use truncated tags only for existing formats that require them. Set a fixed
 length for each format, check it before opening the packet and limit
 failed attempts per key. Discard a packet that fails authentication.
 Never retry it with a shorter tag.
@@ -220,24 +234,24 @@ if not (crypto.gcm_workspace_size(len(key)) and crypto.can_seal(Aead.GCM, len(ke
     raise NotImplementedError("Enable AES-128-GCM streaming seal and one-shot seal and open")
 
 
-def replay(short):
-    options = {"tag_length": 8, "short_tag": True} if short else {}
+def replay(truncated):
+    options = {"tag_length": 8} if truncated else {}
     with crypto.gcm_sealer(key, nonce, **options) as stream:
         stream.update_aad(aad[:7])
         stream.update_aad(aad[7:])
         packet = stream.update(plain[:13]) + stream.update(plain[13:])
         tag = stream.finish()
 
-    if tag != (expected[:8] if short else expected):
+    if tag != (expected[:8] if truncated else expected):
         raise ValueError("Unexpected GCM tag")
     if (packet, tag) != crypto.seal(Aead.GCM, key, nonce, aad, plain, **options):
         raise ValueError("Streaming and one-shot results differ")
-    if crypto.open(Aead.GCM, key, nonce, aad, packet, tag, short_tag=short) != plain:
+    if crypto.open(Aead.GCM, key, nonce, aad, packet, tag) != plain:
         raise ValueError("Plaintext mismatch")
 
     changed = bytes([tag[0] ^ 1]) + tag[1:]
     try:
-        crypto.open(Aead.GCM, key, nonce, aad, packet, changed, short_tag=short)
+        crypto.open(Aead.GCM, key, nonce, aad, packet, changed)
     except ValueError:
         pass
     else:
@@ -262,6 +276,5 @@ On receipt, pass the complete packet to `open`. Discard it on `ValueError`.
 
 Fix the tag length in the protocol and check it before opening a packet.
 Use the 16-byte default unless the protocol specifies another length.
-The ordinary range is 12 to 16 bytes. Four- and eight-byte tags require
-`short_tag=True` on both sides and the packet and key-use limits in
+GCM also accepts 8 bytes, within the packet and key-use limits in
 [NIST SP 800-38D Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).

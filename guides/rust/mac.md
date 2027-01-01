@@ -238,28 +238,26 @@ fn main() -> Result<(), Error> {
 KMAC256 includes the output length in the calculation. For a 16-byte tag,
 compute it into a 16-byte buffer. Taking the first half of the 32-byte
 result would fail. Pass `&[]` when the format omits customization.
-The regular methods require at least `kmac256::MIN_TAG_BYTES`. Use the
-explicit short-tag methods only for formats that specify a shorter tag
-and limit failed verification attempts per key.
+The regular methods require at least `kmac256::MIN_TAG_BYTES`. Shorter tags
+need the [`footgun-short-tags` feature](/footguns-rust/#short-tags), which is off by default.
 
-## Stream HMAC and KMAC256 and check short tags
+## Stream HMAC and KMAC256 and check truncated tags
 
-Suppose an old record format reserves four bytes for the tag. For HMAC,
-those four bytes are the start of the full tag. For KMAC256, request
-four bytes when you finish the stream. Compare the first eight hex
-digits in the two output columns to see the difference.
+Suppose a record format reserves fewer bytes than the full tag. For HMAC,
+the field holds the start of the full tag. For KMAC256, request the field
+length when you finish the stream.
 
-Use this example to check an existing format. A four-byte tag gives a
-guesser only 32 bits to match. Enforce the exact length specified by
-the format and limit failed attempts per key. Use full tags for new
-formats and keep SHA-1 for legacy records.
+Use this example to check an existing format. Enforce the exact length
+specified by the format and limit failed attempts per key. Use full tags
+for new formats. SHA-1 is deprecated, so keep it for legacy records.
 
 The program uses the same public test key, bytes `40` through `5f` in
 hexadecimal, in all six rows. Each row shows the algorithm, its full
-tag and its four-byte tag. The HMAC types return arrays of different
-sizes, so the macro repeats the same calls for each type. Read the
-`Sha256` row as the first example with two extra checks, one for a
-regular truncated tag and one for a short tag.
+tag and a truncated tag. HMAC rows use `MIN_TAG_BYTES`, the shortest
+length the regular methods accept, and the KMAC256 row uses 16 bytes. The
+HMAC types return arrays of different sizes, so the macro repeats the same
+calls for each type. Read the `Sha256` row as the first example with
+truncated-tag checks added.
 
 ```rust
 use tiny_crypto_rust::{
@@ -307,16 +305,11 @@ fn main() -> Result<(), Error> {
             $hash::authenticate_into(&key, message, &mut prefix)?;
             assert_eq!(prefix, full[..prefix.len()]);
             $hash::verify(&key, message, &prefix)?;
-
-            let mut short = [0; 4];
-            $hash::authenticate_short_tag(&key, message, &mut short)?;
-            assert_eq!(short, full[..4]);
-            $hash::verify_short_tag(&key, message, &short)?;
             assert_eq!(
-                $hash::verify_short_tag(&key, message, &changed(short)),
+                $hash::verify(&key, message, &changed(prefix)),
                 Err(Error::Invalid)
             );
-            show($name, &full, &short);
+            show($name, &full, &prefix);
         }};
     }
 
@@ -329,8 +322,8 @@ fn main() -> Result<(), Error> {
     let purpose = b"demo";
     let mut full = [0; 32];
     kmac256::authenticate_into(&key, message, purpose, &mut full)?;
-    let mut short = [0; 4];
-    kmac256::authenticate_short_tag(&key, message, purpose, &mut short)?;
+    let mut short = [0; 16];
+    kmac256::authenticate_into(&key, message, purpose, &mut short)?;
 
     // Each finalization consumes its stream, so start one for each length.
     let read_record = || -> Result<_, Error> {
@@ -348,12 +341,12 @@ fn main() -> Result<(), Error> {
         Err(Error::Invalid)
     );
 
-    let mut streamed_short = [0; 4];
-    read_record()?.finalize_short_tag(&mut streamed_short)?;
+    let mut streamed_short = [0; 16];
+    read_record()?.finalize_into(&mut streamed_short)?;
     assert_eq!(streamed_short, short);
-    kmac256::verify_short_tag(&key, message, purpose, &short)?;
+    kmac256::verify(&key, message, purpose, &short)?;
     assert_eq!(
-        kmac256::verify_short_tag(&key, message, purpose, &changed(short)),
+        kmac256::verify(&key, message, purpose, &changed(short)),
         Err(Error::Invalid)
     );
     show("kmac256", &full, &short);
@@ -364,16 +357,14 @@ fn main() -> Result<(), Error> {
 For HMAC, `TAG_BYTES` gives the full size. In this build the regular
 range starts at 16 bytes for SHA-1, SHA-224 and SHA-256, 24 for SHA-384
 and 32 for SHA-512. A stream always returns the full HMAC. For KMAC256
-the regular range starts at eight bytes. The 32-byte length above is
-a choice for this example.
+the regular range starts at eight bytes. The 32- and 16-byte lengths above
+are choices for this example.
 
-Each module's `SHORT_TAG_MIN_BYTES` is four. The short methods accept
-lengths from that floor up to, but excluding, `MIN_TAG_BYTES`. Using
-the wrong method for a four-byte tag returns `Error::Argument`. A
-changed four-byte tag passed to the short verifier returns
-`Error::Invalid`. Reject the record in either case.
+The regular methods return `Error::Argument` for a tag below the range.
+Tags below eight bytes need the [`footgun-short-tags` feature](/footguns-rust/#short-tags).
+Leave it off unless a protocol requires such a field.
 
-## Stream a record and verify a legacy four-byte tag
+## Stream a record and verify a truncated tag
 
 Suppose the first read returns seven bytes of a 16-byte record. Pass
 those seven bytes to `update`, then pass the remaining nine. The stream
@@ -390,10 +381,9 @@ for each width, followed by the two legacy tags for `payload`. Compare
 the first three lines with example 2 for each key width in the
 [NIST AES-CMAC examples](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf).
 
-The four-byte checks are for existing formats that require exactly that
-length. A short tag gives a guess a higher chance of succeeding. Limit
-failed attempts per key, enforce the agreed length and prefer full tags
-for new formats.
+The AES-128 case also checks an eight-byte truncated tag, for existing
+formats that reserve a shorter field. Limit failed attempts per key, enforce
+the agreed length and prefer full tags for new formats.
 
 ```rust
 use tiny_crypto_rust::{
@@ -413,17 +403,6 @@ fn show(name: &str, tag: &[u8]) {
 fn changed<const N: usize>(mut tag: [u8; N]) -> [u8; N] {
     tag[0] ^= 1;
     tag
-}
-
-fn check_short(
-    full: &[u8],
-    short: [u8; 4],
-    verify: impl Fn(&[u8]) -> Result<(), Error>,
-) -> Result<(), Error> {
-    assert_eq!(short, full[..4]);
-    verify(&short)?;
-    assert_eq!(verify(&changed(short)), Err(Error::Invalid));
-    Ok(())
 }
 
 fn main() -> Result<(), Error> {
@@ -450,9 +429,10 @@ fn main() -> Result<(), Error> {
     assert_eq!(full, fixed.authenticate(&message)?);
     fixed.verify(&message, &full)?;
     assert_eq!(fixed.verify(&message, &changed(full)), Err(Error::Invalid));
-    let mut short = [0; 4];
-    fixed.authenticate_short_tag(&message, &mut short)?;
-    check_short(&full, short, |tag| fixed.verify_short_tag(&message, tag))?;
+    let mut short = [0; 8];
+    short.copy_from_slice(&full[..8]);
+    fixed.verify(&message, &short)?;
+    assert_eq!(fixed.verify(&message, &changed(short)), Err(Error::Invalid));
 
     for (name, bytes) in [
         ("aes128", k128.as_slice()),
@@ -483,8 +463,6 @@ fn main() -> Result<(), Error> {
     let tag = stream.finalize()?;
     tdea.verify(b"payload", &tag)?;
     assert_eq!(tdea.verify(b"payload", &changed(tag)), Err(Error::Invalid));
-    tdea.authenticate_short_tag(b"payload", &mut short)?;
-    check_short(&tag, short, |s| tdea.verify_short_tag(b"payload", s))?;
     show("tdea", &tag);
 
     let retail = 0x0123456789abcdeffedcba9876543210_u128.to_be_bytes();
@@ -498,8 +476,6 @@ fn main() -> Result<(), Error> {
         Method2::verify(&retail, b"payload", &changed(tag)),
         Err(Error::Invalid)
     );
-    Method2::authenticate_short_tag(&retail, b"payload", &mut short)?;
-    check_short(&tag, short, |s| Method2::verify_short_tag(&retail, b"payload", s))?;
     show("retail", &tag);
     Ok(())
 }
@@ -510,12 +486,10 @@ length returns `Error::Argument`. A valid width missing from the selected
 build returns `Error::Unsupported`. Select the fixed-width API for a
 protocol that needs a chaining value or a short tag.
 
-The four-byte tags here are the leading bytes of the full results.
-The prefix assertions check local test values. For a received tag use
-`verify_short_tag`, which checks the tag in constant time. Both CMAC types
-reserve their `_short_tag` methods for lengths below `MIN_TAG_BYTES`, eight
-in this build. The retail MAC short methods accept four through seven
-bytes.
+The eight-byte AES tag is the leading part of the full result. For a received
+tag use `verify`, which checks it in constant time. The TDEA-CMAC and retail
+MAC tags are eight bytes. Tags below eight bytes need the
+[`footgun-short-tags` feature](/footguns-rust/#short-tags).
 
 ## Decide which bytes to authenticate
 
@@ -536,7 +510,8 @@ The [standalone Rust client](/rust/operations/) groups the operations in
 `mac`. Choose `Algorithm::HmacSha256`, `Algorithm::AesCmac` or
 `Algorithm::DesCmac` and call `generate` or `verify` with
 `TagPolicy::Default` for full tags. The DES key length selects single DES
-or the two- or three-key TDEA variant. Use `Kmac256` to set a customization
+or the two- or three-key TDEA variant. An 8-byte key needs a library built with
+[`TC_FOOTGUN_SINGLE_DES`](/footguns-rust-host/#one-key-des), which is off by default. Use `Kmac256` to set a customization
 string. For the retail example, configure `Iso9797` with
 `IsoAlgorithm::Algorithm3` and `Padding::Method2`.
 
@@ -548,5 +523,5 @@ the direction separately with `tag_len` or `available`.
 Start a host CMAC stream with `Algorithm::AesCmac.stream(&key_bytes)?`.
 Use `set_iv` before the first update when the protocol specifies a
 chaining value. Call `update` for each chunk and `finish` with room
-for the full tag. For the four-byte legacy examples, use `generate`
-and `verify` with `TagPolicy::Short`.
+for the full tag. A four-byte legacy field uses `TagPolicy::Short`, which
+needs the [`footgun-short-tags` feature](/footguns-rust-host/#short-tags).

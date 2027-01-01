@@ -85,7 +85,9 @@ check(Mac.DES_CMAC, bytes.fromhex("0123456789abcdef23456789abcdef01456789abcdef0
 ```
 
 `DES_CMAC` uses the key length to select DES (8 bytes), two-key TDEA
-(16) or three-key TDEA (24). Reserve these for existing protocols.
+(16) or three-key TDEA (24). Reserve these for existing protocols. An 8-byte
+key needs the [`TC_FOOTGUN_SINGLE_DES` switch](/footguns-python/#one-key-des),
+which is off by default. TDEA is deprecated.
 `AES_CMAC` uses the build's fixed AES key width. To choose an enabled
 AES key width at runtime, use `crypto.mac_stream(Mac.AES_DYNAMIC_CMAC, key)`
 and finish with a full 16-byte tag. Check `mac_stream_size` and
@@ -156,8 +158,9 @@ Call `update` in order and finish once with `digest()` or, for KMAC,
 
 A verification mismatch returns `False`. An unavailable operation raises
 `NotImplementedError`. Check the protocol's tag length before verifying.
-Invalid lengths can raise `ValueError`. Use `short_tag=True` only if the
-protocol requires a permitted short tag and limits failed attempts.
+Invalid lengths can raise `ValueError`. Tags below the ordinary minimum need
+`tiny_crypto.footguns` and a library built with the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-python/#short-tags).
 
 ## Authenticate a message in two reads
 
@@ -168,11 +171,12 @@ separate tag for each read would make the result depend on the network.
 
 This program uses a public test key and prints one line per algorithm.
 The middle column holds the full HMAC or a 32-byte KMAC256. The last
-column reproduces an existing four-byte field. Only use short tags when
-a protocol requires them and limits failed attempts. Select the algorithm
-and length from the protocol before accepting a message. The loop below
-compares formats on test data. A receiver should check just the agreed
-format. Reserve SHA-1 for legacy traffic.
+column holds a truncated tag for a record with a shorter field: the HMAC
+minimum from `mac_minimum_size`, which is 16 bytes, 24 for SHA-384 and 32
+for SHA-512, and 16 bytes for KMAC256. Select the algorithm and length
+from the protocol before accepting a message. The loop below compares
+formats on test data. A receiver should check just the agreed format.
+SHA-1 is deprecated, so reserve it for legacy traffic.
 
 Run this file as `python read_mac.py "$LIB"` with the full build.
 
@@ -212,46 +216,42 @@ for label, algorithm in algorithms.items():
     if crypto.verify_mac(algorithm, key, message, changed(full)):
         raise ValueError("Changed HMAC accepted")
 
-    if not 0 < crypto.mac_minimum_size(algorithm, short_tag=True) <= 4 < crypto.mac_minimum_size(algorithm):
-        raise NotImplementedError("Build cannot check four-byte HMACs")
-    short = crypto.mac(algorithm, key, message, 4, short_tag=True)
-    if short != full[:4] or not crypto.verify_mac(algorithm, key, message, short, short_tag=True):
-        raise ValueError("Short HMAC failed")
-    if crypto.verify_mac(algorithm, key, message, changed(short), short_tag=True):
-        raise ValueError("Changed short HMAC accepted")
-    print(label, full.hex(), short.hex())
+    shortest = crypto.mac_minimum_size(algorithm)
+    compact = crypto.mac(algorithm, key, message, shortest)
+    if compact != full[:shortest] or not crypto.verify_mac(algorithm, key, message, compact):
+        raise ValueError("Truncated HMAC failed")
+    if crypto.verify_mac(algorithm, key, message, changed(compact)):
+        raise ValueError("Changed truncated HMAC accepted")
+    print(label, full.hex(), compact.hex())
 
 
-def kmac(size, *, short_tag=False):
+def kmac(size):
     custom = b"demo"
-    tag = crypto.kmac256(key, message, size, custom=custom, short_tag=short_tag)
+    tag = crypto.kmac256(key, message, size, custom=custom)
     with crypto.kmac256_stream(key, custom=custom) as stream:
         stream.update(message[:3])
         stream.update(message[3:])
-        streamed = stream.digest(size, short_tag=short_tag)
-    if streamed != tag or not crypto.verify_kmac256(
-            key, message, tag, custom=custom, short_tag=short_tag):
+        streamed = stream.digest(size)
+    if streamed != tag or not crypto.verify_kmac256(key, message, tag, custom=custom):
         raise ValueError("KMAC256 failed")
-    if crypto.verify_kmac256(key, message, changed(tag), custom=custom, short_tag=short_tag):
+    if crypto.verify_kmac256(key, message, changed(tag), custom=custom):
         raise ValueError("Changed KMAC256 accepted")
     return tag
-
 
 for operation in (MacOperation.GENERATE, MacOperation.STREAM, MacOperation.VERIFY):
     if not crypto.kmac256_available(operation):
         raise NotImplementedError(f"Build lacks KMAC256 {operation.name}")
-if not 0 < crypto.kmac256_minimum_size(short_tag=True) <= 4 < crypto.kmac256_minimum_size():
-    raise NotImplementedError("Build cannot check four-byte KMACs")
-print("kmac256", kmac(32).hex(), kmac(4, short_tag=True).hex())
+if not 0 < crypto.kmac256_minimum_size() <= 16:
+    raise NotImplementedError("Build cannot check 16-byte KMACs")
+print("kmac256", kmac(32).hex(), kmac(16).hex())
 ```
 
-The four-byte HMAC-SHA-256 is `3b3c7b98`, the first four bytes of the
-full result. KMAC256 gives `a9135fa6` for four bytes, while its 32-byte
-result starts with `d0c2ccac`. The requested length changes the input.
+The truncated HMAC-SHA-256 is the first 16 bytes of the full result and
+begins `3b3c7b98`. The 16-byte KMAC256 tag begins `bb2a342b`, while the
+32-byte result begins `d0c2ccac`. The requested length changes the input.
 Open a fresh KMAC256 stream for each length.
-The `short_tag=True` option selects the short-tag API for this field.
 
-## Stream a CMAC and check an existing four-byte format
+## Stream a CMAC and check a truncated tag
 
 Use [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
 for each AES key width. To verify all three dynamic tags, configure
@@ -264,8 +264,8 @@ to a 192- or 256-bit key changes the tag but keeps its length.
 
 Use the [full Python build](/python/api/) and run this separate program
 as `python stream_mac.py "$LIB"`. It uses the public keys from the
-[AES guide](/python/aes/) and the legacy keys above. The four-byte
-checks apply only to existing formats that require short tags.
+[AES guide](/python/aes/) and the legacy keys above. The eight-byte
+AES-CMAC check applies to existing formats that reserve a shorter field.
 
 ```python
 import sys
@@ -298,18 +298,17 @@ def cmac(algorithm, key, message, split):
     return tag
 
 
-def check_short(algorithm, key, message, full):
-    tag = crypto.mac(algorithm, key, message, 4, short_tag=True)
-    if tag != full[:4] or not crypto.verify_mac(algorithm, key, message, tag, short_tag=True):
-        raise ValueError("Four-byte CMAC failed")
-    if crypto.verify_mac(algorithm, key, message, changed(tag), short_tag=True):
-        raise ValueError("Changed four-byte CMAC accepted")
-
+def check_truncated(algorithm, key, message, full):
+    tag = crypto.mac(algorithm, key, message, 8)
+    if tag != full[:8] or not crypto.verify_mac(algorithm, key, message, tag):
+        raise ValueError("Eight-byte CMAC failed")
+    if crypto.verify_mac(algorithm, key, message, changed(tag)):
+        raise ValueError("Changed eight-byte CMAC accepted")
 
 fixed = cmac(Mac.AES_CMAC, keys[0], block, 7)
 if fixed.hex() != "070a16b46b4d4144f79bdd9dd04a287c":
     raise ValueError("RFC 4493 mismatch")
-check_short(Mac.AES_CMAC, keys[0], block, fixed)
+check_truncated(Mac.AES_CMAC, keys[0], block, fixed)
 for key in keys:
     tag = cmac(Mac.AES_DYNAMIC_CMAC, key, block, 7)
     if len(key) == 16 and tag != fixed:
@@ -319,7 +318,6 @@ for key in keys:
 message = b"payload"
 tdea_key = bytes.fromhex("0123456789abcdef23456789abcdef01456789abcdef0123")
 tdea = cmac(Mac.DES_CMAC, tdea_key, message, 3)
-check_short(Mac.DES_CMAC, tdea_key, message, tdea)
 print("tdea", tdea.hex())
 
 algorithm = Iso9797Algorithm.ALG3
@@ -333,12 +331,6 @@ if not crypto.verify_iso9797(algorithm, padding, key, message, retail):
     raise ValueError("Retail MAC failed")
 if crypto.verify_iso9797(algorithm, padding, key, message, changed(retail)):
     raise ValueError("Changed retail MAC accepted")
-short = crypto.iso9797(algorithm, padding, key, message, 4, short_tag=True)
-if short != retail[:4] or not crypto.verify_iso9797(
-        algorithm, padding, key, message, short, short_tag=True):
-    raise ValueError("Four-byte retail MAC failed")
-if crypto.verify_iso9797(algorithm, padding, key, message, changed(short), short_tag=True):
-    raise ValueError("Changed four-byte retail MAC accepted")
 print("retail", retail.hex())
 ```
 
@@ -350,7 +342,8 @@ variant and requires a full tag. The native build must enable streaming
 and verification at each requested key width.
 
 For the legacy tests, `pay` and `load` form one seven-byte message.
-The retail MAC applies padding once at the end. Streaming always returns
-the full tag. The one-shot calls explicitly request its first four bytes.
+The retail MAC applies padding once at the end. Its tag and the TDEA-CMAC
+tag are eight bytes. Tags below eight bytes need the
+[`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-python/#short-tags).
 Enforce the agreed length before verification and limit failed attempts.
 Use full tags for new formats.

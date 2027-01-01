@@ -65,11 +65,16 @@ Those modes need a separate authentication step specified by the protocol.
 ## Map the packet fields to CCM, EAX and EAX-prime
 
 CCM and EAX take the nonce and the cleartext header separately. For
-ANSI C12.22 EAX-prime, pass the entire header as the nonce, leave the
-associated data empty and select a four-byte tag with `shortTag: true`
-on both calls. The header must be longer than 16 bytes, and a shorter one
-throws `ArgumentException`. The 23-byte header in this test is made-up
-data.
+ANSI C12.22 EAX-prime, pass the entire header as the nonce and leave the
+associated data empty. The tag is four bytes. The header must be longer than
+16 bytes, and a shorter one throws `ArgumentException`. The 23-byte header
+in this test is made-up data.
+
+`AeadMode.EaxPrime` needs the `TCFG005` suppression shown below and a native
+library built with the
+[`TC_FOOTGUN_EAX_PRIME` switch](/footguns-dotnet/#eax). Leave both off unless
+an ANSI C12.22 peer requires EAX-prime, because a four-byte tag can be forged
+by guessing.
 
 Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
 rules, and records sealed by 4.0 fail to verify. Upgrade both ends
@@ -84,20 +89,22 @@ using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
+#pragma warning disable TCFG005 // EAX-prime, for ANSI C12.22 peers.
+
 static (byte[] Packet, byte[] Tag) CheckPacket(AeadMode mode, byte[] key, byte[] nonce,
-    ReadOnlySpan<byte> header, int tagSize, bool shortTag)
+    ReadOnlySpan<byte> header, int tagSize)
 {
     byte[] packet = new byte["payload"u8.Length];
     byte[] clear = new byte[packet.Length];
     byte[] tag = new byte[tagSize];
-    Aead.Seal(mode, key, nonce, header, "payload"u8, packet, tag, shortTag);
-    if (!Aead.TryOpen(mode, key, nonce, header, packet, tag, clear, shortTag) ||
+    Aead.Seal(mode, key, nonce, header, "payload"u8, packet, tag);
+    if (!Aead.TryOpen(mode, key, nonce, header, packet, tag, clear) ||
         !clear.AsSpan().SequenceEqual("payload"u8))
         throw new CryptographicException("Authentic packet rejected.");
 
     byte[] changed = (byte[])tag.Clone();
     changed[0] ^= 1;
-    if (Aead.TryOpen(mode, key, nonce, header, packet, changed, clear, shortTag))
+    if (Aead.TryOpen(mode, key, nonce, header, packet, changed, clear))
         throw new CryptographicException("Changed tag accepted.");
     return (packet, tag);
 }
@@ -112,10 +119,10 @@ foreach (var (mode, firstByte) in cases)
     if (mode == AeadMode.EaxPrime)
     {
         byte[] header = "meter=0001 message=0042"u8.ToArray();
-        CheckPacket(mode, key, header, default, 4, shortTag: true);
+        CheckPacket(mode, key, header, default, 4);
         try
         {
-            CheckPacket(mode, key, header[..16], default, 4, shortTag: true);
+            CheckPacket(mode, key, header[..16], default, 4);
             throw new CryptographicException("16-byte header accepted.");
         }
         catch (ArgumentException)
@@ -126,10 +133,9 @@ foreach (var (mode, firstByte) in cases)
     {
         byte[] nonce = new byte[12];
         nonce[0] = 0x22;
-        CheckPacket(mode, key, nonce, "v1"u8, 16, shortTag: false);
+        CheckPacket(mode, key, nonce, "v1"u8, 16);
         nonce[0] = 0x23;
-        int size = mode == AeadMode.Ccm ? 6 : 4;
-        var (packet, tag) = CheckPacket(mode, key, nonce, "v1"u8, size, shortTag: true);
+        var (packet, tag) = CheckPacket(mode, key, nonce, "v1"u8, 8);
         string label = mode == AeadMode.Ccm ? "ccm-short" : "eax-short";
         Console.WriteLine($"{label} {Convert.ToHexString(packet)} {Convert.ToHexString(tag)}");
     }
@@ -148,19 +154,21 @@ the tag check.
 - EAX accepts variable-length nonces and normally takes 8 to 16 tag
   bytes. Truncating an EAX tag to four bytes gives a different result
   from using the EAX-prime packet layout.
-- GCM normally takes 12 to 16 tag bytes. Use `shortTag: true` only for a
-  supported short length required by the protocol, with limits on
+- GCM takes 8 tag bytes or 12 to 16. Use 8 only when the protocol limits
   attempts per key. Probe both directions in your installed build.
+- Tags below 8 bytes need the
+  [`TC_FOOTGUN_SHORT_TAGS` switch](/footguns-dotnet/#short-tags), which is off
+  by default.
 
 ### Select the tag length before encryption
 
 The second CCM and EAX packets use a fresh test nonce beginning with
 `23` in hex. CCM includes the requested length in its authentication
-calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
-to six bytes gives the wrong value. EAX uses the leading bytes of its
-full tag and accepts 4 bytes or more. Here the sender requests four bytes.
+calculation. Ask for eight bytes when sealing. Cutting a 16-byte CCM tag
+to eight bytes gives the wrong value. EAX uses the leading bytes of its
+full tag. Here the sender requests eight bytes.
 
-Use short tags only for existing formats that require them. Set a fixed
+Use truncated tags only for existing formats that require them. Set a fixed
 length for each format, check it before opening the packet and limit
 failed attempts per key. Discard a packet that fails authentication.
 Never retry it with a shorter tag.
@@ -264,12 +272,11 @@ finally
     CryptographicOperations.ZeroMemory(clear);
 }
 
-(byte[] Packet, byte[] Tag) Replay(bool shortTag)
+(byte[] Packet, byte[] Tag) Replay(bool truncated)
 {
     byte[] packet = (byte[])plain.Clone();
-    byte[] tag = new byte[shortTag ? 8 : 16];
-    using (var stream = shortTag ? new GcmSealer(key, nonce, 8, shortTag: true)
-                                 : new GcmSealer(key, nonce))
+    byte[] tag = new byte[truncated ? 8 : 16];
+    using (var stream = new GcmSealer(key, nonce, tag.Length))
     {
         stream.AppendAssociatedData(aad.AsSpan(0, 7));
         stream.AppendAssociatedData(aad.AsSpan(7));
@@ -281,15 +288,15 @@ finally
 
     byte[] reference = new byte[plain.Length];
     byte[] otherTag = new byte[tag.Length];
-    Aead.Seal(AeadMode.Gcm, key, nonce, aad, plain, reference, otherTag, shortTag);
+    Aead.Seal(AeadMode.Gcm, key, nonce, aad, plain, reference, otherTag);
     if (!packet.AsSpan().SequenceEqual(reference) || !tag.AsSpan().SequenceEqual(otherTag))
         throw new CryptographicException("Streaming and one-shot results differ.");
-    if (!Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, tag, clear, shortTag) ||
+    if (!Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, tag, clear) ||
         !plain.AsSpan().SequenceEqual(clear))
         throw new CryptographicException("Authentic packet failed.");
 
     otherTag[0] ^= 1;
-    if (Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, otherTag, clear, shortTag))
+    if (Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, otherTag, clear))
         throw new CryptographicException("Accepted a modified tag.");
     return (packet, tag);
 }
@@ -304,6 +311,5 @@ A tag mismatch returns `false` and clears the affected plaintext bytes.
 
 Fix the tag length in the protocol and check it before opening a packet.
 Use the 16-byte default unless the protocol specifies another length.
-The ordinary range is 12 to 16 bytes. Four- and eight-byte tags require
-`shortTag: true` on both sides and the packet and key-use limits in
+GCM also accepts 8 bytes, within the packet and key-use limits in
 [NIST SP 800-38D Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).
