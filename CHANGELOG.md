@@ -124,6 +124,7 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   unavailable CCL freshness result the same way.
 - `tools/generate_des_vectors.py` and the vector drift check need `cryptography`, which replaces the
   `pycryptodome` fallback.
+- The `tiny-crypto-dotnet` CI artifacts hold one folder of managed files for each .NET version.
 
 ### Added
 
@@ -157,6 +158,8 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
   and AOT analysis.
 - Runnable Python and .NET examples, and safe Rust examples for X.509 paths, CMS signers, PIV CHUIDs
   and SCP03.
+- `OpenPhysical.TinyCryptoNet` includes assemblies for .NET 9, 10 and 11 beside .NET 8. Building all
+  four from source needs the .NET 11 SDK. An older SDK builds the versions it supports.
 
 ### Fixed
 
