@@ -9,6 +9,7 @@
 #include "internal.h"
 #include "piv_link_internal.h"
 #include "piv_sm_apdu_internal.h"
+#include "iso9797_internal.h"
 #include "tlv_internal.h"
 
 enum {
@@ -84,7 +85,8 @@ static TC_status command_protect(TC_PIV_link* link, const TC_APDU_command* comma
                                  const command_layout* layout)
 {
   uint8_t* field = link->sm_scratch;
-  uint8_t header[BLOCK] = {SM_CLA, command->ins, command->p1, command->p2, 0x80};
+  uint8_t header[BLOCK] = {SM_CLA, command->ins, command->p1, command->p2};
+  tc_internal_iso9797_pad80_write(header + 4, sizeof header - 4);
   if (layout->ciphertext_length) {
     uint8_t* end = tc_tlv_header_write(field, &cryptogram_tag, 1, layout->ciphertext_length + 1);
     *end = PADDING_INDICATOR;
@@ -232,8 +234,7 @@ TC_PIV_result TC_PIV_link_secure(TC_PIV_link* link, TC_PIV_SM_workspace* workspa
 {
   if (!tc_piv_link_ready(link) || !workspace || !sm_scratch.data ||
       sm_scratch.capacity < TC_PIV_SM_COMMAND_DATA_BYTES(TC_PIV_COMMAND_MAX_NC) ||
-      link->security != &tc_piv_sm_security || (link->flags & TC_PIV_LINK_SECURED) ||
-      TC_PIV_SM_get_state((const TC_PIV_SM*)link->sm) != TC_PIV_SM_READY ||
+      !tc_piv_link_secure_in_phase(link) ||
       !tc_piv_link_disjoint(link, sm_scratch.data, sm_scratch.capacity) ||
       !tc_piv_link_disjoint(link, workspace, sizeof *workspace) ||
       !tc_internal_ranges_disjoint(sm_scratch.data, sm_scratch.capacity, workspace,

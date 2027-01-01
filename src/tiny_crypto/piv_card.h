@@ -18,8 +18,10 @@
 extern "C" {
 #endif
 
-/** The TWIC profiles require TC_ENABLE_TWIC. Readers built without it return
- * ARGUMENT for them. TC_PIVI_CARD and TC_CIV_CARD use the SP 800-73 PIV card
+/** The composed validators, the card check and the PIV link accept the TWIC
+ * profiles only with TC_ENABLE_TWIC. The certificate identity, identifier and
+ * signer routes also accept them under their own TWIC options. A route built
+ * without TWIC support rejects the profile with an error. TC_PIVI_CARD and TC_CIV_CARD use the SP 800-73 PIV card
  * application with UUID-based card identification. */
 typedef enum {
   TC_PIV_CARD,
