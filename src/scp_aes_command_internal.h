@@ -19,7 +19,7 @@ static TC_SCP_result scp_aes_session_command_protect(uint32_t protocol, TC_buffe
   TC_SCP_command authenticated = command;
   if (session == NULL || protected_command == NULL || written == NULL)
     return TC_SCP_ARGUMENT;
-  if (!tc_scp_aes_session_active(session, TC_SCP_ROLE_HOST) || session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_COMMAND_PROTECT))
     return TC_SCP_INVALID;
   if (!scp_aes_session_io_valid(
           session, command.data, output,
@@ -74,7 +74,7 @@ static TC_SCP_result scp_aes_session_command_protect(uint32_t protocol, TC_buffe
   *protected_command = command;
   *written = total;
   session->command_counter = next_counter;
-  session->pending_response = (uint8_t)scp_aes_expects_response(session);
+  session->pending_response = (uint8_t)tc_scp_aes_expects_response(session);
   return TC_SCP_OK;
 }
 #endif
@@ -122,7 +122,7 @@ static TC_SCP_result scp_aes_session_command_unprotect(uint32_t protocol, TC_buf
   size_t copied = 0;
   if (session == NULL || command == NULL)
     return TC_SCP_ARGUMENT;
-  if (!tc_scp_aes_session_active(session, TC_SCP_ROLE_CARD) || session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_COMMAND_UNPROTECT))
     return TC_SCP_INVALID;
   if (!scp_aes_session_io_valid(session, protected_command.data, clear_data,
                                 (TC_bytes){(const uint8_t*)command, sizeof *command},
@@ -187,7 +187,7 @@ static TC_SCP_result scp_aes_session_command_unprotect(uint32_t protocol, TC_buf
   if (mac_length != 0)
     memcpy(session->chaining_value, next_chaining, sizeof next_chaining);
   session->command_counter = next_counter;
-  session->pending_response = (uint8_t)scp_aes_expects_response(session);
+  session->pending_response = (uint8_t)tc_scp_aes_expects_response(session);
   TC_secure_zero(expected, sizeof expected);
   TC_secure_zero(next_chaining, sizeof next_chaining);
   return TC_SCP_OK;

@@ -155,14 +155,16 @@ typedef struct {
 } TC_SCP11_session_keys;
 
 #if TC_SCP_ENABLE_01
-/** SCP01 permits only implementation options 05 and 15. */
+/** SCP01 permits only implementation options 05 and 15.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_implementation_check(uint8_t implementation);
 
 /** Derive SCP01 S-ENC and S-MAC session keys. static_encryption and
  * static_mac are 16-byte two-key TDEA bundles. host_challenge and
  * card_challenge are exactly eight bytes. Inputs and output must be
  * disjoint. The operation wipes the workspace after use. On success out
- * owns secret key material and must be cleared. */
+ * owns secret key material and must be cleared.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
                                            TC_bytes static_encryption, TC_bytes static_mac,
                                            TC_bytes host_challenge, TC_bytes card_challenge,
@@ -173,13 +175,15 @@ TC_SCP_result TC_SCP01_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
  * authentication orders host || card. Host authentication orders card ||
  * host. Keep the workspace, inputs, and output disjoint. The operation wipes
  * the workspace after use. A valid output span shorter than eight bytes
- * returns TC_SCP_LIMIT. */
+ * returns TC_SCP_LIMIT.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_card_cryptogram(TC_SCP_TDEA_workspace* workspace,
                                        TC_bytes session_encryption, TC_bytes host_challenge,
                                        TC_bytes card_challenge, TC_buffer cryptogram);
 #endif
 #if TC_SCP01_ENABLE_HOST
-/** Generate the host proof from the session keys and the challenges of this exchange. */
+/** Generate the host proof from the session keys and the challenges of this exchange.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_host_cryptogram(TC_SCP_TDEA_workspace* workspace,
                                        TC_bytes session_encryption, TC_bytes host_challenge,
                                        TC_bytes card_challenge, TC_buffer cryptogram);
@@ -187,20 +191,23 @@ TC_SCP_result TC_SCP01_host_cryptogram(TC_SCP_TDEA_workspace* workspace,
 
 #if TC_SCP01_ENABLE_HOST
 /** Verify a peer cryptogram in constant time. A different cryptogram returns
- * TC_SCP_INVALID. Argument failures return TC_SCP_ARGUMENT. */
+ * TC_SCP_INVALID. Argument failures return TC_SCP_ARGUMENT.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_card_cryptogram_verify(TC_SCP_TDEA_workspace* workspace,
                                               TC_bytes session_encryption, TC_bytes host_challenge,
                                               TC_bytes card_challenge, TC_bytes cryptogram);
 #endif
 #if TC_SCP01_ENABLE_CARD
 /** Check the host cryptogram against the challenges from this exchange before accepting the
- * peer. */
+ * peer.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_host_cryptogram_verify(TC_SCP_TDEA_workspace* workspace,
                                               TC_bytes session_encryption, TC_bytes host_challenge,
                                               TC_bytes card_challenge, TC_bytes cryptogram);
 #endif
 
-/** Wipe an SCP01 session key set. NULL is a no-op. */
+/** Wipe an SCP01 session key set. NULL is a no-op.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 void TC_SCP01_session_keys_clear(TC_SCP01_session_keys* keys);
 
 /** Configuration and challenge inputs for starting an SCP01 session. */
@@ -215,47 +222,57 @@ typedef struct {
 
 /** Pass a zero-initialized session on first use. Clear it before reusing it
  * with a different workspace. The request and its inputs are borrowed only
- * for the call. */
+ * for the call.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_session_init(TC_SCP01_session* session,
                                     const TC_SCP01_session_request* request,
                                     TC_SCP_TDEA_workspace* workspace);
 #if TC_SCP01_ENABLE_HOST
-/** Verify the card cryptogram against the challenges supplied at init. */
+/** Verify the card cryptogram against the challenges supplied at init.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_session_authenticate_peer(TC_SCP01_session* session,
                                                  TC_bytes card_cryptogram);
 /** Build EXTERNAL AUTHENTICATE using authenticated session keys. Pass the
  * secure-messaging CLA. A successful command borrows 16 bytes of output
- * through its data span. Finish the host when the card status arrives. */
+ * through its data span. Finish the host when the card status arrives.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_host_external_command(TC_SCP01_session* session, uint8_t cla,
                                              uint8_t security_level, TC_buffer output,
                                              TC_SCP_command* command);
-/** Finish host authentication with the status word returned for EXTERNAL AUTHENTICATE. */
+/** Finish host authentication with the status word returned for EXTERNAL AUTHENTICATE.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_host_external_finish(TC_SCP01_session* session, uint16_t status_word);
 #endif
 #if TC_SCP01_ENABLE_CARD
 /** Write the eight-byte cryptogram for INITIALIZE UPDATE. Accept a complete
  * EXTERNAL AUTHENTICATE command, including its C-MAC, to activate the card.
- * A failed authentication aborts the channel and wipes its keys. */
+ * A failed authentication aborts the channel and wipes its keys.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_card_session_cryptogram(const TC_SCP01_session* session, TC_buffer output);
-/** Verify EXTERNAL AUTHENTICATE on the card side before accepting protected commands. */
+/** Verify EXTERNAL AUTHENTICATE on the card side before accepting protected commands.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_card_external_accept(TC_SCP01_session* session, TC_SCP_command command);
 #endif
 #if TC_SCP01_ENABLE_HOST
 /** Secure APDU helpers require C-MAC. Send plain APDUs through the transport
  * directly at levels without C-MAC. Output and result descriptors must be
- * disjoint from input and each other. Receive publishes results on success. */
+ * disjoint from input and each other. Receive publishes results on success.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_command_protect(TC_SCP01_session* session, TC_SCP_command command,
                                        TC_buffer output, size_t* written);
 #endif
 #if TC_SCP01_ENABLE_CARD
-/** Process the incoming command at the negotiated security level. Use the recovered data only
- * on success. */
+/** Process the incoming command at the negotiated security level. protected_command is the
+ * received short APDU, with or without its Le byte. Use the recovered data only on success.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 TC_SCP_result TC_SCP01_command_unprotect(TC_SCP01_session* session, TC_bytes protected_command,
                                          TC_buffer clear_data, TC_SCP_command* command);
 #endif
-/** Abort the exchange and clear the active session before starting another handshake. */
+/** Abort the exchange and clear the active session before starting another handshake.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 void TC_SCP01_session_abort(TC_SCP01_session* session);
-/** Wipe session keys and the borrowed workspace. */
+/** Wipe session keys and the borrowed workspace.
+ * Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 void TC_SCP01_session_clear(TC_SCP01_session* session);
 #endif
 
@@ -334,7 +351,8 @@ TC_SCP_result TC_SCP03_host_cryptogram_verify(TC_bytes session_mac, TC_SCP03_mod
                                               TC_bytes host_challenge, TC_bytes card_challenge,
                                               TC_bytes cryptogram);
 #endif
-/** Wipe the SCP03 session keys state before releasing or reusing its storage. */
+/** Wipe the SCP03 session keys in the three caller buffers. The buffers stay
+ * bound to keys, ready for another derivation. NULL is ignored. */
 void TC_SCP03_session_keys_clear(TC_SCP03_session_keys* keys);
 
 /** Compute a command C-MAC over the canonical basic-channel header. command
@@ -921,13 +939,15 @@ void TC_SCP11_session_clear(TC_buffer storage);
 #if TC_SCP_ENABLE_02
 /** Validate the SCP02 i bitmap. Bit b8 is reserved. Both mandatory explicit
  * and implicit combinations, plus their defined bitmap variants, are
- * accepted when their fields are internally consistent. */
+ * accepted when their fields are internally consistent.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_implementation_check(uint8_t implementation);
 /** Derive explicit-initiation SCP02 S-ENC, S-MAC, S-RMAC and S-DEK keys from
  * three 16-byte static keys and the two-byte card sequence counter. A card
  * with one base key passes the same span for all three static-key inputs.
  * Keep the workspace, inputs, and output disjoint. The operation wipes the
- * workspace after use. */
+ * workspace after use.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
                                            TC_bytes static_encryption, TC_bytes static_mac,
                                            TC_bytes static_data_encryption,
@@ -938,14 +958,16 @@ TC_SCP_result TC_SCP02_session_keys_derive(TC_SCP_TDEA_workspace* workspace,
  * form authenticates host || sequence-counter || card. The host form
  * authenticates sequence-counter || card || host. Keep the workspace, inputs,
  * and output disjoint. The operation wipes the workspace after use. A valid
- * output span shorter than eight bytes returns TC_SCP_LIMIT. */
+ * output span shorter than eight bytes returns TC_SCP_LIMIT.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_card_cryptogram(TC_SCP_TDEA_workspace* workspace,
                                        TC_bytes session_encryption, TC_bytes host_challenge,
                                        TC_bytes sequence_counter, TC_bytes card_challenge,
                                        TC_buffer cryptogram);
 #endif
 #if TC_SCP02_ENABLE_HOST
-/** Generate the host proof from the session keys and the challenges of this exchange. */
+/** Generate the host proof from the session keys and the challenges of this exchange.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_host_cryptogram(TC_SCP_TDEA_workspace* workspace,
                                        TC_bytes session_encryption, TC_bytes host_challenge,
                                        TC_bytes sequence_counter, TC_bytes card_challenge,
@@ -953,7 +975,8 @@ TC_SCP_result TC_SCP02_host_cryptogram(TC_SCP_TDEA_workspace* workspace,
 #endif
 #if TC_SCP02_ENABLE_HOST
 /** Check the card cryptogram against the challenges from this exchange before accepting the
- * peer. */
+ * peer.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_card_cryptogram_verify(TC_SCP_TDEA_workspace* workspace,
                                               TC_bytes session_encryption, TC_bytes host_challenge,
                                               TC_bytes sequence_counter, TC_bytes card_challenge,
@@ -961,20 +984,23 @@ TC_SCP_result TC_SCP02_card_cryptogram_verify(TC_SCP_TDEA_workspace* workspace,
 #endif
 #if TC_SCP02_ENABLE_CARD
 /** Check the host cryptogram against the challenges from this exchange before accepting the
- * peer. */
+ * peer.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_host_cryptogram_verify(TC_SCP_TDEA_workspace* workspace,
                                               TC_bytes session_encryption, TC_bytes host_challenge,
                                               TC_bytes sequence_counter, TC_bytes card_challenge,
                                               TC_bytes cryptogram);
 #endif
 
-/** Wipe an SCP02 session key set. NULL is a no-op. */
+/** Wipe an SCP02 session key set. NULL is a no-op.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 void TC_SCP02_session_keys_clear(TC_SCP02_session_keys* keys);
 
 #if TC_SCP02_ENABLE_CARD
 /** Write the six-byte challenge. Keep the workspace and output separate
  * from each other and from the inputs. The operation wipes the workspace
- * after use. */
+ * after use.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_pseudorandom_challenge(TC_SCP_TDEA_workspace* workspace,
                                               TC_bytes command_mac_key, TC_bytes application_aid,
                                               TC_buffer challenge);
@@ -995,75 +1021,95 @@ typedef struct {
 
 /** Pass a zero-initialized session on first use. Clear it before reusing it
  * with a different workspace. The request and its inputs are borrowed only
- * for the call. */
+ * for the call.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_session_init(TC_SCP02_session* session,
                                     const TC_SCP02_session_request* request,
                                     TC_SCP_TDEA_workspace* workspace);
 #if TC_SCP02_ENABLE_HOST
-/** Verify the card cryptogram against the challenges supplied at init. */
+/** Verify the card cryptogram against the challenges supplied at init.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_session_authenticate_peer(TC_SCP02_session* session,
                                                  TC_bytes card_cryptogram);
 /** Build EXTERNAL AUTHENTICATE using authenticated session keys. Pass the
  * secure-messaging CLA. A successful command borrows 16 bytes of output
- * through its data span. Finish the host when the card status arrives. */
+ * through its data span. Finish the host when the card status arrives.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_host_external_command(TC_SCP02_session* session, uint8_t cla,
                                              uint8_t security_level, TC_buffer output,
                                              TC_SCP_command* command);
-/** Finish host authentication with the status word returned for EXTERNAL AUTHENTICATE. */
+/** Finish host authentication with the status word returned for EXTERNAL AUTHENTICATE.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_host_external_finish(TC_SCP02_session* session, uint16_t status_word);
 #endif
 #if TC_SCP02_ENABLE_CARD
 /** Write the eight-byte cryptogram for INITIALIZE UPDATE. Accept a complete
  * EXTERNAL AUTHENTICATE command, including its C-MAC, to activate the card.
- * A failed authentication aborts the channel and wipes its keys. */
+ * A failed authentication aborts the channel and wipes its keys.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_card_session_cryptogram(const TC_SCP02_session* session, TC_buffer output);
-/** Verify EXTERNAL AUTHENTICATE on the card side before accepting protected commands. */
+/** Verify EXTERNAL AUTHENTICATE on the card side before accepting protected commands.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_card_external_accept(TC_SCP02_session* session, TC_SCP_command command);
 #endif
 #if TC_SCP02_ENABLE_HOST
 /** Secure APDU helpers require C-MAC. Send plain APDUs through the transport
  * directly at levels without C-MAC. Output and result descriptors must be
- * disjoint from input and each other. Receive publishes results on success. */
+ * disjoint from input and each other. Receive publishes results on success.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_command_protect(TC_SCP02_session* session, TC_SCP_command command,
                                        TC_buffer output, size_t* written);
 #endif
 #if TC_SCP02_ENABLE_CARD
-/** Process the incoming command at the negotiated security level. Use the recovered data only
- * on success. */
+/** Process the incoming command at the negotiated security level. protected_command is the
+ * received short APDU, with or without its Le byte. Use the recovered data only on success.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_command_unprotect(TC_SCP02_session* session, TC_bytes protected_command,
                                          TC_buffer clear_data, TC_SCP_command* command);
 /** Protect the outgoing response at the negotiated security level. Keep the resulting session
- * state for the next exchange. */
+ * state for the next exchange.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_response_protect(TC_SCP02_session* session, TC_SCP_command stripped_command,
                                         TC_bytes response_data, uint16_t status_word,
                                         TC_buffer output, size_t* written);
 #endif
 #if TC_SCP02_ENABLE_HOST
 /** Process the incoming response at the negotiated security level. Use the recovered data
- * only on success. */
+ * only on success. A bad descriptor returns TC_SCP_ARGUMENT, command data over 255 bytes
+ * or a short clear buffer returns TC_SCP_LIMIT, and the session stays usable. A response
+ * that fails parsing or authentication aborts the session.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session,
                                           TC_SCP_command stripped_command,
                                           TC_bytes protected_response, TC_buffer clear_data,
                                           size_t* written, uint16_t* status_word);
 #endif
-/** After protecting or accepting BEGIN R-MAC, enable MAC protection starting
- * with its response. P1=0x10 selects every response. P1=0x00 is unsupported. */
+/** Start response MACs after BEGIN R-MAC completes with 9000. Its response
+ * carries no data and no R-MAC, so keep it out of response_protect and
+ * response_unprotect. The library adds the BEGIN pair to the MAC chain.
+ * command is the clear BEGIN R-MAC command. P1=0x10 selects every following
+ * response. P1=0x00 is unsupported.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_begin_rmac(TC_SCP02_session* session, TC_SCP_command command);
 #if TC_SCP02_ENABLE_CARD
 /** After accepting END R-MAC, write the current eight-byte MAC for the response.
- * P2=0x01 keeps the response chain open. P2=0x03 closes it. */
+ * P2=0x01 keeps the response chain open. P2=0x03 closes it.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_card_end_rmac(TC_SCP02_session* session, TC_SCP_command command,
                                      TC_buffer current_rmac);
 #endif
 #if TC_SCP02_ENABLE_HOST
 /** Verify SW=0x9000 and the eight-byte END R-MAC response before applying P2.
- * A rejected response returns TC_SCP_INVALID and wipes the session keys. */
+ * A rejected response returns TC_SCP_INVALID and wipes the session keys.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 TC_SCP_result TC_SCP02_host_end_rmac(TC_SCP02_session* session, TC_SCP_command command,
                                      uint16_t status_word, TC_bytes received_rmac);
 #endif
-/** Abort the exchange and clear the active session before starting another handshake. */
+/** Abort the exchange and clear the active session before starting another handshake.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 void TC_SCP02_session_abort(TC_SCP02_session* session);
-/** Wipe session keys and the borrowed workspace. */
+/** Wipe session keys and the borrowed workspace.
+ * Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 void TC_SCP02_session_clear(TC_SCP02_session* session);
 #endif
 

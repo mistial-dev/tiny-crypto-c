@@ -340,4 +340,8 @@ TC_SCP_result tc_scp_compare(const uint8_t expected[8], TC_bytes received)
     return TC_SCP_ARGUMENT;
   return TC_ct_equal((TC_bytes){expected, 8}, received) == TC_OK ? TC_SCP_OK : TC_SCP_INVALID;
 }
+
+#if TC_SCP_TDEA_SESSION_SHARED
+#include "scp_tdea_session_internal.h"
+#endif
 #endif

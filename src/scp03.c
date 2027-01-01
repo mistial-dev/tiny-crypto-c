@@ -64,6 +64,8 @@ static TC_status scp03_kdf(TC_bytes key, uint8_t constant, uint16_t output_bits,
   memcpy(input + 16, first_context.data, first_context.length);
   memcpy(input + 16 + first_context.length, second_context.data, second_context.length);
   while (written < output_length) {
+    /* One live context. A saved keyed copy would add its size to the stack of
+     * every caller. */
     TC_AES_dynamic_CMAC cmac;
     size_t take = output_length - written;
     input[15] = counter++;
@@ -251,7 +253,6 @@ void TC_SCP03_session_keys_clear(TC_SCP03_session_keys* keys)
     TC_secure_zero(keys->command_mac.data, keys->command_mac.capacity);
   if (tc_internal_span_valid(keys->response_mac.data, keys->response_mac.capacity))
     TC_secure_zero(keys->response_mac.data, keys->response_mac.capacity);
-  TC_secure_zero(keys, sizeof *keys);
 }
 
 static TC_SCP_result scp03_begin(TC_buffer storage, TC_SCP_role role,
@@ -404,8 +405,8 @@ TC_SCP_result TC_SCP03_host_external_command(TC_buffer storage, uint8_t cla, uin
   if (session == NULL || command == NULL || !scp03_external_cla(cla) ||
       !tc_internal_span_valid(output.data, output.capacity))
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_PEER_AUTHENTICATED ||
-      session->pending_response || !scp03_external_level(session, security_level))
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_EXTERNAL_COMMAND) ||
+      !scp03_external_level(session, security_level))
     return TC_SCP_INVALID;
   const size_t width = session->mode;
   if (output.capacity < 2 * width)
@@ -437,10 +438,8 @@ TC_SCP_result TC_SCP03_host_external_finish(TC_buffer storage, uint16_t status_w
   tc_scp_aes_session* session = tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC);
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  const tc_scp_external_action action = tc_scp_external_result(
-      session->role,
-      session->state == TC_SCP_SESSION_PEER_AUTHENTICATED && session->pending_response,
-      status_word);
+  const tc_scp_external_action action =
+      tc_scp_external_result(tc_scp_aes_in_phase(session, TC_SCP_AES_EXTERNAL_FINISH), status_word);
   if (action == TC_SCP_EXTERNAL_UNEXPECTED)
     return TC_SCP_INVALID;
   if (action == TC_SCP_EXTERNAL_ABORT) {
@@ -459,7 +458,7 @@ TC_SCP_result TC_SCP03_card_external_accept(TC_buffer storage, TC_SCP_command co
   uint8_t expected[16], chaining[16];
   if (session == NULL || !tc_internal_span_valid(command.data.data, command.data.length))
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_CARD || session->state != TC_SCP_SESSION_INITIALIZED)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_EXTERNAL_ACCEPT))
     return TC_SCP_INVALID;
   const size_t width = session->mode;
   const TC_bytes writable = {storage.data, session->total_size};
@@ -473,11 +472,13 @@ TC_SCP_result TC_SCP03_card_external_accept(TC_buffer storage, TC_SCP_command co
   const TC_bytes received = {command.data.data + width, width};
   command.data.length = width;
   TC_SCP_result result = scp03_external_mac(session, command, expected, chaining);
-  if (result == TC_SCP_OK && TC_ct_equal((TC_bytes){expected, width}, received) != TC_OK)
-    result = TC_SCP_INVALID;
-  if (result == TC_SCP_OK &&
-      TC_ct_equal((TC_bytes){session->chaining_value, width}, command.data) != TC_OK)
-    result = TC_SCP_INVALID;
+  if (result == TC_SCP_OK) {
+    const TC_status mac_ok = TC_ct_equal((TC_bytes){expected, width}, received);
+    const TC_status cryptogram_ok =
+        TC_ct_equal((TC_bytes){session->chaining_value, width}, command.data);
+    if (mac_ok != TC_OK || cryptogram_ok != TC_OK)
+      result = TC_SCP_INVALID;
+  }
   if (result == TC_SCP_OK) {
     memcpy(session->chaining_value, chaining, sizeof chaining);
     scp03_activate(session, command.p1);
@@ -493,26 +494,16 @@ TC_SCP_result TC_SCP03_card_external_accept(TC_buffer storage, TC_SCP_command co
 TC_SCP_result TC_SCP03_session_begin_rmac(TC_buffer storage, uint8_t response_security_level)
 {
   tc_scp_aes_session* session = tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC);
-  uint8_t support;
-  if (!tc_scp_aes_session_active(session, (TC_SCP_role)(session != NULL ? session->role : 0)) ||
-      session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_CHANGE_RMAC))
     return session == NULL ? TC_SCP_ARGUMENT : TC_SCP_INVALID;
   if (response_security_level != TC_SCP_SECURITY_R_MAC &&
       response_security_level != (TC_SCP_SECURITY_R_MAC | TC_SCP_SECURITY_R_ENCRYPTION))
     return TC_SCP_ARGUMENT;
-  if (!(session->security_level & TC_SCP_SECURITY_C_MAC))
+  if (!tc_scp_aes_rmac_in_phase(session, response_security_level))
     return TC_SCP_INVALID;
-  support = (uint8_t)(session->implementation & 0x60u);
-  if (response_security_level == TC_SCP_SECURITY_R_MAC) {
-    if ((session->security_level & TC_SCP_SECURITY_R_MAC) || support == 0)
-      return support == 0 ? TC_SCP_UNSUPPORTED : TC_SCP_INVALID;
-  } else {
-    if ((session->security_level & TC_SCP_SECURITY_R_ENCRYPTION) ||
-        !(session->security_level & TC_SCP_SECURITY_C_ENCRYPTION))
-      return TC_SCP_INVALID;
-    if (support != 0x60u)
-      return TC_SCP_UNSUPPORTED;
-  }
+  const uint8_t support = (uint8_t)(session->implementation & 0x60u);
+  if (response_security_level == TC_SCP_SECURITY_R_MAC ? support == 0 : support != 0x60u)
+    return TC_SCP_UNSUPPORTED;
   session->security_level = (uint8_t)(session->security_level | response_security_level);
   return TC_SCP_OK;
 }
@@ -520,12 +511,8 @@ TC_SCP_result TC_SCP03_session_begin_rmac(TC_buffer storage, uint8_t response_se
 TC_SCP_result TC_SCP03_session_end_rmac(TC_buffer storage)
 {
   tc_scp_aes_session* session = tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC);
-  if (!tc_scp_aes_session_active(session, (TC_SCP_role)(session != NULL ? session->role : 0)) ||
-      session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_END_RMAC))
     return session == NULL ? TC_SCP_ARGUMENT : TC_SCP_INVALID;
-  if ((session->security_level & (TC_SCP_SECURITY_R_MAC | TC_SCP_SECURITY_R_ENCRYPTION)) ==
-      (session->base_security_level & (TC_SCP_SECURITY_R_MAC | TC_SCP_SECURITY_R_ENCRYPTION)))
-    return TC_SCP_INVALID;
   session->security_level = session->base_security_level;
   return TC_SCP_OK;
 }
