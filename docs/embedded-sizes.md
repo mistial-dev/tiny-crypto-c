@@ -163,14 +163,19 @@ values. `--build-dir` keeps the images for `arm-none-eabi-nm` and `objdump`.
 [resource profile](configuration.md). The tables above use the library's defaults. `-j`
 sets how many compilers run at once, two by default.
 `--check` compares sizes only when the compiler matches the version recorded above;
-it still checks program names when the compiler differs. The release resource job
-enforces linked flash and stack budgets separately.
+it still checks program names when the compiler differs. The pre-release run also
+checks every program against independent [flash, RAM and stack ceilings](../tests/budgets/embedded.json)
+with `--budget tests/budgets/embedded.json`. A compiler change cannot bypass those limits.
+Review measurements on embedded targets before raising a ceiling.
 
 For Hazard3, put the Pico SDK's RISC-V GCC on `PATH` or name it with `--riscv-cc`, and
 install `qemu-system-riscv32`.
 
 ```sh
 python3 tools/measure_embedded_sizes.py --run --target rp2350-riscv
+python3 tools/measure_embedded_sizes.py --run --check \
+  --budget tests/budgets/embedded.json \
+  --target rp2350-arm --target stm32wb55 --target rp2350-riscv
 ```
 
 ## Use it with the Pico SDK

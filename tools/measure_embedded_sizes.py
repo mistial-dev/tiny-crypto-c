@@ -296,6 +296,36 @@ def differences(contents, name, report, *, compare_values=True):
     return found
 
 
+def budget_differences(reports, budgets):
+    """Check executable limits independently of the compiler and size guide."""
+    found = []
+    targets = dict(budgets["targets"])
+    for name, report in reports.items():
+        limits = targets.pop(name, None)
+        if limits is None:
+            found.append(f"{name}: missing resource budget")
+            continue
+        limits = dict(limits)
+        for row in report["rows"]:
+            case = row["case"]
+            ceiling = limits.pop(case, None)
+            if ceiling is None:
+                found.append(f"{name}/{case}: missing resource budget")
+                continue
+            for metric in ("flash", "static_ram", "stack"):
+                if row["linked_only"] and metric != "flash":
+                    continue
+                value = row[metric]
+                limit = ceiling.get(metric)
+                if value is None or limit is None:
+                    found.append(f"{name}/{case}: missing {metric} measurement or budget")
+                elif value > limit:
+                    found.append(f"{name}/{case}: {metric} is {value}, budget {limit}")
+        found.extend(f"{name}/{case}: budgeted and not measured" for case in limits)
+    found.extend(f"{name}: budgeted and not measured" for name in targets)
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -316,6 +346,8 @@ def main():
                         help="rewrite the tables in docs/embedded-sizes.md")
     parser.add_argument("--check", action="store_true",
                         help="fail when the tables in docs/embedded-sizes.md are out of date")
+    parser.add_argument("--budget", type=Path,
+                        help="check independent per-program flash, RAM and stack ceilings")
     args = parser.parse_args()
     if args.check and (args.case or args.resource_profile):
         parser.error("--check needs every case and the default profile")
@@ -323,6 +355,8 @@ def main():
         parser.error("--jobs must be positive")
     if args.update_doc and (args.case or args.resource_profile or not args.run):
         parser.error("--update-doc needs --run, every case and the default profile")
+    if args.budget and (args.case or args.resource_profile or not args.run):
+        parser.error("--budget needs --run, every case and the default profile")
 
     compilers = {"cc": args.cc, "riscv_cc": args.riscv_cc}
     reports = {}
@@ -362,6 +396,10 @@ def main():
                 print(f"{name}: compiler differs from the documented version; "
                       "checking program names only", file=sys.stderr)
             found.extend(differences(contents, name, report, compare_values=same_compiler))
+        if found:
+            raise SystemExit("\n".join(found))
+    if args.budget:
+        found = budget_differences(reports, json.loads(args.budget.read_text()))
         if found:
             raise SystemExit("\n".join(found))
 

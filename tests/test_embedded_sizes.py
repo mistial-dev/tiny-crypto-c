@@ -88,6 +88,32 @@ class ComparisonTests(unittest.TestCase):
                                                compare_values=False)), 2)
 
 
+class BudgetTests(unittest.TestCase):
+    def test_budget_checks_each_resource_and_rejects_missing_cases(self):
+        row = {"case": "small", "flash": 200, "static_ram": 100, "stack": 50,
+               "linked_only": False}
+        reports = {"arm": {"rows": [row]}}
+        budgets = {"targets": {"arm": {"small": {"flash": 200,
+                                                  "static_ram": 100, "stack": 50}}}}
+        self.assertEqual(sizes.budget_differences(reports, budgets), [])
+        for metric in ("flash", "static_ram", "stack"):
+            row[metric] += 1
+            self.assertIn(metric, sizes.budget_differences(reports, budgets)[0])
+            row[metric] -= 1
+        budgets["targets"]["arm"]["other"] = {"flash": 1}
+        self.assertIn("arm/other: budgeted and not measured",
+                      sizes.budget_differences(reports, budgets))
+        del budgets["targets"]["arm"]["small"]
+        self.assertIn("arm/small: missing resource budget",
+                      sizes.budget_differences(reports, budgets))
+
+    def test_link_only_budget_checks_flash_without_claiming_ram_or_stack(self):
+        reports = {"arm": {"rows": [{"case": "piv", "flash": 200,
+                                     "static_ram": 0, "stack": None, "linked_only": True}]}}
+        budgets = {"targets": {"arm": {"piv": {"flash": 200}}}}
+        self.assertEqual(sizes.budget_differences(reports, budgets), [])
+
+
 class FixtureTests(unittest.TestCase):
     def test_rsa_fixture_is_a_2048_bit_key_and_signature(self):
         tbs, modulus, exponent, signature = cases.rsa_certificate(
