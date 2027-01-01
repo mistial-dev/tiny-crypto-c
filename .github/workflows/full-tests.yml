@@ -49,8 +49,11 @@ jobs:
       - name: Install the card command and EC oracle dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libpcsclite-dev python3-cryptography
-          python3 -c 'import cryptography'
+          sudo apt-get install --no-install-recommends -y libpcsclite-dev python3-venv
+          # Ubuntu's cryptography package omits the SEQUENCE around each SMIMECapabilities
+          # entry, so the CMS command test needs a newer release.
+          python3 -m venv "$RUNNER_TEMP/oracle"
+          "$RUNNER_TEMP/oracle/bin/python" -m pip install cryptography==51.0.1
       - name: Run full ${{ matrix.suite }} suite
         # The selector probes configure their own uninstrumented Release builds.
         # Keep them on both Release compilers and run all instrumented tests.
@@ -61,7 +64,7 @@ jobs:
           make "${{ matrix.target }}"
           TINY_CRYPTO_TEST_OPENSSL="${{ matrix.openssl }}"
           TINY_CRYPTO_TEST_EC_ORACLE=ON
-          CMAKE_ARGS=-DPython3_EXECUTABLE=/usr/bin/python3
+          CMAKE_ARGS=-DPython3_EXECUTABLE="$RUNNER_TEMP/oracle/bin/python"
 
       - name: Collect checked sanitizer results
         if: matrix.suite == 'sanitizers'
