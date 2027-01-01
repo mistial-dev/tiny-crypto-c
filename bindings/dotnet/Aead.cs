@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -10,13 +11,17 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum AeadMode : uint
 {
     /// <summary>Galois/Counter Mode.</summary>
-    Gcm = 1,
+    Gcm = HostConstants.AesGcm,
     /// <summary>Counter with CBC-MAC.</summary>
-    Ccm,
+    Ccm = HostConstants.AesCcm,
     /// <summary>EAX.</summary>
-    Eax,
-    /// <summary>C12.22 header as nonce, empty AAD, four-byte tag and shortTag enabled.</summary>
-    EaxPrime,
+    Eax = HostConstants.AesEax,
+    /// <summary>
+    /// Footgun (TC_FOOTGUN_EAX_PRIME): C12.22 header as nonce, empty AAD and a four-byte tag.
+    /// </summary>
+    /// <remarks>See docs/footguns-dotnet.md.</remarks>
+    [Experimental("TCFG005")]
+    EaxPrime = HostConstants.AesEaxPrime,
 }
 
 /// <summary>Use a unique nonce per key and a fixed protocol tag length.</summary>
@@ -45,19 +50,23 @@ public static unsafe class Aead
     /// <summary>Encrypt one message and produce a separate authentication tag.</summary>
     /// <param name="mode">Authenticated encryption mode used by both peers.</param>
     /// <param name="key">AES key for this message.</param>
-    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header, longer than 16 bytes.</param>
     /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
     /// <param name="plaintext">Message bytes to encrypt.</param>
     /// <param name="ciphertext">Destination with room for one byte per plaintext byte.</param>
-    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size.</param>
-    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
+    /// <param name="tag">Destination for the tag. Its length selects the transmitted tag size. CCM, EAX and GCM tags are at least 8 bytes.</param>
     /// <exception cref="ArgumentException">
-    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// A key, nonce, tag, buffer length or overlap violates the selected mode’s requirements.
     /// </exception>
     /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static void Seal(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> aad, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext,
-        Span<byte> tag, bool shortTag = false)
+        Span<byte> tag) =>
+        Encrypt(mode, key, nonce, aad, plaintext, ciphertext, tag, IsEaxPrime(mode));
+
+    internal static void Encrypt(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> aad, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext,
+        Span<byte> tag, bool shortTag)
     {
         NativeAbi.CheckAbi();
         fixed (byte* k = key)
@@ -67,8 +76,8 @@ public static unsafe class Aead
         fixed (byte* c = ciphertext)
         fixed (byte* t = tag)
             Check(NativeCrypto.TC_FFI_aead_seal(mode, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, n, (nuint)nonce.Length, a, (nuint)aad.Length,
-                p, (nuint)plaintext.Length, c, (nuint)ciphertext.Length, t, (nuint)tag.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(n, nonce.Length), new NativeBytes(a, aad.Length),
+                new NativeBytes(p, plaintext.Length), new NativeBuffer(c, ciphertext.Length), new NativeBuffer(t, tag.Length)));
     }
 
     /// <summary>
@@ -76,22 +85,28 @@ public static unsafe class Aead
     /// </summary>
     /// <param name="mode">Authenticated encryption mode used by both peers.</param>
     /// <param name="key">AES key for this message.</param>
-    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header.</param>
+    /// <param name="nonce">Nonce unique under this key. EAX Prime uses the C12.22 header, longer than 16 bytes.</param>
     /// <param name="aad">Authenticated but unencrypted bytes. Use an empty span with EAX Prime.</param>
     /// <param name="ciphertext">Encrypted message without the tag.</param>
     /// <param name="tag">Tag supplied with the message, with the length required by the protocol.</param>
     /// <param name="plaintext">
     /// Destination with room for one byte per ciphertext byte. Consume it only on success.
     /// </param>
-    /// <param name="shortTag">Allow a short tag only when the protocol permits one.</param>
     /// <returns>True on successful authentication. False on tag mismatch.</returns>
     /// <exception cref="ArgumentException">
-    /// A key, tag, buffer length or overlap violates the selected mode’s requirements.
+    /// A key, nonce, tag, buffer length or overlap violates the selected mode’s requirements.
     /// </exception>
     /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
     public static bool TryOpen(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> aad, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag,
-        Span<byte> plaintext, bool shortTag = false)
+        Span<byte> plaintext) =>
+        Decrypt(mode, key, nonce, aad, ciphertext, tag, plaintext, IsEaxPrime(mode));
+
+    private static bool IsEaxPrime(AeadMode mode) => (uint)mode == HostConstants.AesEaxPrime;
+
+    internal static bool Decrypt(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> aad, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag,
+        Span<byte> plaintext, bool shortTag)
     {
         NativeAbi.CheckAbi();
         fixed (byte* k = key)
@@ -102,8 +117,8 @@ public static unsafe class Aead
         fixed (byte* t = tag)
         {
             int status = NativeCrypto.TC_FFI_aead_open(mode, shortTag ? 1u : 0u,
-                k, (nuint)key.Length, n, (nuint)nonce.Length, a, (nuint)aad.Length,
-                c, (nuint)ciphertext.Length, t, (nuint)tag.Length, p, (nuint)plaintext.Length);
+                new NativeBytes(k, key.Length), new NativeBytes(n, nonce.Length), new NativeBytes(a, aad.Length),
+                new NativeBytes(c, ciphertext.Length), new NativeBytes(t, tag.Length), new NativeBuffer(p, plaintext.Length));
             return FfiStatus.TryResult(status, "AEAD open", outputLimit: true);
         }
     }
@@ -125,12 +140,12 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_aead_seal(AeadMode mode, uint policy,
-        byte* key, nuint keyLength, byte* nonce, nuint nonceLength, byte* aad, nuint aadLength,
-        byte* plaintext, nuint length, byte* ciphertext, nuint capacity, byte* tag, nuint tagLength);
+        NativeBytes key, NativeBytes nonce, NativeBytes aad,
+        NativeBytes plaintext, NativeBuffer ciphertext, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_aead_open(AeadMode mode, uint policy,
-        byte* key, nuint keyLength, byte* nonce, nuint nonceLength, byte* aad, nuint aadLength,
-        byte* ciphertext, nuint length, byte* tag, nuint tagLength, byte* plaintext, nuint capacity);
+        NativeBytes key, NativeBytes nonce, NativeBytes aad,
+        NativeBytes ciphertext, NativeBytes tag, NativeBuffer plaintext);
 }

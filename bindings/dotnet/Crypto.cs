@@ -9,18 +9,20 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Hash algorithms available through the native digest API.</summary>
 public enum DigestAlgorithm : uint
 {
-    /// <summary>SHA-1, with a 20-byte digest. Use only when required for interoperability.</summary>
-    Sha1 = 1,
+    /// <summary>Deprecated: SHA-1 is disallowed for signature generation and legacy for verification.</summary>
+    [Obsolete("Deprecated: SHA-1 is disallowed for signature generation and legacy for verification.", DiagnosticId = "TCDEP001")]
+    Sha1 = HostConstants.Sha1,
     /// <summary>SHA-224, with a 28-byte digest.</summary>
-    Sha224,
+    Sha224 = HostConstants.Sha224,
     /// <summary>SHA-256, with a 32-byte digest.</summary>
-    Sha256,
+    Sha256 = HostConstants.Sha256,
     /// <summary>SHA-384, with a 48-byte digest.</summary>
-    Sha384,
+    Sha384 = HostConstants.Sha384,
     /// <summary>SHA-512, with a 64-byte digest.</summary>
-    Sha512,
-    /// <summary>MD5 for legacy checksums only.</summary>
-    Md5,
+    Sha512 = HostConstants.Sha512,
+    /// <summary>Deprecated: MD5 collisions are practical.</summary>
+    [Obsolete("Deprecated: MD5 collisions are practical.", DiagnosticId = "TCDEP002")]
+    Md5 = HostConstants.Md5,
 }
 
 /// <summary>Computes one-shot digests using the full native profile.</summary>
@@ -53,8 +55,8 @@ public static unsafe class Digest
         fixed (byte* data = input)
         fixed (byte* result = output)
         {
-            int status = NativeCrypto.TC_FFI_digest(algorithm, data, (nuint)input.Length,
-                result, (nuint)output.Length);
+            int status = NativeCrypto.TC_FFI_digest(algorithm, new NativeBytes(data, input.Length),
+                new NativeBuffer(result, output.Length));
             FfiStatus.Check(status, "Digest", outputLimit: true);
         }
         return size;
@@ -64,20 +66,21 @@ public static unsafe class Digest
 /// <summary>Curves for ECDSA verification and full point arithmetic.</summary>
 public enum EcCurve : uint
 {
-    /// <summary>NIST P-192. Use only when required for interoperability.</summary>
-    P192 = 192,
+    /// <summary>Deprecated: P-192 is legacy, for verification only.</summary>
+    [Obsolete("Deprecated: P-192 is legacy, for verification only.", DiagnosticId = "TCDEP005")]
+    P192 = HostConstants.P192,
     /// <summary>NIST P-256.</summary>
-    P256 = 256,
+    P256 = HostConstants.P256,
     /// <summary>NIST P-384.</summary>
-    P384 = 384,
+    P384 = HostConstants.P384,
     /// <summary>NIST P-521.</summary>
-    P521 = 521,
+    P521 = HostConstants.P521,
     /// <summary>brainpoolP256r1.</summary>
-    BrainpoolP256 = 1256,
+    BrainpoolP256 = HostConstants.BrainpoolP256,
     /// <summary>brainpoolP384r1.</summary>
-    BrainpoolP384 = 1384,
+    BrainpoolP384 = HostConstants.BrainpoolP384,
     /// <summary>brainpoolP512r1.</summary>
-    BrainpoolP512 = 1512,
+    BrainpoolP512 = HostConstants.BrainpoolP512,
 }
 
 /// <summary>Signs and verifies precomputed digests using ECDSA.</summary>
@@ -113,8 +116,8 @@ public static unsafe partial class Ecdsa
         fixed (byte* hash = digest)
         fixed (byte* rawSignature = signature)
         {
-            int status = NativeCrypto.TC_FFI_ecdsa_verify(curve, key, (nuint)publicKey.Length,
-                hash, (nuint)digest.Length, rawSignature, (nuint)signature.Length, &workspace);
+            int status = NativeCrypto.TC_FFI_ecdsa_verify(curve, new NativeBytes(key, publicKey.Length),
+                new NativeBytes(hash, digest.Length), new NativeBytes(rawSignature, signature.Length), &workspace);
             return FfiStatus.TryResult(status, "ECDSA verification");
         }
     }
@@ -131,7 +134,7 @@ public static unsafe class Crc
     {
         NativeAbi.CheckAbi();
         fixed (byte* input = data)
-            Check(NativeCrypto.TC_FFI_crc16_update(&crc, input, (nuint)data.Length));
+            Check(NativeCrypto.TC_FFI_crc16_update(&crc, new NativeBytes(input, data.Length)));
         return crc;
     }
 
@@ -143,7 +146,7 @@ public static unsafe class Crc
     {
         NativeAbi.CheckAbi();
         fixed (byte* input = data)
-            Check(NativeCrypto.TC_FFI_crc32_update(&crc, input, (nuint)data.Length));
+            Check(NativeCrypto.TC_FFI_crc32_update(&crc, new NativeBytes(input, data.Length)));
         return crc;
     }
 
@@ -155,11 +158,11 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_crc16_update(ushort* crc, byte* data, nuint length);
+    internal static partial int TC_FFI_crc16_update(ushort* crc, NativeBytes data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_crc32_update(uint* crc, byte* data, nuint length);
+    internal static partial int TC_FFI_crc32_update(uint* crc, NativeBytes data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -167,8 +170,7 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_digest(DigestAlgorithm algorithm, byte* data,
-        nuint size, byte* output, nuint capacity);
+    internal static partial int TC_FFI_digest(DigestAlgorithm algorithm, NativeBytes data, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -180,7 +182,5 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_ecdsa_verify(EcCurve curve, byte* publicKey,
-        nuint publicKeySize, byte* digest, nuint digestSize, byte* signature,
-        nuint signatureSize, NativeWorkspace* workspace);
+    internal static partial int TC_FFI_ecdsa_verify(EcCurve curve, NativeBytes publicKey, NativeBytes digest, NativeBytes signature, NativeWorkspace* workspace);
 }

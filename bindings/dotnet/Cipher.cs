@@ -10,46 +10,56 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum BlockCipherMode : uint
 {
     /// <summary>One AES block using the build's fixed key width.</summary>
-    AesEcb = 1,
+    AesEcb = HostConstants.AesEcb,
     /// <summary>Unpadded AES-CBC using the build's fixed key width.</summary>
-    AesCbc,
+    AesCbc = HostConstants.AesCbc,
     /// <summary>AES counter mode.</summary>
-    AesCtr,
+    AesCtr = HostConstants.AesCtr,
     /// <summary>AES output feedback.</summary>
-    AesOfb,
+    AesOfb = HostConstants.AesOfb,
     /// <summary>One AES block with runtime key-width selection.</summary>
-    AesDynamicBlock,
+    AesDynamicBlock = HostConstants.AesDynamicBlock,
     /// <summary>Unpadded AES-CBC with runtime key-width selection.</summary>
-    AesDynamicCbc,
-    /// <summary>One DES or TDEA block.</summary>
-    DesEcb,
-    /// <summary>Unpadded DES or TDEA CBC.</summary>
-    DesCbc,
-    /// <summary>Unpadded CBC with the inverse block operation.</summary>
-    DesCbcInverse,
-    /// <summary>DES or TDEA counter mode.</summary>
-    DesCtr,
-    /// <summary>DES or TDEA output feedback.</summary>
-    DesOfb,
-    /// <summary>One-bit cipher feedback, most significant bit first.</summary>
-    DesCfb1,
-    /// <summary>Eight-bit cipher feedback.</summary>
-    DesCfb8,
-    /// <summary>64-bit cipher feedback. A partial final segment ends the message.</summary>
-    DesCfb64,
-    /// <summary>One Blowfish block for legacy interoperability.</summary>
-    BlowfishEcb,
-    /// <summary>Unpadded Blowfish CBC decryption.</summary>
-    BlowfishCbc,
+    AesDynamicCbc = HostConstants.AesDynamicCbc,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesEcb = HostConstants.DesEcb,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCbc = HostConstants.DesCbc,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCbcInverse = HostConstants.DesCbcInverse,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCtr = HostConstants.DesCtr,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesOfb = HostConstants.DesOfb,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCfb1 = HostConstants.DesCfb1,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCfb8 = HostConstants.DesCfb8,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    DesCfb64 = HostConstants.DesCfb64,
+    /// <summary>Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms.</summary>
+    [Obsolete("Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms.", DiagnosticId = "TCDEP004")]
+    BlowfishEcb = HostConstants.BlowfishEcb,
+    /// <summary>Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms.</summary>
+    [Obsolete("Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms.", DiagnosticId = "TCDEP004")]
+    BlowfishCbc = HostConstants.BlowfishCbc,
 }
 
 /// <summary>Direction selected for the lifetime of a cipher.</summary>
 public enum CipherDirection : uint
 {
     /// <summary>Transform plaintext to ciphertext.</summary>
-    Encrypt = 1,
+    Encrypt = HostConstants.Encrypt,
     /// <summary>Transform ciphertext to plaintext.</summary>
-    Decrypt = 2,
+    Decrypt = HostConstants.Decrypt,
 }
 
 /// <summary>Transform caller-owned bytes in place with a private native key schedule.</summary>
@@ -90,8 +100,8 @@ public sealed unsafe class Cipher : IDisposable
     {
         state = IncrementalState.Create((mode, direction), fixedSize: null,
             WorkspaceSize(mode, direction, key.Length), key,
-            static (config, data, length, ws) => NativeCrypto.TC_FFI_cipher_init(
-                config.mode, config.direction, data, length, ws),
+            static (config, keyBytes, ws) => NativeCrypto.TC_FFI_cipher_init(
+                config.mode, config.direction, keyBytes, ws),
             finish: null, NativeCrypto.TC_FFI_cipher_clear);
     }
 
@@ -129,9 +139,9 @@ public sealed unsafe class Cipher : IDisposable
         state.Transform(data, (nuint)bitLength, Transform);
     }
 
-    private static int Transform(NativeWorkspace* workspace, byte* data, nuint length, nuint? bits) =>
-        bits.HasValue ? NativeCrypto.TC_FFI_cipher_update_bits(workspace, data, length, bits.Value)
-                      : NativeCrypto.TC_FFI_cipher_update(workspace, data, length);
+    private static int Transform(NativeWorkspace* workspace, NativeBuffer data, nuint? bits) =>
+        bits.HasValue ? NativeCrypto.TC_FFI_cipher_update_bits(workspace, data, bits.Value)
+                      : NativeCrypto.TC_FFI_cipher_update(workspace, data);
 
     /// <summary>Wipe key and message state. Repeated calls are safe.</summary>
     public void Dispose() => state.Dispose();
@@ -147,20 +157,19 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cipher_init(BlockCipherMode mode, CipherDirection direction,
-        byte* key, nuint keyLength, NativeWorkspace* workspace);
+        NativeBytes key, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_set_iv(NativeWorkspace* workspace, byte* iv, nuint ivLength);
+    internal static partial int TC_FFI_cipher_set_iv(NativeWorkspace* workspace, NativeBytes iv);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_update(NativeWorkspace* workspace, byte* data, nuint length);
+    internal static partial int TC_FFI_cipher_update(NativeWorkspace* workspace, NativeBuffer data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cipher_update_bits(NativeWorkspace* workspace, byte* data,
-        nuint capacity, nuint bitLength);
+    internal static partial int TC_FFI_cipher_update_bits(NativeWorkspace* workspace, NativeBuffer data, nuint bitLength);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

@@ -24,15 +24,17 @@ public static unsafe partial class EcPoint
     public static void GenerateKeyPair(EcCurve curve, Span<byte> privateKey, Span<byte> publicKey,
         ref uint remaining, nuint attempts = 64, DrbgEntropy? entropy = null)
     {
-        NativeAbi.CheckAbi();
+        int pointBytes = GetSize(curve);
+        FfiStatus.RequireRoom(privateKey.Length, pointBytes / 2, nameof(privateKey));
+        FfiStatus.RequireRoom(publicKey.Length, pointBytes, nameof(publicKey));
         using var source = new Drbg.Source(entropy);
         Entropy descriptor = source.Descriptor;
         fixed (byte* secret = privateKey, point = publicKey)
         fixed (uint* work = &remaining)
-            FfiStatus.Check(NativeCrypto.TC_FFI_ec_generate_key_pair(curve,
-                new() { Data = secret, Capacity = (nuint)privateKey.Length },
-                new() { Data = point, Capacity = (nuint)publicKey.Length },
-                &descriptor, attempts, work), "EC key generation");
+            FfiStatus.Check(descriptor.Returned(NativeCrypto.TC_FFI_ec_generate_key_pair(curve,
+                new(secret, privateKey.Length),
+                new(point, publicKey.Length),
+                &descriptor, attempts, work)), "EC key generation");
     }
 }
 
@@ -52,12 +54,13 @@ public static unsafe partial class Ecdsa
         ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> digest, Span<byte> signature,
         ref uint remaining, nuint attempts = 64)
     {
+        FfiStatus.RequireRoom(signature.Length, EcPoint.GetSize(curve) / 2 * 2, nameof(signature));
         NativeAbi.CheckAbi();
         fixed (byte* secret = privateKey, point = publicKey, input = digest, output = signature)
         fixed (uint* work = &remaining)
             FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_ecdsa_sign_digest(curve, hash,
                 new(secret, privateKey.Length), new(point, publicKey.Length), new(input, digest.Length),
-                new() { Data = output, Capacity = (nuint)signature.Length }, attempts, work), "ECDSA signing");
+                new(output, signature.Length), attempts, work), "ECDSA signing");
     }
 
     /// <summary>Sign a digest with a fresh random nonce and write fixed-width r followed by s.</summary>
@@ -77,14 +80,15 @@ public static unsafe partial class Ecdsa
         ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> digest, Span<byte> signature,
         ref uint remaining, nuint attempts = 64, DrbgEntropy? entropy = null)
     {
+        FfiStatus.RequireRoom(signature.Length, EcPoint.GetSize(curve) / 2 * 2, nameof(signature));
         NativeAbi.CheckAbi();
         using var source = new Drbg.Source(entropy);
         Entropy descriptor = source.Descriptor;
         fixed (byte* secret = privateKey, point = publicKey, input = digest, output = signature)
         fixed (uint* work = &remaining)
-            FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_ecdsa_sign_digest_external_random(curve,
+            FfiStatus.CheckEncoding(descriptor.Returned(NativeCrypto.TC_FFI_ecdsa_sign_digest_external_random(curve,
                 new(secret, privateKey.Length), new(point, publicKey.Length), new(input, digest.Length),
-                new() { Data = output, Capacity = (nuint)signature.Length }, &descriptor, attempts, work),
+                new(output, signature.Length), &descriptor, attempts, work)),
                 "Randomized ECDSA signing");
     }
 }

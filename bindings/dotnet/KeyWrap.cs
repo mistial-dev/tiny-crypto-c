@@ -10,9 +10,9 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum KeyWrapMode : uint
 {
     /// <summary>RFC 3394, at least two complete eight-byte blocks.</summary>
-    Kw = 1,
+    Kw = HostConstants.AesKw,
     /// <summary>RFC 5649, padded key wrapping.</summary>
-    Kwp = 2,
+    Kwp = HostConstants.AesKwp,
 }
 
 /// <summary>Wrap and authenticate key material. All sizes are in bytes.</summary>
@@ -77,8 +77,8 @@ public static unsafe class KeyWrap
         fixed (byte* k = kek)
         fixed (byte* d = data)
         fixed (byte* o = output)
-            Check(NativeCrypto.TC_FFI_key_wrap(mode, k, (nuint)kek.Length, d, (nuint)data.Length,
-                o, (nuint)output.Length));
+            Check(NativeCrypto.TC_FFI_key_wrap(mode, new NativeBytes(k, kek.Length), new NativeBytes(d, data.Length),
+                new NativeBuffer(o, output.Length)));
         return size;
     }
 
@@ -104,8 +104,7 @@ public static unsafe class KeyWrap
         fixed (byte* k = kek)
         fixed (byte* d = data)
         fixed (byte* o = output)
-            status = NativeCrypto.TC_FFI_key_unwrap(mode, k, (nuint)kek.Length, d,
-                (nuint)data.Length, o, (nuint)output.Length, &length);
+            status = NativeCrypto.TC_FFI_key_unwrap(mode, new NativeBytes(k, kek.Length), new NativeBytes(d, data.Length), new NativeBuffer(o, output.Length), &length);
         written = 0;
         if (!FfiStatus.TryResult(status, "Key unwrap", outputLimit: true))
             return false;
@@ -137,11 +136,11 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_key_wrap(KeyWrapMode mode, byte* kek, nuint kekLength,
-        byte* data, nuint length, byte* output, nuint capacity);
+    internal static partial int TC_FFI_key_wrap(KeyWrapMode mode, NativeBytes kek,
+        NativeBytes data, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_key_unwrap(KeyWrapMode mode, byte* kek, nuint kekLength,
-        byte* data, nuint length, byte* output, nuint capacity, nuint* written);
+    internal static partial int TC_FFI_key_unwrap(KeyWrapMode mode, NativeBytes kek,
+        NativeBytes data, NativeBuffer output, nuint* written);
 }

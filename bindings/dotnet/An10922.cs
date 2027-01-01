@@ -10,11 +10,13 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum An10922Algorithm : uint
 {
     /// <summary>AES with a 16-byte key.</summary>
-    Aes128 = 1,
-    /// <summary>Two-key TDEA with a 16-byte key.</summary>
-    Tdea2Key = 2,
-    /// <summary>Three-key TDEA with a 24-byte key.</summary>
-    Tdea3Key = 3,
+    Aes128 = HostConstants.An10922Aes128,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    Tdea2Key = HostConstants.An10922Tdea2Key,
+    /// <summary>Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.</summary>
+    [Obsolete("Deprecated: TDEA is disallowed for new encryption and kept for legacy processing.", DiagnosticId = "TCDEP003")]
+    Tdea3Key = HostConstants.An10922Tdea3Key,
 }
 
 /// <summary>NXP AN10922 symmetric key diversification.</summary>
@@ -47,8 +49,7 @@ public static unsafe class An10922
         fixed (byte* key = masterKey)
         fixed (byte* data = input)
         fixed (byte* result = output)
-            FfiStatus.Check(NativeCrypto.TC_FFI_an10922_diversify(algorithm, key,
-                (nuint)masterKey.Length, data, (nuint)input.Length, result, (nuint)output.Length),
+            FfiStatus.Check(NativeCrypto.TC_FFI_an10922_diversify(algorithm, new NativeBytes(key, masterKey.Length), new NativeBytes(data, input.Length), new NativeBuffer(result, output.Length)),
                 "AN10922", outputLimit: true);
         return size;
     }
@@ -63,6 +64,6 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_an10922_diversify(An10922Algorithm algorithm,
-        byte* masterKey, nuint masterKeyLength, byte* input, nuint inputLength,
-        byte* output, nuint capacity);
+        NativeBytes masterKey, NativeBytes input,
+        NativeBuffer output);
 }

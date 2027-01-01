@@ -13,10 +13,10 @@ namespace OpenPhysical.TinyCryptoNet;
 public static unsafe class AesSiv
 {
     /// <summary>The exact detached synthetic IV length in bytes.</summary>
-    public const int TagSize = 16;
+    public const int TagSize = HostConstants.SivTagLength;
 
     /// <summary>The maximum number of associated-data components per message.</summary>
-    public const int MaxAssociatedData = 126;
+    public const int MaxAssociatedData = HostConstants.SivMaxAd;
 
     /// <summary>Check encryption support for a combined key length in bytes.</summary>
     /// <param name="keyLength">Total bytes in the combined authentication and encryption keys.</param>
@@ -95,10 +95,10 @@ public static unsafe class AesSiv
         fixed (byte* result = output)
         {
             int status = seal
-                ? NativeCrypto.TC_FFI_siv_seal(k, (nuint)key.Length, parts, (nuint)associatedData.Length,
-                    input, (nuint)text.Length, result, (nuint)output.Length, tag, (nuint)tagLength)
-                : NativeCrypto.TC_FFI_siv_open(k, (nuint)key.Length, parts, (nuint)associatedData.Length,
-                    input, (nuint)text.Length, tag, (nuint)tagLength, result, (nuint)output.Length);
+                ? NativeCrypto.TC_FFI_siv_seal(new NativeBytes(k, key.Length), parts, (nuint)associatedData.Length,
+                    new NativeBytes(input, text.Length), new NativeBuffer(result, output.Length), new NativeBuffer(tag, tagLength))
+                : NativeCrypto.TC_FFI_siv_open(new NativeBytes(k, key.Length), parts, (nuint)associatedData.Length,
+                    new NativeBytes(input, text.Length), new NativeBytes(tag, tagLength), new NativeBuffer(result, output.Length));
             if (!seal)
                 return FfiStatus.TryResult(status, "AES-SIV open", outputLimit: true);
             FfiStatus.Check(status, "AES-SIV seal", outputLimit: true);
@@ -119,13 +119,13 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_siv_seal(byte* key, nuint keyLength, NativeBytes* ad,
-        nuint count, byte* plaintext, nuint length, byte* ciphertext, nuint capacity,
-        byte* tag, nuint tagLength);
+    internal static partial int TC_FFI_siv_seal(NativeBytes key, NativeBytes* ad,
+        nuint count, NativeBytes plaintext, NativeBuffer ciphertext,
+        NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_siv_open(byte* key, nuint keyLength, NativeBytes* ad,
-        nuint count, byte* ciphertext, nuint length, byte* tag, nuint tagLength,
-        byte* plaintext, nuint capacity);
+    internal static partial int TC_FFI_siv_open(NativeBytes key, NativeBytes* ad,
+        nuint count, NativeBytes ciphertext, NativeBytes tag,
+        NativeBuffer plaintext);
 }

@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum KbkdfMode : uint
 {
     /// <summary>Counter mode, section 4.1.</summary>
-    Counter = 1,
+    Counter = HostConstants.KbkdfCounter,
     /// <summary>Feedback mode, section 4.2.</summary>
-    Feedback = 2,
+    Feedback = HostConstants.KbkdfFeedback,
     /// <summary>Double-pipeline mode, section 4.3.</summary>
-    Pipeline = 3,
+    Pipeline = HostConstants.KbkdfPipeline,
 }
 
 /// <summary>Width of the big-endian iteration counter in bits.</summary>
@@ -36,13 +36,13 @@ public enum KbkdfCounterWidth : uint
 public enum KbkdfCounterLocation : uint
 {
     /// <summary>Omit the counter. Requires a width of None.</summary>
-    None = 0,
+    None = HostConstants.KbkdfNone,
     /// <summary>Before the iteration value.</summary>
-    BeforeIteration = 1,
+    BeforeIteration = HostConstants.KbkdfBeforeIter,
     /// <summary>Between the iteration value and the fixed input.</summary>
-    AfterIteration = 2,
+    AfterIteration = HostConstants.KbkdfAfterIter,
     /// <summary>After the fixed input.</summary>
-    AfterFixedInput = 3,
+    AfterFixedInput = HostConstants.KbkdfAfterFixed,
 }
 
 /// <summary>SP 800-108r1 key-based derivation with HMAC or CMAC.</summary>
@@ -50,7 +50,8 @@ public enum KbkdfCounterLocation : uint
 /// Each derivation fills a nonempty output span disjoint from all inputs. The key must
 /// be nonempty and have a supported length for the selected MAC. Empty keys or destinations,
 /// invalid counter options and invalid fixed input arguments raise ArgumentException.
-/// A failed derivation, including counter exhaustion or overlap, raises InvalidOperationException.
+/// Counter exhaustion raises OverflowException and overlapping buffers raise ArgumentException.
+/// Any other failed derivation raises InvalidOperationException.
 /// Discard output on failure.
 /// Unavailable operations raise NotSupportedException. When using CMAC,
 /// review the key control mitigations in SP 800-108r1 section 6.7 and Appendix B.
@@ -96,11 +97,12 @@ public static unsafe class Kbkdf
         ArgumentOutOfRangeException.ThrowIfNegative(derivedBytes);
         int size = GetFixedInputSize(label.Length, context.Length);
         NativeAbi.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, size, nameof(destination));
         fixed (byte* l = label)
         fixed (byte* c = context)
         fixed (byte* result = destination)
-            Check(NativeCrypto.TC_FFI_kbkdf_fixed_input(l, (nuint)label.Length, c, (nuint)context.Length,
-                (nuint)derivedBytes, result, (nuint)destination.Length));
+            Check(NativeCrypto.TC_FFI_kbkdf_fixed_input(new NativeBytes(l, label.Length), new NativeBytes(c, context.Length),
+                (nuint)derivedBytes, new NativeBuffer(result, destination.Length)));
         return size;
     }
 
@@ -164,8 +166,8 @@ public static unsafe class Kbkdf
         fixed (byte* input = fixedInput)
         fixed (byte* result = output)
             Check(NativeCrypto.TC_FFI_kbkdf_derive(algorithm, mode, counterWidth, counterLocation,
-                k, (nuint)key.Length, prefix, (nuint)first.Length, input, (nuint)fixedInput.Length,
-                result, (nuint)output.Length));
+                new NativeBytes(k, key.Length), new NativeBytes(prefix, first.Length), new NativeBytes(input, fixedInput.Length),
+                new NativeBuffer(result, output.Length)));
     }
 
     private static void Check(int status) =>
@@ -180,13 +182,12 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_kbkdf_fixed_input(byte* label, nuint labelLength,
-        byte* context, nuint contextLength, nuint derivedBytes, byte* output, nuint capacity);
+    internal static partial int TC_FFI_kbkdf_fixed_input(NativeBytes label,
+        NativeBytes context, nuint derivedBytes, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_kbkdf_derive(MacAlgorithm algorithm, KbkdfMode mode,
-        KbkdfCounterWidth counterWidth, KbkdfCounterLocation counterLocation, byte* key,
-        nuint keyLength, byte* first, nuint firstLength, byte* fixedInput, nuint fixedLength,
-        byte* output, nuint length);
+        KbkdfCounterWidth counterWidth, KbkdfCounterLocation counterLocation, NativeBytes key, NativeBytes first, NativeBytes fixedInput,
+        NativeBuffer output);
 }

@@ -58,9 +58,9 @@ public sealed unsafe class KeyChallenge : IDisposable
             NativeBytes input;
             fixed (byte* key = spki)
             fixed (uint* work = &remaining)
-                FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_key_challenge_prepare(&job,
+                FfiStatus.CheckEncoding(descriptor.Returned(NativeCrypto.TC_FFI_key_challenge_prepare(&job,
                     new(key, spki.Length), scheme, hash, (uint)mgfHash.GetValueOrDefault(), saltLength,
-                    &descriptor, work, &input), "key challenge");
+                    &descriptor, work, &input)), "key challenge");
             challenge = new ReadOnlySpan<byte>(input.Data, checked((int)input.Length)).ToArray();
             GC.KeepAlive(storage);
         }
