@@ -56,7 +56,12 @@ if (result != TC_TLV_END)
 Certificate, TBS certificate and embedded `CertPathControls` certificates follow the `TC_X509_read`
 field rules. An anchor issues certificates, so it also needs a nonempty subject (RFC 5280 section
 4.1.2.6), a validity period that starts at or before its end, and keyCertSign in a present keyUsage
-extension. Other records are `TC_TLV_INVALID`. Path validation ignores the anchor's validity period.
+extension. Other records are `TC_TLV_INVALID`.
+
+Path validation requires a certificate anchor to be within its validity period at
+`options.at`, widened by `clock_skew_seconds`, and returns `TC_X509_PATH_INVALID` otherwise.
+`TC_X509_PATH_ALLOW_EXPIRED_ANCHOR` turns the check off. A name-and-key anchor has no validity
+period. See [anchor certificates](x509-path.md#anchor-certificates).
 
 ## Publish the anchors
 

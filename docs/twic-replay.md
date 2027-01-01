@@ -12,8 +12,8 @@ python3 tests/test_twic_scqtl.py --check
 ```
 
 For replay, install the static TWIC target and use a host C compiler that accepts GCC flags.
-The runner builds a temporary munit executable against the installed public headers and library.
-The runner uses local fixtures and a scripted transport.
+The runner builds a temporary munit executable against the installed public headers and
+library. It uses local fixtures and a scripted transport.
 
 ```sh
 cmake -S . -B build-scqtl -DTINY_CRYPTO_TARGET=twic -DTINY_CRYPTO_BUILD_TESTS=OFF \
@@ -141,7 +141,7 @@ application choice and recorded evidence. The TC-01 PIV proof uses 48 recorded r
 bytes. Reader qualification under section 4.4.4 step 12 requires at least 127 fresh
 bytes for active authentication.
 
-The expected TC-23 reader result is **Failed, Card Cancelled**. The local `pmo/tc23.csv`
+The expected TC-23 reader result is "Failed, Card Cancelled". The local `pmo/tc23.csv`
 lists the 25-byte FASC-N from the TC-23 signed CHUID with a synthetic cancellation date of
 8 December 2026. The packed `pmo/tc23.bin` contains those same 25 bytes. TC-01 stays unlisted.
 This case exercises CCL membership independently of certificate revocation.

@@ -280,14 +280,18 @@ int inspect_objects(const TC_PIV_data_object* discovery_object,
 and storage types.
 
 Use `<tiny_crypto/piv_catalog.h>` to look up which objects an application can read and what
-access each interface requires. `TC_PIV_catalog_count` gives the table size. `TC_PIV_catalog_at`
-and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with the object's tag,
-access rules, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
+access each interface requires. `TC_PIV_catalog_count` gives the table size. `TC_PIV_catalog_get`
+copies the entry at an index and `TC_PIV_catalog_lookup` copies the entry with a GET DATA tag into
+a caller `TC_PIV_object_info`, with the object's tag, access rules, presence, capacity and
+`TC_PIV_OBJECT_SECRET` flag. Both return `TC_RESULT_UNSUPPORTED` for a pair without a catalog and
+`TC_RESULT_END` when there is no such entry. The tables stay in program memory on AVR.
+Each `TC_PIV_object` in an inventory holds its own copy of the entry in `info`.
 
 In Rust, select `piv-catalog`, `twic-catalog-legacy` or `twic-catalog-nexgen` in
 the [capability manifest](rust.md). Use `piv::catalog::Catalog::entries()` to list a profile's
-objects or `find(tag)` when you already have a GET DATA tag. Object tags borrow the static
-table. Each selector brings in its own table without a card transport.
+objects or `find(tag)` when you already have a GET DATA tag. Each `Entry` is a copy, and
+`Entry::tag()` borrows its tag bytes. Each selector brings in its own table without a card
+transport.
 
 Use `piv-inventory`, `twic-inventory-legacy`, or `twic-inventory-nexgen` to
 read a selected application's catalog over the link. Enable `piv-select` or

@@ -78,12 +78,18 @@ a search capacity below the member's index plus one returns `TC_TLV_LIMIT`.
 | OCSP outcome for a member                              | Effect                                                          |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
 | Accepted REVOKED                                       | The member is revoked.                                          |
-| Accepted GOOD                                          | CRLs are still consulted, and a CRL listing the member wins.    |
+| Accepted GOOD                                          | CRLs are still consulted and can override GOOD, as below.       |
 | GOOD from a delegate without `id-pkix-ocsp-nocheck`    | Accepted only when the CRL index proves the delegate unrevoked. |
 | REVOKED from a delegate without nocheck                | Accepted unless the CRL index shows the delegate revoked.       |
 | Accepted UNKNOWN                                       | A CRL covering the member decides. Without one it is UNKNOWN.   |
 | Missing, malformed, unauthorized, stale or unavailable | Falls back to CRLs.                                             |
 | Delegate without nocheck and without CRL proof         | Falls back to CRLs.                                             |
+
+An accepted GOOD response gives way to the CRLs in two cases. A CRL revocation is reported as
+revoked. An authenticated CRL in scope that keeps CRLs alone from a good result returns that CRL
+status, `TC_TLV_INVALID` or `TC_TLV_UNSUPPORTED`. Examples are conflicting CRLs from one key, a CRL
+without cRLNumber under `TC_X509_CRL_ORDER_NUMBER` and a listing whose signer lacks its own status.
+CRLs that fail authentication or carry a CRL profile error leave the GOOD response in place.
 
 The nocheck rule follows RFC 6960 section 4.2.2.2.1, and a checked delegate takes one dependency
 node. Exhausted limits and argument errors stop the call. Responses must stay unchanged during the
@@ -94,11 +100,15 @@ call and lie outside every workspace array.
 `TC_X509_revocation_workspace` borrows validation and search workspaces and adds:
 
 - `states`: one byte per indexed CRL.
-- `scopes`: one slot per indexed CRL, each carrying three `size_t` links.
+- `scopes`: one slot per indexed CRL, each carrying three `size_t` links and a two `size_t`
+  cache entry. The entry keeps one base and delta compatibility answer, so signer candidates and
+  dependency nodes reuse it. A pair without a free entry is compared again.
 - Nodes: one per distinct path certificate and signer dependency visited, each carrying two
   `size_t` lookup links.
 - `signer_path`: `search.capacity` spans.
 - `signer_policies`: `validation.policy_capacity` spans.
+- `views`: `TC_X509_REVOCATION_VIEWS` `TC_X509_certificate` entries. One keeps the path member
+  parsed while the other holds each CRL signer certificate being checked for its own status.
 
 The signer arrays borrow views into the fixed source snapshot. OCSP verification uses the
 validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.
@@ -124,9 +134,9 @@ standard gives no rule that relates two keys, so the resolver treats each key as
   effect.
 - A good result needs every authenticated CRL in scope to be usable. Conflicting CRLs from one key
   give `TC_TLV_INVALID`. A CRL with an unknown critical entry extension gives
-  `TC_TLV_UNSUPPORTED`. Another key's clean CRL does not change either result.
+  `TC_TLV_UNSUPPORTED`. Both results stand when another key has a clean CRL.
 - A CRL signer whose own status lacks evidence gives `TC_TLV_UNSUPPORTED` when its CRL lists the
-  certificate and no authenticated CRL revokes it. A CRL from such a signer that does not list the
+  certificate and no authenticated CRL revokes it. A CRL from such a signer that omits the
   certificate adds no evidence.
 
 The resolver reads every applicable scope, also after complete reason coverage, so work grows with
@@ -141,18 +151,18 @@ using such a CRL to determine status, and it may hold a revocation the other CRL
 CRLs from a source you expect to be well formed, because anyone who can add a CRL under the issuer
 name can withhold a good result.
 
-Such a CRL is never read for entries, so a certificate it lists is not reported revoked. The result
-is `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID` whether or not it lists the certificate, unless another
-CRL revokes.
+The resolver never reads entries from such a CRL, so a revocation listed there goes unreported. The
+result is `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID` for listed and unlisted certificates alike,
+unless another CRL revokes.
 
-Under `TC_X509_CRL_ORDER_NUMBER` an authenticated CRL without cRLNumber cannot be ranked against the
-other CRLs of its key and scope. A revocation listed only there is not reported either. It blocks a
-good result with `TC_TLV_UNSUPPORTED`, whether or not it lists the certificate and even when another
-key or scope covers every reason. A revocation from another key or scope stands. When `delta_policy`
-allows deltas, a current delta CRL without cRLNumber blocks in the same way under either order
-policy when a base of its key and scope is present. That key and scope then give no verdict, so a
-revocation in the base or in a numbered delta is not reported either. A CRL whose signer is revoked
-has no effect.
+Under `TC_X509_CRL_ORDER_NUMBER` an authenticated CRL without cRLNumber has no rank among the
+other CRLs of its key and scope. A revocation listed only there also goes unreported. The CRL blocks
+a good result with `TC_TLV_UNSUPPORTED`, whether it lists the certificate or omits it, and even when
+another key or scope covers every reason. A revocation from another key or scope stands. When
+`delta_policy` allows deltas, a current delta CRL without cRLNumber blocks in the same way under
+either order policy when a base of its key and scope is present. That key and scope then give no
+verdict, so a revocation in the base or in a numbered delta also goes unreported. A CRL whose signer
+is revoked has no effect.
 
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
@@ -175,10 +185,10 @@ Every non-anchor ancestor still requires revocation evidence. This handles NIST 
   reason and date. Read the invalidity date only when `has_invalidity_date` is set. For OCSP
   evidence, the date is the revocationTime and the reason is the CRLReason, or unspecified (0) when
   the response has none.
-- `TC_X509_REVOCATION_UNKNOWN`: no member is revoked, and the responder of the member at
-  `certificate_index` does not know it while no CRL covers it. `evidence` is zero. Reject the path.
-  RFC 6960 section 2.2 lets a client consult another status source, so a CRL covering the member
-  still decides.
+- `TC_X509_REVOCATION_UNKNOWN`: no member is revoked, and the responder for the member at
+  `certificate_index` answers unknown while no CRL covers that member. `evidence` is zero. Reject
+  the path. RFC 6960 section 2.2 lets a client consult another status source, so a CRL covering the
+  member still decides.
 - `TC_X509_REVOCATION_NOT_AVAILABLE`: no member is revoked, every other member has complete
   coverage, and noRevAvail exempted the member at `certificate_index`. `evidence` is zero.
 

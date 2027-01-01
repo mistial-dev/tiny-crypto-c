@@ -180,7 +180,7 @@ values, use no heap and are `noexcept`.
 ## Tests
 
 `test_ec_0` and `test_ec_1` cover each limb width, and `test_ec_integrated`, `test_ec_wide` and
-`test_ec_shamir` rerun the suite under the opt-in arithmetic modes. `test_ec_p256`,
+`test_ec_shamir` rerun the suite under the opt-in arithmetic modes. `test_ec_p256` and
 `test_ec_p384` check single-curve builds. `test_ec_rfc6979_corpus` checks all 40 RFC 6979
 appendix vectors for P-192, P-256, P-384 and P-521. The
 extended `test_ec_cavp`, `test_wycheproof_ec` and `test_wycheproof_ecdsa` run the NIST CAVP and
@@ -189,7 +189,7 @@ Wycheproof suites.
 enabled and disabled.
 
 Configure with `-DTINY_CRYPTO_TEST_OPENSSL=ON` to build the OpenSSL 3 comparison tests, which cover
-both limb widths and all three curves. Set `OPENSSL_ROOT_DIR` when the default OpenSSL is older
+both limb widths and all seven curves. Set `OPENSSL_ROOT_DIR` when the default OpenSSL is older
 than 3. OpenSSL is a test dependency only.
 
 ```sh

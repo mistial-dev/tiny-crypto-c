@@ -155,7 +155,7 @@ all `A` attempts before any arithmetic or RNG request. See the
 [library work rules](api.md#work-budgets), and add costs with overflow checks, as the
 [signing](../examples/rsa_sign.c) and [encryption](../examples/rsa_encrypt.c) examples do.
 
-For reference, with exponent length `E`:
+With exponent length `E`:
 
 | Operation                | Work                                                           |
 | ------------------------ | -------------------------------------------------------------- |

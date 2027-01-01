@@ -166,7 +166,8 @@ against `max_responses`. A responder can send more than one, such as a SHA-1 and
 - Entries still alike report the earlier nextUpdate, then a reason over none, with certificateHold
   after the other reasons, then the lower reason code.
 - An entry with the serial number and an unsupported CertID hash is skipped when another entry
-  matches.
+  matches. A skipped entry that says revoked or unknown turns a good result into
+  `TC_TLV_UNSUPPORTED`.
 
 Other certificates may appear in the same response
 ([RFC 6960 section 4.2.1](https://www.rfc-editor.org/rfc/rfc6960#section-4.2.1)).
@@ -229,7 +230,7 @@ response, `responder_certificate` is empty and `responder_nocheck` is zero.
 | `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                                                                     |
 | `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.                                                          |
 
-UNKNOWN means the responder does not know the certificate
+UNKNOWN means the responder has no knowledge of the certificate
 ([RFC 6960 section 2.2](https://www.rfc-editor.org/rfc/rfc6960#section-2.2)). It is never GOOD.
 Consult a CRL or reject.
 
@@ -251,8 +252,10 @@ Both calls take a `TC_X509_path_workspace`:
 
 The workspace holds parser views only. Serialize calls that share it.
 
-Each call charges the response and BasicOCSPResponse bytes, the bytes hashed for each matching
-CertID, Name comparison, extension walks, delegate path validation and every signature check. A
+Each call charges the response and BasicOCSPResponse bytes, the issuer name and key bytes hashed
+for CertID comparison, Name comparison, extension walks, delegate path validation and every
+signature check. The issuer digests are kept for the current CertID hash, so entries that share a
+hash charge them once. A
 delegated response costs roughly one path validation and two signature checks. The example's
 `EXAMPLE_OCSP_WORK_LIMIT` covers every SD 33 response. See [Work budgets](api.md#work-budgets) for
 units and the native provider's per-signature reservation.

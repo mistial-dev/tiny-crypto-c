@@ -80,8 +80,8 @@ secure messaging signer and the certificate and CHUID profiles of each applicati
 The resulting pairs identify candidates before authentication. A malformed object can contribute
 no targets, so an empty list cannot establish revocation status.
 
-An issuer CRL can be far larger than a card. TWIC CA 1 publishes about 17 MB with more than
-750,000 entries. Prepare such a CRL from a byte source ([CRLs](x509-crl.md)) for only the
+An issuer CRL can be far larger than the data on a card. TWIC CA 1 publishes about 17 MB with more
+than 750,000 entries. Prepare such a CRL from a byte source ([CRLs](x509-crl.md)) for only the
 certificates the check will query:
 
 1. Read the inventory.
@@ -94,6 +94,9 @@ certificates the check will query:
 1. Prepare each CRL for those targets with `TC_X509_crl_prepare_begin`,
    `TC_X509_crl_prepare_step` and `TC_X509_crl_prepare_finish`, and index the records.
 1. Build the card and content contexts with that index and run `TC_PIV_card_check`.
+
+The targets omit the intermediate CA certificates of the validation paths, which are absent from the
+card. Add their issuer and serial pairs before preparing a CRL that covers them.
 
 Preparation scans each CRL once and keeps only the target entries. The resolver verifies each
 prepared CRL's signature, issuer and dates, and the card check authenticates every certificate it
@@ -128,9 +131,11 @@ the rest of the card context's certificate policy. The path check can pass with 
 evidence, which `REVOCATION` reports. `certificate_valid[slot]` is 1 when the path is valid and
 the card context accepts the evidence. Identifier checks and key proofs use those certificates.
 
-A mapped container that is absent, denied or empty fails its digest, because the signed map
-proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest the
-value of the `53` container. Iris records, the TPK-encrypted TWIC objects and the TWIC digest of
+A returned CCC or Printed Information object that the map omits is `NOT_CHECKABLE/NO_EVIDENCE`. The
+check requires no container to be mapped, so a requirement that needs one digest names its
+container. A mapped container that is absent, denied or empty fails its digest, because the signed
+map proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest
+the value of the `53` container. Iris records, the TPK-encrypted TWIC objects and the TWIC digest of
 `3001`, which covers the plaintext printed information (TWIC Part 2 v5 section 4.6.5 note 1), are
 `NOT_CHECKABLE/UNSUPPORTED`.
 
@@ -168,6 +173,10 @@ identifiers need an accepted CHUID. The printed expiration needs a passed `3001`
 consistency needs an authenticated Security Object and a passed digest of the Discovery Object and
 the BIT group when the map names them (Part 1 sections 3.3.2 and 3.3.6).
 
+Each passed or evaluated `BIOMETRIC` entry has a `REVOCATION` entry for `6010` or `6030`.
+Iris records and the TPK-encrypted TWIC objects are `NOT_CHECKABLE/UNSUPPORTED` without one, and
+an absent or empty iris object adds no entry.
+
 Without evidence, `TC_VALIDATION_REVOCATION_REQUIRED` makes the CHUID `NOT_CHECKABLE/NO_EVIDENCE`,
 and every signed object check depends on it. `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE` lets the
 checks pass and reports each `REVOCATION` entry as `NOT_CHECKABLE/NO_EVIDENCE`, so an application
@@ -189,11 +198,12 @@ the `9E` path and revocation, because the card authentication key is Always on b
 
 `TC_PIV_card_prove_keys` proves the keys of `TC_PIV_card_proof_request.keys` with
 [`TC_PIV_key_prove`](piv-card.md#key-proofs) under the report profile and appends one `KEY_PROOF`
-entry per key in the order `9C`, `9A`, `9E`. The PIN Always key `9C` runs first, directly after
-the caller's PIN submission. A proof needs `certificate_valid` for its slot, or the entry is
+entry per key in the order `9C`, `9A`, `9E`. The PIN Always key `9C` runs first, directly after the
+caller's PIN submission. A proof needs `certificate_valid` for its slot, or the entry is
 `NOT_CHECKABLE/DEPENDENCY` and nothing is sent. `TC_PIV_REFUSED` becomes `RESTRICTED`, and
-`TC_PIV_CARD_STATUS` becomes `CARD_STATUS` with the card's answer. The TWIC application proves
-`9E` only. Keep the workspace certificate buffer and the inventory pool separate from the link
+`TC_PIV_CARD_STATUS` becomes `CARD_STATUS` with the card's answer. The TWIC application proves `9E`
+only. A report without room for one entry per requested key returns `TC_PIV_LIMIT` before anything
+is sent. Keep the workspace certificate buffer and the inventory pool separate from the link
 buffers.
 
 ## Retained certificates
@@ -288,9 +298,11 @@ code supplied, and these requirements pass:
 | secure messaging suite | `SM_SIGNER`, `SM_CVC`, `COPY_MATCH`                                |
 | PIN verified           | `9A` key proof, every `SECURITY_DIGEST`, `BIOMETRIC` 6010 and 6030 |
 
-On a NEXGEN TWIC card the TWIC application report must also have no `FAILED` entry and pass the
-`9E` path, `REVOCATION` of `0500`, the `9E` key proof and the CHUID (TWIC Part 2 v5 sections 4.6
-and 5.3). A card that offers a secure messaging suite must complete key establishment.
+The TWIC application is absent only when SELECT answers `6A82`. Every other SELECT failure fails
+the run. A selected TWIC application needs a complete inventory and a report without `FAILED`
+entries. On a NEXGEN card that report must also pass the `9E` path, `REVOCATION` of `0500`, the
+`9E` key proof and the CHUID (TWIC Part 2 v5 sections 4.6 and 5.3). A card that offers a secure
+messaging suite must complete key establishment.
 
 The run returns 0 for an accepted card, 1 for a rejected card or a failed step and 2 for invalid
 options. It never prints or dumps objects flagged `TC_PIV_OBJECT_SECRET`, and the inventory skips
@@ -330,8 +342,8 @@ present object to a directory only its owner can read.
 ## Limits
 
 - A report holds `TC_PIV_CARD_CHECKS_MAX` entries (`96` on default/desktop, `56` on `micro`, `64` on
-  `mini`), and more return `TC_PIV_LIMIT` with the report wiped. SD 33 card 2 on contactless with
-  secure messaging, the VCI, the PIN and two key proofs fills 40.
+  `mini`), and a check that needs more returns `TC_PIV_LIMIT` with the report wiped. A full card
+  needs up to 52 entries, plus one for each plain copy.
 - Iris records, TWIC Privacy Key decryption and the TWIC canceled card list stay with the
   application.
 - The card context takes one OCSP response per certificate slot. The other path members use its

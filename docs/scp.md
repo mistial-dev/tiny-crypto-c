@@ -93,24 +93,35 @@ with `storage_words` and the shared `KeyWidth` enum. Separate types represent th
 handshake and protected exchange. A host can send protected commands through
 the [APDU channel](apdu.md).
 
-Safe Rust uses `apdu::Command` and `apdu::Response` across both SCP03
-and SCP11. A host `exchange` borrows a reusable
-`apdu::SecureExchangeScratch` and returns the active session with the
-verified response. A Rust host command's requested length is the maximum
-clear response data length. The protected APDU requests room for padding
-and the response MAC, up to 256 wire data bytes. Verification enforces
-the clear limit before returning the response. Command verification also
-authenticates the protected CLA encoding and rejects changed or reserved bits.
-Allow two additional bytes in the wire scratch for the status word.
-The output buffer must hold the
-padded ciphertext length excluding the MAC. For example, a three-byte
-encrypted response with an eight-byte MAC needs 26 bytes of wire scratch
-and 16 bytes of output. Before a split Rust exchange, use the session
-stage's `*_capacity` method to measure each command or response buffer while
-retaining the current stage. The decryption capacity includes padding until
-authentication completes. If the supplied buffer is short, a split message
-operation returns `TransitionError::Buffer` with the unchanged stage and the
-required capacity. Other failures clear the session.
+Safe Rust uses `apdu::Command` and `apdu::Response` across both SCP03 and SCP11.
+A host `exchange` borrows a reusable `apdu::SecureExchangeScratch` and returns
+the active session with the verified response.
+
+A Rust host command's requested length is the maximum clear response data
+length. The protected APDU requests room for padding and the response MAC, up to
+256 wire data bytes. Verification enforces the clear limit before returning the
+response. Command verification also authenticates the protected CLA encoding and
+rejects changed or reserved bits. Allow two additional bytes in the wire scratch
+for the status word. The output buffer must hold the padded ciphertext length
+excluding the MAC. For example, a three-byte encrypted response with an
+eight-byte MAC needs 26 bytes of wire scratch and 16 bytes of output.
+
+Before a split Rust exchange, use the session stage's `*_capacity` method to
+measure each command or response buffer while retaining the current stage. The
+decryption capacity includes padding until authentication completes. If the
+supplied buffer is short, a split message operation returns
+`TransitionError::Buffer` with the unchanged stage and the required capacity. A
+request refused before processing, such as a two-way call on a command-only
+session, returns `TransitionError::Rejected` with the unchanged stage. Other
+failures clear the session. `exchange` checks both buffers and the channel
+before protecting the command, so `output` must hold the largest response the
+command requests. A channel without a remaining exchange or with a command limit
+below the protected command is also refused with the stage unchanged. SCP01,
+SCP02 and SCP03 activation returns the handshake the same way when the channel,
+the class byte or the security level is refused. SCP11 activation returns its
+stage and keys when session storage or the card policy is refused. Convert a
+`TransitionError` into an `Error` explicitly with `into_error`, which drops the
+session.
 
 Split command protection and response verification when the transport
 owns the exchange. C callers can query the protected length with
@@ -138,17 +149,29 @@ For SCP03, the C host passes the card's INITIALIZE UPDATE cryptogram to
 `TC_SCP03_host_begin`. The card gets its cryptogram from
 `TC_SCP03_card_begin`. Both use `TC_SCP03_configuration` for the
 implementation byte and static keys. The calls finish using the challenge
-bytes before returning. For SCP01 and SCP02 the host expects an eight-byte card cryptogram.
-If the length is wrong, `TC_SCP01_session_authenticate_peer` and
-`TC_SCP02_session_authenticate_peer` return `TC_SCP_ARGUMENT` and keep the
-session initialized. Retry with the complete cryptogram from that exchange
-or abort the session. If an eight-byte cryptogram fails verification, the
-host returns `TC_SCP_INVALID`, wipes the session keys and ends the exchange.
-Start a new session before trying again.
+bytes before returning.
 
 The host builds EXTERNAL AUTHENTICATE and checks
 the response status. The card verifies the command and starts protected
 messaging with `TC_SCP03_card_external_accept`.
+
+A protocol step on a session in the wrong role or phase returns
+`TC_SCP_INVALID`. A missing or overlapping argument returns
+`TC_SCP_ARGUMENT`.
+
+### Response chaining
+
+Response unprotection works on one complete protected response. When the card
+answers `61XX`, send GET RESPONSE until the chain ends, concatenate the data of
+every answer and pass it with the final status word to the unprotect call.
+`TC_APDU_transceive` does this for an interindustry CLA such as `0C`.
+`TC_APDU_transceive_proprietary`, used for a CLA such as `84`, returns the
+`61XX` answer to the caller, which sends the GET RESPONSE commands itself.
+
+SCP02 treats a `61XX` status word passed to its response calls like a warning:
+the status is part of the R-MAC and may carry data. SCP03 and SCP11 protect the
+`9000`, `62XX` and `63XX` responses. They treat every other status, `61XX`
+included, as an unprotected answer that must carry no data.
 
 In C, set the curve, key version and card identifiers in a reusable
 `TC_SCP11_configuration`. Pass it with the per-exchange
@@ -192,7 +215,7 @@ The [test instructions](testing.md) cover configuration and execution.
 The native tests `test_scp`, `test_scp_tdea`, and `test_scp11` cover
 published fixtures and local exchanges. The SCP02 implicit-mode transcript
 uses OpenSSL-derived TDEA and Retail MAC results for consecutive commands,
-the BEGIN R-MAC response, and END R-MAC. SCP11 includes published Samsung
+the BEGIN R-MAC chaining step, and END R-MAC. SCP11 includes published Samsung
 transcripts, synthetic wide-curve and GP certificate fixtures, and a synthetic
 SCP11b exchange cross-checked with OpenSSL ECDH and CMAC. The Rust tests
 `scp_tdea`, `scp03`, and `scp11` cover safe session transitions and protected
@@ -203,8 +226,8 @@ APDU exchange.
 Run `bash tests/scp/arm_resources.sh` with Arm GNU Toolchain and CMake on
 your path. It cross-links the SCP03 AES-128/S8 example for the RP2040
 Cortex-M0+ and RP2350 Cortex-M33, reports linked text, data and BSS, and
-prints the compiler's per-function stack usage. These frame sizes do not
-include callees. The link omits board startup and does not run on hardware.
+prints the compiler's per-function stack usage. These frame sizes exclude
+callees. The probe omits board startup and hardware runs.
 
 ## AVR resource budget
 

@@ -82,6 +82,8 @@ The primitives for ICAO Doc 9303 ePassport and MRTD readers:
 
 - BAC secure messaging: 2-key/3-key TDEA ECB/CBC and ISO/IEC 9797-1 Algorithm 3 retail MAC
 - PACE secure messaging: AES-128/192/256 ECB/CBC and CMAC
+  The Brainpool curves, P-192, P-521 and point operations stay off. A reader
+  whose PACE key agreement needs them selects features without a target, or uses `full`.
 - Passive Authentication: SHA-1 and SHA-2 (224/256/384/512), CMS SignedData validation, X.509
   path and CRL revocation validation, and `TC_LDS_*` (`LDSSecurityObject`)
 - Active Authentication and EAC: RSA 2048/3072/4096, EC P-256/P-384, EAC CVC (`TC_EAC_CVC_*`),
