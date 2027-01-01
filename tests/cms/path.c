@@ -341,7 +341,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
 }
 
 /* Context validation with the result, a CRL record or the CMS work counter
- * placed inside the scopes, signer_path, signer_policies or member scratch. Each
+ * placed inside the scopes, signer_path, signer_policies or certificate view scratch. Each
  * overlap is ERROR before any work, with the result and storage unchanged. */
 static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
                                         const TC_X509_store_source* source,
@@ -371,7 +371,7 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
   size_t work = WORK_BUDGET;
   munit_assert_int(TC_X509_validate(leaf, &context, &work, &accepted), ==, TC_CREDENTIAL_VALID);
   void* const arrays[] = {storage->scopes, storage->signer_path, storage->signer_policies,
-                          &storage->member};
+                          storage->views};
   for (unsigned area = 0; area < AREA_COUNT; ++area) {
     /* The result shares its first bytes with one scratch array. */
     union {
@@ -379,7 +379,7 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
       TC_X509_revocation_scope scopes[EXAMPLE_CMS_CRL_CAPACITY];
       TC_bytes signer_path[EXAMPLE_X509_PATH_CAPACITY];
       TC_bytes signer_policies[EXAMPLE_X509_POLICY_CAPACITY];
-      TC_X509_certificate member;
+      TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
     } shared;
     TC_CMS_credential_workspace result_alias = workspace;
     if (area == SCOPES)
@@ -389,7 +389,7 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
     if (area == SIGNER_POLICIES)
       result_alias.signer_policies = shared.signer_policies;
     if (area == MEMBER)
-      result_alias.member = &shared.member;
+      result_alias.views = shared.views;
     TC_validation_context result_context;
     munit_assert_int(TC_validation_context_init(&trust, &options, &result_alias, &result_context),
                      ==, TC_RESULT_OK);
@@ -428,6 +428,27 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
     munit_assert_size(work, ==, WORK_BUDGET);
     munit_assert_memory_equal(sizeof *storage, storage, saved_storage);
   }
+  /* The result lies in the second certificate view. */
+  union {
+    TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
+    struct {
+      TC_X509_certificate first;
+      TC_X509_validation_report result;
+    } second;
+  } shared;
+  TC_CMS_credential_workspace view_alias = workspace;
+  view_alias.views = shared.views;
+  TC_validation_context view_context;
+  munit_assert_int(TC_validation_context_init(&trust, &options, &view_alias, &view_context), ==,
+                   TC_RESULT_OK);
+  uint8_t saved_views[sizeof shared];
+  memset(&shared, 0xa5, sizeof shared);
+  memcpy(saved_views, &shared, sizeof shared);
+  work = WORK_BUDGET;
+  munit_assert_int(TC_X509_validate(leaf, &view_context, &work, &shared.second.result), ==,
+                   TC_CREDENTIAL_ERROR);
+  munit_assert_size(work, ==, WORK_BUDGET);
+  munit_assert_memory_equal(sizeof shared, &shared, saved_views);
 }
 
 /* Missing or undersized revocation scratch is rejected at both credential
@@ -466,7 +487,7 @@ static void credential_workspace_bounds(ExampleCMSCredentialWorkspace* storage,
     if (bound == NO_SIGNER_POLICIES)
       workspace.signer_policies = NULL;
     if (bound == NO_MEMBER)
-      workspace.member = NULL;
+      workspace.views = NULL;
     if (bound == NO_SCOPES_OR_CAPACITY) {
       workspace.scopes = NULL;
       workspace.scope_capacity = 0;
@@ -596,7 +617,7 @@ static MunitResult credential_workflow(const MunitParameter params[], void* user
                                                      EXAMPLE_X509_PATH_CAPACITY,
                                                      credential.signer_policies,
                                                      EXAMPLE_X509_POLICY_CAPACITY,
-                                                     &credential.member};
+                                                     credential.views};
         uint8_t saved[sizeof aliased];
         memset(&aliased, 0, sizeof aliased);
         aliased.request = request;
@@ -2464,7 +2485,7 @@ static MunitResult distribution_points(const MunitParameter params[], void* user
                                                EXAMPLE_X509_PATH_CAPACITY,
                                                credential.signer_policies,
                                                EXAMPLE_X509_POLICY_CAPACITY,
-                                               &credential.member};
+                                               credential.views};
   TC_X509_search_report found;
   work = WORK_BUDGET;
   munit_assert_int(TC_X509_path_build((TC_bytes){f->leaf_der, f->leaf_length}, &complete,

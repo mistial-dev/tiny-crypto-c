@@ -506,6 +506,34 @@ static TC_TLV_result next_name_rdn(TC_TLV_reader* reader, TC_bytes* suffix,
   return TC_TLV_OK;
 }
 
+/* Nonzero when the scratch, work and matched are disjoint from each other and
+ * from the compared Names and descriptors. The span lists leave the stack before
+ * the Names are walked. */
+static TC_NOINLINE int match_storage_disjoint(const name_compare* compare, TC_bytes left,
+                                              TC_bytes left_rdn, TC_bytes right, TC_bytes right_rdn,
+                                              const int* matched)
+{
+  const TC_X509_name_workspace* workspace = compare->workspace;
+  const tc_pki_tree_workspace* tree = compare->tree;
+  const TC_bytes writes[] = {
+      {(const uint8_t*)workspace->left, workspace->scalar_capacity * sizeof(uint32_t)},
+      {(const uint8_t*)workspace->right, workspace->scalar_capacity * sizeof(uint32_t)},
+      {workspace->matched, workspace->attribute_capacity},
+      {(const uint8_t*)compare->work, sizeof(*compare->work)},
+      {(const uint8_t*)matched, sizeof(*matched)},
+      {(const uint8_t*)(tree ? tree->frames : NULL),
+       tree ? tree->capacity * sizeof(TC_TLV_frame) : 0}};
+  const TC_bytes inputs[] = {left,
+                             right,
+                             left_rdn,
+                             right_rdn,
+                             {(const uint8_t*)compare->limits, sizeof(*compare->limits)},
+                             {(const uint8_t*)workspace, sizeof(*workspace)},
+                             {(const uint8_t*)tree, tree ? sizeof(*tree) : 0}};
+  return tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
+                                     sizeof inputs / sizeof *inputs);
+}
+
 /* Compare left against right. A non-empty left_rdn or right_rdn is appended
  * to its Name as a final RDN, which requires a tree and DER on both sides.
  * subtree accepts right as a leading prefix of left. */
@@ -536,23 +564,7 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
       (tree && (tree->work != work || tree->capacity > SIZE_MAX / sizeof(TC_TLV_frame) ||
                 (!tree->frames && tree->capacity))))
     return TC_TLV_ARGUMENT;
-  const TC_bytes writes[] = {
-      {(const uint8_t*)workspace->left, workspace->scalar_capacity * sizeof(uint32_t)},
-      {(const uint8_t*)workspace->right, workspace->scalar_capacity * sizeof(uint32_t)},
-      {workspace->matched, workspace->attribute_capacity},
-      {(const uint8_t*)work, sizeof(*work)},
-      {(const uint8_t*)matched, sizeof(*matched)},
-      {(const uint8_t*)(tree ? tree->frames : NULL),
-       tree ? tree->capacity * sizeof(TC_TLV_frame) : 0}};
-  const TC_bytes inputs[] = {left,
-                             right,
-                             left_rdn,
-                             right_rdn,
-                             {(const uint8_t*)limits, sizeof(*limits)},
-                             {(const uint8_t*)workspace, sizeof(*workspace)},
-                             {(const uint8_t*)tree, tree ? sizeof(*tree) : 0}};
-  if (!tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
-                                   sizeof inputs / sizeof *inputs))
+  if (!match_storage_disjoint(compare, left, left_rdn, right, right_rdn, matched))
     return TC_TLV_ARGUMENT;
 #if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   if (left_rdn.length) {

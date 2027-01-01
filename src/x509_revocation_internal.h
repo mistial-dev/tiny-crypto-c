@@ -239,10 +239,14 @@ typedef struct {
    * unresolved. Otherwise such a member is accepted and *uncovered_used is
    * set to 1 (tc_x509_path_revocation_coverage). */
   uint8_t* uncovered_used;
-  /* The view of the current path member, apart from the view that dependency
-   * nodes replace. Required by tc_x509_crl_path_operation. NULL otherwise. */
-  TC_X509_certificate* member;
+  /* TC_X509_REVOCATION_VIEWS views, indexed by TC_X509_CRL_*_VIEW. Required by
+   * tc_x509_crl_prepare. NULL otherwise. */
+  TC_X509_certificate* views;
 } tc_x509_crl_resolution_workspace;
+
+/* The roles of tc_x509_crl_resolution_workspace.views: the current path member,
+ * and the dependency node or previous member parsed last. */
+enum { TC_X509_CRL_MEMBER_VIEW, TC_X509_CRL_DEPENDENCY_VIEW };
 
 /* Node status of a certificate that no indexed CRL covers. It is stable for
  * the operation, since the index and the evaluation time are fixed. The
@@ -292,7 +296,7 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
 enum { CRL_EXTRA_RESOLUTION, CRL_EXTRA_WORKSPACE, CRL_EXTRA_INPUT_COUNT };
 
 typedef struct {
-  TC_bytes nodes_storage, output_storage, member_storage, inputs[CRL_EXTRA_INPUT_COUNT];
+  TC_bytes nodes_storage, output_storage, views_storage, inputs[CRL_EXTRA_INPUT_COUNT];
   const TC_X509_revocation_node* nodes;
   size_t count;
 } tc_x509_crl_extra_storage;
@@ -601,9 +605,6 @@ typedef struct {
    * authenticated CRLs block a good result for it. */
   TC_bytes target;
   TC_TLV_result blocked;
-  /* The dependency node parsed last. A node with the bytes of the current path
-   * member uses workspace->member in its place. */
-  TC_X509_certificate view;
   /* The current path member once it is known to need status evidence, so its
    * dependency node skips the noRevAvail lookup. */
   TC_bytes listed;

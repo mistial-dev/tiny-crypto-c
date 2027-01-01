@@ -31,7 +31,7 @@ TC_CMS_credential_workspace example_cms_credential_workspace(ExampleCMSCredentia
                                                  EXAMPLE_X509_PATH_CAPACITY,
                                                  storage->signer_policies,
                                                  EXAMPLE_X509_POLICY_CAPACITY,
-                                                 &storage->member};
+                                                 storage->views};
   return workspace;
 }
 

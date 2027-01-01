@@ -107,6 +107,10 @@ typedef struct {
    * own. Nonzero requires evidence for it as for any other certificate. */
   uint8_t require_no_rev_avail_evidence;
 } TC_X509_revocation_options;
+/** Number of certificate views revocation checking keeps in
+ * TC_X509_revocation_workspace.views. */
+#define TC_X509_REVOCATION_VIEWS 2u
+
 /** Temporary storage for matching, authenticating and evaluating revocation evidence. */
 typedef struct {
   const TC_X509_path_workspace* validation;
@@ -121,9 +125,10 @@ typedef struct {
   size_t signer_path_capacity;
   TC_bytes* signer_policies;
   size_t signer_policy_capacity;
-  /* One parsed view of the path member being checked. It borrows the chain
-   * bytes and stays in place while CRL signer certificates are parsed. */
-  TC_X509_certificate* member;
+  /* TC_X509_REVOCATION_VIEWS parsed certificate views. The first holds the
+   * path member being checked and stays in place while the second holds each
+   * CRL signer certificate. Both borrow the source bytes. */
+  TC_X509_certificate* views;
 } TC_X509_revocation_workspace;
 /** Revocation decision and evidence observations. Distinguish undetermined status from good
  * status. */
@@ -163,9 +168,9 @@ typedef struct {
  * delegates without nocheck and distinct signer dependencies. Each node is
  * 2 size_t larger for lookup links. scopes needs one slot per indexed CRL.
  * Verified nodes and scope groups are reused only within this call.
- * member points to one certificate view, which keeps the current path member
- * parsed across CRL signer searches. signer_path needs search->capacity
- * entries. signer_policies needs
+ * views needs TC_X509_REVOCATION_VIEWS certificate views. The current path
+ * member stays parsed in one while CRL signers are parsed in the other.
+ * signer_path needs search->capacity entries. signer_policies needs
  * validation->policy_capacity entries. OCSP verification uses the validation
  * workspace. Spans borrow stable source bytes and stay in scratch until this
  * call returns. Inputs, OCSP responses, metadata, workspace arrays, work and
@@ -177,7 +182,7 @@ typedef struct {
  * the revocationTime and reason the CRLReason, or unspecified when absent.
  * GOOD uses SIZE_MAX and zero evidence. UNKNOWN names the first member whose OCSP
  * responder does not know it, with zero evidence, and is never good.
- * ARGUMENT: a required pointer, including workspace->member, is NULL, options->time.at fails
+ * ARGUMENT: a required pointer, including workspace->views, is NULL, options->time.at fails
  *   TC_X509_time_check or differs from signer_policy->at, ocsp.count is
  *   neither zero nor count, or OCSP responses are supplied with a zero
  *   max_responses.

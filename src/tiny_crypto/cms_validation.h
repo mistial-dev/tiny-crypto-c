@@ -177,8 +177,8 @@ typedef struct {
   size_t signer_path_capacity;
   TC_bytes* signer_policies;
   size_t signer_policy_capacity;
-  /* As TC_X509_revocation_workspace.member. */
-  TC_X509_certificate* member;
+  /* As TC_X509_revocation_workspace.views. */
+  TC_X509_certificate* views;
 } TC_CMS_credential_workspace;
 
 #if TC_ENABLE_CMS_VALIDATION

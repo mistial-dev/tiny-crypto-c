@@ -144,7 +144,8 @@ TC_TLV_result tc_cms_crl_resolve(const TC_X509_certificate* target,
  * Resolution policy and disjoint storage rules match tc_cms_crl_resolve.
  * Failure preserves out; OK reports REVOKED or UNREVOKED, never UNDETERMINED. */
 /* Resolve target through one prepared operation. With held set,
- * workspace->member holds the target's view. dependency_view receives the
+ * the first of workspace->views holds the
+ * target's view. dependency_view receives the
  * dependency node parsed last. */
 TC_TLV_result tc_cms_crl_resolve_member(const TC_X509_certificate* target,
                                         const tc_cms_crl_resolution* resolution,

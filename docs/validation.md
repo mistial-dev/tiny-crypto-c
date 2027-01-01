@@ -57,8 +57,8 @@ a static `Storage` array. To place each array yourself, fill the `TC_validation_
 directly.
 
 The arena holds CRL scope slots sized from `capacity.crls`, signer path spans from `capacity.path`,
-signer policy spans from `capacity.policies`, one certificate view for the path member under
-revocation check, and 64 bytes for the signed-attribute digest during CMS signer search.
+signer policy spans from `capacity.policies`, two certificate views for revocation
+checking, and 64 bytes for the signed-attribute digest during CMS signer search.
 Signature-provider scratch is separate. Keep the workspace descriptor at the address used during
 initialization, and let one operation at a time use an arena. See
 [Workspaces and limits](api.md#workspaces-and-limits) for placement and limit results.

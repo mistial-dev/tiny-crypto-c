@@ -24,6 +24,6 @@ TC_TLV_result example_check_path_revocation(const TC_bytes* chain, size_t count,
       sizeof storage->signer_path / sizeof storage->signer_path[0],
       storage->signer_policies,
       sizeof storage->signer_policies / sizeof storage->signer_policies[0],
-      &storage->member};
+      storage->views};
   return TC_X509_path_check_revocation(chain, count, options, &workspace, work, result);
 }

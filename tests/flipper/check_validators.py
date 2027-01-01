@@ -40,7 +40,7 @@ REVOCATION = (
     *frames("cms_path", "tc_cms_path_revocation_check"),
     *frames("x509_revocation", "tc_x509_path_revocation_coverage", "x509_path_check_revocation",
             "tc_x509_crl_path_operation", "tc_x509_crl_path_resolve", "x509_crl_path_certificate",
-            "tc_x509_crl_resolve_target", "tc_x509_crl_resolve_dependencies",
+            "x509_ocsp_member", "tc_x509_crl_resolve_target", "tc_x509_crl_resolve_dependencies",
             "tc_x509_crl_nodes_resolve", "x509_crl_node_evaluate"),
     *frames("x509_crl_scope", "tc_x509_crl_scope_run", "tc_x509_crl_scopes", "tc_x509_crl_group",
             "tc_x509_crl_source_search", "tc_x509_crl_store_source_search",

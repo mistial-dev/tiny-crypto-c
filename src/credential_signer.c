@@ -61,10 +61,12 @@ TC_credential_status TC_PIV_content_signer_validate(TC_bytes certificate,
 /* point is used only after the signer is validated, so it may share the
  * validation workspace buffers. It stays disjoint from everything the chain
  * check reads or writes while point is live: the inputs, out, work, the
- * context and its options, trust and workspace descriptors. */
-static TC_TLV_result cvc_point_storage(const TC_validation_context* context, const TC_bytes* inputs,
-                                       size_t input_count, TC_PIV_CVC* out, TC_EC_workspace* point,
-                                       size_t* work)
+ * context and its options, trust and workspace descriptors. The plan returns
+ * before the signer path search. */
+static TC_NOINLINE TC_TLV_result cvc_point_storage(const TC_validation_context* context,
+                                                   const TC_bytes* inputs, size_t input_count,
+                                                   TC_PIV_CVC* out, TC_EC_workspace* point,
+                                                   size_t* work)
 {
   TC_bytes writes[3];
   tc_pki_storage_plan plan;

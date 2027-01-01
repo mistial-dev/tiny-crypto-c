@@ -21,6 +21,37 @@
 #include "piv_cms_internal.h"
 #include "twic_profile_internal.h"
 
+/* The signature of a card object and the identifiers it must name. */
+typedef struct {
+  TC_bytes signature;
+  TC_PIV_CMS_kind profile;
+  TC_bytes fascn, card_uuid;
+} credential_signed_identity;
+
+/* Parse the signed object and require its identifiers to match. VALID means
+ * object is ready for the signature and path checks. Returns before those
+ * checks run, so the parser locals leave the stack first. */
+static TC_NOINLINE TC_credential_status signed_object_read(
+    const tc_credential_session* session, const TC_validation_context* context,
+    const credential_signed_identity* signed_identity, size_t* work, TC_PIV_CMS_object* object)
+{
+  const TC_TLV_limits* limits = &session->policy.path.parsing;
+  int matched = 0;
+  TC_TLV_result parsed = TC_PIV_CMS_read(signed_identity->signature, signed_identity->profile,
+                                         &session->policy.verification, limits,
+                                         tc_credential_frames(context), work, object);
+  if (parsed == TC_TLV_OK && TC_ENABLE_TWIC &&
+      !tc_piv_digest_oid_allowed(session->profile, object->signer.digest_algorithm.oid))
+    return TC_CREDENTIAL_INVALID;
+  if (parsed == TC_TLV_OK)
+    parsed = TC_PIV_CMS_identifiers_match(object, signed_identity->profile, signed_identity->fascn,
+                                          signed_identity->card_uuid, limits,
+                                          tc_credential_frames(context), work, &matched);
+  if (parsed != TC_TLV_OK)
+    return tc_validation_status(parsed);
+  return matched ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_INVALID;
+}
+
 TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request* request,
                                            const TC_validation_context* context, size_t* work,
                                            TC_PIV_CHUID_report* out)
@@ -61,7 +92,6 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
     parsed = tc_credential_session_input(&session, request->encoded, work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  const TC_TLV_limits* limits = &session.policy.path.parsing;
 
   TC_PIV_CHUID chuid;
   parsed = TC_PIV_CHUID_read(request->encoded, request->encoding, request->chuid_profile, &chuid);
@@ -74,22 +104,16 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
 
-  int matched;
   TC_PIV_CMS_object object;
   session.policy.verification.attribute_oids = tc_credential_attribute_oids(oids);
-  parsed = TC_PIV_CMS_read(chuid.signature, TC_PIV_CMS_CHUID, &session.policy.verification, limits,
-                           tc_credential_frames(context), work, &object);
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  if (TC_ENABLE_TWIC &&
-      !tc_piv_digest_oid_allowed(session.profile, object.signer.digest_algorithm.oid))
-    return TC_CREDENTIAL_INVALID;
-  parsed = TC_PIV_CMS_identifiers_match(&object, TC_PIV_CMS_CHUID, chuid.fascn, chuid.card_uuid,
-                                        limits, tc_credential_frames(context), work, &matched);
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  if (!matched)
-    return TC_CREDENTIAL_INVALID;
+  TC_credential_status status;
+  {
+    const credential_signed_identity identity = {chuid.signature, TC_PIV_CMS_CHUID, chuid.fascn,
+                                                 chuid.card_uuid};
+    status = signed_object_read(&session, context, &identity, work, &object);
+  }
+  if (status != TC_CREDENTIAL_VALID)
+    return status;
   parsed = tc_credential_session_signer(&session, context, object.certificate, oids,
                                         request->card_expiration, work);
   if (parsed != TC_TLV_OK)
@@ -97,8 +121,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
 
   const TC_CMS_validation_request cms = {chuid.signature,      0, object.envelope.content_type,
                                          chuid.signed_content, 2, object.certificate};
-  TC_credential_status status =
-      tc_credential_session_verify(&session, context, &cms, &object, work);
+  status = tc_credential_session_verify(&session, context, &cms, &object, work);
   if (status == TC_CREDENTIAL_VALID) {
     *out = (TC_PIV_CHUID_report){.object = chuid,
                                  .signer = object.certificate,
@@ -108,6 +131,34 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
                                  .twic_reader_policy = (uint8_t)request->twic_reader_policy};
   }
   return status;
+}
+
+/* Check the signer of a biometric record: the certificate in the record, which
+ * must hold another key than the CHUID signer, or the CHUID signer itself.
+ * signer_der receives the checked certificate. Returns before the path search. */
+static TC_NOINLINE TC_TLV_result biometric_signer_check(tc_credential_session* session,
+                                                        const TC_validation_context* context,
+                                                        TC_bytes chuid_signer, TC_bytes embedded,
+                                                        const TC_X509_time* expiration,
+                                                        size_t* work, TC_bytes* signer_der)
+{
+  const TC_X509_path_workspace* scratch = tc_credential_scratch(context);
+  const TC_TLV_limits* limits = &session->policy.path.parsing;
+  /* The CHUID key borrows DER, so it survives reuse of the first path slot. */
+  TC_X509_certificate* signer = scratch->certificates;
+  TC_TLV_result parsed = tc_credential_signer_read(chuid_signer, limits, scratch, work, signer);
+  if (parsed == TC_TLV_OK && embedded.length) {
+    const TC_X509_public_key chuid_key = signer->public_key;
+    parsed = tc_credential_signer_read(embedded, limits, scratch, work, signer);
+    if (parsed == TC_TLV_OK)
+      parsed = tc_piv_biometric_signer_distinct(&signer->public_key, &chuid_key, work);
+  }
+  if (parsed == TC_TLV_OK)
+    parsed = tc_credential_signer_policy(signer, session->profile, session->oids, expiration,
+                                         &session->policy.path, scratch, work);
+  if (parsed == TC_TLV_OK)
+    *signer_der = signer->encoded;
+  return parsed;
 }
 
 TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation_request* request,
@@ -145,8 +196,6 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
     parsed = tc_credential_session_input(&session, request->encoded, work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  const TC_TLV_limits* limits = &session.policy.path.parsing;
-  const TC_X509_path_workspace* scratch = tc_credential_scratch(context);
 
   TC_PIV_CBEFF cbeff;
   TC_PIV_CBEFF_metadata metadata;
@@ -155,41 +204,22 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
                                            chuid->object.fascn, &cbeff, &metadata);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  TC_credential_status status;
   TC_PIV_CMS_object object;
-  int matched = 0;
   session.policy.verification.attribute_oids = tc_credential_attribute_oids(session.oids);
-  parsed =
-      TC_PIV_CMS_read(cbeff.signature, request->signature_profile, &session.policy.verification,
-                      limits, tc_credential_frames(context), work, &object);
-  if (parsed == TC_TLV_OK && TC_ENABLE_TWIC &&
-      !tc_piv_digest_oid_allowed(session.profile, object.signer.digest_algorithm.oid))
-    return TC_CREDENTIAL_INVALID;
-  if (parsed == TC_TLV_OK)
-    parsed = TC_PIV_CMS_identifiers_match(&object, request->signature_profile, chuid->object.fascn,
-                                          chuid->object.card_uuid, limits,
-                                          tc_credential_frames(context), work, &matched);
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  if (!matched)
-    return TC_CREDENTIAL_INVALID;
-
-  /* The CHUID key borrows DER, so it survives reuse of the first path slot. */
-  TC_X509_certificate* signer = scratch->certificates;
-  parsed = tc_credential_signer_read(chuid->signer, limits, scratch, work, signer);
-  if (parsed == TC_TLV_OK && object.certificate.length) {
-    const TC_X509_public_key chuid_key = signer->public_key;
-    parsed = tc_credential_signer_read(object.certificate, limits, scratch, work, signer);
-    if (parsed == TC_TLV_OK)
-      parsed = tc_piv_biometric_signer_distinct(&signer->public_key, &chuid_key, work);
+  TC_credential_status status;
+  {
+    const credential_signed_identity identity = {cbeff.signature, request->signature_profile,
+                                                 chuid->object.fascn, chuid->object.card_uuid};
+    status = signed_object_read(&session, context, &identity, work, &object);
   }
-  if (parsed == TC_TLV_OK)
-    parsed =
-        tc_credential_signer_policy(signer, session.profile, session.oids, request->card_expiration,
-                                    &session.policy.path, scratch, work);
+  if (status != TC_CREDENTIAL_VALID)
+    return status;
+
+  TC_bytes signer_der;
+  parsed = biometric_signer_check(&session, context, chuid->signer, object.certificate,
+                                  request->card_expiration, work, &signer_der);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  const TC_bytes signer_der = signer->encoded;
   const TC_CMS_validation_request cms = {cbeff.signature,       0, object.envelope.content_type,
                                          &cbeff.signed_content, 1, signer_der};
   status = tc_credential_session_verify(&session, context, &cms, &object, work);

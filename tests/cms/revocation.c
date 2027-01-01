@@ -2111,7 +2111,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
         TC_X509_revocation_node nodes[DEPENDENCIES] = {0};
         TC_X509_revocation_scope scopes[DEPENDENCIES];
         TC_bytes signer_path[PATH_CAPACITY], signer_policies[POLICY_CAPACITY];
-        TC_X509_certificate member;
+        TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
         uint8_t states[DEPENDENCIES];
         work = TRUST_WORK_BUDGET;
         munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &crl_records, DEPENDENCIES,
@@ -2195,7 +2195,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
         TC_X509_revocation_workspace public_workspace = {
             &validation,     &search,         states,       sizeof states, nodes,
             DEPENDENCIES,    scopes,          DEPENDENCIES, signer_path,   PATH_CAPACITY,
-            signer_policies, POLICY_CAPACITY, &member};
+            signer_policies, POLICY_CAPACITY, views};
         public_workspace.scope_capacity = 1;
         work = TRUST_WORK_BUDGET;
         path_evidence = path_sentinel;
@@ -2214,11 +2214,11 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                        &public_workspace, &work, &path_evidence),
                          ==, TC_TLV_LIMIT);
         public_workspace.signer_policy_capacity = POLICY_CAPACITY;
-        public_workspace.member = NULL;
+        public_workspace.views = NULL;
         munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &public_options,
                                                        &public_workspace, &work, &path_evidence),
                          ==, TC_TLV_ARGUMENT);
-        public_workspace.member = &member;
+        public_workspace.views = views;
         path_evidence = path_sentinel;
         work = TRUST_WORK_BUDGET;
         munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &public_options,
@@ -2234,7 +2234,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
            * the member view is parsed for neither. */
           TC_X509_certificate dependency_view;
           tc_x509_crl_resolution_workspace resolving = workspace;
-          resolving.member = &member;
+          resolving.views = views;
           size_t cost[2];
           for (unsigned held = 0; held < 2; ++held) {
             evidence = empty;
@@ -2460,7 +2460,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                 TC_X509_revocation_scope scopes[DEPENDENCIES];
                 TC_bytes signer_path[PATH_CAPACITY];
                 TC_bytes signer_policies[POLICY_CAPACITY];
-                TC_X509_certificate member;
+                TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
               } shared;
               memset(&shared, 0xa5, sizeof shared);
               TC_X509_revocation_workspace aliased = public_workspace;
@@ -2471,7 +2471,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
               if (area == 2 || (share == SHARED_SCRATCH && area == 1))
                 aliased.signer_policies = shared.signer_policies;
               if (area == 3) {
-                aliased.member = &shared.member;
+                aliased.views = shared.views;
                 if (share == SHARED_SCRATCH)
                   aliased.scopes = shared.scopes;
               }

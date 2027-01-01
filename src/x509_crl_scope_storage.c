@@ -43,7 +43,7 @@ void tc_x509_crl_scope_plan_outputs(tc_pki_storage_plan* plan,
   tc_pki_storage_plan_write_span(plan, extra ? extra->nodes_storage : (TC_bytes){NULL, 0});
   tc_pki_storage_plan_write_span(plan, extra ? extra->output_storage : (TC_bytes){NULL, 0});
   TC_PKI_PLAN_WRITE(plan, path ? path->out : NULL, path ? 1 : 0);
-  tc_pki_storage_plan_write_span(plan, extra ? extra->member_storage : (TC_bytes){NULL, 0});
+  tc_pki_storage_plan_write_span(plan, extra ? extra->views_storage : (TC_bytes){NULL, 0});
 }
 
 void tc_x509_crl_extra_plan_inputs(tc_pki_storage_plan* plan,

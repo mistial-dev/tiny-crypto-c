@@ -117,11 +117,11 @@ Both use uFBT Arm GCC 12.3.1 for Cortex-M4 with Thumb, hard float and `-Os`.
 | `tc_x509_validate_evidence`         |                   736 |                 9,044 |
 | `tc_x509_ocsp_response_verify_path` |                   544 |                 4,212 |
 
-The first four chains follow revocation checking through CRL dependencies,
-scope selection and signer path building. The OCSP chain starts with a responder
-candidate. All five continue through anchor validation and parsing an RSA-PSS
-public key down to the ASN.1 tag reader. The sums conservatively count caller
-frames even across tail calls.
+The first four chains follow revocation checking through an OCSP delegate's own
+status, CRL dependencies, scope selection and signer path building. The OCSP
+chain starts with a responder candidate. All five continue through anchor
+validation and parsing an RSA-PSS public key down to the ASN.1 tag reader. The
+sums conservatively count caller frames even across tail calls.
 
 Work that finishes before a deeper call belongs in a `TC_NOINLINE` function
 (`src/internal.h`), so its locals leave the stack first. Keep copied options and

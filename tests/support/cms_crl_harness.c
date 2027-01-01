@@ -292,6 +292,18 @@ static TC_TLV_result cms_crl_operation_source(const tc_cms_candidates* candidate
   return TC_TLV_OK;
 }
 
+/* Most harness callers leave workspace->views NULL. Supply them in a copy. */
+static const tc_x509_crl_resolution_workspace*
+with_views(const tc_x509_crl_resolution_workspace* workspace,
+           tc_x509_crl_resolution_workspace* copy, TC_X509_certificate* views)
+{
+  if (!workspace || workspace->views)
+    return workspace;
+  *copy = *workspace;
+  copy->views = views;
+  return copy;
+}
+
 static TC_TLV_result cms_crl_resolution_init(const tc_cms_crl_resolution* input,
                                              tc_pki_store_candidates* store, TC_bytes metadata[3],
                                              tc_x509_crl_operation_source* source,
@@ -348,7 +360,9 @@ TC_TLV_result tc_cms_crl_resolve(const TC_X509_certificate* target,
       cms_crl_resolution_init(resolution, &store, metadata, &source, &time, &operation);
   if (result != TC_TLV_OK)
     return result;
-  return x509_crl_resolve(target, &operation, workspace, out);
+  TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
+  tc_x509_crl_resolution_workspace copy;
+  return x509_crl_resolve(target, &operation, with_views(workspace, &copy, views), out);
 }
 
 TC_TLV_result tc_cms_crl_resolve_member(const TC_X509_certificate* target,
@@ -367,13 +381,16 @@ TC_TLV_result tc_cms_crl_resolve_member(const TC_X509_certificate* target,
       cms_crl_resolution_init(resolution, &store, metadata, &source, &time, &operation);
   if (result != TC_TLV_OK)
     return result;
+  TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
+  tc_x509_crl_resolution_workspace copy;
+  workspace = with_views(workspace, &copy, views);
   result = tc_x509_crl_prepare(target, &operation, workspace, NULL, out, &prepared);
   if (result != TC_TLV_OK)
     return result;
   if (held)
-    *workspace->member = *target;
+    workspace->views[TC_X509_CRL_MEMBER_VIEW] = *target;
   result = tc_x509_crl_resolve_target(&prepared, target->encoded, out);
-  *dependency_view = prepared.view;
+  *dependency_view = workspace->views[TC_X509_CRL_DEPENDENCY_VIEW];
   return result;
 }
 
@@ -395,14 +412,8 @@ TC_TLV_result tc_cms_crl_path_resolve(const TC_bytes* chain, size_t count,
   held.chain = chain;
   held.count = count;
   held.out = out;
-  /* The harness callers' workspaces carry no member view. */
-  TC_X509_certificate member;
-  tc_x509_crl_resolution_workspace with_member;
-  if (workspace) {
-    with_member = *workspace;
-    if (!with_member.member)
-      with_member.member = &member;
-    workspace = &with_member;
-  }
+  TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
+  tc_x509_crl_resolution_workspace copy;
+  workspace = with_views(workspace, &copy, views);
   return tc_x509_crl_path_operation(&held, &operation, workspace, NULL);
 }

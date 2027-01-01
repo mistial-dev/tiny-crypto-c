@@ -82,7 +82,8 @@ static TC_result layout(const TC_validation_capacity* c, uint8_t* arena, TC_vali
       tc_x509_path_array(&storage, c->path, sizeof *w->credential.signer_path);
   w->credential.signer_policies =
       tc_x509_path_array(&storage, c->policies, sizeof *w->credential.signer_policies);
-  w->credential.member = tc_x509_path_array(&storage, 1, sizeof *w->credential.member);
+  w->credential.views =
+      tc_x509_path_array(&storage, TC_X509_REVOCATION_VIEWS, sizeof *w->credential.views);
   if (storage.overflow)
     return TC_RESULT_LIMIT;
 
@@ -338,10 +339,14 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
     return TC_CREDENTIAL_ERROR;
   if (context->trust.certificates->candidate_count > context->options->max_candidates)
     return TC_CREDENTIAL_LIMIT;
-  const TC_bytes inputs[] = {encoded, evidence->ocsp};
   TC_bytes writes[TC_VALIDATION_WRITES];
-  TC_TLV_result status = tc_validation_storage(context, inputs, evidence->ocsp.length ? 2 : 1, work,
-                                               out, sizeof *out, writes);
+  TC_TLV_result status;
+  /* The storage plan borrows the input list only during this call. */
+  {
+    const TC_bytes inputs[] = {encoded, evidence->ocsp};
+    status = tc_validation_storage(context, inputs, evidence->ocsp.length ? 2 : 1, work, out,
+                                   sizeof *out, writes);
+  }
   if (status == TC_TLV_OK && evidence->checked &&
       (!tc_internal_ranges_disjoint(evidence->checked, 1, out, sizeof *out) ||
        !tc_internal_ranges_disjoint(evidence->checked, 1, work, sizeof *work)))

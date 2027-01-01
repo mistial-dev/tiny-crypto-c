@@ -149,14 +149,14 @@ void tc_cms_credential_workspace_plan_writes(tc_pki_storage_plan* plan,
   TC_PKI_PLAN_WRITE(plan, workspace->scopes, workspace->scope_capacity);
   TC_PKI_PLAN_WRITE(plan, workspace->signer_path, workspace->signer_path_capacity);
   TC_PKI_PLAN_WRITE(plan, workspace->signer_policies, workspace->signer_policy_capacity);
-  TC_PKI_PLAN_WRITE(plan, workspace->member, 1);
+  TC_PKI_PLAN_WRITE(plan, workspace->views, TC_X509_REVOCATION_VIEWS);
 }
 
 TC_TLV_result tc_cms_credential_workspace_check(const TC_CMS_credential_workspace* workspace,
                                                 size_t crl_count)
 {
   if (!workspace || !workspace->path || !workspace->scopes || !workspace->signer_path ||
-      !workspace->signer_policies || !workspace->member)
+      !workspace->signer_policies || !workspace->views)
     return TC_TLV_ARGUMENT;
   /* The same bounds TC_X509_path_check_revocation applies, checked here
    * before the path build spends work. */

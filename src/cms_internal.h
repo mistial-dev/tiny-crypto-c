@@ -35,7 +35,7 @@ enum {
   TC_CMS_WRITE_REVOCATION_SCOPES,
   TC_CMS_WRITE_SIGNER_PATH,
   TC_CMS_WRITE_SIGNER_POLICIES,
-  TC_CMS_WRITE_MEMBER,
+  TC_CMS_WRITE_VIEWS,
   TC_CMS_CREDENTIAL_WORKSPACE_WRITES
 };
 
@@ -61,19 +61,19 @@ tc_cms_revocation_workspace(const TC_CMS_credential_workspace* workspace)
       .signer_path_capacity = workspace->signer_path_capacity,
       .signer_policies = workspace->signer_policies,
       .signer_policy_capacity = workspace->signer_policy_capacity,
-      .member = workspace->member};
+      .views = workspace->views};
   return scratch;
 }
 
 /* Record the path workspace and every credential scratch array that path
  * building and revocation processing write: held_path, crl_states, nodes,
- * scopes, signer_path, signer_policies and member, each at its full capacity. */
+ * scopes, signer_path, signer_policies and views, each at its full capacity. */
 void tc_cms_credential_workspace_plan_writes(tc_pki_storage_plan* plan,
                                              const TC_CMS_credential_workspace* workspace);
 
 /* Check the credential scratch against the path workspace and a CRL index of
  * crl_count records before any work. Returns ARGUMENT for a missing path,
- * scopes, signer_path, signer_policies or member array. LIMIT when held_path or
+ * scopes, signer_path, signer_policies or views array. LIMIT when held_path or
  * signer_path holds fewer spans than path->search.capacity, crl_states or
  * scopes fewer entries than crl_count, nodes is empty, or signer_policies
  * holds fewer spans than path->validation.policy_capacity. */
