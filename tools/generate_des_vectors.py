@@ -4,14 +4,21 @@
 """
 generate_des_vectors.py
 Generates NIST / ISO test vectors for DES and 3DES (ECB, CBC, CFB, OFB, CTR)
-for the tiny-crypto-c test suite. Requires cryptography 43 or later.
+for the tiny-crypto-c test suite. Requires the cryptography package.
 """
 
 import os
 
-from cryptography.hazmat.decrepit.ciphers import modes as decrepit_modes
-from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
-from cryptography.hazmat.primitives.ciphers import Cipher, modes
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+try:  # cryptography 43 moved TripleDES to the decrepit namespace.
+    from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+except ImportError:
+    TripleDES = algorithms.TripleDES
+try:  # cryptography 47 moved OFB and CFB there too.
+    from cryptography.hazmat.decrepit.ciphers import modes as feedback_modes
+except ImportError:
+    feedback_modes = modes
 
 def hex_array(data):
     return ", ".join(f"0x{b:02x}" for b in data)
@@ -73,14 +80,14 @@ def generate_vectors():
     tdes_3k_cbc_ct = c_3k_cbc.encryptor().update(tdes_pt3)
 
     # 7. Single DES OFB / CFB64 / CFB8 (via 3DES key1*3)
-    des_ofb_ct = Cipher(TripleDES(des_key1 * 3), decrepit_modes.OFB(iv_cbc)).encryptor().update(des_pt1)
-    des_cfb64_ct = Cipher(TripleDES(des_key1 * 3), decrepit_modes.CFB(iv_cbc)).encryptor().update(des_pt1)
-    des_cfb8_ct = Cipher(TripleDES(des_key1 * 3), decrepit_modes.CFB8(iv_cbc)).encryptor().update(des_pt1)
+    des_ofb_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.OFB(iv_cbc)).encryptor().update(des_pt1)
+    des_cfb64_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.CFB(iv_cbc)).encryptor().update(des_pt1)
+    des_cfb8_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.CFB8(iv_cbc)).encryptor().update(des_pt1)
 
     # 8. 3-Key 3DES OFB / CFB64 / CFB8
-    tdes_3k_ofb_ct = Cipher(TripleDES(tdes_key3), decrepit_modes.OFB(iv_cbc)).encryptor().update(tdes_pt3)
-    tdes_3k_cfb64_ct = Cipher(TripleDES(tdes_key3), decrepit_modes.CFB(iv_cbc)).encryptor().update(tdes_pt3)
-    tdes_3k_cfb8_ct = Cipher(TripleDES(tdes_key3), decrepit_modes.CFB8(iv_cbc)).encryptor().update(tdes_pt3)
+    tdes_3k_ofb_ct = Cipher(TripleDES(tdes_key3), feedback_modes.OFB(iv_cbc)).encryptor().update(tdes_pt3)
+    tdes_3k_cfb64_ct = Cipher(TripleDES(tdes_key3), feedback_modes.CFB(iv_cbc)).encryptor().update(tdes_pt3)
+    tdes_3k_cfb8_ct = Cipher(TripleDES(tdes_key3), feedback_modes.CFB8(iv_cbc)).encryptor().update(tdes_pt3)
 
     # 9. CTR uses the big-endian 64-bit IV as the initial counter.
     des_ctr_ct = ctr_crypt(Cipher(TripleDES(des_key1 * 3), modes.ECB()), iv_ctr, ctr_pt)
