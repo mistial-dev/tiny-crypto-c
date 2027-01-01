@@ -310,7 +310,9 @@ let host = pending.finish(0x9000)?;
 
 // 4.1
 let command = apdu::Command::new(0x80, 0xca, [0, 0]).with_data(data);
-let (pending, external) = host.external_authenticate(0x84, SecurityLevel::CommandEncryption)?;
+let (pending, external) = host
+    .external_authenticate(0x84, SecurityLevel::CommandEncryption)
+    .map_err(TransitionError::into_error)?;
 let host = pending.finish(apdu::Response::parse(&[0x90, 0x00])?)?;
 ```
 
