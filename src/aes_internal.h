@@ -183,7 +183,8 @@ static inline tc_block_cipher tc_aes_block_cipher_inverse(const tc_aes_block_key
  */
 static inline int tc_aes_text_ok(TC_bytes input, TC_buffer output)
 {
-  if (!tc_internal_span_valid(input.data, input.length) || output.capacity < input.length)
+  if (!tc_internal_span_valid(input.data, input.length) ||
+      !tc_internal_span_valid(output.data, input.length) || output.capacity < input.length)
     return 0;
   if (input.length == 0)
     return 1;

@@ -1392,6 +1392,66 @@ TC_TEST(test_aead_output_capacity)
   return MUNIT_OK;
 }
 
+/* Reject a write range that crosses the address-space boundary before touching it. */
+TC_TEST(test_aead_output_span_wrap)
+{
+  static const uint8_t key[2 * TC_AES_KEYLEN] = {1};
+  static const uint8_t nonce[12] = {2};
+  static const uint8_t text[20] = {3};
+  static const uint8_t tag_in[16] = {4};
+  const TC_bytes iv = {nonce, sizeof nonce}, aad = {NULL, 0}, input = {text, sizeof text};
+  const TC_buffer wrapped = {(uint8_t*)(UINTPTR_MAX - 1u), sizeof text};
+  uint8_t tag[16];
+
+  memset(tag, 0x5a, sizeof tag);
+#if TC_AES_ENABLE_GCM
+  munit_assert_int(TC_AES_GCM_encrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input, wrapped,
+                                      (TC_buffer){tag, sizeof tag}),
+                   ==, TC_ERROR);
+  munit_assert_int(TC_AES_GCM_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input,
+                                      (TC_bytes){tag_in, sizeof tag_in}, wrapped),
+                   ==, TC_ERROR);
+#endif
+#if TC_AES_ENABLE_CCM
+  munit_assert_int(TC_AES_CCM_encrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input, wrapped,
+                                      (TC_buffer){tag, sizeof tag}),
+                   ==, TC_ERROR);
+  munit_assert_int(TC_AES_CCM_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input,
+                                      (TC_bytes){tag_in, sizeof tag_in}, wrapped),
+                   ==, TC_ERROR);
+#endif
+#if TC_AES_ENABLE_EAX
+  munit_assert_int(TC_AES_EAX_encrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input, wrapped,
+                                      (TC_buffer){tag, sizeof tag}),
+                   ==, TC_ERROR);
+  munit_assert_int(TC_AES_EAX_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, aad, input,
+                                      (TC_bytes){tag_in, sizeof tag_in}, wrapped),
+                   ==, TC_ERROR);
+#endif
+#if TC_AES_ENABLE_EAX_PRIME
+  static const uint8_t header[TC_AES_BLOCKLEN + 1] = {2};
+  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN},
+                                            (TC_bytes){header, sizeof header}, input, wrapped,
+                                            (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
+                   ==, TC_ERROR);
+  munit_assert_int(TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN},
+                                            (TC_bytes){header, sizeof header}, input,
+                                            (TC_bytes){tag_in, TC_AES_EAX_PRIME_TAG_LEN}, wrapped),
+                   ==, TC_ERROR);
+#endif
+#if TC_AES_ENABLE_SIV
+  munit_assert_int(TC_AES_SIV_encrypt((TC_bytes){key, TC_AES_SIV_KEYLEN}, &aad, 1, input,
+                                      (TC_buffer){tag, TC_AES_SIV_V_LEN}, wrapped),
+                   ==, TC_ERROR);
+  munit_assert_int(TC_AES_SIV_decrypt((TC_bytes){key, TC_AES_SIV_KEYLEN}, &aad, 1,
+                                      (TC_bytes){tag_in, TC_AES_SIV_V_LEN}, input, wrapped),
+                   ==, TC_ERROR);
+#endif
+  for (size_t i = 0; i < sizeof tag; ++i)
+    munit_assert_uint8(tag[i], ==, 0x5a);
+  return MUNIT_OK;
+}
+
 #define AEAD_TEXT_LEN 20u
 
 static const uint8_t aead_key[2 * TC_AES_KEYLEN] = {1};
@@ -1713,6 +1773,8 @@ static MunitTest test_suite_tests[] = {
 #if TC_AES_ENABLE_GCM || TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME ||      \
     TC_AES_ENABLE_SIV
     {"/aead-output-capacity", test_aead_output_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/aead-output-span-wrap", test_aead_output_span_wrap, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+     NULL},
     {"/aead-mismatch-wipes", test_aead_mismatch_wipes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/aead-tag-overlap", test_aead_tag_overlap, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/aead-aad-in-output", test_aead_aad_in_output, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
