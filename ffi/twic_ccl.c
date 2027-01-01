@@ -4,12 +4,11 @@
 #include "internal_ffi.h"
 #include <string.h>
 
-int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(const uint8_t* csv, size_t csv_length,
-                                             const uint8_t* fascn, size_t fascn_length,
+int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(TC_FFI_bytes csv, TC_FFI_bytes fascn,
                                              size_t max_records, uint32_t* listed)
 {
 #if TC_CCL_SELECTED(CSV_LOOKUP)
-  const TC_bytes inputs[] = {{csv, csv_length}, {fascn, fascn_length}};
+  const TC_bytes inputs[] = {ffi_bytes(csv), ffi_bytes(fascn)};
   const TC_bytes output = {(const uint8_t*)listed, sizeof *listed};
   int found;
   if (!tc_internal_writes_disjoint(&output, 1, inputs, 2))
@@ -20,9 +19,7 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_contains(const uint8_t* csv, size_t csv_leng
   return ffi_result(result);
 #else
   (void)csv;
-  (void)csv_length;
   (void)fascn;
-  (void)fascn_length;
   (void)max_records;
   (void)listed;
   return TC_FFI_UNSUPPORTED;
@@ -88,6 +85,15 @@ static ccl_import* import_of(const TC_FFI_workspace* workspace)
     return NULL;
   return stream;
 }
+
+/* A chunk rejected with ARGUMENT aborts the import. Data and callback failures
+ * keep their own status. */
+static int32_t import_status(const TC_FFI_workspace* workspace, const ccl_import* stream)
+{
+  if (!stream)
+    return ffi_no_object(workspace, offsetof(aligned_import, value), sizeof(ccl_import));
+  return stream->native.error == TC_TWIC_CCL_ARGUMENT ? TC_FFI_STATE : TC_FFI_OK;
+}
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_twic_ccl_read(TC_FFI_bytes line, TC_FFI_workspace record)
@@ -136,6 +142,10 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_init(const TC_FFI_workspace* workspac
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < sizeof(ccl_import))
     return TC_FFI_LIMIT;
+  /* An import that still accepts data is kept. */
+  const ccl_import* live = import_of(workspace);
+  if (live && !live->native.finished && !live->native.error)
+    return TC_FFI_STATE;
   ccl_import* stream = workspace->data;
   *stream = (ccl_import){0};
   return ffi_result(
@@ -154,8 +164,12 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_update(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(STREAM)
   ccl_import* stream = import_of(workspace);
-  if (!stream)
-    return TC_FFI_ARGUMENT;
+  const int32_t live = import_status(workspace, stream);
+  if (live != TC_FFI_OK)
+    return live;
+  /* Finish ends the input. A repeated finish stays OK. */
+  if (stream->native.finished)
+    return TC_FFI_STATE;
   if (stream->native.error != TC_TWIC_CCL_OK)
     return ffi_result(stream->native.error);
   if (!visit || !ffi_workspace_disjoint(workspace, chunk.data, chunk.length)) {
@@ -183,8 +197,9 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_finish(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(STREAM)
   ccl_import* stream = import_of(workspace);
-  if (!stream)
-    return TC_FFI_ARGUMENT;
+  const int32_t live = import_status(workspace, stream);
+  if (live != TC_FFI_OK)
+    return live;
   return ffi_result(TC_TWIC_CCL_stream_finish(&stream->native));
 #else
   (void)workspace;

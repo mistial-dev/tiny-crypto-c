@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "twic_ccl_internal.h"
+#include "snapshot_internal.h"
 #if TC_CCL_SELECTED(SNAPSHOT)
 typedef struct {
   TC_TWIC_CCL_snapshot native;
@@ -44,10 +45,21 @@ static ccl_store* store_of(const TC_FFI_workspace* workspace)
   return required && workspace->capacity >= required ? store : NULL;
 }
 
-static ccl_slot* slot_of(const TC_FFI_workspace* workspace, size_t slot)
+/* The status of a call for which store_of found no store. */
+static int32_t no_store(const TC_FFI_workspace* workspace)
+{
+  return ffi_no_object(workspace, offsetof(aligned_store, layout), sizeof(ccl_store));
+}
+
+static int32_t find_slot(const TC_FFI_workspace* workspace, size_t slot, ccl_slot** item)
 {
   ccl_store* store = store_of(workspace);
-  return store && slot < store->count ? &slots_of(store)[slot] : NULL;
+  if (!store)
+    return no_store(workspace);
+  if (slot >= store->count)
+    return TC_FFI_ARGUMENT;
+  *item = &slots_of(store)[slot];
+  return TC_FFI_OK;
 }
 
 static void wipe_if_free(ccl_slot* item)
@@ -92,6 +104,9 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_init(const TC_FFI_workspace* workspace
   const size_t required = TC_FFI_twic_ccl_store_size(slots, records_per_slot);
   if (!required || required > workspace->capacity)
     return TC_FFI_LIMIT;
+  /* A second init would drop the slots under their readers. */
+  if (store_of(workspace))
+    return TC_FFI_STATE;
   ccl_store* store = workspace->data;
   memset(store, 0, required);
   store->address = store;
@@ -112,8 +127,9 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_prepare(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(SNAPSHOT)
   ccl_store* store = store_of(workspace);
-  if (!store || slot >= store->count ||
-      !ffi_workspace_disjoint(workspace, image.data, image.length))
+  if (!store)
+    return no_store(workspace);
+  if (slot >= store->count || !ffi_workspace_disjoint(workspace, image.data, image.length))
     return TC_FFI_ARGUMENT;
   if (!image.length || image.length % TC_TWIC_CCL_FASCN_BYTES)
     return TC_FFI_INVALID;
@@ -150,8 +166,12 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_publish(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(SNAPSHOT)
   ccl_store* store = store_of(workspace);
-  if (!store || slot >= store->count)
+  if (!store)
+    return no_store(workspace);
+  if (slot >= store->count)
     return TC_FFI_ARGUMENT;
+  if (slots_of(store)[slot].native.state != TC_SNAPSHOT_PREPARED)
+    return TC_FFI_STATE;
   ccl_slot* previous = (ccl_slot*)store->native.current;
   TC_result result =
       TC_TWIC_CCL_store_publish(&store->native, revision, &slots_of(store)[slot].native);
@@ -173,7 +193,7 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_acquire(const TC_FFI_workspace* worksp
 #if TC_CCL_SELECTED(SNAPSHOT)
   ccl_store* store = store_of(workspace);
   if (!store)
-    return TC_FFI_ARGUMENT;
+    return no_store(workspace);
   const TC_bytes input[] = {{workspace->data, workspace->capacity},
                             {(const uint8_t*)workspace, sizeof *workspace}};
   const TC_bytes outputs[] = {{(const uint8_t*)slot, sizeof *slot},
@@ -206,9 +226,14 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_snapshot_contains(const TC_FFI_workspace* wo
                                                       size_t max_reads, uint32_t* listed)
 {
 #if TC_CCL_SELECTED(SNAPSHOT)
-  ccl_slot* item = slot_of(workspace, slot);
-  if (!item || !ffi_query_disjoint(workspace, fascn, listed))
+  ccl_slot* item = NULL;
+  const int32_t found_slot = find_slot(workspace, slot, &item);
+  if (found_slot != TC_FFI_OK)
+    return found_slot;
+  if (!ffi_query_disjoint(workspace, fascn, listed))
     return TC_FFI_ARGUMENT;
+  if (!tc_snapshot_held(item->native.state, item->native.readers))
+    return TC_FFI_STATE;
   int found;
   const TC_result result =
       TC_TWIC_CCL_snapshot_contains(&item->native, ffi_bytes(fascn), max_reads, &found);
@@ -228,9 +253,12 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_snapshot_contains(const TC_FFI_workspace* wo
 int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_release(const TC_FFI_workspace* workspace, size_t slot)
 {
 #if TC_CCL_SELECTED(SNAPSHOT)
-  ccl_slot* item = slot_of(workspace, slot);
-  if (!item)
-    return TC_FFI_ARGUMENT;
+  ccl_slot* item = NULL;
+  const int32_t found = find_slot(workspace, slot, &item);
+  if (found != TC_FFI_OK)
+    return found;
+  if (!tc_snapshot_held(item->native.state, item->native.readers))
+    return TC_FFI_STATE;
   TC_result result = TC_TWIC_CCL_store_release(&item->native);
   if (result == TC_TWIC_CCL_OK)
     wipe_if_free(item);
@@ -245,9 +273,12 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_release(const TC_FFI_workspace* worksp
 int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_discard(const TC_FFI_workspace* workspace, size_t slot)
 {
 #if TC_CCL_SELECTED(SNAPSHOT)
-  ccl_slot* item = slot_of(workspace, slot);
-  if (!item)
-    return TC_FFI_ARGUMENT;
+  ccl_slot* item = NULL;
+  const int32_t found = find_slot(workspace, slot, &item);
+  if (found != TC_FFI_OK)
+    return found;
+  if (item->native.state != TC_SNAPSHOT_PREPARED)
+    return TC_FFI_STATE;
   TC_result result = TC_TWIC_CCL_store_discard(&item->native);
   if (result == TC_TWIC_CCL_OK)
     wipe_if_free(item);

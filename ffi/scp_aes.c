@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/scp.h>
 #include "internal_ffi.h"
-#include "scp_aes_message_internal.h"
+#include "scp_aes_ffi.h"
 
 /* Missing role callbacks keep the ABI callable in a restricted build. Check
  * availability before reading any caller-owned descriptor. */
@@ -74,6 +74,16 @@ static size_t session_alignment(const ffi_scp_operations* ops, size_t key_length
   return session_size(ops, key_length) ? ops->alignment() : 0;
 }
 
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+/* The other protocol's session stays intact with its keys. */
+static int other_session(const ffi_scp_operations* ops, TC_buffer storage)
+{
+  return !tc_scp_aes_session_get(storage, ops->protocol) &&
+         (tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC) ||
+          tc_scp_aes_session_get(storage, TC_SCP11_SESSION_MAGIC));
+}
+#endif
+
 static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
 {
 #if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
@@ -81,6 +91,8 @@ static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspa
     return TC_FFI_UNSUPPORTED;
   if (!ffi_workspace_valid(workspace, ops->alignment()))
     return TC_FFI_ARGUMENT;
+  if (other_session(ops, ffi_buffer(*workspace)))
+    return TC_FFI_STATE;
   return ffi_result(tc_scp_aes_session_clear(ops->protocol, ffi_buffer(*workspace)));
 #else
   (void)ops;
@@ -91,13 +103,38 @@ static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspa
 
 static int32_t session_abort(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
 {
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
   if (!ops->abort_session)
     return TC_FFI_UNSUPPORTED;
   if (!ffi_workspace_valid(workspace, ops->alignment()))
     return TC_FFI_ARGUMENT;
-  ops->abort_session(ffi_buffer(*workspace));
+  const TC_buffer storage = ffi_buffer(*workspace);
+  /* Storage without this protocol's session is cleared. */
+  if (!tc_scp_aes_session_get(storage, ops->protocol))
+    return session_clear(ops, workspace);
+  ops->abort_session(storage);
   return TC_FFI_OK;
+#else
+  (void)ops;
+  (void)workspace;
+  return TC_FFI_UNSUPPORTED;
+#endif
 }
+
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+/* OK when the workspace holds a session of this protocol. */
+static int32_t session_status(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
+{
+  return ffi_scp_session_status(workspace, ops->protocol, ops->alignment(), session_size(ops, 16));
+}
+
+/* Call after session_status reported OK. */
+static int in_phase(const ffi_scp_operations* ops, TC_buffer storage,
+                    tc_scp_aes_operation operation)
+{
+  return tc_scp_aes_in_phase(tc_scp_aes_session_get(storage, ops->protocol), operation);
+}
+#endif
 
 static int32_t response_ne(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace,
                            uint32_t clear_ne, uint32_t* protected_ne)
@@ -106,7 +143,15 @@ static int32_t response_ne(const ffi_scp_operations* ops, const TC_FFI_workspace
     return TC_FFI_UNSUPPORTED;
   if (!protected_ne || !ffi_workspace_disjoint(workspace, protected_ne, sizeof *protected_ne))
     return TC_FFI_ARGUMENT;
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = in_phase(ops, ffi_buffer(*workspace), TC_SCP_AES_RESPONSE_NE);
+  return ffi_phase_result(ready, ops->response_ne(ffi_buffer(*workspace), clear_ne, protected_ne));
+#else
   return ffi_result(ops->response_ne(ffi_buffer(*workspace), clear_ne, protected_ne));
+#endif
 }
 
 static int32_t message_capacity(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace,
@@ -120,8 +165,13 @@ static int32_t message_capacity(const ffi_scp_operations* ops, const TC_FFI_work
       operation > TC_FFI_SCP_RESPONSE_UNPROTECT ||
       !tc_internal_ranges_disjoint(workspace, sizeof *workspace, required, sizeof *required))
     return TC_FFI_ARGUMENT;
-  return ffi_result(ops->capacity(ffi_buffer(*workspace), (TC_SCP_message_operation)operation,
-                                  status_word, input_length, required));
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = in_phase(ops, ffi_buffer(*workspace), (tc_scp_aes_operation)operation);
+  return ffi_phase_result(ready,
+                          ops->capacity(ffi_buffer(*workspace), (TC_SCP_message_operation)operation,
+                                        status_word, input_length, required));
 #else
   (void)ops;
   (void)workspace;
@@ -168,6 +218,10 @@ static int32_t command(const ffi_scp_operations* ops, uint32_t operation,
   const TC_SCP_command request = {*cla, ins, p1, p2, source};
   TC_SCP_command result_command;
   const TC_buffer session = ffi_buffer(*workspace);
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = in_phase(ops, session, (tc_scp_aes_operation)operation);
   const TC_SCP_result result =
       protect ? ops->protect(session, request, target, &result_command, written)
               : ops->unprotect(session, request, target, &result_command);
@@ -175,7 +229,7 @@ static int32_t command(const ffi_scp_operations* ops, uint32_t operation,
     *cla = result_command.cla;
     *written = result_command.data.length;
   }
-  return ffi_result(result);
+  return ffi_phase_result(ready, result);
 #else
   (void)ops;
   (void)operation;
@@ -207,7 +261,12 @@ static int32_t response(const ffi_scp_operations* ops, uint32_t operation,
   const TC_buffer target = {output, capacity};
   if (!ffi_scp_message_buffers(workspace, ops->alignment(), source, target, NULL, written))
     return TC_FFI_ARGUMENT;
-  return ffi_result(process(ffi_buffer(*workspace), source, status_word, target, written));
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = in_phase(ops, ffi_buffer(*workspace), (tc_scp_aes_operation)operation);
+  return ffi_phase_result(ready,
+                          process(ffi_buffer(*workspace), source, status_word, target, written));
 #else
   (void)ops;
   (void)operation;
@@ -257,39 +316,36 @@ int32_t TC_FFI_CALL TC_FFI_scp03_message_capacity(const TC_FFI_workspace* worksp
 
 int32_t TC_FFI_CALL TC_FFI_scp03_command_protect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                  uint8_t ins, uint8_t p1, uint8_t p2,
-                                                 const uint8_t* input, size_t length,
-                                                 uint8_t* output, size_t capacity, size_t* written)
+                                                 TC_FFI_bytes input, TC_FFI_buffer output,
+                                                 size_t* written)
 {
-  return command(&scp03, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp03, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_command_unprotect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                    uint8_t ins, uint8_t p1, uint8_t p2,
-                                                   const uint8_t* input, size_t length,
-                                                   uint8_t* output, size_t capacity,
+                                                   TC_FFI_bytes input, TC_FFI_buffer output,
                                                    size_t* written)
 {
-  return command(&scp03, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp03, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_response_protect(const TC_FFI_workspace* workspace,
-                                                  uint16_t status_word, const uint8_t* input,
-                                                  size_t length, uint8_t* output, size_t capacity,
-                                                  size_t* written)
+                                                  uint16_t status_word, TC_FFI_bytes input,
+                                                  TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp03, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp03, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp03_response_unprotect(const TC_FFI_workspace* workspace,
-                                                    uint16_t status_word, const uint8_t* input,
-                                                    size_t length, uint8_t* output, size_t capacity,
-                                                    size_t* written)
+                                                    uint16_t status_word, TC_FFI_bytes input,
+                                                    TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp03, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp03, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 size_t TC_FFI_CALL TC_FFI_scp11_session_size(size_t key_length)
@@ -327,37 +383,34 @@ int32_t TC_FFI_CALL TC_FFI_scp11_message_capacity(const TC_FFI_workspace* worksp
 
 int32_t TC_FFI_CALL TC_FFI_scp11_command_protect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                  uint8_t ins, uint8_t p1, uint8_t p2,
-                                                 const uint8_t* input, size_t length,
-                                                 uint8_t* output, size_t capacity, size_t* written)
+                                                 TC_FFI_bytes input, TC_FFI_buffer output,
+                                                 size_t* written)
 {
-  return command(&scp11, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp11, TC_FFI_SCP_COMMAND_PROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_command_unprotect(const TC_FFI_workspace* workspace, uint8_t* cla,
                                                    uint8_t ins, uint8_t p1, uint8_t p2,
-                                                   const uint8_t* input, size_t length,
-                                                   uint8_t* output, size_t capacity,
+                                                   TC_FFI_bytes input, TC_FFI_buffer output,
                                                    size_t* written)
 {
-  return command(&scp11, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input, length,
-                 output, capacity, written);
+  return command(&scp11, TC_FFI_SCP_COMMAND_UNPROTECT, workspace, cla, ins, p1, p2, input.data,
+                 input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_response_protect(const TC_FFI_workspace* workspace,
-                                                  uint16_t status_word, const uint8_t* input,
-                                                  size_t length, uint8_t* output, size_t capacity,
-                                                  size_t* written)
+                                                  uint16_t status_word, TC_FFI_bytes input,
+                                                  TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp11, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp11, TC_FFI_SCP_RESPONSE_PROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }
 
 int32_t TC_FFI_CALL TC_FFI_scp11_response_unprotect(const TC_FFI_workspace* workspace,
-                                                    uint16_t status_word, const uint8_t* input,
-                                                    size_t length, uint8_t* output, size_t capacity,
-                                                    size_t* written)
+                                                    uint16_t status_word, TC_FFI_bytes input,
+                                                    TC_FFI_buffer output, size_t* written)
 {
-  return response(&scp11, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input, length,
-                  output, capacity, written);
+  return response(&scp11, TC_FFI_SCP_RESPONSE_UNPROTECT, workspace, status_word, input.data,
+                  input.length, output.data, output.capacity, written);
 }

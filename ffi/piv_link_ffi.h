@@ -6,6 +6,8 @@
 #include <tiny_crypto/piv_command.h>
 #if TC_ENABLE_PIV_COMMAND && TC_PIV_COMMAND_NEEDS_LINK
 TC_PIV_link* ffi_piv_link(const TC_FFI_workspace* job);
+/* The status of a call for which ffi_piv_link found no link. */
+int32_t ffi_piv_link_missing(const TC_FFI_workspace* job);
 #if TC_ENABLE_PIV_VCI
 #include <tiny_crypto/piv_discovery.h>
 TC_PIV_discovery* ffi_piv_link_discovery(const TC_FFI_workspace* job);

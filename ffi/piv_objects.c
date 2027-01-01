@@ -120,21 +120,20 @@ int32_t TC_FFI_CALL TC_FFI_piv_oid_identify(TC_FFI_bytes oid, uint32_t profile, 
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_piv_civ_content_signing_policy(uint8_t* output, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_piv_civ_content_signing_policy(TC_FFI_buffer output)
 {
 #if TC_ENABLE_PIV_OIDS
-  if (!output)
+  if (!output.data)
     return TC_FFI_ARGUMENT;
   const TC_bytes policy = TC_PIV_civ_content_signing_policy();
   if (policy.length != TC_FFI_PIV_CIV_POLICY_BYTES)
     return TC_FFI_ERROR;
-  if (capacity < policy.length)
+  if (output.capacity < policy.length)
     return TC_FFI_LIMIT;
-  memcpy(output, policy.data, policy.length);
+  memcpy(output.data, policy.data, policy.length);
   return TC_FFI_OK;
 #else
   (void)output;
-  (void)capacity;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
@@ -224,9 +223,10 @@ static int valid_catalog(uint32_t application, uint32_t profile)
   return application <= TC_PIV_APPLICATION_TWIC && profile <= TC_FFI_CARD_CIV;
 }
 
-static int32_t catalog_row(const TC_PIV_object_info* info, size_t* layout)
+/* A catalog miss, including a pair without a catalog, is TC_FFI_END. */
+static int32_t catalog_row(TC_status found, const TC_PIV_object_info* info, size_t* layout)
 {
-  if (!info)
+  if (found != TC_OK)
     return TC_FFI_END;
   layout[0] = info->tag_length;
   for (size_t i = 0; i < 3; ++i)
@@ -266,9 +266,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_catalog_at(uint32_t application, uint32_t profile
       ffi_check_layout((TC_FFI_bytes){NULL, 0}, layout, capacity, TC_FFI_PIV_CATALOG_ENTRIES);
   if (status != TC_FFI_OK)
     return status;
-  return catalog_row(
-      TC_PIV_catalog_at((TC_PIV_application_id)application, ffi_card_profile(profile), index),
-      layout);
+  TC_PIV_object_info entry;
+  const TC_status found = TC_PIV_catalog_get((TC_PIV_application_id)application,
+                                             ffi_card_profile(profile), index, &entry);
+  return catalog_row(found, &entry, layout);
 #else
   (void)application;
   (void)profile;
@@ -288,9 +289,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_catalog_find(uint32_t application, uint32_t profi
   int32_t status = ffi_check_layout(tag, layout, capacity, TC_FFI_PIV_CATALOG_ENTRIES);
   if (status != TC_FFI_OK)
     return status;
-  return catalog_row(TC_PIV_catalog_find((TC_PIV_application_id)application,
-                                         ffi_card_profile(profile), ffi_bytes(tag)),
-                     layout);
+  TC_PIV_object_info entry;
+  const TC_status found = TC_PIV_catalog_lookup((TC_PIV_application_id)application,
+                                                ffi_card_profile(profile), ffi_bytes(tag), &entry);
+  return catalog_row(found, &entry, layout);
 #else
   (void)application;
   (void)profile;

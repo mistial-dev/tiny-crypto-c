@@ -60,7 +60,9 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
                      const TC_FFI_entropy* entropy, uint32_t* work)
 {
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !entropy || !entropy->fill)
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!entropy || !entropy->fill)
     return TC_FFI_ARGUMENT;
   if (limits.max_depth > TC_FFI_FRAME_COUNT)
     return TC_FFI_LIMIT;
@@ -72,6 +74,23 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
                              {(const uint8_t*)entropy->context, entropy->context ? 1u : 0u}};
   if (!tc_internal_writes_disjoint(writes, 2, inputs, 5))
     return TC_FFI_ARGUMENT;
+  /* Check every selector before the certificate read spends work. */
+#if HOST_PIV_PROOF
+  TC_PIV_key_proof_request request = {.key_reference = (uint8_t)selector};
+  if (policy && (selector > UINT8_MAX || !ffi_piv_key_policy(policy, &request.policy)))
+    return TC_FFI_ARGUMENT;
+#else
+  if (policy)
+    return TC_FFI_UNSUPPORTED;
+#endif
+#if HOST_TWIC_PROOF
+  if (!policy && (selector > TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE ||
+                  algorithm > TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS))
+    return TC_FFI_ARGUMENT;
+#else
+  if (!policy)
+    return TC_FFI_UNSUPPORTED;
+#endif
   const TC_TLV_limits bounds = ffi_limits(limits);
   size_t left = *work;
   TC_X509_certificate view;
@@ -82,33 +101,25 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
   signature_scratch signatures;
   const TC_X509_signature_provider provider = signature_provider(&signatures);
   TC_PIV_key_proof_workspace scratch;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   const TC_random_source random = {ffi_entropy_fill, &source};
   TC_work_budget budget = {*work};
   if (policy) {
 #if HOST_PIV_PROOF
-    TC_PIV_key_proof_request request = {.certificate = &view, .key_reference = (uint8_t)selector};
-    if (selector > UINT8_MAX || !ffi_piv_key_policy(policy, &request.policy))
-      return TC_FFI_ARGUMENT;
+    request.certificate = &view;
     status = TC_PIV_key_prove(link, &request, random, &provider, &scratch, &budget);
-#else
-    return TC_FFI_UNSUPPORTED;
 #endif
   } else {
 #if HOST_TWIC_PROOF
-    if (selector > TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE ||
-        algorithm > TC_TWIC_NEXGEN_PROOF_RSA_2048_PSS)
-      return TC_FFI_ARGUMENT;
-    const TC_TWIC_nexgen_proof_request request = {&view, (TC_TWIC_nexgen_proof_route)selector,
-                                                  (TC_TWIC_nexgen_proof_algorithm)algorithm};
-    status = TC_TWIC_nexgen_key_prove(link, &request, random, &provider, &scratch, &budget);
+    const TC_TWIC_nexgen_proof_request twic = {&view, (TC_TWIC_nexgen_proof_route)selector,
+                                               (TC_TWIC_nexgen_proof_algorithm)algorithm};
+    status = TC_TWIC_nexgen_key_prove(link, &twic, random, &provider, &scratch, &budget);
 #else
     (void)algorithm;
-    return TC_FFI_UNSUPPORTED;
 #endif
   }
   *work = budget.remaining;
-  return ffi_result(status);
+  return ffi_random_status(&source, ffi_result(status));
 }
 #endif
 
