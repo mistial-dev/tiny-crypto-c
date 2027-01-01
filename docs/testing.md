@@ -17,9 +17,16 @@ Use `ctest --test-dir build --show-only` to list the configured tests. Build the
 selecting its test with `ctest -R`. After a fix, use `--rerun-failed --output-on-failure` to rerun
 the failures.
 
-## Make targets
+For a focused run, build just the executables you need. This example exercises
+hash dispatch, certificate paths and AES. Use the full checks before submission.
 
-**Fast checks**
+```sh
+cmake --build build --config Release --target test_hash_dispatch test_x509_path test_aes
+ctest --test-dir build -C Release --no-tests=error --output-on-failure \
+  -R '^test_(hash_dispatch|x509_path|aes)$'
+```
+
+## Make targets
 
 Run the native and Rust suites during development.
 
@@ -27,8 +34,6 @@ Run the native and Rust suites during development.
 make test
 cargo +stable test --locked --workspace --all-features
 ```
-
-**Full checks**
 
 Install the OpenSSL 3 development files for the full native suite. Before a release,
 include the `extended` CTest groups and the Rust vector replays.
@@ -134,6 +139,19 @@ addresses driven by those values. EC tests run at `-O1`, `-O2`, `-O3`, and
 and computation-fault verdicts. ECDSA charges the work budget for every
 nonce attempt, so the caller can observe how many attempts were used.
 
+On Linux with Clang, build just the 12 secret-flow tests in a separate directory.
+The label covers EC and both RSA power modes at all four optimization levels.
+Use CTest's `-R` filter to select a subset for a lab run. The full suite still runs all 12.
+These checks leave constant execution time on a device unproven.
+
+```sh
+CC=clang CXX=clang++ cmake -S . -B build-lab -DCMAKE_BUILD_TYPE=Debug \
+  -DTINY_CRYPTO_BUILD_TESTS=ON -DTINY_CRYPTO_SANITIZE=memory
+cmake --build build-lab --target test_secret_flow
+ctest --test-dir build-lab -L '^secret-flow$' --no-tests=error --output-on-failure
+ctest --test-dir build-lab -L '^secret-flow$' -R '_o2(_|$)' --no-tests=error --output-on-failure
+```
+
 ## Profiles and feature configurations
 
 `TINY_CRYPTO_RESOURCE_PROFILE` is empty for the default build, or `micro`, `mini` or `desktop`.
@@ -193,7 +211,9 @@ After reviewing a change, regenerate the inventory with
 Run `make check` for changed-file formatting, feature consistency and binding checks. Run
 `make verify` to include focused tests for recognized changes or both fast host suites for
 shared changes. The default comparison includes local edits and new files. Use
-`make verify BASE=origin/master` to include committed branch changes.
+`make verify BASE=origin/master` to include committed branch changes. The native runs compare
+against OpenSSL and need the OpenSSL 3 development files. A change under `src/` or to the build
+configuration also runs the host matrix.
 
 Changes to the host ABI or its Python, .NET or Rust clients run the installed
 [host matrix](ffi.md). Run `python3 tests/ffi/matrix.py` directly to test Python,
@@ -250,7 +270,7 @@ scenarios. `tests/x509/path_corpus_review.py` holds one reviewed classification 
   Sixteen paths and one revocation check report unsupported operations. Nine paths
   reach a resource limit. The reader asserts these exact statuses separately.
 - `LIMBO_DEVIATIONS` records each deliberate disagreement with its RFC citation, such as RFC 5280
-  rules for conforming CAs that the section 6.1 algorithm does not check.
+  rules for conforming CAs that the section 6.1 algorithm leaves unchecked.
 - `LIMBO_PATH_ONLY` checks the exact native path result for 76 cases whose upstream rejection
   involves service identity matching (48) or Web PKI profile rules (28). A valid path in this
   group still carries the upstream rejection for the application. See
@@ -343,7 +363,12 @@ Before each public call a test makes, the wrapper repeats the call once per poin
 that argument NULL, and once per span argument with NULL data and the caller's nonzero length. The
 other arguments keep the test's real values, so the call gets past the library's argument checks.
 AddressSanitizer or UndefinedBehaviorSanitizer then reports any unguarded dereference. A NULL call
-that returns `TC_RESULT_OK` aborts the test with the function and parameter name.
+that returns `TC_RESULT_OK` aborts the test with the function and parameter name. Span members of
+nested structures get their own cases.
+
+With `TINY_CRYPTO_BUILD_FFI=ON`, `test_null_guard_ffi_probe` calls every host ABI export once per
+pointer argument with that argument NULL. The other arguments are zeroed buffers and unit counts.
+The probe prints each case before the call, so a sanitizer report follows the case that caused it.
 
 - A pointer followed by an integer count becomes NULL only when the count is nonzero.
 - `void*` callback contexts named `context` or `user` pass through unchanged.
@@ -382,7 +407,8 @@ cmake -S . -B build-fuzz \
   -DTINY_CRYPTO_BUILD_FUZZERS=ON \
   -DCMAKE_C_COMPILER=clang
 cmake --build build-fuzz \
-  --target fuzz_tlv fuzz_pki fuzz_ocsp fuzz_piv_apdu fuzz_gzip fuzz_twic
+  --target fuzz_tlv fuzz_pki fuzz_ocsp fuzz_piv_apdu fuzz_gzip fuzz_twic \
+    fuzz_piv_objects fuzz_secure_channel
 ctest --test-dir build-fuzz -R '^test_fuzz_' --output-on-failure
 ```
 

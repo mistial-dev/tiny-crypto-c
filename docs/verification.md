@@ -18,28 +18,28 @@ same case. Keep those counts separate.
 
 ### Tests by language
 
-These counts use the 4.0.0 source. On macOS with OpenSSL 3 and the AVR tools
-installed, the default Release build lists **472** fast CTest entries.
-The full Release build lists **788** entries, including 282 extended entries.
+These counts use the 5.0.0 source. On macOS with OpenSSL 3 and the AVR tools
+installed, the default Release build lists 472 fast CTest entries.
+The full Release build lists 788 entries, including 282 extended entries.
 The set depends on the platform, tools and build options.
 
 - **C.** The full build registers 338 µnit runs outside the Python vector readers.
-  Their parameters and fixture selections give **2,855 cases** after profile
+  Their parameters and fixture selections give 2,855 cases after profile
   exclusions. This count includes repeated tests under different build configurations.
-- **C++.** 55 doctest executables run **250 cases**. The native suite also has
+- **C++.** 55 doctest executables run 250 cases. The native suite also has
   21 CTest entries named for examples, including eight µnit and two doctest entries.
-- **Rust.** The all-feature workspace runs **1,727 tests**. These comprise
+- **Rust.** The all-feature workspace runs 1,727 tests. These comprise
   15 unit tests, 1,644 integration tests and 68 documentation tests. The
   [extended command](rust-testing.md#run-the-extended-tests) includes 140 of
   the integration tests that the regular run leaves out.
 - **Python, Rust FFI and .NET.** The [installed library matrix](ffi.md#interop-examples)
   runs each client against four profiles (enabled, disabled, card and full),
-  giving **12 client runs** per platform. The full profile exercises 91 Python
+  giving 12 client runs per platform. The full profile exercises 91 Python
   check functions, 79 Rust FFI check functions and 89 .NET check methods.
   The Rust FFI client also runs 21 documentation tests separately from the
   Cargo workspace.
 - **Python vector replay.** With `python3 tests/ffi/matrix.py --full`, the installed
-  Python client checks **10,133** of the native Wycheproof cases. These comprise
+  Python client checks 10,133 of the native Wycheproof cases. These comprise
   419 key wraps, 1,108 authenticated encryption cases, 5,090 RSA signatures and
   3,516 fixed-width ECDSA signatures.
 
@@ -50,7 +50,7 @@ Use `ctest --test-dir BUILD -N` to list registrations in your build. Add
 
 ### NIST vectors
 
-The following suites check **116,707 NIST vector cases**. The count includes
+The following suites check 116,707 NIST vector cases. The count includes
 115,238 cases from the Cryptographic Algorithm Validation Program (CAVP) and
 1,469 from the Automated Cryptographic Validation Protocol (ACVP).
 
@@ -83,7 +83,7 @@ Some records reuse a key.
 
 ### Wycheproof
 
-The full native suite checks **34,326 Wycheproof cases** from **54,017 source records**.
+The full native suite checks 34,326 Wycheproof cases from 54,017 source records.
 The [native adapter](../tests/wycheproof.py) and [HKDF runner](../tests/kdf/hkdf_wycheproof.py)
 select the following cases across all workers.
 
@@ -101,7 +101,7 @@ select the following cases across all workers.
 | Ed25519 and Ed448                     |           238 | RFC 8032 verification                                    |
 | ML-DSA signature verification         |           631 | ML-DSA-44, 65 and 87 external pure verification          |
 
-The remaining **19,691** records fall outside the native replay. Nine other
+The remaining 19,691 records fall outside the native replay. Nine other
 curves account for 15,565 ECDSA cases. RSA accounts for 3,833 verification,
 260 OAEP and 32 signing cases with other modulus widths, hashes or mask
 generators. The primality reader tests odd RSA candidates and leaves out
@@ -173,7 +173,7 @@ carries a hardware policy and nine PIV-I signers carry the APL lab policy .48.25
 The production control rejects all 55 test signers. Both modes exercise seven additional
 inventories anchored at the ICAM test roots beyond the 26 CHUID cases.
 
-The fast suite runs `test_piv_icam_policies` with **211 explicit certificate policy checks**
+The fast suite runs `test_piv_icam_policies` with 211 explicit certificate policy checks
 at 2020-05-01 UTC.
 It covers the certificate checks in [GSA PACS FRTC Rev. D, cases 5.06.07–18](https://www.idmanagement.gov/docs/fips201ep-pacsfrtc.pdf#page=44)
 and adds key management and digital signature paths. All three card 46 inventories use
@@ -221,7 +221,7 @@ diversified keys with CMAC, 16 for AES and eight each for two- and three-key TDE
 | [NIST ACVP AES-CTR-1.0](https://github.com/usnistgov/ACVP-Server/tree/v1.1.0.38/gen-val/json-files/ACVP-AES-CTR-1.0) (SP 800-38A)          | `tests/vectors/aes/acvp_ctr/` | `test_aes_acvp_ctr`                                                                             | 98 byte-aligned CTR AFT vectors: 32 AES-128, 33 AES-192, and 33 AES-256; 52 bit-granular vectors are outside the byte-oriented API |
 | [NIST CAVP CMAC](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-38B)                                   | `tests/vectors/aes/cmac/`     | `test_aes`, `test_aes_192`, `test_aes_256` (`TINY_CRYPTO_TEST_FULL=ON`)                         | AES-128, AES-192, and AES-256 CMAC generation and verification vectors                                                             |
 | [NIST CAVP KWVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-38F)                                   | `tests/vectors/aes/kw/`       | `test_aes`, `test_aes_192`, `test_aes_256` (`TINY_CRYPTO_TEST_FULL=ON`)                         | AES-KW and AES-KWP wrap and unwrap vectors across 128-, 192-, and 256-bit KEKs                                                     |
-| Bellare-Rogaway-Wagner EAX paper and ANSI C12.22 EAX' worked examples                                                                      | `tests/vectors/aes/eax/`      | `test_aes`                                                                                      | AES-EAX and ANSI C12.22 EAX' authenticated encryption and verification vectors                                                     |
+| Bellare-Rogaway-Wagner EAX paper and ANSI C12.22 EAX' published test vectors                                                               | `tests/vectors/aes/eax/`      | `test_aes`                                                                                      | AES-EAX and ANSI C12.22 EAX' authenticated encryption and verification vectors                                                     |
 | [C2SP Wycheproof](https://github.com/C2SP/wycheproof) `testvectors_v1` (RFC 5297, SP 800-38B/C/D/F)                                        | `tests/vectors/wycheproof/`   | `test_wycheproof_aead`, `test_wycheproof_keywrap`, `test_wycheproof_dynamic_cmac`               | Positive and adversarial vectors for AES-GCM, AES-GMAC, AES-CCM, AES-EAX, AES-SIV, AES-CMAC, KW, KWP                               |
 | [NIST CAVP TDES](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-67, SP 800-38A, SP 800-38B)            | `tests/vectors/des/`          | `test_des_cavp_*`, `test_des_cmac_cavp`, `test_des_cmac_cavp_fast` (`TINY_CRYPTO_TEST_FULL=ON`) | 10,200 TDEA ECB, CBC, OFB and CFB1/8/64 cases per backend, plus TDEA-CMAC and edge cases                                           |
 | ISO/IEC 9797-1:2011 Annex B and [ICAO Doc 9303 Part 11](https://www.icao.int/publications/pages/publication.aspx?docnum=9303) Appendix D.3 | `tests/vectors/des/iso9797/`  | `test_des`, `test_des_fast`                                                                     | ISO/IEC 9797-1 Algorithm 1 Annex B vectors, Algorithm 3 Retail MAC (Padding Method 2), and TDEA-CTR                                |
