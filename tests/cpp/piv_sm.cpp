@@ -118,3 +118,16 @@ TEST_CASE("PIV SM session lifecycle")
     CHECK(length == 456);
   }
 }
+
+#if TC_PIV_SM_NEEDS_AUTHENTICATE
+TEST_CASE("PIV SM authentication needs an establishing session")
+{
+  tiny_crypto::PIVSM session;
+  const tiny_crypto::piv_sm_authentication authentication{};
+  static tiny_crypto::piv_sm_authentication_workspace workspace;
+  size_t work = 4096;
+  CHECK(session.authenticate_response(authentication, work, workspace) == TC_CREDENTIAL_ERROR);
+  CHECK(session.state() == TC_PIV_SM_IDLE);
+  CHECK(work == 4096);
+}
+#endif

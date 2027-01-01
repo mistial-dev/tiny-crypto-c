@@ -49,6 +49,10 @@ TC_ASSERT_NOT_COPYABLE(tiny_crypto::APDUExchange);
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::APDUExchange);
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::APDUChannel);
 TC_ASSERT_NOT_COPYABLE(tiny_crypto::PIVInventory);
+#if TC_ENABLE_TWIC_TPK
+TC_ASSERT_NOT_COPYABLE(tiny_crypto::twic::PrivacyKey);
+TC_ASSERT_NOT_MOVABLE(tiny_crypto::twic::PrivacyKey);
+#endif
 TC_ASSERT_NOT_MOVABLE(tiny_crypto::PIVInventory);
 #if TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES
 TC_ASSERT_NOT_COPYABLE(tiny_crypto::TLVStream);

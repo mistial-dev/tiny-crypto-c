@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include <algorithm>
 #include <cstring>
 
 #include "doctest.h"
@@ -222,4 +223,33 @@ TEST_CASE("secure_zero clears just the selected span")
   CHECK(data[0] == 1);
   CHECK(data[1] == 0);
   CHECK(data[2] == 3);
+}
+
+TEST_CASE("Hash and MAC size constants bind to references")
+{
+  using namespace tiny_crypto;
+  CHECK(std::min<size_t>(64, SHA256::digest_size) == 32);
+  const size_t& digest = SHA256::digest_size;
+  const size_t& tag = HMAC_SHA256::tag_size;
+  CHECK(digest == tag);
+}
+
+/* RFC 4231 test case 5, truncated below the default minimum. */
+TEST_CASE("HMAC-SHA-256 short tags follow the explicit short-tag policy")
+{
+  using tiny_crypto::HMAC_SHA256;
+  uint8_t key[20];
+  std::memset(key, 0x0c, sizeof key);
+  const uint8_t data[] = {'T', 'e', 's', 't', ' ', 'W', 'i', 't', 'h', ' ',
+                          'T', 'r', 'u', 'n', 'c', 'a', 't', 'i', 'o', 'n'};
+  const uint8_t expected[8] = {0xa3, 0xb6, 0x16, 0x74, 0x73, 0x10, 0x0e, 0xe0};
+  const tiny_crypto::bytes k{key, sizeof key}, d{data, sizeof data};
+  uint8_t tag[8] = {};
+  CHECK(HMAC_SHA256::mac(k, d, tiny_crypto::buffer{tag, sizeof tag}) == TC_ERROR);
+  REQUIRE(HMAC_SHA256::mac_short_tag(k, d, {tag, sizeof tag}) == TC_OK);
+  CHECK(std::memcmp(tag, expected, sizeof tag) == 0);
+  CHECK(HMAC_SHA256::verify(k, d, {tag, sizeof tag}) == TC_ERROR);
+  CHECK(HMAC_SHA256::verify_short_tag(k, d, {tag, sizeof tag}) == TC_OK);
+  tag[7] ^= 1;
+  CHECK(HMAC_SHA256::verify_short_tag(k, d, {tag, sizeof tag}) == TC_MISMATCH);
 }

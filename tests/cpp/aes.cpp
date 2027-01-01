@@ -466,13 +466,13 @@ TEST_CASE("AES GCM clear and failed re-init leave the object unkeyed")
   gcm.clear();
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
   CHECK(gcm.encrypt_finish(tag) == TC_ERROR);
-  CHECK(gcm.get_c_ctx().phase == 0);
+  CHECK(gcm.native()->phase == 0);
 
   REQUIRE(gcm.init(key, iv) == TC_OK);
   CHECK(gcm.init({v->key, v->key_len + 1}, iv) == TC_ERROR);
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
   REQUIRE(gcm.init(key, iv) == TC_OK);
-  CHECK(gcm.init_short_tag({v->key, v->key_len - 1}, iv, 8) == TC_ERROR);
+  CHECK(gcm.init_short_tag({v->key, v->key_len - 1}, iv, 4) == TC_ERROR);
   CHECK(gcm.aad_update({block, 1}) == TC_ERROR);
 
   /* The native capacity contract allows spare output bytes. */
@@ -521,18 +521,18 @@ TEST_CASE("AES GCM array key overloads deduce the key length")
   REQUIRE(gcm.init(key, iv) == TC_OK);
   CHECK(gcm.init(short_key, iv) == TC_ERROR);
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
-  CHECK(gcm.get_c_ctx().phase == 0);
+  CHECK(gcm.native()->phase == 0);
   REQUIRE(gcm.init(key, iv, 12) == TC_OK);
   CHECK(gcm.tag_length() == 12);
   CHECK(gcm.init(long_key, iv) == TC_ERROR);
   CHECK(gcm.aad_update({block, 1}) == TC_ERROR);
 
-  REQUIRE(gcm.init_short_tag(key, iv, 8) == TC_OK);
-  CHECK(gcm.tag_length() == 8);
-  CHECK(gcm.init_short_tag(short_key, iv, 8) == TC_ERROR);
+  REQUIRE(gcm.init_short_tag(key, iv, 4) == TC_OK);
+  CHECK(gcm.tag_length() == 4);
+  CHECK(gcm.init_short_tag(short_key, iv, 4) == TC_ERROR);
   CHECK(gcm.encrypt_update(block) == TC_ERROR);
   CHECK(noexcept(gcm.init(key, iv)));
-  CHECK(noexcept(gcm.init_short_tag(key, iv, 8)));
+  CHECK(noexcept(gcm.init_short_tag(key, iv, 4)));
 }
 #endif
 
@@ -662,6 +662,17 @@ TEST_CASE("AES EAX wrappers round trip and preserve mismatch")
   CHECK(tiny_crypto::eax_encrypt_short_tag(
             key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
             {ciphertext, sizeof(plaintext)}, {tag, TC_MIN_TAG_LEN}) == TC_ERROR);
+  for (size_t length = 1; length < 4; ++length) {
+    CHECK(tiny_crypto::eax_encrypt_short_tag(
+              key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
+              {ciphertext, sizeof(plaintext)}, {tag, length}) == TC_ERROR);
+    CHECK(tiny_crypto::eax_decrypt_short_tag(key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)},
+                                             {ciphertext, sizeof(ciphertext)}, {tag, length},
+                                             {recovered, sizeof(ciphertext)}) == TC_ERROR);
+  }
+  CHECK(tiny_crypto::eax_encrypt_short_tag(key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)},
+                                           {plaintext, sizeof(plaintext)},
+                                           {ciphertext, sizeof(plaintext)}, {tag, 4}) == TC_OK);
   REQUIRE(tiny_crypto::eax_encrypt_short_tag(
               key, {nonce, sizeof(nonce)}, {aad, sizeof(aad)}, {plaintext, sizeof(plaintext)},
               {ciphertext, sizeof(plaintext)}, {tag, TC_MIN_TAG_LEN - 1}) == TC_OK);
@@ -693,7 +704,7 @@ TEST_CASE("AES EAX wrappers round trip and preserve mismatch")
 #if TC_AES_ENABLE_EAX_PRIME
 TEST_CASE("AES EAX-prime wrappers round trip and preserve mismatch")
 {
-  const uint8_t cleartext[] = {1, 2, 3};
+  const uint8_t cleartext[TC_AES_BLOCKLEN + 1] = {1, 2, 3};
   const uint8_t plaintext[] = {4, 5, 6, 7, 8};
   uint8_t ciphertext[sizeof(plaintext)];
   uint8_t recovered[sizeof(plaintext)];
@@ -722,6 +733,13 @@ TEST_CASE("AES EAX-prime wrappers round trip and preserve mismatch")
   CHECK(tiny_crypto::eax_prime_decrypt(short_key, {cleartext, sizeof(cleartext)},
                                        {ciphertext, sizeof(ciphertext)}, tag,
                                        {untouched, sizeof(untouched)}) == TC_ERROR);
+  for (const size_t length : {0, 1, 15, TC_AES_BLOCKLEN}) {
+    CHECK(tiny_crypto::eax_prime_encrypt(key, {cleartext, length}, {plaintext, sizeof(plaintext)},
+                                         {untouched, sizeof(untouched)},
+                                         untouched_tag) == TC_ERROR);
+    CHECK(tiny_crypto::eax_prime_decrypt(key, {cleartext, length}, {ciphertext, sizeof(ciphertext)},
+                                         tag, {untouched, sizeof(untouched)}) == TC_ERROR);
+  }
   for (size_t i = 0; i < sizeof(untouched); ++i)
     CHECK(untouched[i] == 0xa5);
   for (size_t i = 0; i < sizeof(untouched_tag); ++i)
@@ -768,5 +786,29 @@ TEST_CASE("AES SIV wrappers bind associated data")
     CHECK(untouched[i] == 0xa5);
   for (size_t i = 0; i < sizeof(untouched_iv); ++i)
     CHECK(untouched_iv[i] == 0xa5);
+}
+#endif
+
+#if TC_AES_ENABLE_CMAC
+TEST_CASE("AES-CMAC tag size binds to a reference")
+{
+  const size_t& tag = tiny_crypto::AESCMAC::tag_size;
+  CHECK(tag == TC_AES_CMAC_TAG_MAX);
+}
+#endif
+
+#if TC_AES_ENABLE_CMAC
+TEST_CASE("AES-CMAC span finish requires the full tag size")
+{
+  const uint8_t key[TC_AES_KEYLEN] = {0};
+  uint8_t expected[TC_AES_CMAC_TAG_MAX] = {0}, tag[TC_AES_CMAC_TAG_MAX] = {0};
+  tiny_crypto::AESCMAC mac;
+  REQUIRE(mac.init(key) == TC_OK);
+  REQUIRE(mac.finish(expected) == TC_OK);
+  REQUIRE(mac.init(key) == TC_OK);
+  CHECK(mac.finish({tag, sizeof tag - 1}) == TC_ERROR);
+  CHECK(tag[0] == 0);
+  REQUIRE(mac.finish({tag, sizeof tag}) == TC_OK);
+  CHECK(std::memcmp(tag, expected, sizeof tag) == 0);
 }
 #endif
