@@ -8,6 +8,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from check_nupkg import FRAMEWORKS
+
 FEATURES = {
     "enabled": (
         "ENABLE_EC=ON", "EC_ENABLE_KEYGEN=OFF", "ENABLE_SCP=ON", "SCP_ENABLE_01=OFF",
@@ -76,7 +78,7 @@ def sanitizer_environment(build):
             "UBSAN_OPTIONS": "halt_on_error=1"}
 
 
-def exercise(mode, directory, dotnet_output, full, sanitize):
+def exercise(mode, directory, frameworks, dotnet_output, full, sanitize):
     build = directory / mode
     print(f"Checking installed {mode} ABI", flush=True)
     options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON",
@@ -95,6 +97,8 @@ def exercise(mode, directory, dotnet_output, full, sanitize):
         subprocess.run(["cmake", "--install", build, "--config", configuration, "--prefix",
                         Path(prefix).resolve()], check=True)
         command = [sys.executable, "tests/ffi/smoke.py", "--prefix", prefix, "--mode", mode]
+        if frameworks:
+            command.extend(["--dotnet-frameworks", *frameworks])
         if mode == "full" and full:
             command.append("--vectors")
         if mode == "full" and dotnet_output:
@@ -110,6 +114,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build-ffi-matrix"))
     parser.add_argument("--dotnet-output", type=Path, help="stage the full-profile .NET artifact")
+    parser.add_argument("--dotnet-frameworks", nargs="+", choices=FRAMEWORKS,
+                        help="require these .NET versions (default: every installed SDK)")
     parser.add_argument("--full", action="store_true", help="replay installed ABI vectors")
     parser.add_argument("--sanitize", action="store_true",
                         help="run the Python client against ASan and UBSan libraries (Linux, GCC)")
@@ -121,4 +127,5 @@ if __name__ == "__main__":
             parser.error("--sanitize runs the Python client only")
         args.build_dir = args.build_dir.with_name(args.build_dir.name + "-sanitize")
     for profile in FEATURES:
-        exercise(profile, args.build_dir, args.dotnet_output, args.full, args.sanitize)
+        exercise(profile, args.build_dir, args.dotnet_frameworks, args.dotnet_output, args.full,
+                 args.sanitize)

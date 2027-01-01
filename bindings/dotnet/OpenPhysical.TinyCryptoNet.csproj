@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Version>4.1.0</Version>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- Each SDK builds the versions it supports. Release packages use the newest SDK. -->
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(BundledNETCoreAppTargetFrameworkVersion)', '9.0'))">$(TargetFrameworks);net9.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(BundledNETCoreAppTargetFrameworkVersion)', '10.0'))">$(TargetFrameworks);net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(BundledNETCoreAppTargetFrameworkVersion)', '11.0'))">$(TargetFrameworks);net11.0</TargetFrameworks>
     <Title>OpenPhysical.TinyCryptoNet</Title>
     <Authors>Mistial Dev</Authors>
-    <Description>Tiny-Crypto for .NET 8 with span-based AES and SHA-2, X.509 and CMS validation, PIV and TWIC formats, GlobalPlatform SCP and OSDP Secure Channel. Requires the matching native library.</Description>
+    <Description>Tiny-Crypto for .NET 8, 9, 10 and 11 with span-based AES and SHA-2, X.509 and CMS validation, PIV and TWIC formats, GlobalPlatform SCP and OSDP Secure Channel. Requires the matching native library.</Description>
     <PackageTags>cryptography tiny-crypto tiny-crypto-c AES SHA-2 ECDSA RSA X509 CMS PIV TWIC smart-card GlobalPlatform SCP03 SCP11 OSDP</PackageTags>
     <PackageProjectUrl>https://tiny-crypto.mistial.dev/dotnet/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/mistial-dev/tiny-crypto-c.git</RepositoryUrl>
@@ -18,7 +22,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <None Update="README.md" Pack="true" PackagePath="/" />
+    <!-- Packing several targets skips the default items, so name the README here. -->
+    <None Remove="README.md" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
