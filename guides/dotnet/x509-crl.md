@@ -32,7 +32,7 @@ try
     Validation.ValidateCertificate(Cert("InvalidRevokedEETest3EE"), trust, at);
     throw new InvalidOperationException("Expected a revoked leaf.");
 }
-catch (ValidationException error) when (error.Status == HostConstants.Revoked)
+catch (ValidationException error) when (error.Status == NativeStatus.Revoked)
 {
     Console.WriteLine("Certificate revoked");
 }
@@ -40,8 +40,8 @@ catch (ValidationException error) when (error.Status == HostConstants.Revoked)
 
 ## Preserve the rejection reason
 
-Expect `Certificate revoked`. The exception carries `HostConstants.Revoked`
-(16). Unavailable or stale evidence produces a different status.
+Expect `Certificate revoked`. The exception carries `NativeStatus.Revoked`.
+Unavailable or stale evidence produces a different status.
 The catch filter handles only the expected test outcome, leaving
 unrelated errors visible. See [revocation policy](/dotnet/x509-revocation/)
 for incomplete evidence.

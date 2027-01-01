@@ -12,9 +12,9 @@ check fails. For a smaller native build, check the selected operation and
 direction before accepting work. An unavailable primitive can raise
 `NotSupportedException`.
 
-Use `HostConstants` for status values exposed by the managed exceptions,
-such as `HostConstants.Revoked`. `NativeConstants` lists the corresponding
-C library constants. The native and host result codes have different
+Managed exceptions report a `NativeStatus` value, such as
+`NativeStatus.Revoked`. `NativeConstants` lists the corresponding C
+library constants. The native and host result codes have different
 numeric values.
 
 ## Encrypt a record and authenticate its header
@@ -277,7 +277,7 @@ For [ChaCha20 or Salsa20](/ffi/#chacha20-and-salsa2020), check
 `StreamCipher` with a 32-byte key, unique nonce and initial block counter.
 ChaCha20 uses a 12-byte nonce and a 32-bit counter. Salsa20 uses eight bytes
 and a 64-bit counter. An `Update` past the final block raises
-`InvalidOperationException` and leaves the data and stream unchanged.
+`OverflowException` and leaves the data and stream unchanged.
 
 ## Decode compressed records
 
@@ -290,7 +290,7 @@ ran out. The same limits cover every member in the input.
 
 Use [TLV encoding](/dotnet/tlv/) for one element. Pass a complete tag to
 `Tlv.GetEncodedSize`, then the same `TlvProfile`, tag and raw value to
-`Tlv.Encode`. A short destination raises `OverflowException`.
+`Tlv.Encode`. A short destination raises `ArgumentException`.
 
 [DER readers](/dotnet/der/) borrow their input. Keep its backing storage
 stable while using the result. Invalid encodings raise `ArgumentException`.

@@ -45,7 +45,7 @@ the trust inputs and response stable through the call.
 A supplied response participates in validation even if the trust inputs also
 contain a CRL for the leaf. Replace the response with
 `card-ocsp-revoked.der` to exercise rejection. A revoked result raises
-`ValidationException` with status `HostConstants.Revoked`. Keep the same
+`ValidationException` with status `NativeStatus.Revoked`. Keep the same
 [evidence policy](/dotnet/x509-revocation/) for both runs.
 
 ## Write a request and handle a temporary failure

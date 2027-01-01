@@ -37,7 +37,7 @@ try
         rng.Generate(batch);
         throw new InvalidOperationException("Expected a size limit.");
     }
-    catch (OverflowException)
+    catch (ArgumentOutOfRangeException)
     {
         Console.WriteLine("Single request too large");
     }

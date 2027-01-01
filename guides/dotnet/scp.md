@@ -52,15 +52,18 @@ try
             config, hostChallenge, cardChallenge, damaged);
         throw new CryptographicException("Damaged cryptogram accepted.");
     }
-    catch (Scp03Exception error) when (error.Status == HostConstants.Invalid)
+    catch (Scp03Exception error) when (error.Status == NativeStatus.Invalid)
     {
         Console.WriteLine($"Rejected cryptogram with status {error.Status}.");
     }
 
     using var host = Scp03Session.BeginHost(
         config, hostChallenge, cardChallenge, proof[..size]);
-    int count = host.WriteExternalAuthentication(0x84, 0x33, wire);
-    card.AcceptExternalAuthentication(new(0x84, 0x82, 0x33, 0), wire[..count]);
+    const ScpSecurityLevel level = ScpSecurityLevel.CommandMac |
+        ScpSecurityLevel.CommandEncryption | ScpSecurityLevel.ResponseMac |
+        ScpSecurityLevel.ResponseEncryption;
+    int count = host.WriteExternalAuthentication(0x84, level, wire);
+    card.AcceptExternalAuthentication(new(0x84, 0x82, (byte)level, 0), wire[..count]);
     host.FinishExternalAuthentication(0x9000);
 
     var original = new ApduCommandHeader(0xC7, 0xCA, 0, 0);
@@ -106,7 +109,8 @@ slice and finish the response before protecting the next command.
 
 ## Handle interrupted exchanges
 
-`Scp03Exception.Status` is a [native result code](/ffi/#scp03). A failed
+`Scp03Exception.Status` is a `NativeStatus` value that names the
+[native result code](/ffi/#scp03). A failed
 card proof stops session creation. If a transport failure leaves delivery
 uncertain, abort and dispose the session and start a new handshake.
 The `using` declarations dispose both endpoints even if a check throws.

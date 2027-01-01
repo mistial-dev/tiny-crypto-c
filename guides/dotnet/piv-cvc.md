@@ -48,7 +48,7 @@ try
         CardProfile.Piv, out _, expectedUuid: expected);
     throw new InvalidOperationException("Expected missing revocation evidence.");
 }
-catch (ValidationException error) when (error.Status == HostConstants.Unavailable)
+catch (ValidationException error) when (error.Status == NativeStatus.Unavailable)
 {
     Console.WriteLine("Missing revocation evidence in this fixture.");
 }

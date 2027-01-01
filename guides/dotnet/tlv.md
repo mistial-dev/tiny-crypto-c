@@ -240,7 +240,7 @@ try
     Tlv.Encode(profile, tag, value, encoded.AsSpan(0, size - 1));
     throw new InvalidOperationException("Short destination accepted.");
 }
-catch (OverflowException)
+catch (ArgumentException)
 {
     if (!encoded.AsSpan().SequenceEqual(expected))
         throw new InvalidOperationException("Failed operation changed the output.");
@@ -262,7 +262,7 @@ An unavailable profile raises `NotSupportedException`.
 Keep the tag and value separate from the destination. Pass the same
 profile to both calls so the size calculation uses the encoder's tag rules.
 
-An invalid tag or overlap raises `ArgumentException`. A short destination
-or a profile limit raises `OverflowException`. A failure preserves the
+An invalid tag, an overlap or a short destination raises
+`ArgumentException`. A profile limit raises `OverflowException`. A failure preserves the
 destination, which may still hold a previous value. Enable the
 [ISO 7816 encoder](/ffi/#definite-length-tlv-encoding) in the native profile.

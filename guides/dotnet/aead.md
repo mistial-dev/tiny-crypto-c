@@ -67,7 +67,13 @@ Those modes need a separate authentication step specified by the protocol.
 CCM and EAX take the nonce and the cleartext header separately. For
 ANSI C12.22 EAX-prime, pass the entire header as the nonce, leave the
 associated data empty and select a four-byte tag with `shortTag: true`
-on both calls. The two bytes `v1` stand in for a header in this test.
+on both calls. The header must be longer than 16 bytes, and a shorter one
+throws `ArgumentException`. The 23-byte header in this test is made-up
+data.
+
+Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
+rules, and records sealed by 4.0 fail to verify. Upgrade both ends
+together.
 
 Run this as a separate console program. Each mode uses a different public
 test key. Allocate a ciphertext buffer the same length as the plaintext
@@ -105,7 +111,16 @@ foreach (var (mode, firstByte) in cases)
         throw new NotSupportedException($"Build lacks {mode} with a 16-byte key.");
     if (mode == AeadMode.EaxPrime)
     {
-        CheckPacket(mode, key, "v1"u8.ToArray(), default, 4, shortTag: true);
+        byte[] header = "meter=0001 message=0042"u8.ToArray();
+        CheckPacket(mode, key, header, default, 4, shortTag: true);
+        try
+        {
+            CheckPacket(mode, key, header[..16], default, 4, shortTag: true);
+            throw new CryptographicException("16-byte header accepted.");
+        }
+        catch (ArgumentException)
+        {
+        }
     }
     else
     {
@@ -143,7 +158,7 @@ The second CCM and EAX packets use a fresh test nonce beginning with
 `23` in hex. CCM includes the requested length in its authentication
 calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
 to six bytes gives the wrong value. EAX uses the leading bytes of its
-full tag. Here the sender requests four bytes.
+full tag and accepts 4 bytes or more. Here the sender requests four bytes.
 
 Use short tags only for existing formats that require them. Set a fixed
 length for each format, check it before opening the packet and limit

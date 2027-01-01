@@ -32,7 +32,7 @@ try
     Validation.ValidateCertificate(leaf, trust, at);
     throw new InvalidOperationException("Expected missing evidence.");
 }
-catch (ValidationException error) when (error.Status == HostConstants.Unavailable)
+catch (ValidationException error) when (error.Status == NativeStatus.Unavailable)
 {
     Console.WriteLine("Revocation evidence unavailable");
 }
@@ -48,9 +48,9 @@ for a decision that requires complete coverage. `WhenAvailable` still evaluates
 the evidence you supply. Use `ValidationException.Status` to distinguish
 three cases.
 
-- `HostConstants.Revoked` means the certificate was revoked.
-- `HostConstants.Unavailable` means the validator lacks required evidence.
-- `HostConstants.Stale` means the evidence falls outside its validity window.
+- `NativeStatus.Revoked` means the certificate was revoked.
+- `NativeStatus.Unavailable` means the validator lacks required evidence.
+- `NativeStatus.Stale` means the evidence falls outside its validity window.
 
 Supply [CRLs](/dotnet/x509-crl/) for the chain. For card certificates, the
 [OCSP option](/dotnet/x509-ocsp/) can supply leaf status.
