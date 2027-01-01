@@ -27,10 +27,14 @@ static TC_credential_status signer_validate(TC_bytes certificate, tc_credential_
   TC_validation_options options = *context->options;
   options.crl_signer.flags |= TC_CREDENTIAL_PATH_EXCEPTIONS;
   options.certificate =
-      (TC_validation_certificate_policy){path->initial_policies, path->initial_policy_count,
-                                         path->anchor_names,     path->purpose,
-                                         path->key_usage,        path->flags,
-                                         path->max_depth,        path->has_max_depth};
+      (TC_validation_certificate_policy){.initial_policies = path->initial_policies,
+                                         .initial_policy_count = path->initial_policy_count,
+                                         .anchor_names = path->anchor_names,
+                                         .purpose = path->purpose,
+                                         .key_usage = path->key_usage,
+                                         .flags = path->flags,
+                                         .max_depth = path->max_depth,
+                                         .has_max_depth = path->has_max_depth};
   TC_validation_context signer_context = *context;
   signer_context.options = &options;
   signer_context.trust.certificates = &session->source;
@@ -57,10 +61,12 @@ TC_credential_status TC_PIV_content_signer_validate(TC_bytes certificate,
 /* point is used only after the signer is validated, so it may share the
  * validation workspace buffers. It stays disjoint from everything the chain
  * check reads or writes while point is live: the inputs, out, work, the
- * context and its options, trust and workspace descriptors. */
-static TC_TLV_result cvc_point_storage(const TC_validation_context* context, const TC_bytes* inputs,
-                                       size_t input_count, TC_PIV_CVC* out, TC_EC_workspace* point,
-                                       size_t* work)
+ * context and its options, trust and workspace descriptors. The plan returns
+ * before the signer path search. */
+static TC_NOINLINE TC_TLV_result cvc_point_storage(const TC_validation_context* context,
+                                                   const TC_bytes* inputs, size_t input_count,
+                                                   TC_PIV_CVC* out, TC_EC_workspace* point,
+                                                   size_t* work)
 {
   TC_bytes writes[3];
   tc_pki_storage_plan plan;

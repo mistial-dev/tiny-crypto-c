@@ -14,6 +14,7 @@
 
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION ||                                  \
     TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+#include "x509_policy_internal.h"
 #include "pki_internal.h"
 #include "der_internal.h"
 #include "x509_time_internal.h"
@@ -27,8 +28,14 @@
 #include "credential_policy_internal.h"
 #include "piv_chuid_authentication_internal.h"
 #include "piv_cvc_signer_internal.h"
+#include "piv_biometric_internal.h"
+#include "piv_cbeff_internal.h"
+#include "piv_certificate_identity_internal.h"
+#include "credential_session_internal.h"
 #include "piv_identifiers_internal.h"
 #include "credential_text_internal.h"
+#include "piv_certificate_identity_internal.h"
+#include "twic_profile_internal.h"
 
 /* What one pass over the signer's extensions looks for and found. */
 typedef struct {
@@ -107,20 +114,10 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
                                         const TC_X509_path_workspace* storage, size_t* work,
                                         TC_X509_certificate* out)
 {
-  TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(storage);
   if (tc_pki_work_charge(work, certificate.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   return tc_x509_read(certificate, limits, &parser, out);
-}
-
-static int credential_twic_profile(TC_PIV_card_profile profile)
-{
-#if TC_PIV_HAS_TWIC_SIGNER_OIDS
-  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
-#else
-  (void)profile;
-  return 0;
-#endif
 }
 
 /* For PIV and PIV-I, the same effective policy set must constrain the
@@ -132,10 +129,12 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
                                            const TC_X509_path_options* path,
                                            signer_extensions* scan, size_t* work)
 {
-  scan->twic = credential_twic_profile(profile);
-  /* TWIC signers may carry either content-signing OID (TWIC Part 2 section 6),
-   * so their own EKU selects the purpose. */
-  scan->find_purpose = scan->twic || !path->purpose.length;
+  /* The caller's entry point has already accepted the profile. */
+  scan->twic = tc_twic_profile_value(profile);
+  /* A requested purpose is exact. Without one, the signer's own EKU selects
+   * it, so a TWIC signer may carry either content-signing OID (TWIC Part 2 v5
+   * section 6). */
+  scan->find_purpose = !path->purpose.length;
   scan->purpose_oids = purpose_oids;
   const TC_bytes* required = NULL;
   size_t required_count = 0;
@@ -161,7 +160,7 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
     return TC_TLV_ARGUMENT;
 
   /* RFC 5280 section 6.1.1 treats anyPolicy as an unrestricted initial set. */
-  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+  static const uint8_t any[] = {TC_X509_ANY_POLICY_OID_BYTES};
   int unrestricted = count == 0;
   int first = 0, second = 0;
   for (size_t i = 0; i < count; ++i) {
@@ -257,42 +256,97 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
   if (!tc_credential_yyyymmdd(expiration.data, expiration.length, &year, &month, &day))
     return TC_TLV_INVALID;
   /* The card remains valid through the last second of its expiration day. */
-  const TC_X509_time expires = {year, (uint8_t)month, (uint8_t)day, 23, 59, 59};
-  int order;
-  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
-  if (result == TC_TLV_OK)
-    *valid = order <= 0;
-  return result;
+  const TC_X509_time date = {year, (uint8_t)month, (uint8_t)day, 0, 0, 0};
+  return tc_x509_day_current(date, at, valid);
 }
 
 #endif
 
-static int credential_profile(TC_PIV_card_profile profile, TC_bytes purpose,
+/* twic is 1 when the calling route accepts TWIC profiles. */
+static int credential_profile(TC_PIV_card_profile profile, int twic, TC_bytes purpose,
                               TC_PIV_oid_profile* oids)
 {
-  if (profile == TC_PIV_CARD)
-    *oids = TC_PIV_OIDS_ONLY;
-  else if (profile == TC_PIVI_CARD)
-    *oids = TC_PIV_OIDS_PIVI;
-  else if (profile == TC_CIV_CARD)
-    *oids = TC_PIV_OIDS_CIV;
-  else if (credential_twic_profile(profile))
-    *oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
-  else
+  if (profile != TC_PIV_CARD && profile != TC_PIVI_CARD && profile != TC_CIV_CARD &&
+      !(twic && tc_twic_profile_value(profile)))
     return 0;
-  return (!purpose.data && !purpose.length) ||
-         tc_piv_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
+  *oids = tc_piv_certificate_oid_profile(profile);
+  return !purpose.length || tc_piv_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
 }
 
 #if TC_ENABLE_CREDENTIAL
 int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_options* options,
                           TC_PIV_oid_profile* oids)
 {
-  return options && oids && credential_profile(profile, options->certificate.purpose, oids);
+  return options && oids &&
+         credential_profile(profile, TC_ENABLE_TWIC, options->certificate.purpose, oids);
 }
 #endif
 
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION
+int tc_piv_chuid_profile_allowed(TC_PIV_card_profile card, TC_PIV_CHUID_profile chuid)
+{
+  if (chuid == TC_CHUID_PROFILE_PIV_SP800_73_4)
+    return 1;
+  if (tc_twic_rules_apply(card))
+    return chuid == TC_CHUID_PROFILE_TWIC_SIGNED;
+  return chuid == TC_CHUID_PROFILE_PIV;
+}
+
+TC_CMS_attribute_oids tc_piv_profile_attribute_oids(TC_PIV_card_profile profile)
+{
+  return tc_credential_attribute_oids(tc_piv_certificate_oid_profile(profile));
+}
+
+#if TC_PIV_HAS_BIOMETRIC_CONTENTS
+TC_TLV_result tc_piv_biometric_contents_check(TC_bytes encoded, TC_PIV_card_profile profile,
+                                              TC_PIV_CBEFF_format format, const TC_X509_time* at,
+                                              int require_current, TC_bytes fascn,
+                                              TC_PIV_CBEFF* cbeff, TC_PIV_CBEFF_metadata* metadata)
+{
+  if (!at || !cbeff || !metadata || !fascn.data)
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result parsed = tc_piv_cbeff_read(encoded, cbeff);
+  if (parsed == TC_TLV_OK)
+    parsed = tc_piv_cbeff_metadata_read(encoded, metadata);
+  if (parsed != TC_TLV_OK)
+    return parsed;
+  if (metadata->encrypted)
+    return TC_TLV_UNSUPPORTED;
+  if (tc_piv_cbeff_format_identify(metadata) != format)
+    return TC_TLV_INVALID;
+  if (require_current) {
+    int current;
+    if (tc_x509_time_window(at, 0, &metadata->valid_from, &metadata->valid_until, &current) !=
+            TC_TLV_OK ||
+        !current)
+      return TC_TLV_INVALID;
+  }
+  parsed = TC_TLV_UNSUPPORTED;
+#if TC_PIV_NEEDS_FINGERPRINT
+  if (format == TC_PIV_CBEFF_FINGERPRINT_TEMPLATE) {
+    TC_PIV_fingerprint_record fingerprint;
+    parsed = tc_piv_fingerprint_read(cbeff->record, &fingerprint);
+  }
+#endif
+#if TC_PIV_NEEDS_FACE
+  if (format == TC_PIV_CBEFF_FACE_IMAGE) {
+    TC_PIV_face_record face;
+    TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
+    if (tc_twic_rules_apply(profile))
+      face_profile = TC_PIV_FACE_PROFILE_TWIC;
+    parsed = tc_piv_face_read(cbeff->record, face_profile, &face);
+  }
+#else
+  (void)profile;
+#endif
+  if (parsed != TC_TLV_OK)
+    return parsed;
+  if (cbeff->fascn.length != fascn.length || memcmp(cbeff->fascn.data, fascn.data, fascn.length))
+    return TC_TLV_INVALID;
+  return TC_TLV_OK;
+}
+#endif
+
 TC_TLV_result tc_piv_chuid_binding(TC_bytes expiration, TC_bytes fascn, TC_bytes guid,
                                    const TC_PIV_card_identifiers* card, const TC_X509_time* at,
                                    int allow_missing_uuid, size_t* work)
@@ -353,7 +407,7 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                                  TC_bytes excluded_signer,
 #endif
-                                                 TC_PIV_card_profile profile,
+                                                 TC_PIV_card_profile profile, int twic,
                                                  const TC_X509_time* card_expiration,
                                                  TC_X509_path_options* path,
                                                  const TC_X509_path_workspace* workspace,
@@ -362,8 +416,7 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
   TC_PIV_oid_profile oids;
   if (!path || !workspace || !work)
     return TC_TLV_ARGUMENT;
-  const TC_bytes purpose = path->purpose.length ? path->purpose : (TC_bytes){NULL, 0};
-  if (!credential_profile(profile, purpose, &oids))
+  if (!credential_profile(profile, twic, path->purpose, &oids))
     return TC_TLV_ARGUMENT;
   TC_X509_path_options checked = *path;
   signer_extensions scan = {0};
@@ -386,10 +439,6 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
     status = check_signer_policy(&certificate, card_expiration, &checked, workspace, &scan, work);
   if (status != TC_TLV_OK)
     return status;
-  /* The native TWIC default selects the first alias in the certificate.
-   * An explicit caller purpose remains the exact OID required by the path. */
-  if (purpose.length)
-    checked.purpose = purpose;
   if (parsed)
     *parsed = certificate;
   *path = checked;
@@ -409,7 +458,8 @@ TC_TLV_result tc_piv_apply_content_signer_policy(TC_bytes signer, TC_PIV_card_pr
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                      (TC_bytes){NULL, 0},
 #endif
-                                     profile, card_expiration, path, workspace, work, NULL);
+                                     profile, TC_TWIC_CHUID_SIGNER_PROFILES, card_expiration, path,
+                                     workspace, work, NULL);
 }
 #endif
 
@@ -423,8 +473,8 @@ TC_TLV_result tc_piv_apply_distinct_biometric_signer_policy(TC_bytes signer, TC_
 {
   if (!chuid_signer.data || !chuid_signer.length || !card_expiration)
     return TC_TLV_ARGUMENT;
-  return apply_content_signer_policy(signer, chuid_signer, profile, card_expiration, path,
-                                     workspace, work, NULL);
+  return apply_content_signer_policy(signer, chuid_signer, profile, TC_TWIC_CHUID_SIGNER_PROFILES,
+                                     card_expiration, path, workspace, work, NULL);
 }
 #endif
 
@@ -441,7 +491,8 @@ TC_TLV_result tc_piv_cvc_signer_policy(TC_bytes signer, TC_PIV_card_profile prof
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                      (TC_bytes){NULL, 0},
 #endif
-                                     profile, NULL, path, workspace, work, parsed);
+                                     profile, TC_TWIC_CVC_SIGNER_PROFILES, NULL, path, workspace,
+                                     work, parsed);
 }
 #endif
 #endif
