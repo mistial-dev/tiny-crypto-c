@@ -12,6 +12,7 @@ R-MAC wire behavior, and the host ABI, which is now version 5. Rebuild every cli
 
 ### Security
 
+- One-shot AES AEAD calls reject an output span that wraps the address space before writing.
 - `TC_AES_EAX_PRIME_decrypt` accepted forgeries made without the key when the cleartext was one
   block or less, the published attack on EAX' (Minematsu, Lucks, Morita and Iwata, FSE 2013).
   Encrypt and decrypt now refuse a cleartext of 16 bytes or fewer and write no output. The C, C++,
