@@ -10,17 +10,15 @@
 //! of EAX-Prime", FSE 2013). Sealing and opening return `Error::Argument` for a
 //! shorter header and write no output.
 
-use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
 /// The four-byte C12.22 authentication tag, in wire order.
 pub type Tag = [u8; sys::TC_AES_EAX_PRIME_TAG_LEN as usize];
 
-/// Fixed-length AES key material, cleared on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// Fixed-length AES key material, cleared on drop.
+}
 
 /// Refuse the header lengths that admit forgeries, as the C functions do.
 fn check_header(header: &[u8]) -> Result<(), Error> {
@@ -75,10 +73,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Copy the key bytes. The caller owns and clears its own copy.
-            pub fn new(key: &[u8; $bytes]) -> Self {
-                Self(KeyMaterial(*key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg(tc_capability = $seal)]
             /// Encrypt the payload into a distinct buffer and return its tag.

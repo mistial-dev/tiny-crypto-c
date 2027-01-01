@@ -22,7 +22,6 @@ assert_eq!(tag.as_bytes().len(), 16);
 "#
 )]
 
-use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
@@ -35,10 +34,9 @@ define_tag_length!(
     "EAX"
 );
 
-/// Fixed-length AES key material, cleared on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// Fixed-length AES key material, cleared on drop.
+}
 
 #[cfg(tc_aes_eax_seal)]
 fn seal(
@@ -111,137 +109,9 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Copy the key bytes. The caller owns and clears its own copy.
-            pub fn new(key: &[u8; $bytes]) -> Self {
-                Self(KeyMaterial(*key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
-            #[cfg(tc_capability = $seal)]
-            /// Write ciphertext into a distinct buffer and return its tag.
-            pub fn seal_into(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                plaintext: &[u8],
-                ciphertext: &mut [u8],
-                tag_length: TagLength,
-            ) -> Result<Tag, Error> {
-                seal(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(plaintext),
-                    buffer(ciphertext),
-                    tag_length,
-                )
-            }
-
-            #[cfg(tc_capability = $seal)]
-            /// Replace plaintext with ciphertext and return its tag.
-            pub fn seal_in_place(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                payload: &mut [u8],
-                tag_length: TagLength,
-            ) -> Result<Tag, Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                seal(self.0.as_bytes(), nonce, aad, input, output, tag_length)
-            }
-
-            #[cfg(tc_capability = $open)]
-            /// Authenticate ciphertext and write plaintext into a separate buffer.
-            ///
-            /// `tag_length` states the length the protocol requires. Short lengths need
-            /// `open_short_tag_into`.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the output range.
-            pub fn open_into(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                ciphertext: &[u8],
-                plaintext: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                open(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(ciphertext),
-                    buffer(plaintext),
-                    tag,
-                    tag_length,
-                    false,
-                )
-            }
-
-            #[cfg(tc_capability = $open)]
-            /// Authenticate ciphertext and decrypt it in place.
-            ///
-            /// `tag_length` states the length the protocol requires. Short lengths need
-            /// `open_short_tag_in_place`.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the payload.
-            pub fn open_in_place(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                payload: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                let key = self.0.as_bytes();
-                open(key, nonce, aad, input, output, tag, tag_length, false)
-            }
-
-            #[cfg(tc_capability = $open)]
-            /// Authenticate a short tag and write plaintext into a separate buffer.
-            ///
-            /// `tag_length` states the length the protocol requires. It must be a short length.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the output range.
-            pub fn open_short_tag_into(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                ciphertext: &[u8],
-                plaintext: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                open(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(ciphertext),
-                    buffer(plaintext),
-                    tag,
-                    tag_length,
-                    true,
-                )
-            }
-
-            #[cfg(tc_capability = $open)]
-            /// Authenticate a short tag and decrypt in place.
-            ///
-            /// `tag_length` states the length the protocol requires. It must be a short length.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the payload.
-            pub fn open_short_tag_in_place(
-                &self,
-                nonce: &[u8],
-                aad: &[u8],
-                payload: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                let key = self.0.as_bytes();
-                open(key, nonce, aad, input, output, tag, tag_length, true)
-            }
+            super::detached_methods!(&[u8], tc_capability = $seal, tc_capability = $open);
         }
     };
 }

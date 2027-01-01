@@ -77,7 +77,6 @@ key.authenticate(b"message").unwrap();
 #[cfg(any(tc_aes_cmac_generate_oneshot, tc_aes_cmac_verify))]
 use super::cmac_tag_length;
 use super::cmac_width;
-use crate::key_material::KeyMaterial;
 use crate::{status, Error};
 use tiny_crypto_c_sys as sys;
 
@@ -87,10 +86,9 @@ pub type Tag = [u8; 16];
 /// Smallest tag length accepted by the regular truncated-tag API.
 pub const MIN_TAG_BYTES: usize = sys::TC_MIN_TAG_LEN as usize;
 
-/// AES-CMAC key material. The owned bytes are wiped on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// AES-CMAC key material. The owned bytes are wiped on drop.
+}
 
 super::cmac_engine! {
     cfg: (tc_aes_cmac_generate_oneshot, tc_aes_cmac_generate_stream, tc_aes_cmac_verify),

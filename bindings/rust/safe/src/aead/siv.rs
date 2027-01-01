@@ -26,7 +26,6 @@ assert_eq!(tag.len(), 16);
 "#
 )]
 
-use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
@@ -40,10 +39,9 @@ pub type Tag = [u8; sys::TC_AES_SIV_V_LEN as usize];
 /// order matters.
 pub use crate::byte_part::BytePart as AssociatedData;
 
-/// Fixed-length compound key material, cleared on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// Fixed-length compound key material, cleared on drop.
+}
 
 fn validate_lengths(
     associated_count: usize,
@@ -111,10 +109,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Copy the key bytes. The caller owns and clears its own copy.
-            pub fn new(key: &[u8; $bytes]) -> Self {
-                Self(KeyMaterial(*key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg(tc_capability = $seal)]
             /// Write ciphertext into a distinct buffer and return its tag.

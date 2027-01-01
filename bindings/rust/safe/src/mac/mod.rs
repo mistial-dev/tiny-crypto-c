@@ -98,10 +98,7 @@ macro_rules! cmac_width {
 
         #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         impl Key<$bytes> {
-            /// Copy the key bytes. The caller owns and clears its own copy.
-            pub fn new(bytes: &[u8; $bytes]) -> Self {
-                Self(KeyMaterial(*bytes))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg(tc_capability = $oneshot)]
             /// Compute the full authentication tag for a message.

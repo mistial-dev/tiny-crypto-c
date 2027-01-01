@@ -3,16 +3,14 @@
 //! returns the written prefix of the caller's buffer. Unwrap verifies
 //! integrity and wipes the working area if verification fails.
 
-use crate::key_material::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
 const SEMIBLOCK: usize = 8;
 
-/// AES key-encryption key. The owned bytes are wiped on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// AES key-encryption key. The owned bytes are wiped on drop.
+}
 
 #[cfg(any(tc_aes_kw_wrap, tc_aes_kwp_wrap))]
 type Wrap = unsafe extern "C" fn(sys::TC_bytes, sys::TC_bytes, sys::TC_buffer) -> sys::TC_status;
@@ -167,10 +165,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
         impl Key<$size> {
-            /// Copy an AES key-encryption key. The caller owns and clears its own copy.
-            pub fn new(bytes: &[u8; $size]) -> Self {
-                Self(KeyMaterial(*bytes))
-            }
+            crate::key_material::key_constructor!($size);
 
             wrap_methods!($wrap, wrap_into, wrap_in_place, TC_AES_KW_wrap, false,
                 "Wrap at least 16 key bytes in multiples of eight. The output needs eight extra bytes.");

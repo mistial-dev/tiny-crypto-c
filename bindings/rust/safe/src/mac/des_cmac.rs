@@ -66,7 +66,6 @@ Des::new(&[0; 8]).authenticator().unwrap();
 #[cfg(any(tc_des_cmac_generate_oneshot, tc_des_cmac_verify))]
 use super::cmac_tag_length;
 use super::cmac_width;
-use crate::key_material::KeyMaterial;
 use crate::{status, Error};
 use tiny_crypto_c_sys as sys;
 
@@ -76,10 +75,9 @@ pub type Tag = [u8; 8];
 /// Smallest tag length accepted by the regular truncated-tag API.
 pub const MIN_TAG_BYTES: usize = sys::TC_MIN_TAG_LEN as usize;
 
-/// DES/TDEA-CMAC key material. The owned bytes are wiped on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// DES/TDEA-CMAC key material. The owned bytes are wiped on drop.
+}
 
 super::cmac_engine! {
     cfg: (tc_des_cmac_generate_oneshot, tc_des_cmac_generate_stream, tc_des_cmac_verify),

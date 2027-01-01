@@ -2,7 +2,6 @@
 //! AES-GCM with detached tags. Use a unique nonce for each encryption under
 //! the same key. Prefer 96-bit nonces and 128-bit tags for new protocols.
 
-use super::KeyMaterial;
 #[cfg(any(tc_aes_gcm_seal_oneshot, tc_aes_gcm_open))]
 use crate::borrowed_in_place;
 use crate::{buffer, span, status, Error};
@@ -35,10 +34,9 @@ define_tag_length!(
     "GCM"
 );
 
-/// Fixed-length AES key material. The backing bytes are wiped on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
-
-crate::opaque_debug!([const N: usize] Key<N>, Key);
+crate::key_material::key_wrapper! {
+    /// Fixed-length AES key material. The backing bytes are wiped on drop.
+}
 
 #[cfg(tc_aes_gcm_seal_oneshot)]
 fn seal(
@@ -191,10 +189,7 @@ macro_rules! width {
 
         #[cfg(any($oneshot, $stream, $open))]
         impl Key<$bytes> {
-            /// Copy the key bytes. The caller owns and clears its own copy.
-            pub fn new(key: &[u8; $bytes]) -> Self {
-                Self(KeyMaterial(*key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg($stream)]
             /// Start streaming encryption with this key, nonce, and tag length.
@@ -202,134 +197,7 @@ macro_rules! width {
                 Sealer::new(self.0.as_bytes(), nonce, tag_length)
             }
 
-            #[cfg($oneshot)]
-            /// Encrypt into a separate buffer and return the detached tag.
-            ///
-            /// The ciphertext buffer must hold at least the plaintext length.
-            pub fn seal_into(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                plaintext: &[u8],
-                ciphertext: &mut [u8],
-                tag_length: TagLength,
-            ) -> Result<Tag, Error> {
-                seal(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(plaintext),
-                    buffer(ciphertext),
-                    tag_length,
-                )
-            }
-
-            #[cfg($oneshot)]
-            /// Encrypt the payload in place and return the detached tag.
-            pub fn seal_in_place(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                payload: &mut [u8],
-                tag_length: TagLength,
-            ) -> Result<Tag, Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                seal(self.0.as_bytes(), nonce, aad, input, output, tag_length)
-            }
-
-            #[cfg($open)]
-            /// Authenticate ciphertext and write plaintext into a separate buffer.
-            ///
-            /// `tag_length` states the length the protocol requires. Short lengths need
-            /// `open_short_tag_into`.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the output range.
-            pub fn open_into(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                ciphertext: &[u8],
-                plaintext: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                open(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(ciphertext),
-                    buffer(plaintext),
-                    tag,
-                    tag_length,
-                    false,
-                )
-            }
-
-            #[cfg($open)]
-            /// Authenticate ciphertext and decrypt it in place.
-            ///
-            /// `tag_length` states the length the protocol requires. Short lengths need
-            /// `open_short_tag_in_place`.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the payload.
-            pub fn open_in_place(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                payload: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                let key = self.0.as_bytes();
-                open(key, nonce, aad, input, output, tag, tag_length, false)
-            }
-
-            #[cfg($open)]
-            /// Authenticate a short tag and write plaintext into a separate buffer.
-            ///
-            /// `tag_length` states the length the protocol requires. It must be a short length.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the output range.
-            pub fn open_short_tag_into(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                ciphertext: &[u8],
-                plaintext: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                open(
-                    self.0.as_bytes(),
-                    nonce,
-                    aad,
-                    span(ciphertext),
-                    buffer(plaintext),
-                    tag,
-                    tag_length,
-                    true,
-                )
-            }
-
-            #[cfg($open)]
-            /// Authenticate a short tag and decrypt in place.
-            ///
-            /// `tag_length` states the length the protocol requires. It must be a short length.
-            /// A tag mismatch, including a tag of another length, returns `Error::Invalid`
-            /// and clears the payload.
-            pub fn open_short_tag_in_place(
-                &self,
-                nonce: Nonce<'_>,
-                aad: &[u8],
-                payload: &mut [u8],
-                tag: &Tag,
-                tag_length: TagLength,
-            ) -> Result<(), Error> {
-                let (input, output) = borrowed_in_place(payload, payload.len());
-                let key = self.0.as_bytes();
-                open(key, nonce, aad, input, output, tag, tag_length, true)
-            }
+            super::detached_methods!(Nonce<'_>, $oneshot, $open);
         }
     };
 }

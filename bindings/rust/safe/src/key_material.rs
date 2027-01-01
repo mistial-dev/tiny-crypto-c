@@ -15,3 +15,26 @@ impl<const N: usize> Drop for KeyMaterial<N> {
         unsafe { tiny_crypto_c_sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
     }
 }
+
+/// Declare a module's `Key<N>` wrapper over wiped key bytes, with redacted
+/// `Debug`.
+macro_rules! key_wrapper {
+    ($(#[$attribute:meta])*) => {
+        $(#[$attribute])*
+        pub struct Key<const N: usize>($crate::key_material::KeyMaterial<N>);
+
+        crate::opaque_debug!([const N: usize] Key<N>, Key);
+    };
+}
+pub(crate) use key_wrapper;
+
+/// The `new` constructor of one key width, inside its `impl Key<_>` block.
+macro_rules! key_constructor {
+    ($bytes:literal) => {
+        /// Copy the key bytes. The caller owns and clears its own copy.
+        pub fn new(key: &[u8; $bytes]) -> Self {
+            Self($crate::key_material::KeyMaterial(*key))
+        }
+    };
+}
+pub(crate) use key_constructor;
