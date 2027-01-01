@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
-#include "../../src/hash_dispatch_internal.h"
+#include "../../src/cms_base_internal.h"
 #include "munit.h"
 #include "test_util.h"
 
@@ -148,6 +148,30 @@ TC_TEST(binding_storage)
   return MUNIT_OK;
 }
 
+TC_TEST(hash_workspace_cleanup)
+{
+  const uint8_t encoded[] = {4, 3, 'a', 'b', 'c'};
+  const TC_TLV_limits limits = {128, 128, 16, 4};
+  TC_TLV_frame frames[4];
+  TC_hash_context scratch;
+  uint8_t zero[sizeof scratch] = {0}, digest[TC_SHA256_DIGESTLEN];
+  for (size_t budget = 0; budget <= sizeof encoded + 3; ++budget) {
+    size_t work = budget;
+    const tc_pki_tree_workspace tree = {frames, 4, &work};
+    memset(&scratch, 0xa5, sizeof scratch);
+    memset(digest, 0xa5, sizeof digest);
+    const TC_TLV_result result =
+        tc_cms_hash_octets((TC_bytes){encoded, sizeof encoded}, TC_TLV_BER, &limits, &tree,
+                           TC_HASH_SHA256, &scratch, digest);
+    munit_assert_int(result, ==, budget == sizeof encoded + 3 ? TC_TLV_OK : TC_TLV_LIMIT);
+    munit_assert_memory_equal(sizeof scratch, zero, &scratch);
+    if (result != TC_TLV_OK)
+      for (size_t i = 0; i < sizeof digest; ++i)
+        munit_assert_uint8(digest[i], ==, 0xa5);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(encoded_content)
 {
   enum { FRAME_CAPACITY = 8, WORK_BUDGET = 1024, OUTPUT_SENTINEL = 0xa5 };
@@ -290,6 +314,7 @@ int main(int argc, char** argv)
   MunitTest tests[] = {
       {"/binding", content_binding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/storage", binding_storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/workspace-cleanup", hash_workspace_cleanup, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/encoded", encoded_content, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/digest-length-argument", digest_length_argument, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

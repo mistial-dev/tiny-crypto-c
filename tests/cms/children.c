@@ -300,9 +300,9 @@ TC_TEST(other_formats)
       roots[i][0] = kind == TC_CMS_OTHER_CERTIFICATE ? 0xa3 : 0xa1;
       memcpy(&parsed, &saved, sizeof parsed);
       work = WORK_BUDGET;
-      munit_assert_int(
-          tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, &limits, &tree, &parsed), ==,
-          i < 2 ? TC_TLV_OK : TC_TLV_INVALID);
+      munit_assert_int(tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, TC_TLV_BER,
+                                                &limits, &tree, &parsed),
+                       ==, i < 2 ? TC_TLV_OK : TC_TLV_INVALID);
       if (i >= 2) {
         munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
         continue;
@@ -315,27 +315,28 @@ TC_TEST(other_formats)
       for (size_t budget = 0; budget < required; ++budget) {
         work = budget;
         memcpy(&parsed, &saved, sizeof parsed);
-        munit_assert_int(
-            tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, &limits, &tree, &parsed),
-            ==, TC_TLV_LIMIT);
+        munit_assert_int(tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, TC_TLV_BER,
+                                                  &limits, &tree, &parsed),
+                         ==, TC_TLV_LIMIT);
         munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
       }
       work = required;
-      munit_assert_int(
-          tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, &limits, &tree, &parsed), ==,
-          TC_TLV_OK);
+      munit_assert_int(tc_cms_other_format_read(cases[i], (tc_cms_other_kind)kind, TC_TLV_BER,
+                                                &limits, &tree, &parsed),
+                       ==, TC_TLV_OK);
       munit_assert_size(work, ==, 0);
       for (size_t length = 0; length < cases[i].length; ++length) {
         work = WORK_BUDGET;
         memcpy(&parsed, &saved, sizeof parsed);
         munit_assert_int(tc_cms_other_format_read((TC_bytes){cases[i].data, length},
-                                                  (tc_cms_other_kind)kind, &limits, &tree, &parsed),
+                                                  (tc_cms_other_kind)kind, TC_TLV_BER, &limits,
+                                                  &tree, &parsed),
                          !=, TC_TLV_OK);
         munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
       }
       work = WORK_BUDGET;
-      munit_assert_int(tc_cms_other_format_read(cases[i], (tc_cms_other_kind)(1 - kind), &limits,
-                                                &tree, &parsed),
+      munit_assert_int(tc_cms_other_format_read(cases[i], (tc_cms_other_kind)(1 - kind), TC_TLV_BER,
+                                                &limits, &tree, &parsed),
                        ==, TC_TLV_INVALID);
       munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
     }
@@ -345,15 +346,17 @@ TC_TEST(other_formats)
     tc_cms_candidates reader, unchanged;
     tc_cms_certificate_choice choice;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){collection, sizeof collection}, NULL, 1,
-                                            sizeof collection, &limits, &tree, &reader),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){collection, sizeof collection}, NULL,
+                                                    TC_TLV_BER, 1, sizeof collection, &limits,
+                                                    &tree, &reader),
                      ==, TC_TLV_OK);
     munit_assert_int(tc_cms_candidates_next(&reader, &tree, &choice), ==, TC_TLV_OK);
     munit_assert_int(choice.kind, ==, TC_CMS_CERT_OTHER);
     collection[4] = 5;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){collection, sizeof collection}, NULL, 1,
-                                            sizeof collection, &limits, &tree, &reader),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){collection, sizeof collection}, NULL,
+                                                    TC_TLV_BER, 1, sizeof collection, &limits,
+                                                    &tree, &reader),
                      ==, TC_TLV_OK);
     memcpy(&unchanged, &reader, sizeof unchanged);
     munit_assert_int(tc_cms_candidates_next(&reader, &tree, &choice), ==, TC_TLV_INVALID);

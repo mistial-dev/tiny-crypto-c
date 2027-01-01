@@ -306,6 +306,25 @@ validate_security(const ::TC_PIV_security_validation_request& request,
   return ::TC_PIV_security_validate(&request, &context, &scratch, &work, &out);
 }
 
+/** Bind the signed digest map to a validated CHUID. Keep encoded bytes and
+ * workspace.content unchanged while using the map. Only VALID writes out. */
+TC_CPP_NODISCARD inline credential_status
+authenticate_security(const ::TC_PIV_security_signature_request& request,
+                      const ::TC_validation_context& context,
+                      const ::TC_PIV_security_validation_workspace& workspace, size_t& work,
+                      ::TC_PIV_security_map& out) noexcept
+{
+  return ::TC_PIV_security_authenticate(&request, &context, &workspace, &work, &out);
+}
+
+/** Supply each object's parts in hash order. An absent mapping returns UNAVAILABLE. */
+TC_CPP_NODISCARD inline credential_status
+check_security_digest(const ::TC_PIV_security_map& map, const ::TC_PIV_security_data& object,
+                      size_t& work) noexcept
+{
+  return ::TC_PIV_security_digest_check(&map, &object, &work);
+}
+
 #if TC_ENABLE_TWIC
 /** Requires container 3002 from an accepted inventory for the same profile and time. */
 TC_CPP_NODISCARD inline credential_status
