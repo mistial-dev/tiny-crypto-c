@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! TWIC canceled card list checks for the installed host ABI.
-//! Use the host module with the generated `ffi` and shared `parse` modules.
+//!
+//! Host modules: `ffi`, `parse`.
 
-pub use super::parse::Error;
+use super::parse::abi;
+pub use super::parse::{Error, Verdict};
 use super::{
     ffi,
     parse::{callback_status, check, span, workspace, Storage},
@@ -14,22 +16,53 @@ const KEY_BYTES: usize = ffi::TC_FFI_FASCN_BYTES as usize;
 /// Binary identifier from a TWIC card.
 pub type Fascn = [u8; KEY_BYTES];
 
+/// Whether a canceled card list holds a FASC-N. A listed card is canceled.
+/// Under `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_host::twic_ccl::{contains, Error};
+/// fn check(csv: &[u8]) -> Result<(), Error> {
+///     contains(csv, &[0; 25], 1)?;
+///     Ok(())
+/// }
+/// # fn main() {}
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "a Listed card is canceled"]
+pub enum Listing {
+    /// The list holds the FASC-N: the card is canceled.
+    Listed,
+    /// The list does not hold the FASC-N.
+    Absent,
+}
+
+impl Listing {
+    /// The answer for a list membership test.
+    pub const fn from_bool(listed: bool) -> Self {
+        if listed {
+            Self::Listed
+        } else {
+            Self::Absent
+        }
+    }
+
+    /// Whether the list holds the FASC-N.
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        matches!(self, Self::Listed)
+    }
+}
+
 /// Scan all rows for a binary FASC-N. Absence applies only to this CSV input.
-pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<bool, Error> {
+pub fn contains(csv: &[u8], fascn: &Fascn, max_records: usize) -> Result<Listing, Error> {
+    abi()?;
     let mut listed = 0;
     // SAFETY: The input slices outlive the synchronous scan and the result is separate.
-    let status = unsafe {
-        ffi::TC_FFI_twic_ccl_contains(
-            csv.as_ptr(),
-            csv.len(),
-            fascn.as_ptr(),
-            fascn.len(),
-            max_records,
-            &mut listed,
-        )
-    };
+    let status =
+        unsafe { ffi::TC_FFI_twic_ccl_contains(span(csv), span(fascn), max_records, &mut listed) };
     match status {
-        ffi::TC_FFI_OK => Ok(listed != 0),
+        ffi::TC_FFI_OK => Ok(Listing::from_bool(listed != 0)),
         other => Err(Error(other)),
     }
 }
@@ -55,8 +88,9 @@ pub struct FreshnessPolicy {
 }
 
 impl FreshnessPolicy {
-    /// Return false only for a stale publication. Invalid timestamps return an error.
-    pub fn is_fresh(&self, metadata: Metadata) -> Result<bool, Error> {
+    /// Return [`Verdict::Fail`] only for a stale publication. Invalid timestamps return an error.
+    pub fn is_fresh(&self, metadata: Metadata) -> Result<Verdict, Error> {
+        abi()?;
         // SAFETY: Only integer values cross the ABI boundary.
         let status = unsafe {
             ffi::TC_FFI_twic_ccl_check_freshness(
@@ -68,8 +102,8 @@ impl FreshnessPolicy {
             )
         };
         match status {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_STALE => Ok(false),
+            ffi::TC_FFI_OK => Ok(Verdict::Pass),
+            ffi::TC_FFI_STALE => Ok(Verdict::Fail),
             other => Err(Error(other)),
         }
     }
@@ -106,6 +140,7 @@ impl From<&Packed> for Record {
 
 /// Decode a single CSV record without its line terminator.
 pub fn read_record(line: &[u8]) -> Result<Record, Error> {
+    abi()?;
     let mut bytes = [0; ffi::TC_FFI_TWIC_CCL_RECORD_BYTES as usize];
     // SAFETY: The fixed-width output is separate from the borrowed line.
     check(unsafe { ffi::TC_FFI_twic_ccl_read(span(line), workspace(&mut bytes)) })?;
@@ -147,6 +182,14 @@ impl Drop for Workspace {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SinkError;
 
+impl core::fmt::Display for SinkError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the row sink rejected a record")
+    }
+}
+
+impl std::error::Error for SinkError {}
+
 /// Incremental CSV import. Stage records privately until finish succeeds.
 pub struct Stream<F> {
     work: Workspace,
@@ -157,6 +200,7 @@ pub struct Stream<F> {
 impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
     /// Bound the entire import, including row terminators.
     pub fn new(sink: F, max_bytes: usize, max_records: usize) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: Constant size and alignment queries.
         let work = unsafe {
             Workspace::new(
@@ -175,6 +219,7 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
 
     /// A rejected row or unwinding callback leaves a sticky sink error.
     pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        abi()?;
         unsafe extern "C" fn visit<F: FnMut(Record) -> Result<(), SinkError>>(
             context: *mut c_void,
             bytes: *const u8,
@@ -184,6 +229,7 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
                     // SAFETY: Each synchronous visit borrows the stack pair
                     // exclusively and copies the native record before returning.
                     let (sink, count) = unsafe { &mut *context.cast::<(&mut F, &mut usize)>() };
+                    // SAFETY: The row points to a packed record that lives for this visit.
                     let record = unsafe { &*bytes.cast::<Packed>() };
                     if sink(Record::from(record)).is_err() {
                         return false;
@@ -209,6 +255,7 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
 
     /// Complete validation and return the accepted record count.
     pub fn finish(self) -> Result<usize, Error> {
+        abi()?;
         // SAFETY: Consuming the stream guarantees one finalization.
         check(unsafe { ffi::TC_FFI_twic_ccl_stream_finish(&self.work.native) })?;
         Ok(self.count)
@@ -219,18 +266,30 @@ impl<F: FnMut(Record) -> Result<(), SinkError>> Stream<F> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceError;
 
+impl core::fmt::Display for SourceError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the key source failed")
+    }
+}
+
+impl std::error::Error for SourceError {}
+
 /// Owned, validated copy of sorted binary keys.
 pub struct Index(Workspace);
 
 impl Index {
     /// Required native bytes, or None for unsupported or unrepresentable sizes.
     pub fn size(count: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Scalar query.
         let size = unsafe { ffi::TC_FFI_twic_ccl_index_size(count) };
         (size != 0).then_some(size)
     }
 
     fn allocate(count: usize, max_records: usize) -> Result<Self, Error> {
+        abi()?;
         if count == 0 {
             return Err(Error(ffi::TC_FFI_INVALID));
         }
@@ -247,6 +306,7 @@ impl Index {
 
     /// Copy a packed image of consecutive 25-byte keys.
     pub fn from_memory(image: &[u8], max_records: usize) -> Result<Self, Error> {
+        abi()?;
         if image.len() % KEY_BYTES != 0 {
             return Err(Error(ffi::TC_FFI_INVALID));
         }
@@ -264,6 +324,7 @@ impl Index {
         max_records: usize,
         mut source: F,
     ) -> Result<Self, Error> {
+        abi()?;
         unsafe extern "C" fn read<F: FnMut(usize) -> Result<Fascn, SourceError>>(
             context: *mut c_void,
             position: usize,
@@ -277,6 +338,7 @@ impl Index {
                     let Ok(value) = source(position) else {
                         return false;
                     };
+                    // SAFETY: The native search lends one writable key slot for this read.
                     unsafe { key.cast::<Fascn>().write(value) };
                     true
                 },
@@ -298,13 +360,14 @@ impl Index {
     }
 
     /// Search using at most max_reads key reads.
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, Error> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<Listing, Error> {
+        abi()?;
         let mut listed = 0;
         // SAFETY: Both inputs remain live and separate from the output.
         check(unsafe {
             ffi::TC_FFI_twic_ccl_index_contains(&self.0.native, span(fascn), max_reads, &mut listed)
         })?;
-        Ok(listed != 0)
+        Ok(Listing::from_bool(listed != 0))
     }
 }
 
@@ -314,6 +377,9 @@ pub struct Store(Workspace);
 impl Store {
     /// Native allocation size, or None for unsupported or invalid dimensions.
     pub fn size(slots: usize, records_per_slot: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Scalar query.
         let size = unsafe { ffi::TC_FFI_twic_ccl_store_size(slots, records_per_slot) };
         (size != 0).then_some(size)
@@ -321,6 +387,7 @@ impl Store {
 
     /// Allocate fixed capacity once for every slot.
     pub fn new(slots: usize, records_per_slot: usize) -> Result<Self, Error> {
+        abi()?;
         if slots == 0 || records_per_slot == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -340,6 +407,7 @@ impl Store {
         image: &[u8],
         metadata: Metadata,
     ) -> Result<Prepared<'_>, Error> {
+        abi()?;
         // SAFETY: Serialized native operation copies the image into a free slot.
         check(unsafe {
             ffi::TC_FFI_twic_ccl_store_prepare(
@@ -356,11 +424,12 @@ impl Store {
         })
     }
 
-    /// Borrow the active revision. Returns TC_FFI_UNAVAILABLE before publication.
-    pub fn acquire(&self) -> Result<Reader<'_>, Error> {
+    /// Borrow the active revision. None means no revision has been published.
+    pub fn acquire(&self) -> Result<Option<Reader<'_>>, Error> {
+        abi()?;
         let (mut slot, mut revision, mut published_at, mut received_at) = (0, 0, 0, 0);
         // SAFETY: Outputs are separate. Only success creates a release obligation.
-        check(unsafe {
+        let status = unsafe {
             ffi::TC_FFI_twic_ccl_store_acquire(
                 &self.0.native,
                 &mut slot,
@@ -368,8 +437,12 @@ impl Store {
                 &mut published_at,
                 &mut received_at,
             )
-        })?;
-        Ok(Reader {
+        };
+        if status == ffi::TC_FFI_UNAVAILABLE {
+            return Ok(None);
+        }
+        check(status)?;
+        Ok(Some(Reader {
             store: self,
             slot,
             revision,
@@ -377,7 +450,7 @@ impl Store {
                 published_at,
                 received_at,
             },
-        })
+        }))
     }
 }
 
@@ -389,8 +462,10 @@ pub struct Prepared<'a> {
 }
 
 impl Prepared<'_> {
-    /// Start with revision zero. A failed publication discards the candidate.
-    pub fn publish(mut self, expected_revision: usize) -> Result<(), Error> {
+    /// Publish against the revision that was approved, initially zero. A failed
+    /// publication leaves the candidate staged. Success ends the lease.
+    pub fn publish(&mut self, expected_revision: usize) -> Result<(), Error> {
+        abi()?;
         let slot = self.slot.ok_or(Error(ffi::TC_FFI_ARGUMENT))?;
         // SAFETY: This handle owns the only lease on the prepared slot.
         check(unsafe {
@@ -436,7 +511,8 @@ impl Reader<'_> {
     }
 
     /// A replacement makes further lookups return TC_FFI_STALE.
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, Error> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<Listing, Error> {
+        abi()?;
         let mut listed = 0;
         // SAFETY: This lease pins the slot and the output is disjoint.
         check(unsafe {
@@ -448,7 +524,7 @@ impl Reader<'_> {
                 &mut listed,
             )
         })?;
-        Ok(listed != 0)
+        Ok(Listing::from_bool(listed != 0))
     }
 }
 

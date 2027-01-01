@@ -3,7 +3,10 @@
 //! Borrowed views of Extended Access Control card-verifiable certificates.
 //! These readers check the encoding. Signature verification, date checks
 //! and authorization under a trusted issuer remain separate decisions.
+//!
+//! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
@@ -85,6 +88,7 @@ const KEY_ENTRIES: usize = ffi::TC_FFI_EAC_CVC_KEY_ENTRIES as usize;
 impl<'a> PublicKey<'a> {
     /// Read a standalone 7F49 public key template, including its tag and length.
     pub fn read(input: &'a [u8], limits: ParseLimits) -> Result<Self, Error> {
+        abi()?;
         let row = read_bounded::<KEY_ENTRIES>(input, limits, ffi::TC_FFI_eac_cvc_public_key_read)?;
         Self::from_layout(input, &row)
     }
@@ -167,6 +171,7 @@ pub struct Certificate<'a> {
 impl<'a> Certificate<'a> {
     /// Bound the entire tree, including nested extensions. Parsing consumes no work units.
     pub fn read(input: &'a [u8], limits: ParseLimits) -> Result<Self, Error> {
+        abi()?;
         let row = read_bounded::<{ ffi::TC_FFI_EAC_CVC_ENTRIES as usize }>(
             input,
             limits,
@@ -201,6 +206,7 @@ impl<'a> Certificate<'a> {
         issuer: &PublicKey<'_>,
         inherited_prime: Option<&[u8]>,
     ) -> Result<(), Error> {
+        abi()?;
         let subject = &self.public_key;
         // SAFETY: All byte spans borrow live input for the duration of this read-only call.
         check(unsafe {
@@ -233,6 +239,7 @@ pub fn extensions(
     encoded: Option<&[u8]>,
     limits: ParseLimits,
 ) -> Result<Vec<Extension<'_>>, Error> {
+    abi()?;
     let input = encoded.unwrap_or_default();
     let mut count = 0;
     // SAFETY: The capacity query borrows input and writes only to count.

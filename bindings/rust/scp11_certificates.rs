@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! SCP11 certificate stores and rules. Authenticate the issuer independently
 //! before accepting a peer. Apply revocation policy to each authorized leaf.
+//!
+//! Host modules: `ffi`, `parse`, `hashing`, `scp11`, `scp_aes`, `scp_tdea`.
 
+use super::parse::abi;
 use super::{
     ffi::{self, constants},
     hashing::Algorithm,
@@ -25,6 +28,7 @@ pub struct Implementation {
 impl Implementation {
     /// Decode the card's implementation option and supported messaging mode.
     pub fn parse(option: &[u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; 3];
         // SAFETY: The input and writable result are disjoint.
         check(unsafe {
@@ -76,6 +80,7 @@ pub struct CertificateStore<'a> {
 impl<'a> CertificateStore<'a> {
     /// Exclude the APDU status word. This checks framing and format consistency.
     pub fn parse(encoded: &'a [u8], max_certificates: usize) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; 6];
         // SAFETY: The input stays readable while the ABI populates the row.
         check(unsafe {
@@ -111,6 +116,7 @@ impl<'a> CertificateStore<'a> {
     /// Borrow each complete certificate, starting nearest the anchor. The host
     /// indexes up to TC_FFI_VALIDATION_MAX_CANDIDATES certificates at once.
     pub fn chain(&self) -> Result<Vec<&'a [u8]>, Error> {
+        abi()?;
         let slots = self
             .count
             .min(ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize);
@@ -143,6 +149,7 @@ impl<'a> CertificateStore<'a> {
         today: u32,
         work: &mut u32,
     ) -> Result<AuthorizedGpPeer<'a>, Error> {
+        abi()?;
         let mut row = [0; 8];
         // SAFETY: The counter and row are exclusively borrowed, and all inputs remain live.
         check(unsafe {
@@ -228,6 +235,7 @@ impl<'a> GpCertificate<'a> {
     /// Borrow the fields of a GlobalPlatform certificate. Verify its issuer before relying on its
     /// permissions.
     pub fn parse(encoded: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; 21];
         // SAFETY: The native parser writes only into the exclusive result row.
         check(unsafe {
@@ -265,6 +273,7 @@ impl<'a> GpCertificate<'a> {
         issuer: &[u8],
         work: &mut u32,
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: No input aliases the exclusively borrowed counter.
         check(unsafe {
             ffi::TC_FFI_scp11_gp_certificate_verify_signature(
@@ -289,6 +298,7 @@ pub enum CertificateExtension<'a> {
 impl<'a> CertificateExtension<'a> {
     /// Pass the OID contents and the original extnValue contents.
     pub fn parse(oid: &[u8], critical: bool, value: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; 7];
         // SAFETY: The native parser borrows the inputs and writes a disjoint row.
         check(unsafe {

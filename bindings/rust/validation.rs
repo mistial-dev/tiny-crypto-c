@@ -1,11 +1,18 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Host X.509 and CMS validation with an explicit UTC evaluation time.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     cms, ffi,
     identity::ChuidProfile,
-    parse::{check, span, spans, workspace, Error, Layout, ParseLimits, Storage},
-    piv_objects::{biometric::Format, PivApplication},
+    parse::{
+        borrowed, check, narrow, span, spans, workspace, Error, Layout, ParseLimits, Storage,
+        BAD_LAYOUT,
+    },
+    piv_objects::{biometric::Format, identifiers::Slot, PivApplication},
 };
 
 /// Verify ordered segments under the supplied DER AlgorithmIdentifier and
@@ -17,6 +24,7 @@ pub fn verify_message(
     spki: &[u8],
     work: &mut usize,
 ) -> Result<(), Error> {
+    abi()?;
     if parts.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
@@ -44,6 +52,7 @@ pub fn verify_digest(
     spki: &[u8],
     work: &mut usize,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: All spans borrow live inputs disjoint from the mutable budget.
     check(unsafe {
         ffi::TC_FFI_x509_verify_digest(
@@ -64,6 +73,7 @@ pub fn check_issuer(
     spki: &[u8],
     limits: &mut ParseLimits,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: All inputs live through this call. Only the work counter is writable.
     check(unsafe {
         ffi::TC_FFI_x509_issuer_check(
@@ -87,6 +97,7 @@ pub fn verify_signature(
     issuer: &[u8],
     limits: &mut ParseLimits,
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: Both DER spans remain readable during the call. The exclusive
     // limits borrow keeps the writable counter disjoint from the inputs.
     check(unsafe {
@@ -114,6 +125,33 @@ pub struct UtcTime {
     pub minute: u8,
     /// Seconds past the minute.
     pub second: u8,
+}
+
+impl UtcTime {
+    pub(crate) fn from_fields(fields: &[usize]) -> Result<Self, Error> {
+        let &[year, month, day, hour, minute, second] = fields else {
+            return Err(BAD_LAYOUT);
+        };
+        Ok(Self {
+            year: narrow(year)?,
+            month: narrow(month)?,
+            day: narrow(day)?,
+            hour: narrow(hour)?,
+            minute: narrow(minute)?,
+            second: narrow(second)?,
+        })
+    }
+
+    pub(crate) fn fields(self) -> [u32; ffi::TC_FFI_X509_TIME_FIELDS as usize] {
+        [
+            self.year.into(),
+            self.month.into(),
+            self.day.into(),
+            self.hour.into(),
+            self.minute.into(),
+            self.second.into(),
+        ]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -156,6 +194,9 @@ pub enum CardProfile {
 
 #[derive(Clone, Copy, Debug)]
 /// Expected key slot and card identity to match against certificate fields.
+///
+/// [Slot] names the same two slots for reading certificate identifiers. This
+/// type adds the TWIC reader rule that validation applies when it compares them.
 pub enum CardKey<'a> {
     /// 9E. The profile selects the accepted card authentication EKU.
     CardAuthentication,
@@ -166,6 +207,19 @@ pub enum CardKey<'a> {
         /// Whether to apply TWIC reader rules for equivalent identifiers.
         twic_reader_policy: bool,
     },
+}
+
+impl<'a> From<Slot<'a>> for CardKey<'a> {
+    /// The TWIC reader rule starts off. Build the variant directly to enable it.
+    fn from(slot: Slot<'a>) -> Self {
+        match slot {
+            Slot::CardAuthentication => Self::CardAuthentication,
+            Slot::PivAuthentication(card_guid) => Self::PivAuthentication {
+                card_guid,
+                twic_reader_policy: false,
+            },
+        }
+    }
 }
 
 /// DER response for the leaf. CRLs still cover issuer revocation.
@@ -200,6 +254,7 @@ impl PivApplication {
         profile: CardProfile,
         piv_legacy: bool,
     ) -> Result<ChuidProfile, Error> {
+        abi()?;
         let mut selected = 0;
         // SAFETY: The only output is a live, distinct selector.
         check(unsafe {
@@ -260,10 +315,6 @@ pub struct Credential<'a> {
     pub biometric: Option<Biometric<'a>>,
     /// Authentication requested for the Security Object.
     pub security: Option<(&'a [u8], SecurityCheck<'a>)>,
-    /// Skip the signing-certificate comparison of the CHUID, biometric and
-    /// Security Object signers. Another certificate for the same key is then
-    /// accepted.
-    pub allow_unchecked_signing_certificate: bool,
 }
 
 /// DER certificates in issuer-to-signer order, before revocation checks.
@@ -295,10 +346,10 @@ pub enum CmsPathInput<'a> {
 
 enum Target<'a> {
     Certificate,
-    Credential(&'a Credential<'a>),
+    Credential(&'a Credential<'a>, bool),
     ContentSigner(CardProfile),
     Card(&'a ffi::TC_FFI_card_certificate_request, &'a mut [usize; 8]),
-    Cms(&'a CmsRequest<'a>),
+    Cms(&'a CmsRequest<'a>, bool),
 }
 
 /// Per-call exceptions. Combining flags preserves all other verification checks.
@@ -434,7 +485,8 @@ pub struct Trust<'a> {
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
     pub key_usage: u16,
-    /// Work budget available to this operation.
+    /// Work budget of the calls that borrow this value. Each call charges what
+    /// it spends, after success and failure, so one value bounds a series.
     pub work: usize,
 }
 
@@ -457,15 +509,14 @@ pub struct CmsRequest<'a> {
     /// 4.4.2. Set `true` only with a usage rule of your own, because an
     /// encryption or CA certificate can then sign the message.
     pub allow_any_signer_key_usage: bool,
-    /// Skip the comparison of signingCertificate attributes with the signer
-    /// certificate. `false` compares. Set `true` only when the application
-    /// compares the attribute itself, because another certificate for the same
-    /// key is then accepted.
-    pub allow_unchecked_signing_certificate: bool,
 }
 
 impl<'a> CmsRequest<'a> {
-    fn descriptor(&self, parts: &[ffi::TC_FFI_bytes]) -> ffi::TC_FFI_cms_request {
+    fn descriptor(
+        &self,
+        parts: &[ffi::TC_FFI_bytes],
+        unchecked_signing_certificate: bool,
+    ) -> ffi::TC_FFI_cms_request {
         ffi::TC_FFI_cms_request {
             expected_type: span(self.expected_type),
             signer: span(self.signer.unwrap_or_default()),
@@ -479,9 +530,7 @@ impl<'a> CmsRequest<'a> {
             } else {
                 ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING
             },
-            signing_certificate: cms::signing_certificate_rule(
-                self.allow_unchecked_signing_certificate,
-            ),
+            signing_certificate: cms::signing_certificate_rule(unchecked_signing_certificate),
         }
     }
 
@@ -505,7 +554,6 @@ impl<'a> CmsRequest<'a> {
             attribute_oids: cms::AttributeOids::Cms,
             other_attributes: cms::OtherAttributes::SkipListed,
             allow_any_signer_key_usage: false,
-            allow_unchecked_signing_certificate: false,
         }
     }
 }
@@ -597,13 +645,13 @@ impl<'a> Trust<'a> {
     }
 
     /// Validate a DER certificate against this policy, evaluation time and trust anchors.
-    pub fn validate_certificate(&self, encoded: &[u8]) -> Result<Report, Error> {
+    pub fn validate_certificate(&mut self, encoded: &[u8]) -> Result<Report, Error> {
         self.validate(encoded, Target::Certificate)
     }
 
     /// Check the DER content signer against the card profile, path, time and revocation policy.
     pub fn validate_content_signer(
-        &self,
+        &mut self,
         signer: &[u8],
         profile: CardProfile,
     ) -> Result<Report, Error> {
@@ -612,10 +660,35 @@ impl<'a> Trust<'a> {
 
     /// Verify the signature and build its path before revocation checks.
     pub fn build_cms_path(
-        &self,
+        &mut self,
         input: CmsPathInput<'_>,
         request: &CmsRequest<'_>,
     ) -> Result<CmsPath, Error> {
+        self.build_cms_path_with(input, request, false)
+    }
+
+    /// [Trust::build_cms_path] without the comparison of signingCertificate
+    /// attributes with the signer certificate. Use it only when the application
+    /// compares the attribute itself, because another certificate for the same
+    /// key is then accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-unchecked-signing-certificate")]
+    pub fn build_cms_path_with_unchecked_signing_certificate(
+        &mut self,
+        input: CmsPathInput<'_>,
+        request: &CmsRequest<'_>,
+    ) -> Result<CmsPath, Error> {
+        self.build_cms_path_with(input, request, true)
+    }
+
+    fn build_cms_path_with(
+        &mut self,
+        input: CmsPathInput<'_>,
+        request: &CmsRequest<'_>,
+        unchecked_signing_certificate: bool,
+    ) -> Result<CmsPath, Error> {
+        abi()?;
         request.check()?;
         let (encoded, digest, certificates) = match input {
             CmsPathInput::ContentInfo(encoded) => (encoded, &[][..], &[][..]),
@@ -627,7 +700,7 @@ impl<'a> Trust<'a> {
             _ => return Err(Error(ffi::TC_FFI_ARGUMENT)),
         };
         let parts = spans(request.detached);
-        let message = request.descriptor(&parts);
+        let message = request.descriptor(&parts, unchecked_signing_certificate);
         let mut report = ffi::TC_FFI_validation_report {
             anchor_index: usize::MAX,
             remaining: 0,
@@ -635,7 +708,7 @@ impl<'a> Trust<'a> {
         };
         let mut members: [_; ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize] =
             core::array::from_fn(|_| span(&[]));
-        self.with_native(|trust, scratch| {
+        self.with_native(|trust, scratch, work| {
             // SAFETY: All byte spans and descriptors stay live. Output slots are disjoint.
             unsafe {
                 ffi::TC_FFI_cms_path_build(
@@ -644,7 +717,7 @@ impl<'a> Trust<'a> {
                     span(digest),
                     span(certificates),
                     trust,
-                    self.work,
+                    work,
                     scratch,
                     &mut report,
                     members.as_mut_ptr(),
@@ -656,7 +729,7 @@ impl<'a> Trust<'a> {
         for member in members.iter().take_while(|m| m.length != 0) {
             // SAFETY: A successful call returns DER views into the still-borrowed
             // signer, encoded message, certificates or trust records.
-            chain.push(unsafe { core::slice::from_raw_parts(member.data, member.length) }.to_vec());
+            chain.push(unsafe { borrowed(member.data, member.length) }?.to_vec());
         }
         Ok(CmsPath {
             certificates: chain,
@@ -666,24 +739,58 @@ impl<'a> Trust<'a> {
     }
 
     /// Verify the selected CMS signer and validate its certificate against this trust policy.
-    pub fn validate_cms(&self, encoded: &[u8], request: &CmsRequest<'_>) -> Result<Report, Error> {
+    pub fn validate_cms(
+        &mut self,
+        encoded: &[u8],
+        request: &CmsRequest<'_>,
+    ) -> Result<Report, Error> {
         request.check()?;
-        self.validate(encoded, Target::Cms(request))
+        self.validate(encoded, Target::Cms(request, false))
+    }
+
+    /// [Trust::validate_cms] without the comparison of signingCertificate
+    /// attributes with the signer certificate. Use it only when the application
+    /// compares the attribute itself, because another certificate for the same
+    /// key is then accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-unchecked-signing-certificate")]
+    pub fn validate_cms_with_unchecked_signing_certificate(
+        &mut self,
+        encoded: &[u8],
+        request: &CmsRequest<'_>,
+    ) -> Result<Report, Error> {
+        request.check()?;
+        self.validate(encoded, Target::Cms(request, true))
     }
 
     /// Check the DER 9E certificate, signed CHUID and selected dependent objects.
     /// The anchor identifies the card path. Revocation coverage includes all checked paths.
     pub fn validate_credential(
-        &self,
+        &mut self,
         card: &[u8],
         request: &Credential<'_>,
     ) -> Result<Report, Error> {
-        self.validate(card, Target::Credential(request))
+        self.validate(card, Target::Credential(request, false))
+    }
+
+    /// [Trust::validate_credential] without the signing-certificate comparison
+    /// of the CHUID, biometric and Security Object signers. Another certificate
+    /// for the same key is then accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-unchecked-signing-certificate")]
+    pub fn validate_credential_with_unchecked_signing_certificate(
+        &mut self,
+        card: &[u8],
+        request: &Credential<'_>,
+    ) -> Result<Report, Error> {
+        self.validate(card, Target::Credential(request, true))
     }
 
     /// Validate a single card certificate at the configured time under the selected profile.
     pub fn validate_card_certificate<'der>(
-        &self,
+        &mut self,
         encoded: &'der [u8],
         profile: CardProfile,
         key: CardKey<'_>,
@@ -739,9 +846,21 @@ impl<'a> Trust<'a> {
 
     // Keep the borrowed descriptors and their backing storage live for one native call.
     pub(crate) fn with_native(
+        &mut self,
+        invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace, &mut usize) -> i32,
+    ) -> Result<(), Error> {
+        let mut work = self.work;
+        let result = self.with_sources(|trust, scratch| invoke(trust, scratch, &mut work));
+        self.work = work;
+        result
+    }
+
+    // The same descriptors for a source whose work budget the call leaves alone.
+    pub(crate) fn with_sources(
         &self,
         invoke: impl FnOnce(&ffi::TC_FFI_trust, &ffi::TC_FFI_workspace) -> i32,
     ) -> Result<(), Error> {
+        abi()?;
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -779,14 +898,15 @@ impl<'a> Trust<'a> {
         })
     }
 
-    fn validate(&self, encoded: &[u8], target: Target<'_>) -> Result<Report, Error> {
+    fn validate(&mut self, encoded: &[u8], target: Target<'_>) -> Result<Report, Error> {
+        abi()?;
         let mut report = ffi::TC_FFI_validation_report {
             anchor_index: usize::MAX,
             remaining: 0,
             revocation_checked: 0,
         };
-        self.with_native(|trust, scratch| match target {
-            Target::Credential(request) => {
+        self.with_native(|trust, scratch, work| match target {
+            Target::Credential(request, unchecked_signing_certificate) => {
                 let (value, format, kind, current) = match &request.biometric {
                     Some(b) if !b.value.is_empty() => {
                         (b.value, b.format, b.signature_kind, b.require_current)
@@ -843,11 +963,9 @@ impl<'a> Trust<'a> {
                         parts.len(),
                         single.into(),
                         unsigned.into(),
-                        crate::cms::signing_certificate_rule(
-                            request.allow_unchecked_signing_certificate,
-                        ),
+                        super::cms::signing_certificate_rule(unchecked_signing_certificate),
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -860,7 +978,7 @@ impl<'a> Trust<'a> {
                         span(encoded),
                         profile as u32,
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -875,22 +993,22 @@ impl<'a> Trust<'a> {
                         row.as_mut_ptr(),
                         row.len(),
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
                 }
             }
-            Target::Cms(request) => {
+            Target::Cms(request, unchecked_signing_certificate) => {
                 let parts = spans(request.detached);
-                let message = request.descriptor(&parts);
+                let message = request.descriptor(&parts, unchecked_signing_certificate);
                 // SAFETY: descriptors and borrowed bytes live through the call. Scratch and report are separate.
                 unsafe {
                     ffi::TC_FFI_cms_validate(
                         span(encoded),
                         &message,
                         trust,
-                        self.work,
+                        work,
                         scratch,
                         &mut report,
                     )
@@ -899,7 +1017,7 @@ impl<'a> Trust<'a> {
             Target::Certificate => {
                 // SAFETY: the same bounds and lifetimes hold for certificate validation.
                 unsafe {
-                    ffi::TC_FFI_x509_validate(span(encoded), trust, self.work, scratch, &mut report)
+                    ffi::TC_FFI_x509_validate(span(encoded), trust, work, scratch, &mut report)
                 }
             }
         })?;
@@ -984,11 +1102,12 @@ impl Trust<'_> {
     /// A set [Trust::max_depth] or [Trust::initial_policies] gives
     /// `TC_FFI_ARGUMENT`.
     pub fn check_path_revocation(
-        &self,
+        &mut self,
         chain: &[&[u8]],
         anchor_index: usize,
         options: &RevocationOptions<'_>,
     ) -> Result<RevocationReport, Error> {
+        abi()?;
         use super::parse::{flag, narrow, BAD_LAYOUT};
         let max = ffi::TC_FFI_VALIDATION_MAX_PARTS as usize;
         if chain.len() > max || options.responses.len() > max {
@@ -997,7 +1116,7 @@ impl Trust<'_> {
         let members = spans(chain);
         let responses = spans(options.responses);
         let mut row = [0; 19];
-        self.with_native(|trust, storage| {
+        self.with_native(|trust, storage, work| {
             // SAFETY: Both descriptor lists and their backing slices stay live.
             // Validation scratch and the output row are exclusively borrowed.
             unsafe {
@@ -1013,7 +1132,7 @@ impl Trust<'_> {
                     options.delta as u32,
                     options.skew_seconds,
                     options.max_age_seconds,
-                    self.work,
+                    work,
                     storage,
                     row.as_mut_ptr(),
                     row.len(),

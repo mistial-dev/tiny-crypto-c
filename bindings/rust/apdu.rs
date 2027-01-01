@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Frame APDUs or drive a bounded channel. Declare this module beside ffi and parse.
+//! Frame APDUs or drive a bounded channel.
+//!
+//! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -46,6 +49,7 @@ pub struct Command<'a> {
 impl Command<'_> {
     /// Exact number of bytes required by encode_into.
     pub fn encoded_len(&self) -> Result<usize, Error> {
+        abi()?;
         let mut size = 0;
         // SAFETY: The input outlives the call and size is a separate local.
         check(unsafe {
@@ -63,6 +67,7 @@ impl Command<'_> {
 
     /// Borrow the encoded prefix of output.
     pub fn encode_into<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let [cla, ins, p1, p2] = self.header;
         let mut written = 0;
         // SAFETY: The borrows keep data and output disjoint and live for this call.
@@ -96,6 +101,7 @@ pub struct Response<'a> {
 impl<'a> Response<'a> {
     /// Validate the status word and borrow the bytes preceding it.
     pub fn read(encoded: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut status_word = 0;
         // SAFETY: The input outlives the call and the word is a disjoint local.
         check(unsafe { ffi::TC_FFI_apdu_response_read(span(encoded), &mut status_word) })?;
@@ -130,6 +136,7 @@ pub enum StatusClass {
 
 /// Classify a raw status word, including invalid words.
 pub fn classify_status(sw: u16) -> Result<StatusClass, Error> {
+    abi()?;
     let mut class = 0;
     // SAFETY: The destination is a writable local for the duration of the call.
     check(unsafe { ffi::TC_FFI_apdu_status_classify(sw, &mut class) })?;
@@ -166,6 +173,9 @@ pub struct Channel {
     native: ffi::TC_FFI_workspace,
     format: LengthFormat,
 }
+
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for Channel {}
 
 struct Frame {
     bytes: ffi::TC_FFI_bytes,
@@ -210,6 +220,7 @@ impl Channel {
         max_data: usize,
         response_bytes: usize,
     ) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: Both layout queries accept only integer values.
         let (alignment, size) = unsafe {
             (
@@ -249,6 +260,7 @@ impl Channel {
         max_response: usize,
         plain_cla: bool,
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The exclusive borrow prevents changes during the call.
         check(unsafe {
             ffi::TC_FFI_apdu_channel_restrict(
@@ -262,6 +274,7 @@ impl Channel {
 
     /// Return the remaining exchange allowance on this channel.
     pub fn exchanges_left(&self) -> Result<usize, Error> {
+        abi()?;
         let mut left = 0;
         // SAFETY: The query reads the channel and writes a separate local.
         check(unsafe { ffi::TC_FFI_apdu_channel_exchanges_left(&self.native, &mut left) })?;
@@ -269,6 +282,7 @@ impl Channel {
     }
 
     fn start(&mut self, command: Command<'_>) -> Result<Frame, Error> {
+        abi()?;
         if command.format != self.format {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -298,6 +312,7 @@ impl Channel {
     }
 
     fn advance(&mut self, answer: &[u8]) -> Result<Frame, Error> {
+        abi()?;
         let mut frame = Frame::new();
         // SAFETY: The answer remains readable for this call. Each output has its own field.
         check(unsafe {
@@ -319,15 +334,18 @@ impl Channel {
 
     /// Stop the channel if an exchange is in progress.
     pub fn abort(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: No borrowed frame can outlive this exclusive borrow.
         check(unsafe { ffi::TC_FFI_apdu_exchange_abort(&self.native) })
     }
 
-    /// Drive an exchange. The transport returns one complete response per command.
+    /// Drive an exchange. The transport writes one complete response, including
+    /// SW1 and SW2, and returns its length, or None on failure. This is the
+    /// transport shape of `piv_link::Link`.
     pub fn transceive(
         &mut self,
         command: Command<'_>,
-        mut transmit: impl FnMut(&[u8], usize) -> Result<Vec<u8>, Error>,
+        mut transmit: impl FnMut(&[u8], &mut [u8]) -> Option<usize>,
     ) -> Result<Response<'_>, Error> {
         let mut frame = self.start(command)?;
         // A transport error or panic must stop a pending exchange before unwinding.
@@ -347,9 +365,12 @@ impl Channel {
                 channel: self,
                 complete: false,
             };
+            let mut response = Vec::new();
             while let Step::Send { command, capacity } = frame.view(pending.channel)? {
-                let answer = transmit(command, capacity)?;
-                frame = pending.channel.advance(&answer)?;
+                response.resize(capacity, 0);
+                let length = transmit(command, &mut response).ok_or(Error(ffi::TC_FFI_IO))?;
+                let answer = response.get(..length).ok_or(Error(ffi::TC_FFI_LIMIT))?;
+                frame = pending.channel.advance(answer)?;
             }
             pending.complete = true;
         }

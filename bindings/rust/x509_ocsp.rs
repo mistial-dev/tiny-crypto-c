@@ -3,7 +3,12 @@
 //! Encode a single-certificate OCSP request and inspect the responder's reply.
 //! A parsed BasicOCSPResponse still requires authentication, freshness checks
 //! and a match against the requested issuer, serial number and nonce.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
 
+use super::parse::abi;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
@@ -52,6 +57,7 @@ pub struct Request<'a> {
 impl Request<'_> {
     /// Query the exact DER output size without modifying a destination.
     pub fn encoded_size(&self) -> Result<usize, Error> {
+        abi()?;
         match self.write(&mut []) {
             (Err(Error(ffi::TC_FFI_LIMIT)), size) if size > 0 => Ok(size),
             (Err(error), _) => Err(error),
@@ -61,6 +67,7 @@ impl Request<'_> {
 
     /// Return the written prefix. Failure preserves the destination.
     pub fn encode<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let (status, size) = self.write(output);
         status?;
         output.get(..size).ok_or(BAD_LAYOUT)
@@ -152,6 +159,7 @@ pub fn read_response<'a>(
     limits: &mut ParseLimits,
     max_responses: usize,
 ) -> Result<Response<'a>, Error> {
+    abi()?;
     let mut row = [0; ffi::TC_FFI_X509_OCSP_RESPONSE_ENTRIES as usize];
     // SAFETY: The DER, work counter and fixed-capacity layout occupy separate live storage.
     check(unsafe {

@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! LDS data-group hashes. Declare beside the ffi and parse modules.
+//! LDS data-group hashes.
 //! Authenticate the CMS and identify each protocol input independently.
+//!
+//! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
+pub use super::parse::{Error, Verdict};
 use super::{
     ffi,
-    parse::{field, ParseLimits},
+    parse::{
+        buffer, check as status_check, field, narrow, span, spans, verdict, ParseLimits, BAD_LAYOUT,
+    },
 };
-
-/// Native status. Resource limits and excluded operations remain errors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Error(pub i32);
 
 /// Parsed fields borrow the input or the joined DER storage.
 #[derive(Debug)]
@@ -32,7 +34,7 @@ pub struct SecurityObject<'a> {
 }
 
 /// Parse a DER LDSSecurityObject.
-pub fn read(der: &[u8], limits: ParseLimits) -> Result<SecurityObject<'_>, Error> {
+pub fn read<'a>(der: &'a [u8], limits: &mut ParseLimits) -> Result<SecurityObject<'a>, Error> {
     decode(der, None, limits)
 }
 
@@ -41,7 +43,7 @@ pub fn read(der: &[u8], limits: ParseLimits) -> Result<SecurityObject<'_>, Error
 pub fn read_content<'a>(
     octets: &'a [u8],
     joined: &'a mut [u8],
-    limits: ParseLimits,
+    limits: &mut ParseLimits,
 ) -> Result<SecurityObject<'a>, Error> {
     decode(octets, Some(joined), limits)
 }
@@ -49,31 +51,27 @@ pub fn read_content<'a>(
 fn decode<'a>(
     input: &'a [u8],
     joined: Option<&'a mut [u8]>,
-    limits: ParseLimits,
+    limits: &mut ParseLimits,
 ) -> Result<SecurityObject<'a>, Error> {
-    let mut work = limits.work;
+    abi()?;
     let mut layout = [0; ffi::TC_FFI_LDS_LAYOUT as usize];
     let content = u32::from(joined.is_some());
     let scratch = joined.unwrap_or_default();
     // SAFETY: all four buffers are disjoint and live for this synchronous call.
     let status = unsafe {
         ffi::TC_FFI_lds_read(
-            input.as_ptr(),
-            input.len(),
+            span(input),
             content,
             limits.native(),
-            &mut work,
-            scratch.as_mut_ptr(),
-            scratch.len(),
+            &mut limits.work,
+            buffer(scratch),
             layout.as_mut_ptr(),
             layout.len(),
         )
     };
-    if status != ffi::TC_FFI_OK {
-        return Err(Error(status));
-    }
+    status_check(status)?;
     let [copied, offset, size, hashes, length, lds, unicode, algorithm, groups, version] = layout;
-    let error = Error(ffi::TC_FFI_ERROR);
+    let error = BAD_LAYOUT;
     let storage = match copied {
         0 => input,
         1 => &*scratch,
@@ -95,13 +93,13 @@ fn decode<'a>(
         unicode_version: versions.1,
         algorithm: u32::try_from(algorithm).map_err(|_| error)?,
         groups: u16::try_from(groups).map_err(|_| error)?,
-        version: version as u8,
+        version: narrow(version)?,
     })
 }
 
 impl<'a> SecurityObject<'a> {
     /// Look up a group by number in the original DER.
-    pub fn hash(&self, group: u8, limits: ParseLimits) -> Result<Option<&'a [u8]>, Error> {
+    pub fn hash(&self, group: u8, limits: &mut ParseLimits) -> Result<Option<&'a [u8]>, Error> {
         hash(self.encoded, group, limits)
     }
 
@@ -110,32 +108,33 @@ impl<'a> SecurityObject<'a> {
         &self,
         group: u8,
         parts: &[&[u8]],
-        limits: ParseLimits,
-    ) -> Result<Option<bool>, Error> {
+        limits: &mut ParseLimits,
+    ) -> Result<Option<Verdict>, Error> {
         check(self.encoded, group, parts, limits)
     }
 }
 
 /// Find the recorded digest for a group. None means absent.
-pub fn hash(der: &[u8], group: u8, limits: ParseLimits) -> Result<Option<&[u8]>, Error> {
+pub fn hash<'a>(
+    der: &'a [u8],
+    group: u8,
+    limits: &mut ParseLimits,
+) -> Result<Option<&'a [u8]>, Error> {
+    abi()?;
     let mut range = [0; 2];
-    let mut work = limits.work;
     // SAFETY: inputs remain borrowed and both output regions are separate.
     let status = unsafe {
         ffi::TC_FFI_lds_hash_find(
-            der.as_ptr(),
-            der.len(),
+            span(der),
             group.into(),
             limits.native(),
-            &mut work,
+            &mut limits.work,
             range.as_mut_ptr(),
             range.len(),
         )
     };
     match status {
-        ffi::TC_FFI_OK => field(der, range[0], range[1])
-            .map(Some)
-            .ok_or(Error(ffi::TC_FFI_ERROR)),
+        ffi::TC_FFI_OK => field(der, range[0], range[1]).map(Some).ok_or(BAD_LAYOUT),
         ffi::TC_FFI_END => Ok(None),
         other => Err(Error(other)),
     }
@@ -146,35 +145,28 @@ pub fn check(
     der: &[u8],
     group: u8,
     parts: &[&[u8]],
-    limits: ParseLimits,
-) -> Result<Option<bool>, Error> {
+    limits: &mut ParseLimits,
+) -> Result<Option<Verdict>, Error> {
+    abi()?;
     if parts.len() > limits.max_elements.min(ffi::TC_FFI_LDS_MAX_PARTS as usize) {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
-    let spans: Vec<_> = parts
-        .iter()
-        .map(|p| ffi::TC_FFI_bytes {
-            data: p.as_ptr(),
-            length: p.len(),
-        })
-        .collect();
-    let mut work = limits.work;
+    let spans = spans(parts);
     let mut matched = 0;
     // SAFETY: all slices and descriptors stay live until return.
     let status = unsafe {
         ffi::TC_FFI_lds_hash_check(
-            der.as_ptr(),
-            der.len(),
+            span(der),
             group.into(),
             spans.as_ptr(),
             spans.len(),
             limits.native(),
-            &mut work,
+            &mut limits.work,
             &mut matched,
         )
     };
     match status {
-        ffi::TC_FFI_OK => Ok(Some(matched != 0)),
+        ffi::TC_FFI_OK => verdict(matched as usize).map(Some),
         ffi::TC_FFI_END => Ok(None),
         other => Err(Error(other)),
     }

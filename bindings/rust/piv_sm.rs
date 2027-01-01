@@ -3,10 +3,13 @@
 //! PIV secure messaging with application-owned framing, SP 800-73-5 Part 2 §4.
 //! Authenticate the peer certificate independently before confirming keys.
 //! Keep one session per exchange and clear it if delivery is uncertain.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
@@ -68,6 +71,7 @@ pub struct Frame<'a> {
 
 /// Ciphertext length including padding. Empty input produces empty ciphertext.
 pub fn ciphertext_size(length: usize) -> Result<usize, Error> {
+    abi()?;
     let mut size = 0;
     // SAFETY: The only output is a writable local count.
     check(unsafe { ffi::TC_FFI_piv_sm_ciphertext_size(length, &mut size) })?;
@@ -83,6 +87,7 @@ pub struct Session {
 impl Session {
     /// Allocate a zeroed idle session or report TC_FFI_UNSUPPORTED.
     pub fn new() -> Result<Self, Error> {
+        abi()?;
         // SAFETY: Both layout queries take no arguments.
         let storage = unsafe {
             Storage::new(
@@ -99,6 +104,7 @@ impl Session {
 
     /// Inspect the native state, including after a failed operation.
     pub fn state(&mut self) -> Result<State, Error> {
+        abi()?;
         let mut state = 0;
         // SAFETY: The output is separate from the exclusively borrowed session.
         check(unsafe { ffi::TC_FFI_piv_sm_get_state(&self.native(), &mut state) })?;
@@ -114,6 +120,7 @@ impl Session {
     /// Abandon the exchange and return to idle. Clear before retrying
     /// after uncertain transport delivery.
     pub fn clear(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: This session owns the entire live allocation.
         let result = check(unsafe { ffi::TC_FFI_piv_sm_clear(&self.native()) });
         if result.is_err() {
@@ -132,10 +139,8 @@ impl Session {
         entropy: &mut F,
         public_key: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        abi()?;
+        let source = entropy_source(entropy);
         // SAFETY: The callback's exclusive borrow lasts through begin. The
         // native call retains no pointers and both outputs are disjoint.
         check(unsafe {
@@ -158,6 +163,7 @@ impl Session {
         peer: PeerResponse<'_>,
         authenticated_key: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: All response fields and the authenticated point remain
         // readable for the call and are separate from the session.
         check(unsafe {
@@ -172,14 +178,14 @@ impl Session {
         })
     }
 
-    /// Check whether this exact certificate is bound to the live exchange.
-    pub fn peer_matches(&mut self, certificate: &[u8]) -> Result<bool, Error> {
+    /// Require that this exact certificate is bound to the live exchange. A
+    /// different certificate returns an error.
+    /// Returns `TC_FFI_INVALID` for another certificate and `TC_FFI_STATE` before
+    /// the session has confirmed a peer.
+    pub fn peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The input remains live and disjoint from the session.
-        match unsafe { ffi::TC_FFI_piv_sm_peer_matches(&self.native(), span(certificate)) } {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_INVALID => Ok(false),
-            status => Err(Error(status)),
-        }
+        check(unsafe { ffi::TC_FFI_piv_sm_peer_matches(&self.native(), span(certificate)) })
     }
 
     /// Protect one command. Reserve [`ciphertext_size`] bytes. The returned
@@ -191,6 +197,7 @@ impl Session {
         frame: Frame<'_>,
         ciphertext: &'out mut [u8],
     ) -> Result<(&'out [u8], [u8; 8]), Error> {
+        abi()?;
         let size = ciphertext_size(plaintext.len())?;
         let mut tag = [0; 8];
         // SAFETY: Ciphertext, tag and session are exclusive and do not
@@ -218,6 +225,7 @@ impl Session {
         tag: &[u8; 8],
         plaintext: &'out mut [u8],
     ) -> Result<&'out [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: Session, output and length occupy separate live storage.
         // Input slices are borrowed for this call only.

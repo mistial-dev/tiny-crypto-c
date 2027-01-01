@@ -1,9 +1,14 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Build or validate one certificate path. Check revocation separately.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
+use super::parse::abi;
 use super::{
     ffi,
-    parse::{check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
     validation::{set_max_depth, PathExceptions, Records, UtcTime},
 };
 
@@ -53,7 +58,8 @@ impl Default for Capacity {
 pub struct Policy<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
-    /// Resource limits applied when processing the certificate path.
+    /// Resource limits applied when processing the certificate path. Each call
+    /// charges `limits.work`, after success and failure.
     pub limits: ParseLimits,
     /// Intended use of the target certificate.
     pub purpose: &'a [u8],
@@ -123,6 +129,7 @@ impl Workspace {
     /// Allocate aligned storage for the declared capacity. Returns an error if the profile cannot
     /// support it.
     pub fn new(c: Capacity) -> Result<Self, Error> {
+        abi()?;
         let counts = [
             c.frames,
             c.oids,
@@ -164,7 +171,7 @@ impl Workspace {
         target: &[u8],
         anchors: &[&[u8]],
         candidates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         self.run(true, target, anchors, candidates, &[], policy)
     }
@@ -174,7 +181,7 @@ impl Workspace {
         target: &[u8],
         anchor: &[u8],
         intermediates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         self.run(false, target, &[anchor], intermediates, &[], policy)
     }
@@ -185,7 +192,7 @@ impl Workspace {
         name: &[u8],
         spki: &[u8],
         intermediates: &[&[u8]],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
         if spki.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
@@ -199,8 +206,9 @@ impl Workspace {
         anchors: &[&[u8]],
         candidates: &[&[u8]],
         spki: &[u8],
-        policy: &Policy<'_>,
+        policy: &mut Policy<'_>,
     ) -> Result<Report, Error> {
+        abi()?;
         if policy.initial_policies.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize
             || candidates.len() > ffi::TC_FFI_VALIDATION_MAX_CANDIDATES as usize
         {
@@ -244,7 +252,7 @@ impl Workspace {
                             * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32),
                     policy.skew_seconds,
                     policy.limits.native(),
-                    policy.limits.work,
+                    &mut policy.limits.work,
                     row.as_mut_ptr(),
                     row.len(),
                     accepted.as_mut_ptr(),
@@ -255,11 +263,11 @@ impl Workspace {
         let selected = row[4..].get(..row[3]).ok_or(BAD_LAYOUT)?;
         let mut policies = Vec::new();
         for oid in accepted.get(..row[2]).ok_or(BAD_LAYOUT)? {
-            if oid.data.is_null() || oid.length == 0 || oid.length > isize::MAX as usize {
+            if oid.length == 0 {
                 return Err(BAD_LAYOUT);
             }
             // SAFETY: Each accepted OID borrows an input DER slice or static storage.
-            policies.push(unsafe { std::slice::from_raw_parts(oid.data, oid.length) }.to_vec());
+            policies.push(unsafe { borrowed(oid.data, oid.length) }?.to_vec());
         }
         Ok(Report {
             anchor_index: row[1],
@@ -297,7 +305,8 @@ pub enum OcspNonceMode {
 pub struct OcspPolicy<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
-    /// Limits for processing the supplied OCSP response.
+    /// Limits for processing the supplied OCSP response. Verification charges
+    /// `limits.work`, after success and failure.
     pub limits: ParseLimits,
     /// Maximum number of OCSP single responses to inspect.
     pub max_responses: usize,
@@ -348,11 +357,12 @@ impl Workspace {
         &mut self,
         certificate: &[u8],
         issuer: &[u8],
-        limits: ParseLimits,
+        limits: &mut ParseLimits,
         hash: super::hashing::Algorithm,
         nonce: &[u8],
     ) -> Result<Vec<u8>, Error> {
-        let encode = |buf: &mut [u8], length: &mut usize| {
+        abi()?;
+        let mut encode = |buf: &mut [u8], length: &mut usize| {
             // SAFETY: Inputs are borrowed throughout. The output and length are exclusive.
             unsafe {
                 ffi::TC_FFI_x509_ocsp_request_encode(
@@ -362,7 +372,7 @@ impl Workspace {
                     span(issuer),
                     span(nonce),
                     limits.native(),
-                    limits.work,
+                    &mut limits.work,
                     workspace(buf),
                     length,
                 )
@@ -388,8 +398,9 @@ impl Workspace {
         response: &[u8],
         certificate: &[u8],
         issuer: &[u8],
-        policy: &OcspPolicy<'_>,
+        policy: &mut OcspPolicy<'_>,
     ) -> Result<VerifiedOcsp, Error> {
+        abi()?;
         use super::parse::{flag, narrow};
         let mut row = [0; 30];
         let mut delegate = span(&[]);
@@ -426,7 +437,7 @@ impl Workspace {
                     policy.max_responses,
                     policy.max_certificates,
                     policy.limits.native(),
-                    policy.limits.work,
+                    &mut policy.limits.work,
                     row.as_mut_ptr(),
                     row.len(),
                     &mut delegate,
@@ -443,11 +454,8 @@ impl Workspace {
         let responder = if delegate.length == 0 {
             None
         } else {
-            if delegate.data.is_null() || delegate.length > isize::MAX as usize {
-                return Err(BAD_LAYOUT);
-            }
             // SAFETY: This nonempty certificate borrows the response or a candidate.
-            Some(unsafe { std::slice::from_raw_parts(delegate.data, delegate.length) }.to_vec())
+            Some(unsafe { borrowed(delegate.data, delegate.length) }?.to_vec())
         };
         Ok(VerifiedOcsp {
             status,
