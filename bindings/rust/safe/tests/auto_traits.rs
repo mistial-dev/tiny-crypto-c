@@ -8,6 +8,8 @@ fn send<T: Send>() {}
 
 #[test]
 fn caller_owned_state_is_send() {
+    send::<tc::Error>();
+    send::<tc::Verdict>();
     #[cfg(tc_drbg)]
     send::<tc::drbg::Drbg<'static>>();
     #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp03-card-core"))]
