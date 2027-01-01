@@ -496,7 +496,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
 {
 #if TC_PIV_NEEDS_INVENTORY && TC_ENABLE_PIV_COMMAND && TC_PIV_COMMAND_NEEDS_LINK
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !work || !layout || !pool.capacity || capacity > SIZE_MAX / sizeof *layout ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!work || !layout || !pool.capacity || capacity > SIZE_MAX / sizeof *layout ||
       (flags & ~(uint32_t)TC_PIV_INVENTORY_PAIRING_CODE))
     return TC_FFI_ARGUMENT;
   const TC_bytes writes[] = {{pool.data, pool.capacity},
@@ -562,9 +564,11 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove_evidence(
                          TC_PIV_CARD_PROVE_PIV_AUTHENTICATION |
                          TC_PIV_CARD_PROVE_CARD_AUTHENTICATION;
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !policy || !trust || !work || !proof_work || !validation || !entropy ||
-      !entropy->fill || !layout || capacity > SIZE_MAX / sizeof *layout || piv_legacy > 1 ||
-      !keys || (keys & ~known) || signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!policy || !trust || !work || !proof_work || !validation || !entropy || !entropy->fill ||
+      !layout || capacity > SIZE_MAX / sizeof *layout || piv_legacy > 1 || !keys ||
+      (keys & ~known) || signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
       !ffi_workspace_valid(&scratch, TC_FFI_piv_inventory_alignment()))
     return TC_FFI_ARGUMENT;
   if (required > TC_FFI_PIV_REQUIREMENTS_MAX || scratch.capacity <= sizeof(inventory_storage) ||

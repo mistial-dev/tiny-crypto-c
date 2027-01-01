@@ -60,7 +60,9 @@ static int32_t prove(const TC_FFI_workspace* job, TC_FFI_bytes certificate, cons
                      const TC_FFI_entropy* entropy, uint32_t* work)
 {
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !entropy || !entropy->fill)
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!entropy || !entropy->fill)
     return TC_FFI_ARGUMENT;
   if (limits.max_depth > TC_FFI_FRAME_COUNT)
     return TC_FFI_LIMIT;

@@ -57,6 +57,11 @@ static link_storage* open_link(const TC_FFI_workspace* job)
   return state;
 }
 
+int32_t ffi_piv_link_missing(const TC_FFI_workspace* job)
+{
+  return ffi_no_object(job, offsetof(aligned_link, state), sizeof(link_storage));
+}
+
 TC_PIV_link* ffi_piv_link(const TC_FFI_workspace* job)
 {
   link_storage* state = open_link(job);
@@ -196,7 +201,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_link_info(const TC_FFI_workspace* job, size_t* ro
 {
 #if TC_PIV_COMMAND_NEEDS_LINK && TC_PIV_COMMAND_SELECTED(LINK_STATE)
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !disjoint(job, (TC_FFI_workspace){0}, (TC_FFI_bytes){0}, row, count))
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!disjoint(job, (TC_FFI_workspace){0}, (TC_FFI_bytes){0}, row, count))
     return TC_FFI_ARGUMENT;
   if (count < 9)
     return TC_FFI_LIMIT;
@@ -227,7 +234,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_select(const TC_FFI_workspace* job, uint32_t appl
 #if TC_PIV_COMMAND_NEEDS_LINK &&                                                                   \
     (TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT))
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || application < TC_PIV_APPLICATION_PIV || application > TC_PIV_APPLICATION_TWIC ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (application < TC_PIV_APPLICATION_PIV || application > TC_PIV_APPLICATION_TWIC ||
       compatible > 1 || (compatible && application != TC_PIV_APPLICATION_TWIC) ||
       !disjoint(job, response, (TC_FFI_bytes){0}, row, count))
     return TC_FFI_ARGUMENT;
@@ -257,7 +266,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_get_data(const TC_FFI_workspace* job, TC_FFI_byte
 #if TC_PIV_COMMAND_NEEDS_LINK &&                                                                   \
     (TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA))
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !disjoint(job, response, tag, written, 1))
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!disjoint(job, response, tag, written, 1))
     return TC_FFI_ARGUMENT;
   TC_PIV_data_object object;
   TC_PIV_result result = TC_PIV_get_data(link, ffi_bytes(tag), ffi_buffer(response), &object);
@@ -287,8 +298,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_reference(const TC_FFI_workspace* job, uint32_t r
 #if TC_PIV_COMMAND_NEEDS_LINK &&                                                                   \
     (TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) || TC_PIV_COMMAND_SELECTED(PIN_VERIFY))
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || reference > UINT8_MAX || submit > 1 ||
-      (!submit && (pin.length || minimum_retries)) ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (reference > UINT8_MAX || submit > 1 || (!submit && (pin.length || minimum_retries)) ||
       !disjoint(job, (TC_FFI_workspace){0}, pin, row, count))
     return TC_FFI_ARGUMENT;
   if (count < 4)

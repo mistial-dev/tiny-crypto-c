@@ -157,6 +157,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_peer_matches(const TC_FFI_workspace* session,
   sm_storage* s = storage(session);
   if (!s || !ffi_workspace_disjoint(session, certificate.data, certificate.length))
     return TC_FFI_ARGUMENT;
+  /* Only a confirmed session holds a peer. */
+  const TC_PIV_SM_state phase = TC_PIV_SM_get_state(&s->channel);
+  if (phase != TC_PIV_SM_READY && phase != TC_PIV_SM_PENDING)
+    return TC_FFI_STATE;
   return TC_PIV_SM_peer_matches(&s->channel, ffi_bytes(certificate)) ? TC_FFI_OK : TC_FFI_INVALID;
 #else
   (void)session;
