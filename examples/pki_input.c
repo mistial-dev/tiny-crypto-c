@@ -60,8 +60,11 @@ int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_byt
     TC_secure_zero(buffer, capacity);
     return 0;
   }
-  TC_bytes bytes;
-  int complete = example_read_stream(stream, buffer, capacity, &bytes);
+  /* Unbuffered, so a secret file never passes through a stdio heap buffer
+   * that fclose releases without wiping. */
+  TC_bytes bytes = {NULL, 0};
+  int complete =
+      !setvbuf(stream, NULL, _IONBF, 0) && example_read_stream(stream, buffer, capacity, &bytes);
   if (fclose(stream))
     complete = 0;
   if (!complete) {
@@ -72,36 +75,16 @@ int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_byt
   return 1;
 }
 
-static TC_TLV_result candidate(void* context, size_t index, size_t* work, TC_bytes* out)
-{
-  const ExampleX509Source* source = context;
-  if (!source || !source->candidates || index >= source->candidate_count || !work || !out)
-    return TC_TLV_ARGUMENT;
-  if (!*work)
-    return TC_TLV_LIMIT;
-  --*work;
-  *out = source->candidates[index];
-  return TC_TLV_OK;
-}
-
-static TC_TLV_result anchor(void* context, size_t index, size_t* work, TC_X509_store_anchor* out)
-{
-  const ExampleX509Source* source = context;
-  if (!source || !source->anchors || index >= source->anchor_count || !work || !out)
-    return TC_TLV_ARGUMENT;
-  if (!*work)
-    return TC_TLV_LIMIT;
-  --*work;
-  *out = source->anchors[index];
-  return TC_TLV_OK;
-}
-
+#if TC_X509_EXPOSE_ARRAY_SOURCE
 TC_X509_store_source example_x509_source(ExampleX509Source* source)
 {
-  const TC_X509_store_source view = {source, source ? source->candidate_count : 0,
-                                     source ? source->anchor_count : 0, candidate, anchor};
+  /* The library source over an empty array stands in for a NULL one. */
+  static const ExampleX509Source empty = {0};
+  TC_X509_store_source view = {0};
+  (void)TC_X509_store_array_source(source ? source : &empty, &view);
   return view;
 }
+#endif
 
 /* The value of count decimal digits at text. The caller checked the digits. */
 static unsigned decimal(const char* text, size_t count)

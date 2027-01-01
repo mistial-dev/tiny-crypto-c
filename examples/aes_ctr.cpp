@@ -21,21 +21,18 @@ static int aes_ctr_roundtrip(void)
   uint8_t data[16] = {'H', 'e', 'l', 'l', 'o', ' ', '1', '6',
                       'B', ' ', 'W', 'o', 'r', 'l', 'd', '!'};
   uint8_t original[sizeof(data)];
-  const TC_bytes counter = {iv, sizeof iv};
-  const TC_buffer message = {data, sizeof data};
-  struct TC_AES_ctx ctx;
-  int failed;
+  /* The destructor clears the key schedule on every path. */
+  tiny_crypto::AES aes;
 
 #if TC_AES_SBOX_RUNTIME_TABLES
   tiny_crypto::initialize_aes_sbox();
 #endif
   memcpy(original, data, sizeof(data));
   /* CTR encryption and decryption are the same operation with the same IV. */
-  failed = TC_AES_init(&ctx, TC_bytes{key, sizeof key}) != TC_OK ||
-           TC_AES_set_iv(&ctx, counter) != TC_OK || TC_AES_CTR_crypt(&ctx, message) != TC_OK ||
-           TC_AES_set_iv(&ctx, counter) != TC_OK || TC_AES_CTR_crypt(&ctx, message) != TC_OK;
-  TC_AES_ctx_clear(&ctx);
-  return failed || memcmp(data, original, sizeof(data)) != 0;
+  if (aes.init(key, iv) != TC_OK || aes.xcrypt_ctr(data) != TC_OK || aes.set_iv(iv) != TC_OK ||
+      aes.xcrypt_ctr(data) != TC_OK)
+    return 1;
+  return memcmp(data, original, sizeof(data)) != 0;
 }
 
 TC_EXAMPLE_ENTRY(aes_ctr_roundtrip)

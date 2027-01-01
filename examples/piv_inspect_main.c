@@ -8,8 +8,8 @@
 #include "credential_pcsc.h"
 #include "credential_system.h"
 #include "pki_input.h"
+#include "pki_shared.h"
 #include "piv_inspect.h"
-#include <tiny_crypto/hash.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -78,6 +78,22 @@ typedef struct {
   int pin_prompt, chuid_sp800_73_4;
 } Arguments;
 
+/* An option that takes one value or switches one thing may appear once. */
+static int option_repeats(const char* option, unsigned* seen)
+{
+  static const char* const single[] = {"--reader",     "--interface",        "--revocation",
+                                       "--at",         "--min-retries",      "--dump-dir",
+                                       "--pin-prompt", "--chuid-sp800-73-4", "--extended"};
+  for (unsigned i = 0; i < sizeof single / sizeof *single; ++i)
+    if (!strcmp(option, single[i])) {
+      const unsigned bit = 1u << i;
+      if (*seen & bit)
+        return 1;
+      *seen |= bit;
+    }
+  return 0;
+}
+
 static int slot_parse(const char* text, size_t* out)
 {
   static const char* const keys[] = {"9a", "9c", "9d", "9e"};
@@ -94,8 +110,11 @@ static int arguments_parse(int argc, char** argv, Arguments* out)
   memset(out, 0, sizeof *out);
   out->reader = getenv("TC_PIV_READER");
   out->minimum_retries = 3;
+  unsigned seen = 0;
   for (int i = 1; i < argc; ++i) {
     const char* option = argv[i];
+    if (option_repeats(option, &seen))
+      return 0;
     if (!strcmp(option, "--extended")) {
       out->format = TC_APDU_EXTENDED;
       continue;
@@ -161,36 +180,6 @@ static int arguments_parse(int argc, char** argv, Arguments* out)
   return out->reader && *out->reader && out->anchor_count;
 }
 
-static int hex_nibble(char value, uint8_t* out)
-{
-  if (value >= '0' && value <= '9')
-    *out = (uint8_t)(value - '0');
-  else if (value >= 'a' && value <= 'f')
-    *out = (uint8_t)(value - 'a' + 10);
-  else if (value >= 'A' && value <= 'F')
-    *out = (uint8_t)(value - 'A' + 10);
-  else
-    return 0;
-  return 1;
-}
-
-/* 1 when the SHA-256 of encoded equals the 64 hex digits of expected. */
-static int digest_match(TC_bytes encoded, const char* expected)
-{
-  uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
-  if (strlen(expected) != sizeof supplied * 2)
-    return 0;
-  for (size_t i = 0; i < sizeof supplied; ++i) {
-    uint8_t high, low;
-    if (!hex_nibble(expected[i * 2], &high) || !hex_nibble(expected[i * 2 + 1], &low))
-      return 0;
-    supplied[i] = (uint8_t)((high << 4) | low);
-  }
-  struct TC_SHA256_ctx hash;
-  return TC_SHA256_init(&hash) == TC_OK && TC_SHA256_update(&hash, encoded) == TC_OK &&
-         TC_SHA256_final(&hash, actual) == TC_OK && !memcmp(actual, supplied, sizeof actual);
-}
-
 /* Read a line without echo when input is a terminal. The line ending is
  * removed. */
 static int secret_read(const char* prompt, char* out, size_t capacity)
@@ -236,24 +225,34 @@ static TC_bytes secret_bytes(const char* text)
   return (TC_bytes){(const uint8_t*)text, strlen(text)};
 }
 
-/* Write each dumped object to DIR/<tag>.bin. */
+typedef struct {
+  const char* directory;
+  int failed;
+} Dump;
+
+/* Write each dumped object to DIR/<tag>.bin. A failed write is recorded so the
+ * command reports failure. */
 static void dump(void* context, const TC_PIV_object* object)
 {
-  const char* directory = context;
+  Dump* state = context;
   char path[1024];
-  if (!example_dump_path(path, sizeof path, directory,
-                         (TC_bytes){object->info->tag, object->info->tag_length})) {
+  if (!example_dump_path(path, sizeof path, state->directory,
+                         (TC_bytes){object->info.tag, object->info.tag_length})) {
     fputs("Dump path is too long\n", stderr);
+    state->failed = 1;
     return;
   }
   const int file = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
   if (file < 0) {
     fprintf(stderr, "Unable to create %s: %s\n", path, strerror(errno));
+    state->failed = 1;
     return;
   }
   const ssize_t written = write(file, object->encoded.data, object->encoded.length);
-  if (close(file) || written != (ssize_t)object->encoded.length)
+  if (close(file) || written != (ssize_t)object->encoded.length) {
     fprintf(stderr, "Unable to write %s\n", path);
+    state->failed = 1;
+  }
 }
 
 /* The dump directory must be private to its owner. */
@@ -271,7 +270,8 @@ static int inputs_load(const Arguments* arguments, TC_bytes* anchors, TC_source*
 {
   for (size_t i = 0; i < arguments->anchor_count; ++i) {
     if (!example_read_file(arguments->anchors[i], inputs.anchors[i], FILE_BYTES, &anchors[i]) ||
-        (arguments->anchor_digests[i] && !digest_match(anchors[i], arguments->anchor_digests[i]))) {
+        (arguments->anchor_digests[i] &&
+         !example_sha256_matches(anchors[i], arguments->anchor_digests[i]))) {
       fprintf(stderr, "Unable to load or match anchor %s\n", arguments->anchors[i]);
       return 0;
     }
@@ -350,9 +350,10 @@ static int inspect(const Arguments* arguments)
   }
   options.pin = secret_bytes(secrets.pin);
   options.pairing_code = secret_bytes(secrets.pairing);
+  Dump dumped = {arguments->dump_dir, 0};
   if (arguments->dump_dir) {
     options.dump = dump;
-    options.dump_context = (void*)arguments->dump_dir;
+    options.dump_context = &dumped;
   }
   /* TC_PIV_HARDWARE_GUARD=1 requires the guard, so a build without one
    * refuses to run. */
@@ -378,6 +379,8 @@ static int inspect(const Arguments* arguments)
     example_card_pcsc_reset_on_close(&connection);
   int status = example_piv_inspect_run(
       &options, (TC_APDU_transport){example_card_pcsc_transmit, &connection}, stdout, NULL);
+  if (dumped.failed && !status)
+    status = 1;
   if (!example_card_pcsc_close(&connection)) {
     fputs("Reader cleanup failed\n", stderr);
     status = status ? status : 1;

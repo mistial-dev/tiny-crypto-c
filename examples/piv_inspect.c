@@ -81,7 +81,7 @@ typedef struct {
   size_t copy_count;
   TC_bytes card_cvc;
   int has_signer, has_chuid, has_discovery, pin_verified;
-  /* A NEXGEN TWIC application whose checks the result requires, and their
+  /* A selected TWIC application, whose checks the result requires, and their
    * outcome. */
   int twic_required, twic_accepted;
   int step_failed; /* a supplied PIN or pairing code was refused */
@@ -125,7 +125,7 @@ static TC_PIV_result inventory_read(Inspect* inspect)
   example_piv_print_objects(inspect->out, &storage.inventory);
   for (size_t i = 0; inspect->options->dump && i < storage.inventory.count; ++i) {
     const TC_PIV_object* object = &storage.inventory.objects[i];
-    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info->flags & TC_PIV_OBJECT_SECRET))
+    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info.flags & TC_PIV_OBJECT_SECRET))
       inspect->options->dump(inspect->options->dump_context, object);
   }
   return TC_PIV_OK;
@@ -141,8 +141,10 @@ static const TC_PIV_check_requirement twic_nexgen[] = {{TC_PIV_CHECK_CERTIFICATE
                                                        {TC_PIV_CHECK_KEY_PROOF, 0x9e, 0},
                                                        {TC_PIV_CHECK_CHUID, 0, 0}};
 
-/* Check the TWIC inventory and print its report. A Legacy TWIC application
- * holds no card authentication certificate, so its report is informational. */
+/* Check the TWIC inventory and print its report. A FAILED entry rejects the
+ * card. NEXGEN also requires the twic_nexgen entries to pass. A Legacy TWIC
+ * application holds no card authentication certificate, so it has no required
+ * entries. */
 static int twic_check(Inspect* inspect)
 {
   FILE* out = inspect->out;
@@ -156,12 +158,11 @@ static int twic_check(Inspect* inspect)
   fputs("TWIC application checks:\n", out);
   example_piv_print_certificates(out, &storage.twic_report);
   example_piv_print_report(out, &storage.twic_report);
-  inspect->twic_required = inspect->profile == TC_TWIC_NEXGEN_CARD;
   int failed = 0;
   for (size_t i = 0; i < storage.twic_report.count; ++i)
     failed |= storage.twic_report.checks[i].outcome == TC_PIV_CHECK_FAILED;
   inspect->twic_accepted =
-      !failed && (!inspect->twic_required ||
+      !failed && (inspect->profile != TC_TWIC_NEXGEN_CARD ||
                   TC_PIV_card_report_accepts(&storage.twic_report, twic_nexgen,
                                              sizeof twic_nexgen / sizeof *twic_nexgen));
   return 1;
@@ -169,22 +170,27 @@ static int twic_check(Inspect* inspect)
 
 /* Select the TWIC application, inventory it plain under its catalog and
  * check it. A TWIC card makes the checks of the PIV application use its TWIC
- * profile. */
+ * profile. The application is absent only when SELECT answers not found, and
+ * any other SELECT failure ends the run. */
 static int twic_inspect(Inspect* inspect)
 {
   TC_PIV_application twic;
   memset(&twic, 0, sizeof twic);
   const TC_PIV_result result =
       TC_PIV_select(&storage.link, TC_PIV_APPLICATION_TWIC, 0, response_buffer(), &twic);
-  if (result == TC_PIV_CARD_STATUS) {
+  if (result == TC_PIV_CARD_STATUS &&
+      TC_PIV_status_classify(TC_PIV_link_status(&storage.link), TC_PIV_COMMAND_SELECT,
+                             TC_PIV_APPLICATION_TWIC, NULL) == TC_PIV_SW_NOT_FOUND) {
     fprintf(inspect->out, "TWIC application: absent (sw %04x)\n",
             TC_PIV_link_status(&storage.link));
     return 1;
   }
   if (result != TC_PIV_OK) {
-    fprintf(inspect->out, "TWIC application: %s\n", example_piv_result_text(result));
-    return result != TC_PIV_ERROR;
+    fprintf(inspect->out, "TWIC application: %s (sw %04x)\n", example_piv_result_text(result),
+            TC_PIV_link_status(&storage.link));
+    return 0;
   }
+  inspect->twic_required = 1;
   example_piv_print_application(inspect->out, "TWIC", &twic);
   inspect->profile = twic.profile;
   const TC_PIV_result read = inventory_read(inspect);
@@ -205,12 +211,11 @@ static int plain_read(Inspect* inspect, const uint8_t tag[3], size_t index)
     return 0;
   TC_PIV_object* copy = &inspect->copies[index];
   memset(copy, 0, sizeof *copy);
-  copy->info = TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, name);
   copy->encoded = object.encoded;
   copy->value = object.value;
   copy->status = object.status;
   copy->state = TC_PIV_OBJECT_PRESENT;
-  return copy->info != NULL;
+  return TC_PIV_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, name, &copy->info) == TC_OK;
 }
 
 /* Prepare the CRLs for the certificates of inventory and print a failure.

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "credential_object.h"
+#include "pki_shared.h"
 #include <tiny_crypto/piv_cms.h>
 
 TC_result example_validation_options(const TC_CMS_path_options* path,
@@ -12,7 +13,9 @@ TC_result example_validation_options(const TC_CMS_path_options* path,
       TC_X509_time_compare(&path->path.at, &revocation->signer_policy->at, &order) != TC_TLV_OK ||
       order || path->path.signatures.verify != revocation->signer_policy->signatures.verify ||
       path->path.signatures.verify_digest != revocation->signer_policy->signatures.verify_digest ||
-      path->path.signatures.context != revocation->signer_policy->signatures.context)
+      path->path.signatures.context != revocation->signer_policy->signatures.context ||
+      /* TC_validation_options carries no clock skew. */
+      path->path.clock_skew_seconds || revocation->signer_policy->clock_skew_seconds)
     return TC_RESULT_ARGUMENT;
   TC_validation_options converted = {0};
   converted.at = path->path.at;
@@ -24,19 +27,14 @@ TC_result example_validation_options(const TC_CMS_path_options* path,
   converted.max_candidate_bytes = path->max_candidate_bytes < revocation->max_candidate_bytes
                                       ? path->max_candidate_bytes
                                       : revocation->max_candidate_bytes;
-  converted.certificate = (TC_validation_certificate_policy){
-      path->path.initial_policies, path->path.initial_policy_count,
-      path->path.anchor_names,     path->path.purpose,
-      path->path.key_usage,        path->path.flags,
-      path->path.max_depth,        path->path.has_max_depth};
-  converted.crl_signer = (TC_validation_certificate_policy){
-      revocation->signer_policy->initial_policies, revocation->signer_policy->initial_policy_count,
-      revocation->signer_policy->anchor_names,     revocation->signer_policy->purpose,
-      revocation->signer_policy->key_usage,        revocation->signer_policy->flags,
-      revocation->signer_policy->max_depth,        revocation->signer_policy->has_max_depth};
+  converted.certificate = example_certificate_policy(&path->path);
+  converted.crl_signer = example_certificate_policy(revocation->signer_policy);
   converted.verification = path->verification;
   converted.delta_policy = revocation->delta_policy;
   converted.order_policy = revocation->order_policy;
+  converted.revocation = revocation->require_no_rev_avail_evidence
+                             ? TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL
+                             : TC_VALIDATION_REVOCATION_REQUIRED;
   *out = converted;
   return TC_RESULT_OK;
 }
@@ -107,11 +105,19 @@ TC_credential_status example_validate_cvc(const ExampleCVCRequest* request,
   if (!snapshot->readers ||
       (snapshot->state != TC_SNAPSHOT_CURRENT && snapshot->state != TC_SNAPSHOT_RETIRED))
     return TC_CREDENTIAL_ERROR;
+  /* The validation context takes CRL evidence from the index, certificates
+   * from the snapshot and its own anchor search. Refuse the inputs it has no
+   * place for, so none of them is silently ignored. */
+  if (revocation->ocsp.count || revocation->ocsp.responses || revocation->anchor_index ||
+      revocation->time.max_age_seconds || revocation->time.clock_skew_seconds ||
+      (revocation->source && revocation->source != &snapshot->source))
+    return TC_CREDENTIAL_UNSUPPORTED;
   const TC_PIV_oid_profile oids =
       request->profile == TC_PIV_CARD ? TC_PIV_OIDS_ONLY : TC_PIV_OIDS_TWIC_COMPATIBLE;
   int order;
   if (TC_PIV_oid_identify(options->purpose, oids) != TC_PIV_OID_CONTENT_SIGNING ||
       TC_X509_time_compare(&options->at, &revocation->signer_policy->at, &order) != TC_TLV_OK ||
+      order || TC_X509_time_compare(&options->at, &revocation->time.at, &order) != TC_TLV_OK ||
       order)
     return TC_CREDENTIAL_ERROR;
   TC_CMS_path_options path = {*options,
@@ -122,9 +128,12 @@ TC_credential_status example_validate_cvc(const ExampleCVCRequest* request,
                                .attribute_oids = request->profile == TC_PIV_CARD
                                                      ? TC_CMS_ATTRIBUTE_OIDS_PIV
                                                      : TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC}};
-  const TC_CMS_revocation_policy crls = {
-      revocation->index,        revocation->signer_policy, revocation->max_candidate_bytes,
-      revocation->delta_policy, revocation->order_policy,  0};
+  const TC_CMS_revocation_policy crls = {revocation->index,
+                                         revocation->signer_policy,
+                                         revocation->max_candidate_bytes,
+                                         revocation->delta_policy,
+                                         revocation->order_policy,
+                                         revocation->require_no_rev_avail_evidence};
   TC_validation_options validation;
   if (example_validation_options(&path, &crls, &validation) != TC_RESULT_OK)
     return TC_CREDENTIAL_ERROR;

@@ -7,7 +7,7 @@
  * protocol requires it.
  */
 
-#include <tiny_crypto/des.h>
+#include <tiny_crypto/des.hpp>
 #include <string.h>
 
 #include "arduino_main.h"
@@ -18,18 +18,13 @@ static int des_ctr_roundtrip(void)
   static const uint8_t iv[8] = {0};
   uint8_t buf[16] = "hello DES CTR!!";
   uint8_t orig[16];
-  struct TC_DES_ctx ctx;
-  int failed;
+  /* The destructor clears the key schedule on every path. */
+  tiny_crypto::DES des;
 
   memcpy(orig, buf, sizeof(buf));
   /* Encrypt, then reset the IV and apply the same keystream to decrypt. */
-  failed = TC_DES_init(&ctx, TC_bytes{key, TC_DES_KEYLEN}) != TC_OK ||
-           TC_DES_set_iv(&ctx, TC_bytes{iv, TC_DES_BLOCKLEN}) != TC_OK ||
-           TC_DES_CTR_crypt(&ctx, TC_buffer{buf, sizeof(buf)}) != TC_OK ||
-           TC_DES_set_iv(&ctx, TC_bytes{iv, TC_DES_BLOCKLEN}) != TC_OK ||
-           TC_DES_CTR_crypt(&ctx, TC_buffer{buf, sizeof(buf)}) != TC_OK;
-  TC_DES_ctx_clear(&ctx);
-  if (failed)
+  if (des.init(key, iv) != TC_OK || des.xcrypt_ctr(buf) != TC_OK || des.set_iv(iv) != TC_OK ||
+      des.xcrypt_ctr(buf) != TC_OK)
     return 1;
   return memcmp(buf, orig, sizeof(buf)) == 0 ? 0 : 1;
 }

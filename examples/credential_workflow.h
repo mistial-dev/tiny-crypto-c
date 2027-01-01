@@ -98,6 +98,12 @@ typedef struct {
   /* Each format may appear once, up to EXAMPLE_CREDENTIAL_BIOMETRICS. */
   const ExampleCredentialBiometricInput* biometrics;
   size_t biometric_count;
+  /* Zero, the default, requires CRL evidence for the card certificate and
+   * every signed object: a report with revocation_checked 0 returns
+   * UNAVAILABLE. That covers contexts that select
+   * TC_VALIDATION_REVOCATION_WHEN_AVAILABLE and noRevAvail certificates.
+   * Set 1 to accept missing evidence. */
+  int accept_unchecked_revocation;
 } ExampleCredentialValidationRequest;
 
 typedef struct {
@@ -115,6 +121,8 @@ typedef struct {
 
 /* Compose validation over retained PIV or TWIC objects. The card and content
  * contexts may share an arena because every phase is sequential. Their
+ * contexts supply the revocation evidence and policy, and
+ * accept_unchecked_revocation controls missing evidence. Their
  * evaluation times must match. TWIC also requires freshness.now to equal that
  * time. A successful result borrows request and trust bytes. Repeat validation
  * with current policy and evidence before a later access decision. */

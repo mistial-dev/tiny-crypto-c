@@ -151,7 +151,7 @@ static const char* state_text(uint8_t state)
 
 static void print_entry(FILE* out, const TC_PIV_object* object)
 {
-  const TC_PIV_object_info* info = object->info;
+  const TC_PIV_object_info* info = &object->info;
   fputs("  ", out);
   example_piv_print_hex(out, (TC_bytes){info->tag, info->tag_length});
   fprintf(out, "%*s", 8 - 2 * info->tag_length, "");
@@ -203,7 +203,7 @@ static void print_security(FILE* out, const TC_PIV_inventory* inventory, TC_byte
   fputs("Security Object: container=group", out);
   for (size_t i = 0; i < inventory->count; ++i) {
     unsigned group = 0;
-    const uint16_t container = inventory->objects[i].info->container;
+    const uint16_t container = inventory->objects[i].info.container;
     if (container && TC_PIV_security_group_find(&security, container, &group) == TC_TLV_OK)
       fprintf(out, " %04x=%u", container, group);
   }
@@ -221,7 +221,7 @@ static void print_details(FILE* out, const TC_PIV_inventory* inventory, const TC
   TC_PIV_printed printed;
   const TC_PIV_discovery_profile discovery_profile =
       inventory->link.profile == TC_PIV_CARD ? TC_PIV_DISCOVERY_PIV : TC_PIV_DISCOVERY_TWIC;
-  switch (object->info->kind) {
+  switch (object->info.kind) {
   case TC_PIV_KIND_CCC:
     if (TC_PIV_CCC_read(encoded, TC_PIV_CONTAINER, &ccc) == TC_TLV_OK)
       fprintf(out, "Card Capability Container: data model %02x\n", ccc.data_model);
@@ -269,7 +269,7 @@ void example_piv_print_objects(FILE* out, const TC_PIV_inventory* inventory)
     print_entry(out, &inventory->objects[i]);
   for (size_t i = 0; i < inventory->count; ++i) {
     const TC_PIV_object* object = &inventory->objects[i];
-    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info->flags & TC_PIV_OBJECT_SECRET))
+    if (object->state == TC_PIV_OBJECT_PRESENT && !(object->info.flags & TC_PIV_OBJECT_SECRET))
       print_details(out, inventory, object);
   }
 }

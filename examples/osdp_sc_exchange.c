@@ -56,5 +56,11 @@ int main(void)
 cleanup:
   TC_OSDP_SC_clear(&pd);
   TC_OSDP_SC_clear(&acu);
+  TC_secure_zero(pd_proof, sizeof pd_proof);
+  TC_secure_zero(acu_proof, sizeof acu_proof);
+  TC_secure_zero(rmac, sizeof rmac);
+  TC_secure_zero(ciphertext, sizeof ciphertext);
+  TC_secure_zero(plaintext, sizeof plaintext);
+  TC_secure_zero(tag, sizeof tag);
   return result;
 }
