@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "internal_ffi.h"
+#include "snapshot_internal.h"
 #include <tiny_crypto/x509_store.h>
 #include <string.h>
 
@@ -51,10 +52,21 @@ static store_header* checked_store(const TC_FFI_workspace* store)
   return header;
 }
 
-static store_slot* slot_at(const TC_FFI_workspace* store, size_t index)
+/* The status of a call for which checked_store found no store. */
+static int32_t no_store(const TC_FFI_workspace* store)
+{
+  return ffi_no_object(store, offsetof(aligned_store, layout), sizeof(store_header));
+}
+
+static int32_t find_slot(const TC_FFI_workspace* store, size_t index, store_slot** slot)
 {
   store_header* header = checked_store(store);
-  return header && index < header->count ? &slots_of(header)[index] : NULL;
+  if (!header)
+    return no_store(store);
+  if (index >= header->count)
+    return TC_FFI_ARGUMENT;
+  *slot = &slots_of(header)[index];
+  return TC_FFI_OK;
 }
 #endif
 
@@ -87,6 +99,9 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_init(const TC_FFI_workspace* store, size_t
   const size_t required = TC_FFI_x509_store_size(slots, bytes_per_slot);
   if (!required || required > store->capacity)
     return TC_FFI_LIMIT;
+  /* A second init would drop the slots under their readers. */
+  if (checked_store(store))
+    return TC_FFI_STATE;
   store_header* header = store->data;
   *header = (store_header){.count = slots, .capacity = bytes_per_slot, .address = store->data};
   memset(slots_of(header), 0, slots * sizeof(store_slot));
@@ -199,7 +214,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_prepare(const TC_FFI_workspace* store,
 #if TC_X509_NEEDS_STORE_SNAPSHOT
   store_header* header = checked_store(store);
   if (!header)
-    return TC_FFI_ARGUMENT;
+    return no_store(store);
   const TC_bytes writes[] = {{store->data, store->capacity}, {(const uint8_t*)slot, sizeof *slot}};
   const TC_bytes inputs[] = {{(const uint8_t*)store, sizeof *store},
                              {(const uint8_t*)records, records ? sizeof *records : 0}};
@@ -238,8 +253,13 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_prepare(const TC_FFI_workspace* store,
 int32_t TC_FFI_CALL TC_FFI_x509_store_discard(const TC_FFI_workspace* store, size_t slot)
 {
 #if TC_X509_NEEDS_STORE_SNAPSHOT
-  store_slot* selected = slot_at(store, slot);
-  return selected ? ffi_result(TC_X509_store_discard(&selected->snapshot)) : TC_FFI_ARGUMENT;
+  store_slot* selected = NULL;
+  const int32_t found = find_slot(store, slot, &selected);
+  if (found != TC_FFI_OK)
+    return found;
+  if (selected->snapshot.state != TC_SNAPSHOT_PREPARED)
+    return TC_FFI_STATE;
+  return ffi_result(TC_X509_store_discard(&selected->snapshot));
 #else
   (void)store;
   (void)slot;
@@ -251,9 +271,12 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_publish(const TC_FFI_workspace* store, siz
                                               size_t expected_revision)
 {
 #if TC_X509_NEEDS_STORE_SNAPSHOT
-  store_slot* selected = slot_at(store, slot);
-  if (!selected)
-    return TC_FFI_ARGUMENT;
+  store_slot* selected = NULL;
+  const int32_t found = find_slot(store, slot, &selected);
+  if (found != TC_FFI_OK)
+    return found;
+  if (selected->snapshot.state != TC_SNAPSHOT_PREPARED)
+    return TC_FFI_STATE;
   store_header* header = store->data;
   const TC_TLV_result status =
       TC_X509_store_publish(&header->native, expected_revision, &selected->snapshot);
@@ -272,7 +295,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_acquire(const TC_FFI_workspace* store, siz
 #if TC_X509_NEEDS_STORE_SNAPSHOT
   store_header* header = checked_store(store);
   if (!header)
-    return TC_FFI_ARGUMENT;
+    return no_store(store);
   const TC_bytes writes[] = {{store->data, store->capacity},
                              {(const uint8_t*)slot, sizeof *slot},
                              {(const uint8_t*)revision, sizeof *revision},
@@ -301,8 +324,13 @@ int32_t TC_FFI_CALL TC_FFI_x509_store_acquire(const TC_FFI_workspace* store, siz
 int32_t TC_FFI_CALL TC_FFI_x509_store_release(const TC_FFI_workspace* store, size_t slot)
 {
 #if TC_X509_NEEDS_STORE_SNAPSHOT
-  store_slot* selected = slot_at(store, slot);
-  return selected ? ffi_result(TC_X509_store_release(&selected->snapshot)) : TC_FFI_ARGUMENT;
+  store_slot* selected = NULL;
+  const int32_t found = find_slot(store, slot, &selected);
+  if (found != TC_FFI_OK)
+    return found;
+  if (!tc_snapshot_held(selected->snapshot.state, selected->snapshot.readers))
+    return TC_FFI_STATE;
+  return ffi_result(TC_X509_store_release(&selected->snapshot));
 #else
   (void)store;
   (void)slot;

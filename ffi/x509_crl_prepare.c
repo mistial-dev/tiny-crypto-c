@@ -51,6 +51,12 @@ static crl_state* current(const TC_FFI_workspace* job, unsigned phase)
              : NULL;
 }
 
+/* The status of a call for which current found no job in its phase. */
+static int32_t wrong_phase(const TC_FFI_workspace* job)
+{
+  return valid_storage(job) ? TC_FFI_STATE : TC_FFI_ARGUMENT;
+}
+
 static int32_t initialize(const TC_FFI_workspace* job, const TC_FFI_bytes* targets, size_t count,
                           TC_FFI_limits limits, TC_bytes input, size_t* work,
                           TC_X509_crl_prepare_workspace* scratch)
@@ -234,7 +240,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_step(const TC_FFI_workspace* job,
 #if TC_ENABLE_X509_CRL_PREPARE_SOURCE
   crl_state* state = current(job, CRL_SCANNING);
   if (!state)
-    return TC_FFI_STATE;
+    return wrong_phase(job);
   if (!read_at || !entries || !bytes || !work || !complete ||
       !ffi_workspace_disjoint(job, work, sizeof *work) ||
       !ffi_workspace_disjoint(job, complete, sizeof *complete) ||
@@ -266,7 +272,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_prepare_finish(const TC_FFI_workspace* job)
 #if TC_ENABLE_X509_CRL_PREPARE_SOURCE
   crl_state* state = current(job, CRL_COMPLETE);
   if (!state)
-    return TC_FFI_STATE;
+    return wrong_phase(job);
   TC_result result = TC_X509_crl_prepare_finish(native_job(state), &state->record);
   if (result == TC_RESULT_OK)
     state->phase = CRL_READY;
@@ -295,7 +301,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_prepared_info(const TC_FFI_workspace* job, s
 #if TC_X509_NEEDS_CRL_PREPARE
   const crl_state* state = current(job, CRL_READY);
   if (!state)
-    return TC_FFI_STATE;
+    return wrong_phase(job);
   int32_t status = output_row(job, row, capacity, 27);
   if (status != TC_FFI_OK)
     return status;
@@ -327,14 +333,14 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_prepared_match(const TC_FFI_workspace* job, 
 #if TC_X509_NEEDS_CRL_PREPARE
   const crl_state* state = current(job, CRL_READY);
   if (!state)
-    return TC_FFI_STATE;
+    return wrong_phase(job);
   int32_t status = output_row(job, row, capacity, 15);
   if (status != TC_FFI_OK)
     return status;
   if (state->record.policy != TC_RESULT_OK)
     return ffi_result(state->record.policy);
   if (index >= state->record.crl.prepared->count)
-    return TC_FFI_UNSUPPORTED;
+    return TC_FFI_ARGUMENT;
   const TC_X509_crl_match* match = &state->matches[index];
   row[0] = (size_t)match->found;
   row[1] = match->reason;
@@ -357,7 +363,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_crl_verify_prepared(const TC_FFI_workspace* job,
 #if HOST_PREPARED_VERIFY
   const crl_state* state = current(job, CRL_READY);
   if (!state)
-    return TC_FFI_STATE;
+    return wrong_phase(job);
   if (!work || !ffi_workspace_disjoint(job, work, sizeof *work) ||
       !ffi_workspace_disjoint(job, spki.data, spki.length) ||
       !tc_internal_ranges_disjoint(work, sizeof *work, spki.data, spki.length))
