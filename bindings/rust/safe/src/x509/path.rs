@@ -191,11 +191,11 @@ pub enum Scp11PeerRole {
 /// why. The same value applies to CRL signer and OCSP responder paths.
 ///
 /// Combine exceptions with `|`. The default is [PathExceptions::NONE].
-#[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
+#[cfg(tc_x509_path_exceptions)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PathExceptions(u32);
 
-#[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
+#[cfg(tc_x509_path_exceptions)]
 impl PathExceptions {
     /// Apply every default check.
     pub const NONE: Self = Self(0);
@@ -242,7 +242,7 @@ impl PathExceptions {
     }
 }
 
-#[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
+#[cfg(tc_x509_path_exceptions)]
 impl core::ops::BitOr for PathExceptions {
     type Output = Self;
 
