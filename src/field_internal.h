@@ -48,13 +48,6 @@ static inline void tc_field_subtract(const tc_field* f, tc_mp_word* out, const t
   tc_mp_sub_mod(out, a, b, f->modulus.p, f->modulus.n);
 }
 
-/* Exchange a and b when bit is 1 and keep them when it is 0, with the same
- * instructions and memory accesses either way (RFC 7748 section 5, cswap). */
-static inline void tc_field_swap(const tc_field* f, tc_mp_word* a, tc_mp_word* b, unsigned bit)
-{
-  tc_mp_swap(a, b, tc_mp_mask(bit), f->modulus.n);
-}
-
 /* Enter Montgomery form: out = a * R for a below p. out may equal a. */
 static inline void tc_field_enter(const tc_field* f, tc_mp_word* out, const tc_mp_word* a)
 {

@@ -105,7 +105,6 @@ TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m
   const size_t n = m->n;
   tc_mp_word* t = m->product;
   t[2 * n] = 0;
-  t[2 * n + 1] = 0;
   for (size_t i = 0; i < n; ++i) {
     tc_mp_word factor = (tc_mp_word)((tc_mp_wide)t[i] * m->n0);
     tc_mp_wide carry = 0;
@@ -312,9 +311,11 @@ TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_wor
   for (size_t i = 0; i < 2 * bits; ++i) {
     const tc_mp_word odd = (tc_mp_word)(y[0] & 1u);
     const tc_mp_word below = tc_mp_subtract(difference, y, x, n);
-    /* For odd y below x, swap so that y - x is nonnegative. */
-    tc_mp_swap(x, y, tc_mp_mask((unsigned)(odd & below)), n);
-    tc_mp_subtract(difference, y, x, n);
+    const tc_mp_word swap = tc_mp_mask((unsigned)(odd & below));
+    /* For odd y below x, swap so negating difference yields the larger
+     * minus the smaller. */
+    tc_mp_swap(x, y, swap, n);
+    tc_mp_negate(difference, swap, n);
     tc_mp_select(y, difference, y, tc_mp_mask((unsigned)odd), n);
     tc_mp_shift_right(y, n, 0);
   }
