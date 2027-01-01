@@ -31,7 +31,7 @@ TC_TEST(generation_limits)
   munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, job, &budget), ==, TC_FFI_ARGUMENT);
   budget = TC_FFI_rsa_keygen_step_work(2048);
   munit_assert_uint(budget, >, 0);
-  munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, output, &budget), ==, TC_FFI_ERROR);
+  munit_assert_int(TC_FFI_rsa_keygen_step(&job, &source, output, &budget), ==, TC_FFI_ENTROPY);
   munit_assert_uint(result[0], ==, 1);
   munit_assert_int(TC_FFI_rsa_keygen_clear(&job), ==, TC_FFI_OK);
   for (size_t i = 0; i < bytes; i++)
@@ -57,6 +57,14 @@ TC_TEST(private_limits)
   munit_assert_int(TC_FFI_rsa_cost(TC_FFI_RSA_ENCRYPT, key, 2, TC_FFI_SHA256, TC_FFI_SHA256, 0,
                                    empty, 1, (uint32_t*)(void*)modulus),
                    ==, TC_FFI_ARGUMENT);
+  /* A leading zero byte makes the exponent malformed. */
+  uint8_t padded[] = {0, 1, 0, 1};
+  const TC_FFI_bytes malformed[] = {SPAN(modulus), SPAN(padded)};
+  const uint32_t estimated = cost;
+  munit_assert_int(TC_FFI_rsa_cost(TC_FFI_RSA_ENCRYPT, malformed, 2, TC_FFI_SHA256, TC_FFI_SHA256,
+                                   0, empty, 1, &cost),
+                   ==, TC_FFI_INVALID);
+  munit_assert_uint(cost, ==, estimated);
   return MUNIT_OK;
 }
 
@@ -122,7 +130,7 @@ TC_TEST(public_operation)
   input[255] = 1;
   output[256] = 99;
 #define APPLY(out, cap)                                                                            \
-  TC_FFI_rsa_raw_public(SPAN(modulus), SPAN(e), SPAN(input), out, cap, &scratch)
+  TC_FFI_rsa_raw_public(SPAN(modulus), SPAN(e), SPAN(input), (TC_FFI_buffer){out, cap}, &scratch)
   munit_assert_int(APPLY(output, 255), ==, TC_FFI_LIMIT);
   munit_assert_int(APPLY(input, 256), ==, TC_FFI_ARGUMENT);
   munit_assert_int(APPLY((uint8_t*)&scratch, 256), ==, TC_FFI_ARGUMENT);
@@ -145,7 +153,8 @@ TC_TEST(encode)
   uint8_t digest[32] = {0}, output[256], salt[32] = {0};
   const TC_FFI_bytes empty = {NULL, 0};
 #define ENCODE(mode, mgf, s)                                                                       \
-  TC_FFI_rsa_encode_digest(mode, TC_FFI_SHA256, mgf, SPAN(digest), s, output, sizeof output)
+  TC_FFI_rsa_encode_digest(mode, TC_FFI_SHA256, mgf, SPAN(digest), s,                              \
+                           (TC_FFI_buffer){output, sizeof output})
   memset(output, 0x77, sizeof output);
   munit_assert_int(ENCODE(TC_FFI_RSA_V15, 0, SPAN(salt)), ==, TC_FFI_ARGUMENT);
   munit_assert_int(ENCODE(TC_FFI_RSA_V15, TC_FFI_SHA256, empty), ==, TC_FFI_ARGUMENT);

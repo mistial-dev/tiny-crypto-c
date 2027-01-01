@@ -24,13 +24,14 @@ TC_TEST(ordered_parts)
   tc_test_fill_bytes(info, sizeof info, 0xb0, 1);
   const TC_FFI_bytes parts[] = {{secret, 7}, {NULL, 0}, {secret + 7, 57}, {secret + 64, 16}};
   prk[32] = 0xa5;
-  munit_assert_int(
-      TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, salt, sizeof salt, parts, 4, prk, sizeof prk), ==,
-      TC_FFI_OK);
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){salt, sizeof salt},
+                                             parts, 4, (TC_FFI_buffer){prk, sizeof prk}),
+                   ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof expected_prk, prk, expected_prk);
   munit_assert_uint8(prk[32], ==, 0xa5);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, salt, sizeof salt, parts, 4, info,
-                                            sizeof info, okm, sizeof okm),
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){salt, sizeof salt}, parts,
+                                            4, (TC_FFI_bytes){info, sizeof info},
+                                            (TC_FFI_buffer){okm, sizeof okm}),
                    ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof okm, okm, expected_okm);
   return MUNIT_OK;
@@ -45,27 +46,32 @@ TC_TEST(part_count)
     parts[i] = (TC_FFI_bytes){secret + i, 1};
   for (size_t count = 0; count <= sizeof secret; count += sizeof secret) {
     const TC_FFI_bytes* input = count ? parts : NULL;
-    munit_assert_int(
-        TC_FFI_hkdf_extract(TC_FFI_SHA256, NULL, 0, secret, count, expected, sizeof expected), ==,
-        TC_FFI_OK);
-    munit_assert_int(
-        TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, input, count, output, sizeof output), ==,
-        TC_FFI_OK);
-    munit_assert_memory_equal(sizeof output, output, expected);
-    munit_assert_int(TC_FFI_hkdf_derive(TC_FFI_SHA256, NULL, 0, secret, count, NULL, 0, expected,
-                                        sizeof expected),
+    munit_assert_int(TC_FFI_hkdf_extract(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0},
+                                         (TC_FFI_bytes){secret, count},
+                                         (TC_FFI_buffer){expected, sizeof expected}),
                      ==, TC_FFI_OK);
-    munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, input, count, NULL, 0, output,
-                                              sizeof output),
+    munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, input, count,
+                                               (TC_FFI_buffer){output, sizeof output}),
+                     ==, TC_FFI_OK);
+    munit_assert_memory_equal(sizeof output, output, expected);
+    munit_assert_int(TC_FFI_hkdf_derive(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0},
+                                        (TC_FFI_bytes){secret, count}, (TC_FFI_bytes){NULL, 0},
+                                        (TC_FFI_buffer){expected, sizeof expected}),
+                     ==, TC_FFI_OK);
+    munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, input, count,
+                                              (TC_FFI_bytes){NULL, 0},
+                                              (TC_FFI_buffer){output, sizeof output}),
                      ==, TC_FFI_OK);
     munit_assert_memory_equal(sizeof output, output, expected);
   }
   tc_test_fill_bytes(output, sizeof output, 0xa5, 0);
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, parts, sizeof secret + 1,
-                                             output, sizeof output),
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts,
+                                             sizeof secret + 1,
+                                             (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_LIMIT);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, sizeof secret + 1, NULL,
-                                            0, output, sizeof output),
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts,
+                                            sizeof secret + 1, (TC_FFI_bytes){NULL, 0},
+                                            (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_LIMIT);
   munit_assert_true(tc_test_all_value(output, sizeof output, 0xa5));
   return MUNIT_OK;
@@ -76,38 +82,49 @@ TC_TEST(invalid_parts)
   uint8_t output[32], secret = 1;
   TC_FFI_bytes parts[4] = {{&secret, 1}, {NULL, 1}};
   tc_test_fill_bytes(output, sizeof output, 0xa5, 0);
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, NULL, 1, output, 32), ==,
-                   TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, NULL, 1, NULL, 0, output, 32),
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, NULL, 1,
+                                             (TC_FFI_buffer){output, 32}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, parts, 2, output, 32), ==,
-                   TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, 2, NULL, 0, output, 32),
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, NULL, 1,
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, 32}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, parts, 1, output, 31), ==,
-                   TC_FFI_LIMIT);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, 1, NULL, 0, output, 0),
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                             (TC_FFI_buffer){output, 32}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, output, 1, parts, 1, output, 32), ==,
-                   TC_FFI_ARGUMENT);
-  munit_assert_int(
-      TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, output, 1, parts, 1, NULL, 0, output, 32), ==,
-      TC_FFI_ARGUMENT);
-  munit_assert_int(
-      TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, 1, output, 1, output, 32), ==,
-      TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, 32}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 1,
+                                             (TC_FFI_buffer){output, 31}),
+                   ==, TC_FFI_LIMIT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 1,
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, 0}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){output, 1}, parts, 1,
+                                             (TC_FFI_buffer){output, 32}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){output, 1}, parts, 1,
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, 32}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 1,
+                                            (TC_FFI_bytes){output, 1}, (TC_FFI_buffer){output, 32}),
+                   ==, TC_FFI_ARGUMENT);
   parts[1] = (TC_FFI_bytes){output + 31, 1};
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, parts, 2, output, 32), ==,
-                   TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, 2, NULL, 0, output, 32),
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                             (TC_FFI_buffer){output, 32}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                            (TC_FFI_bytes){NULL, 0}, (TC_FFI_buffer){output, 32}),
                    ==, TC_FFI_ARGUMENT);
   munit_assert_true(tc_test_all_value(output, sizeof output, 0xa5));
   /* Even when all input bytes live elsewhere, output cannot cover the descriptors. */
-  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, NULL, 0, parts, 2, (uint8_t*)parts, 32),
+  munit_assert_int(TC_FFI_hkdf_extract_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                             (TC_FFI_buffer){(uint8_t*)parts, 32}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(
-      TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, NULL, 0, parts, 2, NULL, 0, (uint8_t*)parts, 32), ==,
-      TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hkdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){NULL, 0}, parts, 2,
+                                            (TC_FFI_bytes){NULL, 0},
+                                            (TC_FFI_buffer){(uint8_t*)parts, 32}),
+                   ==, TC_FFI_ARGUMENT);
   return MUNIT_OK;
 }
 
@@ -116,46 +133,51 @@ TC_TEST(sskdf_parts)
   const uint8_t info[] = {'v', '1'};
   uint8_t secret[] = {1, 2, 3}, output[65], expected[65];
   TC_FFI_bytes parts[TC_FFI_KDF_MAX_PARTS] = {{info, 1}, {NULL, 0}, {info + 1, 1}};
-  munit_assert_int(TC_FFI_sskdf_derive(TC_FFI_SHA256, secret, sizeof secret, info, sizeof info,
-                                       expected, sizeof expected),
+  munit_assert_int(TC_FFI_sskdf_derive(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                       (TC_FFI_bytes){info, sizeof info},
+                                       (TC_FFI_buffer){expected, sizeof expected}),
                    ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, parts,
-                                             TC_FFI_KDF_MAX_PARTS, output, sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             parts, TC_FFI_KDF_MAX_PARTS,
+                                             (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof output, output, expected);
-  munit_assert_int(
-      TC_FFI_sskdf_derive(TC_FFI_SHA256, secret, sizeof secret, NULL, 0, expected, sizeof expected),
-      ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, NULL, 0, output,
-                                             sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                       (TC_FFI_bytes){NULL, 0},
+                                       (TC_FFI_buffer){expected, sizeof expected}),
+                   ==, TC_FFI_OK);
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             NULL, 0, (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_OK);
   munit_assert_memory_equal(sizeof output, output, expected);
   tc_test_fill_bytes(output, sizeof output, 0xa5, 0);
-  munit_assert_int(
-      TC_FFI_sskdf_derive_parts(0, secret, sizeof secret, parts, 3, output, sizeof output), ==,
-      TC_FFI_UNSUPPORTED);
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, parts,
-                                             TC_FFI_KDF_MAX_PARTS + 1, output, sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(0, (TC_FFI_bytes){secret, sizeof secret}, parts, 3,
+                                             (TC_FFI_buffer){output, sizeof output}),
+                   ==, TC_FFI_UNSUPPORTED);
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             parts, TC_FFI_KDF_MAX_PARTS + 1,
+                                             (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_LIMIT);
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, NULL, 1, output,
-                                             sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             NULL, 1, (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(
-      TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, 0, parts, 3, output, sizeof output), ==,
-      TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, parts, 3,
-                                             (uint8_t*)parts, sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, 0}, parts, 3,
+                                             (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_ARGUMENT);
-  munit_assert_int(
-      TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, output, 1, parts, 3, output, sizeof output), ==,
-      TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             parts, 3,
+                                             (TC_FFI_buffer){(uint8_t*)parts, sizeof output}),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){output, 1}, parts, 3,
+                                             (TC_FFI_buffer){output, sizeof output}),
+                   ==, TC_FFI_ARGUMENT);
   parts[2] = (TC_FFI_bytes){&output[64], 1};
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, parts, 3, output,
-                                             sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             parts, 3, (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_ARGUMENT);
   parts[2] = (TC_FFI_bytes){NULL, 1};
-  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, secret, sizeof secret, parts, 3, output,
-                                             sizeof output),
+  munit_assert_int(TC_FFI_sskdf_derive_parts(TC_FFI_SHA256, (TC_FFI_bytes){secret, sizeof secret},
+                                             parts, 3, (TC_FFI_buffer){output, sizeof output}),
                    ==, TC_FFI_ARGUMENT);
   munit_assert_true(tc_test_all_value(output, sizeof output, 0xa5));
   return MUNIT_OK;

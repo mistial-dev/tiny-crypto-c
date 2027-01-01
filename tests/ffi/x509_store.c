@@ -32,7 +32,7 @@ TC_TEST(publication)
   memset(bytes, 0, sizeof bytes);
   munit_assert_int(TC_FFI_x509_store_publish(&store, slot, 1), ==, TC_FFI_STALE);
   munit_assert_int(TC_FFI_x509_store_publish(&store, slot, 0), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_x509_store_discard(&store, slot), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_x509_store_discard(&store, slot), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_x509_store_acquire(&store, &reader, &revision, &first), ==, TC_FFI_OK);
   munit_assert_size(revision, ==, 1);
   munit_assert_size(reader, ==, slot);
@@ -50,7 +50,7 @@ TC_TEST(publication)
   munit_assert_uint8(first.candidates[0].data[0], ==, 3);
   munit_assert_uint8(first.crls[0].data[0], ==, 5);
   munit_assert_int(TC_FFI_x509_store_release(&store, reader), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_x509_store_release(&store, reader), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_x509_store_release(&store, reader), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_x509_store_prepare(&store, NULL, &slot), ==, TC_FFI_OK);
   munit_assert_int(TC_FFI_x509_store_discard(&store, slot), ==, TC_FFI_OK);
   free(store.data);
