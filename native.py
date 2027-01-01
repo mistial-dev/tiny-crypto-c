@@ -135,16 +135,17 @@ def example_functions(code, names):
     return calls, callbacks
 
 
-# These calls exist only with TC_FOOTGUN_SHORT_TAGS, which the example build
-# leaves off. The footgun pages document them. Every other call needs an example.
-GATED_WITHOUT_EXAMPLES = frozenset({
-    "TC_AES_CCM_encrypt_short_tag", "TC_AES_CMAC_short_tag", "TC_AES_CMAC_verify_short_tag",
-    "TC_AES_EAX_decrypt_short_tag", "TC_AES_EAX_encrypt_short_tag", "TC_AES_GCM_decrypt_short_tag",
-    "TC_AES_GCM_encrypt_short_tag", "TC_AES_GCM_init_short_tag",
-})
+def short_tag_functions(library):
+    """Read the calls the public headers declare only with TC_FOOTGUN_SHORT_TAGS."""
+    names = set()
+    for path in (library / "src/tiny_crypto").glob("*.h"):
+        for block in re.findall(r"^#if TC_FOOTGUN_SHORT_TAGS\n(.*?)^#(?:else|endif)",
+                                path.read_text(), re.M | re.S):
+            names.update(re.findall(r"\b(TC_\w+)\s*\(", C_NONCODE.sub(" ", block)))
+    return names
 
 
-def link_examples(directory):
+def link_examples(directory, library):
     """Link indexed C names to the first example that calls each function."""
     index = directory / "operations.md"
     text = index.read_text()
@@ -180,10 +181,9 @@ def link_examples(directory):
         url = targets.get(match[1]) or references.get(match[1])
         return f"[{match[0]}]({url})" if url else match[0]
 
-    # Drop a name from the list once it is gone or an example reaches it.
-    stale = GATED_WITHOUT_EXAMPLES - (names - references.keys())
-    if stale:
-        raise ValueError(f"Remove from GATED_WITHOUT_EXAMPLES: {sorted(stale)}")
+    # The example build leaves TC_FOOTGUN_SHORT_TAGS off, and the footgun pages
+    # document the calls it gates. Every other call needs an example.
+    gated = short_tag_functions(library)
     # Keep every completed header covered when operations move or are added.
     for header in (
         "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
@@ -193,7 +193,7 @@ def link_examples(directory):
         "x509_store.h", "x509_trust_anchor.h",
     ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
-        missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys() - GATED_WITHOUT_EXAMPLES
+        missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys() - gated
         if missing:
             raise ValueError(f"{header} needs C examples for {sorted(missing)}")
     intro, title, functions = text.partition("## Functions by header")

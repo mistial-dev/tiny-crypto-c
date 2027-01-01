@@ -597,7 +597,7 @@ if set(titles) != (set(SHARED) | set(DESCRIPTIONS)) - upcoming:
     raise ValueError("Metadata and published routes differ")
 if missing:
     raise ValueError(f"Missing language material: {missing}")
-native.link_examples(OUT / "c")
+native.link_examples(OUT / "c", LIB)
 Path("routes.json").write_text(json.dumps(sorted(map(route_path, titles)), indent=2) + "\n")
 Path("navigation.json").write_text(json.dumps(sidebar, indent=2))
 print(f"{len(titles)} pages from {REV}")
