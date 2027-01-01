@@ -341,6 +341,25 @@ pub fn authenticate<
     }))
 }
 
+/// A selection that authenticates TWIC cards keeps the TWIC CHUID form and
+/// digest rules, whichever other capabilities build the native library.
+#[cfg(all(test, tc_capability = "twic-certificate-profile"))]
+#[test]
+fn twic_profiles_keep_their_chuid_and_digest_rules() {
+    let nexgen = Profile::TwicNexgen.native();
+    let legacy = Profile::TwicLegacy.native();
+    let signed = sys::TC_PIV_CHUID_profile_TC_CHUID_PROFILE_TWIC_SIGNED;
+    let piv = sys::TC_PIV_CHUID_profile_TC_CHUID_PROFILE_PIV;
+    let sha1 = sys::TC_hash_algorithm_TC_HASH_SHA1;
+    // SAFETY: The policy queries receive only values.
+    unsafe {
+        assert_ne!(sys::tc_piv_chuid_profile_allowed(nexgen, signed), 0);
+        assert_eq!(sys::tc_piv_chuid_profile_allowed(nexgen, piv), 0);
+        assert_eq!(sys::tc_piv_digest_allowed(nexgen, sha1), 0);
+        assert_ne!(sys::tc_piv_digest_allowed(legacy, sha1), 0);
+    }
+}
+
 #[cfg(all(test, tc_twic_unsigned_chuid_validation))]
 #[test]
 fn signed_card_identity_requires_both_fascn_and_guid() {

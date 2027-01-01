@@ -43,4 +43,13 @@ static inline TC_PIV_oid_profile tc_twic_reader_oids(int twic_reader_policy,
  * authentication under TC_ENABLE_TWIC_CERTIFICATE_IDENTITY. */
 #define TC_TWIC_CVC_SIGNER_PROFILES (TC_ENABLE_TWIC || TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION)
 #define TC_TWIC_CHUID_SIGNER_PROFILES (TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY)
+
+/* 1 for a TWIC profile in a build where CHUID authentication accepts it. The
+ * CHUID form, digest and face rules follow this, because the standalone routes
+ * share them and a TWIC profile there keeps its TWIC rules without
+ * TC_ENABLE_TWIC. */
+static inline int tc_twic_rules_apply(TC_PIV_card_profile profile)
+{
+  return TC_TWIC_CHUID_SIGNER_PROFILES && tc_twic_profile_value(profile);
+}
 #endif

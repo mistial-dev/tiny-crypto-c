@@ -14,10 +14,10 @@
 
 int tc_piv_digest_allowed(TC_PIV_card_profile profile, TC_hash_algorithm hash)
 {
-  return !tc_twic_card_profile(profile) || tc_twic_digest_allowed(profile, hash);
+  return !tc_twic_rules_apply(profile) || tc_twic_digest_allowed(profile, hash);
 }
 
-#if TC_ENABLE_TWIC
+#if TC_TWIC_CHUID_SIGNER_PROFILES
 static int digest_oid_matches(TC_bytes oid, TC_hash_algorithm hash)
 {
   tc_hash_info info;
@@ -27,8 +27,8 @@ static int digest_oid_matches(TC_bytes oid, TC_hash_algorithm hash)
 
 int tc_piv_digest_oid_allowed(TC_PIV_card_profile profile, TC_bytes oid)
 {
-#if TC_ENABLE_TWIC
-  if (tc_twic_card_profile(profile)) {
+#if TC_TWIC_CHUID_SIGNER_PROFILES
+  if (tc_twic_rules_apply(profile)) {
     if (!oid.data)
       return 0;
     if (digest_oid_matches(oid, TC_HASH_SHA256))

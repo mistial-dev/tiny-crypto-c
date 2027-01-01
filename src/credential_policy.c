@@ -287,11 +287,8 @@ int tc_piv_chuid_profile_allowed(TC_PIV_card_profile card, TC_PIV_CHUID_profile 
 {
   if (chuid == TC_CHUID_PROFILE_PIV_SP800_73_4)
     return 1;
-#if TC_ENABLE_TWIC
-  if (tc_twic_card_profile(card))
+  if (tc_twic_rules_apply(card))
     return chuid == TC_CHUID_PROFILE_TWIC_SIGNED;
-#endif
-  (void)card;
   return chuid == TC_CHUID_PROFILE_PIV;
 }
 
@@ -335,12 +332,8 @@ TC_TLV_result tc_piv_biometric_contents_check(TC_bytes encoded, TC_PIV_card_prof
   if (format == TC_PIV_CBEFF_FACE_IMAGE) {
     TC_PIV_face_record face;
     TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
-#if TC_ENABLE_TWIC
-    if (tc_twic_card_profile(profile))
+    if (tc_twic_rules_apply(profile))
       face_profile = TC_PIV_FACE_PROFILE_TWIC;
-#else
-    (void)profile;
-#endif
     parsed = tc_piv_face_read(cbeff->record, face_profile, &face);
   }
 #else
