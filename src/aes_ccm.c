@@ -1,7 +1,11 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: The CORE Group
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "aes_mac_core_internal.h"
 #include "counter_internal.h"
 #include "aes_tag_internal.h"
+#if TC_AES_HARDWARE_CCM
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 #if TC_AES_ENABLE_CCM
 
@@ -87,11 +91,9 @@ typedef struct {
 static int tc_aes_ccm_inputs_valid(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes input,
                                    TC_buffer output, TC_bytes tag)
 {
-  return tc_internal_span_valid(key.data, key.length) && nonce.data && tag.data &&
-         tc_internal_span_valid(aad.data, aad.length) && tc_aes_text_ok(input, output) &&
+  return tc_aes_aead_args_ok(key, nonce, aad, input, output, tag) && nonce.data &&
          nonce.length >= TC_AES_CCM_MIN_NONCE_LEN && nonce.length <= TC_AES_CCM_MAX_NONCE_LEN &&
-         tc_aes_ccm_payload_length_is_valid(nonce.length, input.length) &&
-         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length);
+         tc_aes_ccm_payload_length_is_valid(nonce.length, input.length);
 }
 
 static TC_status tc_aes_ccm_start(tc_aes_ccm_packet* packet, uint8_t* schedule, TC_bytes key,
@@ -156,6 +158,17 @@ static TC_status tc_aes_ccm_seal(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_
       !tc_aes_ccm_inputs_valid(key, nonce, aad, plaintext, ciphertext,
                                (TC_bytes){tag.data, tag.capacity}))
     return TC_ERROR;
+#if TC_AES_HARDWARE_CCM
+  const TC_status hardware_status =
+      TC_crypto_hal_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
+  if (hardware_status == TC_OK)
+    return TC_OK;
+  if (hardware_status != TC_RESULT_UNSUPPORTED) {
+    if (plaintext.length)
+      TC_secure_zero(ciphertext.data, plaintext.length);
+    return TC_ERROR;
+  }
+#endif
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_SEAL_MASK)];
   tc_aes_ccm_packet packet;
   TC_status status = TC_ERROR;
@@ -182,6 +195,7 @@ TC_status TC_AES_CCM_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_byte
   return tc_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_CCM_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag)
 {
@@ -189,6 +203,7 @@ TC_status TC_AES_CCM_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
     return TC_ERROR;
   return tc_aes_ccm_seal(key, nonce, aad, plaintext, ciphertext, tag);
 }
+#endif
 #endif
 
 #if TC_AES_CCM_OPEN_MASK
@@ -225,6 +240,17 @@ static TC_status tc_aes_ccm_open(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_OPEN_MASK, key.length) ||
       !tc_aes_ccm_inputs_valid(key, nonce, aad, ciphertext, plaintext, tag))
     return TC_ERROR;
+#if TC_AES_HARDWARE_CCM
+  const TC_status hardware_status =
+      TC_crypto_hal_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
+  if (hardware_status == TC_OK)
+    return TC_OK;
+  if (hardware_status != TC_RESULT_UNSUPPORTED) {
+    if (ciphertext.length)
+      TC_secure_zero(plaintext.data, ciphertext.length);
+    return hardware_status == TC_MISMATCH ? TC_MISMATCH : TC_ERROR;
+  }
+#endif
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_OPEN_MASK)];
   tc_aes_ccm_packet packet;
   TC_status status =
@@ -246,6 +272,7 @@ TC_status TC_AES_CCM_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_byte
   return tc_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext)
 {
@@ -253,5 +280,6 @@ TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
     return TC_ERROR;
   return tc_aes_ccm_open(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
 #endif
 #endif

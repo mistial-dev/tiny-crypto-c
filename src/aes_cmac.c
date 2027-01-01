@@ -1,10 +1,50 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * AES-CMAC (NIST SP 800-38B): one-shot, streaming and dynamic-key forms,
  * over the shared MAC core. */
 #include "aes_mac_core_internal.h"
+#if TC_AES_HARDWARE_CBC_MAC
+#include <tiny_crypto/crypto_hal.h>
+#endif
 #include <string.h>
+
+#if TC_AES_HARDWARE_CBC_MAC && (TC_AES_CMAC_STREAM_MASK || TC_AES_DYNAMIC_CMAC_PROVIDER ||         \
+                                TC_AES_CMAC_ONESHOT_MASK || TC_AES_DYNAMIC_CMAC_VERIFY_MASK)
+/* CBC-MAC absorb that sends whole blocks before the last one to the adapter.
+ * cipher comes from tc_aes_block_cipher. */
+static TC_status tc_aes_cmac_absorb(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* buffer,
+                                    uint8_t* used, const uint8_t* data, size_t length,
+                                    int retain_last)
+{
+  const tc_aes_block_key* key = (const tc_aes_block_key*)cipher->key;
+  const size_t remaining = TC_AES_BLOCKLEN - (size_t)*used;
+  if (*used && length > remaining) {
+    memcpy(buffer + *used, data, remaining);
+    if (tc_mac_cbc_block(cipher, mac, buffer) != TC_OK)
+      return TC_ERROR;
+    *used = 0;
+    data += remaining;
+    length -= remaining;
+  }
+  if (*used == 0 && length > TC_AES_BLOCKLEN) {
+    const size_t complete = ((length - 1) / TC_AES_BLOCKLEN) * TC_AES_BLOCKLEN;
+    const TC_status hardware_status = TC_crypto_hal_aes_cbc_mac_update(
+        key->round_key, (size_t)(key->rounds - 6u) * 4u, mac, data, complete);
+    if (hardware_status == TC_OK) {
+      data += complete;
+      length -= complete;
+    } else if (hardware_status != TC_RESULT_UNSUPPORTED) {
+      return TC_ERROR;
+    }
+  }
+  return tc_mac_cbc_update(cipher, mac, buffer, used, data, length, retain_last);
+}
+#define TC_AES_CMAC_ABSORB tc_aes_cmac_absorb
+#else
+#define TC_AES_CMAC_ABSORB tc_mac_cbc_update
+#endif
 
 #if TC_AES_CMAC_STREAM_MASK || TC_AES_DYNAMIC_CMAC_PROVIDER
 static TC_status tc_aes_cmac_update(const uint8_t* key, uint8_t rounds, uint8_t mac[16],
@@ -13,7 +53,7 @@ static TC_status tc_aes_cmac_update(const uint8_t* key, uint8_t rounds, uint8_t 
 {
   const tc_aes_block_key mac_key = {key, rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&mac_key);
-  return tc_mac_cbc_update(&cipher, mac, buffer, used, data, length, 1);
+  return TC_AES_CMAC_ABSORB(&cipher, mac, buffer, used, data, length, 1);
 }
 
 static TC_status tc_aes_cmac_final(const uint8_t* key, uint8_t rounds, uint8_t mac[16],
@@ -110,7 +150,11 @@ TC_status TC_AES_dynamic_CMAC_verify(const TC_AES_dynamic_key* ctx, TC_bytes mes
     return TC_ERROR;
   const tc_aes_block_key key = {ctx->round_key, ctx->rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
+#if TC_AES_HARDWARE_CBC_MAC
+  return tc_mac_cmac_verify_with(&cipher, tc_aes_cmac_absorb, TC_CMAC_RB_128, message, tag, 0);
+#else
   return tc_mac_cmac_verify(&cipher, TC_CMAC_RB_128, message, tag, 0);
+#endif
 }
 #endif
 
@@ -125,8 +169,15 @@ static TC_status tc_aes_cmac_oneshot(TC_bytes key, TC_bytes msg, TC_buffer tag, 
   TC_status status = tc_aes_expand_variable(schedule, key);
   if (status == TC_OK) {
     const tc_block_cipher cipher = tc_aes_block_cipher(&block_key);
+#if TC_AES_HARDWARE_CBC_MAC
+    status = verify ? tc_mac_cmac_verify_with(&cipher, tc_aes_cmac_absorb, TC_CMAC_RB_128, msg,
+                                              expected, short_tag)
+                    : tc_mac_cmac_oneshot_with(&cipher, tc_aes_cmac_absorb, TC_CMAC_RB_128, msg,
+                                               tag, short_tag);
+#else
     status = verify ? tc_mac_cmac_verify(&cipher, TC_CMAC_RB_128, msg, expected, short_tag)
                     : tc_mac_cmac_oneshot(&cipher, TC_CMAC_RB_128, msg, tag, short_tag);
+#endif
   }
   TC_secure_zero(schedule, (size_t)(block_key.rounds + 1u) * TC_AES_BLOCKLEN);
   return status;
@@ -145,10 +196,12 @@ TC_status TC_AES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag)
   return tc_aes_cmac_generate(key, msg, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag)
 {
   return tc_aes_cmac_generate(key, msg, tag, 1);
 }
+#endif
 #endif
 
 #if TC_AES_CMAC_VERIFY_MASK
@@ -164,10 +217,12 @@ TC_status TC_AES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag)
   return tc_aes_cmac_verify_tag(key, msg, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 {
   return tc_aes_cmac_verify_tag(key, msg, tag, 1);
 }
+#endif
 #endif
 #endif
 

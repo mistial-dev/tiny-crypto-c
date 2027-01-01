@@ -366,7 +366,7 @@ TC_TEST(test_secure_zero_and_clear)
 #endif
 #endif
 
-#if TC_AES_ENABLE_ECB
+#if TC_AES_PUBLIC_ECB
 TC_TEST(test_ecb)
 {
   struct TC_AES_ctx ctx;
@@ -374,13 +374,17 @@ TC_TEST(test_ecb)
 
   test_initialize_sbox();
   TC_AES_init(&ctx, (TC_bytes){TEST_KEY, TC_AES_KEYLEN});
+#if TC_AES_ENABLE_ECB_ENCRYPT
   memcpy(buffer, nist_plaintext, TC_AES_BLOCKLEN);
   munit_assert_int(TC_AES_ECB_encrypt(&ctx.key, (TC_buffer){buffer, TC_AES_BLOCKLEN}), ==, TC_OK);
   munit_assert_memory_equal(TC_AES_BLOCKLEN, buffer, TEST_ECB_CIPHERTEXT);
-
+#else
+  memcpy(buffer, TEST_ECB_CIPHERTEXT, TC_AES_BLOCKLEN);
+#endif
+#if TC_AES_ENABLE_ECB_DECRYPT
   munit_assert_int(TC_AES_ECB_decrypt(&ctx.key, (TC_buffer){buffer, TC_AES_BLOCKLEN}), ==, TC_OK);
   munit_assert_memory_equal(TC_AES_BLOCKLEN, buffer, nist_plaintext);
-
+#endif
   return MUNIT_OK;
 }
 #endif
@@ -987,9 +991,12 @@ TC_TEST(test_gcm_packet_limits)
   for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
     struct TC_AES_GCM_ctx ctx;
     uint8_t block[16] = {0};
-    munit_assert_int(TC_AES_GCM_init_short_tag(&ctx, (TC_bytes){key, sizeof key},
-                                               (TC_bytes){iv, sizeof iv}, cases[i].tag),
-                     ==, TC_OK);
+    const int opened = cases[i].tag < TC_MIN_TAG_LEN
+                           ? TC_AES_GCM_init_short_tag(&ctx, (TC_bytes){key, sizeof key},
+                                                       (TC_bytes){iv, sizeof iv}, cases[i].tag)
+                           : TC_AES_GCM_init(&ctx, (TC_bytes){key, sizeof key},
+                                             (TC_bytes){iv, sizeof iv}, cases[i].tag);
+    munit_assert_int(opened, ==, TC_OK);
     /* Model complete AAD blocks up to the last block of the packet.
      * This exercises the SP 800-38D Appendix C counter without hashing 32 MiB. */
     ctx.aad_len = cases[i].limit - sizeof block;
@@ -1147,6 +1154,44 @@ TC_TEST(test_gcm_non96_iv)
   return MUNIT_OK;
 }
 #endif
+
+TC_TEST(test_gcm_partial_blocks)
+{
+  const struct gcm_test_vector* vector = &TEST_GCM_VECTOR;
+  const TC_bytes key = {vector->key, TC_AES_KEYLEN}, iv = {vector->iv, vector->iv_len};
+  const TC_bytes aad = {vector->aad, vector->aad_len};
+  uint8_t input[34], separate[34], shared[34], tag[16], other[16];
+  test_initialize_sbox();
+  for (size_t i = 0; i < sizeof input; ++i)
+    input[i] = (uint8_t)i;
+  for (size_t length = 0; length < sizeof input; ++length) {
+    memcpy(shared, input, sizeof shared);
+    memset(separate, 0xa5, sizeof separate);
+    munit_assert_int(TC_AES_GCM_encrypt(key, iv, aad, (TC_bytes){input, length},
+                                        (TC_buffer){separate, sizeof separate},
+                                        (TC_buffer){tag, sizeof tag}),
+                     ==, TC_OK);
+    munit_assert_int(TC_AES_GCM_encrypt(key, iv, aad, (TC_bytes){shared, length},
+                                        (TC_buffer){shared, sizeof shared},
+                                        (TC_buffer){other, sizeof other}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(length, separate, shared);
+    munit_assert_memory_equal(sizeof tag, tag, other);
+    munit_assert_uint8(separate[length], ==, 0xa5);
+    munit_assert_int(TC_AES_GCM_decrypt(key, iv, aad, (TC_bytes){separate, length},
+                                        (TC_bytes){tag, sizeof tag},
+                                        (TC_buffer){shared, sizeof shared}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(sizeof input, shared, input);
+    munit_assert_int(TC_AES_GCM_decrypt(key, iv, aad, (TC_bytes){separate, length},
+                                        (TC_bytes){tag, sizeof tag},
+                                        (TC_buffer){separate, sizeof separate}),
+                     ==, TC_OK);
+    munit_assert_memory_equal(length, separate, input);
+    munit_assert_uint8(separate[length], ==, 0xa5);
+  }
+  return MUNIT_OK;
+}
 
 TC_TEST(test_gcm_oneshot)
 {
@@ -1323,10 +1368,12 @@ TC_TEST(test_aead_output_capacity)
                    ==, TC_ERROR);
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
-  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, input, small,
+  static const uint8_t header[TC_AES_BLOCKLEN + 1] = {2};
+  const TC_bytes cleartext = {header, sizeof header};
+  munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN}, cleartext, input, small,
                                             (TC_buffer){tag, TC_AES_EAX_PRIME_TAG_LEN}),
                    ==, TC_ERROR);
-  munit_assert_int(TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv, input,
+  munit_assert_int(TC_AES_EAX_PRIME_decrypt((TC_bytes){key, TC_AES_KEYLEN}, cleartext, input,
                                             (TC_bytes){tag_in, TC_AES_EAX_PRIME_TAG_LEN}, small),
                    ==, TC_ERROR);
 #endif
@@ -1351,6 +1398,10 @@ static const uint8_t aead_key[2 * TC_AES_KEYLEN] = {1};
 static const uint8_t aead_nonce[12] = {2};
 static const uint8_t aead_header[8] = {5};
 static const uint8_t aead_plain[AEAD_TEXT_LEN] = {3, 4, 5, 6, 7, 8};
+#if TC_AES_ENABLE_EAX_PRIME
+/* EAX' cleartext headers are longer than one block. */
+static const uint8_t aead_prime_header[TC_AES_BLOCKLEN + 1] = {5};
+#endif
 
 static void assert_filled(const uint8_t* data, size_t length, uint8_t value)
 {
@@ -1481,7 +1532,7 @@ TC_TEST(test_aead_mismatch_wipes)
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
   {
-    const TC_bytes cleartext = {aead_header, sizeof aead_header};
+    const TC_bytes cleartext = {aead_prime_header, sizeof aead_prime_header};
     uint8_t ciphertext[AEAD_TEXT_LEN], output[AEAD_TEXT_LEN], tag[TC_AES_EAX_PRIME_TAG_LEN];
 
     munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){aead_key, TC_AES_KEYLEN}, cleartext,
@@ -1550,7 +1601,7 @@ TC_TEST(test_aead_tag_overlap)
 #endif
 #if TC_AES_ENABLE_EAX_PRIME
   {
-    const TC_bytes cleartext = {aead_header, sizeof aead_header};
+    const TC_bytes cleartext = {aead_prime_header, sizeof aead_prime_header};
     uint8_t buffer[AEAD_TEXT_LEN + TC_AES_EAX_PRIME_TAG_LEN];
 
     memset(buffer, 0x5a, sizeof buffer);
@@ -1621,7 +1672,7 @@ static MunitTest test_suite_tests[] = {
     {"/mode-overlap", test_mode_overlap, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/iv-required", test_iv_required, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
-#if TC_AES_ENABLE_ECB
+#if TC_AES_PUBLIC_ECB
     {"/ecb", test_ecb, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_AES_ENABLE_CBC
@@ -1650,6 +1701,7 @@ static MunitTest test_suite_tests[] = {
 #if TC_AES_ENABLE_GCM
     {"/gcm-packet-limits", test_gcm_packet_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm", test_gcm, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/gcm-partial-blocks", test_gcm_partial_blocks, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/gcm-oneshot", test_gcm_oneshot, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #if TC_AES_KEY_BITS == 128
     {"/gcm-non96-iv", test_gcm_non96_iv, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

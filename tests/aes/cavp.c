@@ -633,10 +633,11 @@ static int cavp_run_gcm_decrypt_record(const char* filename, size_t count,
     return 0;
   }
   cavp_initialize_sbox();
-  result = tag_len < 12 ? TC_AES_GCM_decrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, iv_span,
-                                                       aad_span, ct_span, tag_span, pt_span)
-                        : TC_AES_GCM_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv_span, aad_span,
-                                             ct_span, tag_span, pt_span);
+  result = tag_len < TC_MIN_TAG_LEN
+               ? TC_AES_GCM_decrypt_short_tag((TC_bytes){key, TC_AES_KEYLEN}, iv_span, aad_span,
+                                              ct_span, tag_span, pt_span)
+               : TC_AES_GCM_decrypt((TC_bytes){key, TC_AES_KEYLEN}, iv_span, aad_span, ct_span,
+                                    tag_span, pt_span);
   ok = expected_fail
            ? result == TC_MISMATCH
            : result == TC_OK && cavp_compare(filename, count, "PT", output, ct_len, pt, pt_len);
@@ -715,10 +716,11 @@ static int cavp_run_gcm_file(const char* filename)
         if (pt_len != 0)
           memcpy(output, pt, pt_len);
         cavp_initialize_sbox();
-        result = tag_len < 12 ? TC_AES_GCM_init_short_tag(&ctx, (TC_bytes){key, key_len},
-                                                          (TC_bytes){iv, iv_len}, tag_len)
-                              : TC_AES_GCM_init(&ctx, (TC_bytes){key, key_len},
-                                                (TC_bytes){iv, iv_len}, tag_len);
+        result =
+            tag_len < TC_MIN_TAG_LEN
+                ? TC_AES_GCM_init_short_tag(&ctx, (TC_bytes){key, key_len}, (TC_bytes){iv, iv_len},
+                                            tag_len)
+                : TC_AES_GCM_init(&ctx, (TC_bytes){key, key_len}, (TC_bytes){iv, iv_len}, tag_len);
         if (result == TC_OK)
           result = TC_AES_GCM_aad_update(&ctx, (TC_bytes){aad, aad_len});
         if (result == TC_OK)
