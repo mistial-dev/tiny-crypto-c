@@ -31,11 +31,15 @@ extern "C" {
 #define TC_FFI_ABI_VERSION UINT32_C(5)
 
 /** Function results use int32_t. The enum only names the numeric values.
- * ARGUMENT reports a null, overlapping or misaligned argument, an unknown
- * selector or a wrong fixed size. LIMIT reports an output, workspace or budget
- * too small for the request. UNSUPPORTED reports a selection outside this
- * build. STATE reports an operation on a cleared or aborted object, or one in
- * the wrong role or phase. ENTROPY reports a failed entropy callback. */
+ * ARGUMENT reports a fault in the arguments themselves: a null, misaligned,
+ * wrong-size or overlapping argument or workspace, an unknown selector or a
+ * wrong fixed size. STATE reports a well-formed workspace that holds no live
+ * object for the call. It was never initialized, was cleared, finished or
+ * aborted, or holds an object of another kind or in another role or phase. A
+ * STATE refusal writes nothing, charges no work, advances no counter and leaves
+ * a live object usable. INVALID reports rejected data. LIMIT reports an output,
+ * workspace or budget too small for the request. UNSUPPORTED reports a
+ * selection outside this build. ENTROPY reports a failed entropy callback. */
 enum {
   TC_FFI_OK = 0,
   TC_FFI_ARGUMENT = 1,
@@ -677,7 +681,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_tlv_walk(uint32_t profile, TC_FFI_bytes in
  * until finish and clear the bytes after use. Feed borrows each chunk and
  * visitor for one call. OK and MORE consume the entire chunk. MORE means an
  * object remains open. Wait for finish to return OK before accepting events.
- * Finish reports INVALID for truncation. Parser and visitor errors persist. */
+ * Finish reports INVALID for truncation. Parser and visitor errors persist.
+ * Feed after finish and calls on a cleared stream return STATE. A second finish
+ * returns OK. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_tlv_stream_size(void);
 /** Start a TLV stream with one profile and parsing budget for the entire sequence of chunks. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_tlv_stream_init(const TC_FFI_workspace* workspace,
@@ -702,7 +708,10 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_read(TC_FFI_bytes line, TC_FFI_wo
 /** Use zeroed, exclusive, stationary storage of the reported size and
  * alignment. Keep inputs and outputs disjoint. Clear before release.
  * Stage visited rows until finish succeeds. Callback rejection is sticky
- * and returns SINK_ERROR. */
+ * and returns SINK_ERROR. Update and finish return STATE without an import:
+ * before init, after clear and after a chunk was rejected with ARGUMENT.
+ * Update also returns STATE after finish, and a second finish returns OK. Init
+ * over an import that still accepts data returns STATE and keeps it. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_stream_size(void);
 /** Align the start of TWIC CCL stream storage to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_stream_alignment(void);
@@ -726,14 +735,14 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_index_alignment(void);
 /** Build an index from image, a sequence of sorted 25-byte FASC-N keys, and
  * bound the record count. The keys are copied into the workspace, so image can
  * be released after the call. Use fresh zeroed storage and clear it after a
- * failure. */
+ * failure. Storage that holds an index returns STATE and keeps it. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_from_memory(const TC_FFI_workspace* workspace,
                                                                  TC_FFI_bytes image,
                                                                  size_t max_records);
 /** Build an index of count sorted 25-byte FASC-N keys read from source. The
  * keys are copied into the workspace and source runs only during this call. A
  * source failure returns SOURCE_ERROR. Use fresh zeroed storage and clear it
- * after a failure. */
+ * after a failure. Storage that holds an index returns STATE and keeps it. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_prepare(const TC_FFI_workspace* workspace,
                                                              size_t count, size_t max_records,
                                                              TC_FFI_twic_ccl_source source,
@@ -750,7 +759,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_contains(const TC_FFI_works
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_store_size(size_t slots, size_t records_per_slot);
 /** Align the start of TWIC CCL store to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_twic_ccl_store_alignment(void);
-/** Initialize a revisioned cancellation-list store with a fixed record capacity per slot. */
+/** Initialize a revisioned cancellation-list store with a fixed record capacity per slot.
+ * Storage that holds a store returns STATE and keeps it. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_init(const TC_FFI_workspace* workspace,
                                                           size_t slots, size_t records_per_slot);
 /** Stage a cancellation list in a free slot with its publication and receipt times. */
@@ -758,13 +768,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_prepare(const TC_FFI_worksp
                                                              size_t slot, TC_FFI_bytes image,
                                                              uint64_t published_at,
                                                              uint64_t received_at);
-/** Abandon a staged slot before publication. */
+/** Abandon a staged slot before publication. STATE reports a slot that is not
+ * staged. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_discard(const TC_FFI_workspace* workspace,
                                                              size_t slot);
 /** Publish a prepared slot at the current revision. Existing readers retain
  * their snapshots. STALE reports a publication date older than the current
  * snapshot's and INVALID a revision other than the current one. Both leave the
- * slot prepared. */
+ * slot prepared. STATE reports a slot that is not prepared. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_publish(const TC_FFI_workspace* workspace,
                                                              size_t slot, size_t revision);
 /** Pin the current list and return its revision and timestamps. Release the slot after the
@@ -773,11 +784,13 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_acquire(const TC_FFI_worksp
                                                              size_t* slot, size_t* revision,
                                                              uint64_t* published_at,
                                                              uint64_t* received_at);
-/** Release one acquired slot after all readers have finished using its contents. */
+/** Release one acquired slot after all readers have finished using its contents.
+ * STATE reports a slot without a reader. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_store_release(const TC_FFI_workspace* workspace,
                                                              size_t slot);
 /** Check cancellation against an acquired slot. Treat an exhausted read budget as an
- * incomplete lookup. */
+ * incomplete lookup. STATE reports a slot without a reader, and STALE a held
+ * slot retired by a later publication. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_ccl_snapshot_contains(const TC_FFI_workspace* workspace,
                                                                  size_t slot, TC_FFI_bytes fascn,
                                                                  size_t max_reads,
@@ -833,7 +846,8 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_apdu_channel_size(uint32_t format, size_t m
 /** Start a channel with at most exchanges command-response pairs over its
  * lifetime. The sizes match TC_FFI_apdu_channel_size. A workspace smaller than
  * that returns LIMIT. Keep the inputs and outputs of every channel call
- * disjoint from the workspace. */
+ * disjoint from the workspace. Channel and exchange calls on a workspace
+ * without a channel return STATE. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_init(const TC_FFI_workspace* channel,
                                                         uint32_t format, size_t exchanges,
                                                         size_t max_data, size_t response_bytes);
@@ -866,7 +880,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_exchange_resume(const TC_FFI_workspac
                                                            size_t* offered, uint16_t* sw);
 /** Abandon a pending exchange after a transport failure and stop the channel. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_exchange_abort(const TC_FFI_workspace* channel);
-/** Wipe the channel before releasing or reusing its storage. */
+/** Wipe the channel before releasing or reusing its storage. Storage without a
+ * channel is wiped too. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_apdu_channel_clear(const TC_FFI_workspace* channel);
 
 enum {
@@ -1000,7 +1015,9 @@ typedef struct {
 /** A store owns a bounded copy of the DER in each slot. Size includes metadata
  * plus bytes_per_slot for the combined DER of one publication. Zero means
  * unavailable or invalid capacity. Initialize fresh, aligned storage once.
- * Keep its address stable and serialize lifecycle calls on the same store. */
+ * Keep its address stable and serialize lifecycle calls on the same store.
+ * STATE reports storage without a store, discard or publish of a slot that is
+ * not prepared, release of a slot without a reader and init over a store. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_x509_store_size(size_t slots, size_t bytes_per_slot);
 /** Align the start of X.509 store to the returned number of bytes. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_x509_store_alignment(void);
@@ -1610,7 +1627,8 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_link_alignment(void);
  * ne            Ne of data-returning commands. 0 selects 256.
  * ARGUMENT reports an unknown value or an ne outside the format, and LIMIT a
  * workspace smaller than TC_FFI_piv_link_size(). No application is selected
- * until TC_FFI_piv_select succeeds. */
+ * until TC_FFI_piv_select succeeds. Link calls on a workspace without a link
+ * return STATE. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_init(const TC_FFI_workspace* job,
                                                     TC_FFI_piv_transmit transmit, void* context,
                                                     uint32_t format, uint32_t contactless,
@@ -2000,7 +2018,7 @@ enum { TC_FFI_ENCRYPT = 1, TC_FFI_DECRYPT = 2 };
  * Init preserves prior state on UNSUPPORTED, ARGUMENT and LIMIT. Once key
  * setup starts it discards the old key and IV, including on native failure.
  * ECB and DYNAMIC_BLOCK process one block. Other modes require set_iv after
- * init. CBC uses whole blocks without padding. update transforms all bytes.
+ * init and return STATE for data before it. CBC uses whole blocks without padding. update transforms all bytes.
  * update_bits is for DES_CFB1, most significant bit first. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_cipher_workspace_size(uint32_t mode, uint32_t direction,
                                                            size_t key_length);
@@ -2070,8 +2088,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_cmac(TC_FFI_bytes key, uint32_t index,
  * explicit 4 or 8-byte AEAD_SHORT tag under the Appendix C packet bounds.
  * Supply all AAD before the first in-place update, even an empty update.
  * Finish writes the chosen tag and wipes the workspace. Short workspace or
- * tag capacity returns LIMIT. Overlap, late AAD and packet size violations
- * return ARGUMENT without advancing the stream. A backend error consumes
+ * tag capacity returns LIMIT. Overlap and packet size violations return
+ * ARGUMENT and late AAD returns STATE, without advancing the stream. A backend error consumes
  * the stream. A rejected initialization leaves the workspace unchanged, so a
  * stream it already holds continues. Clear on every exit, including abandoned
  * messages. */
@@ -2400,7 +2418,8 @@ typedef struct {
  * clear on every exit. HOST selects commands, CARD selects responses.
  * Supply an 8- or 16-byte output to select the challenge width. Pass the
  * four command header bytes separately from data. Decrypt in place only
- * after authenticating the ciphertext. Keep outputs disjoint from inputs. */
+ * after authenticating the ciphertext. Keep outputs disjoint from inputs.
+ * STATE reports storage of this size that holds no derived keys. */
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_scp03_keys_size(void);
 /** Clear the SCP03 keys state before releasing or reusing its storage. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_keys_clear(const TC_FFI_workspace* storage);
@@ -2440,9 +2459,12 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_decrypt(const TC_FFI_workspace* stor
                                                     uint32_t sender, uint32_t counter,
                                                     TC_FFI_workspace data, size_t* written);
 
-/* SCP01, SCP02, SCP03 and SCP11 session calls return STATE for a role or
- * phase that rules the call out, and leave the session usable. INVALID reports
- * rejected data such as a failed MAC, cryptogram or card status. */
+/* SCP01, SCP02, SCP03 and SCP11 session calls return STATE without a live
+ * session of their protocol and for a role or phase that rules the call out.
+ * The refusal leaves a session usable, including one of another protocol.
+ * INVALID reports rejected data such as a failed MAC, cryptogram or card
+ * status. A TDEA session stays at the address where it was initialized, and a
+ * copy of it holds no session. */
 
 /** Begin a host after receiving INITIALIZE UPDATE or a card when replying to
  * it. Host begin verifies the supplied card cryptogram. Card begin writes
@@ -2457,7 +2479,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_card_begin(
     const TC_FFI_scp03_challenges* challenges, const TC_FFI_workspace* output, size_t* written);
 
 /** Wipe the entire workspace. An initialized SCP11 session returns
- * TC_FFI_ARGUMENT and remains intact. */
+ * TC_FFI_STATE and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_clear(const TC_FFI_workspace* workspace);
 
 /** Update local SCP03 response protection between exchanges. The application
@@ -2474,7 +2496,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_response_ne(const TC_FFI_wor
                                                                 uint32_t clear_ne,
                                                                 uint32_t* protected_ne);
 /** Clear keys and abort the initialized session. Clear the storage before reuse.
- * An initialized SCP11 session returns TC_FFI_ARGUMENT and remains intact. */
+ * An initialized SCP11 session returns TC_FFI_STATE and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_session_abort(const TC_FFI_workspace* workspace);
 
 /** Encode the host's EXTERNAL AUTHENTICATE body. Send it using the supplied
@@ -2554,7 +2576,7 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_scp11_ec_workspace_size(uint32_t curve);
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_scp11_ec_workspace_alignment(uint32_t curve);
 
 /** Wipe the entire aligned session buffer, including uninitialized storage.
- * An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact. */
+ * An initialized SCP03 session returns TC_FFI_STATE and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_clear(const TC_FFI_workspace* workspace);
 /** After protecting a command, size the protected short response (0..256 bytes).
  * Enforce clear_ne separately after verifying the response. */
@@ -2562,7 +2584,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_response_ne(const TC_FFI_wor
                                                                 uint32_t clear_ne,
                                                                 uint32_t* protected_ne);
 /** Clear keys and abort the initialized session. Clear the storage before reuse.
- * An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact. */
+ * An initialized SCP03 session returns TC_FFI_STATE and remains intact. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp11_session_abort(const TC_FFI_workspace* workspace);
 
 enum { TC_FFI_SCP11_A = 0x11, TC_FFI_SCP11_B = 0x12, TC_FFI_SCP11_C = 0x13 };
@@ -2873,7 +2895,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp02_derive_card_challenge(const TC_FFI_w
                                                                   TC_FFI_workspace output);
 /** Derive standalone keys in a fresh, zeroed session workspace. Role and
  * implementation are unused. Select the proof's sender with TC_FFI_SCP_HOST
- * or TC_FFI_SCP_CARD. Clear the workspace with scp_tdea_session_clear. */
+ * or TC_FFI_SCP_CARD. Clear the workspace with scp_tdea_session_clear. An
+ * occupied workspace returns STATE and keeps its contents. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp_tdea_derive_keys(
     const TC_FFI_workspace* workspace, const TC_FFI_scp_tdea_configuration* configuration,
     const TC_FFI_scp_tdea_challenges* challenges);
@@ -2885,7 +2908,9 @@ TC_FFI_scp_tdea_cryptogram(const TC_FFI_workspace* workspace, uint32_t sender,
 TC_FFI_API int32_t TC_FFI_CALL
 TC_FFI_scp_tdea_verify_cryptogram(const TC_FFI_workspace* workspace, uint32_t sender,
                                   const TC_FFI_scp_tdea_challenges* challenges, TC_FFI_bytes proof);
-/** Start an SCP01 or SCP02 session from the selected configuration and challenges. */
+/** Start an SCP01 or SCP02 session from the selected configuration and
+ * challenges. A workspace holding keys or the other protocol's session returns
+ * STATE and keeps its contents. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp_tdea_session_init(
     const TC_FFI_workspace* workspace, const TC_FFI_scp_tdea_configuration* configuration,
     const TC_FFI_scp_tdea_challenges* challenges);
@@ -3217,7 +3242,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_authenticate_response(
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_secure(const TC_FFI_workspace* job);
 /** End secure messaging on this link before further plain exchanges. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_unsecure(const TC_FFI_workspace* job);
-/** Check that the supplied certificate corresponds to the secure messaging peer. */
+/** Check that the supplied certificate corresponds to the secure messaging peer.
+ * INVALID reports another certificate and STATE a link without a live secure
+ * messaging session. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_sm_peer_matches(const TC_FFI_workspace* job,
                                                                TC_FFI_bytes certificate);
 /** Read 11 AID bytes followed by policy, preference and secured. VCI relies on
@@ -3260,7 +3287,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_finish(const TC_FFI_workspace* sess
                                                     TC_FFI_bytes cryptogram, uint32_t card_control,
                                                     TC_FFI_bytes authenticated_key);
 
-/** OK for the certificate bound to this live session, INVALID otherwise. */
+/** OK for the certificate bound to this confirmed session and INVALID for any
+ * other. STATE reports a session that has confirmed no peer. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_peer_matches(const TC_FFI_workspace* session,
                                                           TC_FFI_bytes certificate);
 /** Return the ciphertext size, including padding, for the supplied plaintext byte count. */

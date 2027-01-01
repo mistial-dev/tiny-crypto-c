@@ -3307,6 +3307,8 @@ unsafe extern "C" {
     /// visitor for one call. OK and MORE consume the entire chunk. MORE means an
     /// object remains open. Wait for finish to return OK before accepting events.
     /// Finish reports INVALID for truncation. Parser and visitor errors persist.
+    /// Feed after finish and calls on a cleared stream return STATE. A second finish
+    /// returns OK.
     pub fn TC_FFI_tlv_stream_size() -> usize;
     /// Start a TLV stream with one profile and parsing budget for the entire sequence of chunks.
     ///
@@ -3344,7 +3346,10 @@ unsafe extern "C" {
     /// Use zeroed, exclusive, stationary storage of the reported size and
     /// alignment. Keep inputs and outputs disjoint. Clear before release.
     /// Stage visited rows until finish succeeds. Callback rejection is sticky
-    /// and returns SINK_ERROR.
+    /// and returns SINK_ERROR. Update and finish return STATE without an import:
+    /// before init, after clear and after a chunk was rejected with ARGUMENT.
+    /// Update also returns STATE after finish, and a second finish returns OK. Init
+    /// over an import that still accepts data returns STATE and keeps it.
     pub fn TC_FFI_twic_ccl_stream_size() -> usize;
     /// Align the start of TWIC CCL stream storage to the returned number of bytes.
     pub fn TC_FFI_twic_ccl_stream_alignment() -> usize;
@@ -3384,7 +3389,7 @@ unsafe extern "C" {
     /// Build an index from image, a sequence of sorted 25-byte FASC-N keys, and
     /// bound the record count. The keys are copied into the workspace, so image can
     /// be released after the call. Use fresh zeroed storage and clear it after a
-    /// failure.
+    /// failure. Storage that holds an index returns STATE and keeps it.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3397,7 +3402,7 @@ unsafe extern "C" {
     /// Build an index of count sorted 25-byte FASC-N keys read from source. The
     /// keys are copied into the workspace and source runs only during this call. A
     /// source failure returns SOURCE_ERROR. Use fresh zeroed storage and clear it
-    /// after a failure.
+    /// after a failure. Storage that holds an index returns STATE and keeps it.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3428,6 +3433,7 @@ unsafe extern "C" {
     /// Align the start of TWIC CCL store to the returned number of bytes.
     pub fn TC_FFI_twic_ccl_store_alignment() -> usize;
     /// Initialize a revisioned cancellation-list store with a fixed record capacity per slot.
+    /// Storage that holds a store returns STATE and keeps it.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3449,7 +3455,8 @@ unsafe extern "C" {
         published_at: u64,
         received_at: u64,
     ) -> i32;
-    /// Abandon a staged slot before publication.
+    /// Abandon a staged slot before publication. STATE reports a slot that is not
+    /// staged.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3458,7 +3465,7 @@ unsafe extern "C" {
     /// Publish a prepared slot at the current revision. Existing readers retain
     /// their snapshots. STALE reports a publication date older than the current
     /// snapshot's and INVALID a revision other than the current one. Both leave the
-    /// slot prepared.
+    /// slot prepared. STATE reports a slot that is not prepared.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3482,13 +3489,15 @@ unsafe extern "C" {
         received_at: *mut u64,
     ) -> i32;
     /// Release one acquired slot after all readers have finished using its contents.
+    /// STATE reports a slot without a reader.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_twic_ccl_store_release(workspace: *const TC_FFI_workspace, slot: usize) -> i32;
     /// Check cancellation against an acquired slot. Treat an exhausted read budget as an
-    /// incomplete lookup.
+    /// incomplete lookup. STATE reports a slot without a reader, and STALE a held
+    /// slot retired by a later publication.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3567,7 +3576,8 @@ unsafe extern "C" {
     /// Start a channel with at most exchanges command-response pairs over its
     /// lifetime. The sizes match TC_FFI_apdu_channel_size. A workspace smaller than
     /// that returns LIMIT. Keep the inputs and outputs of every channel call
-    /// disjoint from the workspace.
+    /// disjoint from the workspace. Channel and exchange calls on a workspace
+    /// without a channel return STATE.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3644,7 +3654,8 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_apdu_exchange_abort(channel: *const TC_FFI_workspace) -> i32;
-    /// Wipe the channel before releasing or reusing its storage.
+    /// Wipe the channel before releasing or reusing its storage. Storage without a
+    /// channel is wiped too.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -3711,6 +3722,8 @@ unsafe extern "C" {
     /// plus bytes_per_slot for the combined DER of one publication. Zero means
     /// unavailable or invalid capacity. Initialize fresh, aligned storage once.
     /// Keep its address stable and serialize lifecycle calls on the same store.
+    /// STATE reports storage without a store, discard or publish of a slot that is
+    /// not prepared, release of a slot without a reader and init over a store.
     pub fn TC_FFI_x509_store_size(slots: usize, bytes_per_slot: usize) -> usize;
     /// Align the start of X.509 store to the returned number of bytes.
     pub fn TC_FFI_x509_store_alignment() -> usize;
@@ -4555,7 +4568,8 @@ unsafe extern "C" {
     /// ne            Ne of data-returning commands. 0 selects 256.
     /// ARGUMENT reports an unknown value or an ne outside the format, and LIMIT a
     /// workspace smaller than TC_FFI_piv_link_size(). No application is selected
-    /// until TC_FFI_piv_select succeeds.
+    /// until TC_FFI_piv_select succeeds. Link calls on a workspace without a link
+    /// return STATE.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -5132,7 +5146,7 @@ unsafe extern "C" {
     /// Init preserves prior state on UNSUPPORTED, ARGUMENT and LIMIT. Once key
     /// setup starts it discards the old key and IV, including on native failure.
     /// ECB and DYNAMIC_BLOCK process one block. Other modes require set_iv after
-    /// init. CBC uses whole blocks without padding. update transforms all bytes.
+    /// init and return STATE for data before it. CBC uses whole blocks without padding. update transforms all bytes.
     /// update_bits is for DES_CFB1, most significant bit first.
     pub fn TC_FFI_cipher_workspace_size(mode: u32, direction: u32, key_length: usize) -> usize;
     /// Start a cipher in the requested mode and direction. Supply an IV separately for modes that
@@ -5241,8 +5255,8 @@ unsafe extern "C" {
     /// explicit 4 or 8-byte AEAD_SHORT tag under the Appendix C packet bounds.
     /// Supply all AAD before the first in-place update, even an empty update.
     /// Finish writes the chosen tag and wipes the workspace. Short workspace or
-    /// tag capacity returns LIMIT. Overlap, late AAD and packet size violations
-    /// return ARGUMENT without advancing the stream. A backend error consumes
+    /// tag capacity returns LIMIT. Overlap and packet size violations return
+    /// ARGUMENT and late AAD returns STATE, without advancing the stream. A backend error consumes
     /// the stream. A rejected initialization leaves the workspace unchanged, so a
     /// stream it already holds continues. Clear on every exit, including abandoned
     /// messages.
@@ -5719,6 +5733,7 @@ unsafe extern "C" {
     /// Supply an 8- or 16-byte output to select the challenge width. Pass the
     /// four command header bytes separately from data. Decrypt in place only
     /// after authenticating the ciphertext. Keep outputs disjoint from inputs.
+    /// STATE reports storage of this size that holds no derived keys.
     pub fn TC_FFI_scp03_keys_size() -> usize;
     /// Clear the SCP03 keys state before releasing or reusing its storage.
     ///
@@ -5846,7 +5861,7 @@ unsafe extern "C" {
         written: *mut usize,
     ) -> i32;
     /// Wipe the entire workspace. An initialized SCP11 session returns
-    /// TC_FFI_ARGUMENT and remains intact.
+    /// TC_FFI_STATE and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -5879,7 +5894,7 @@ unsafe extern "C" {
         protected_ne: *mut u32,
     ) -> i32;
     /// Clear keys and abort the initialized session. Clear the storage before reuse.
-    /// An initialized SCP11 session returns TC_FFI_ARGUMENT and remains intact.
+    /// An initialized SCP11 session returns TC_FFI_STATE and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6015,7 +6030,7 @@ unsafe extern "C" {
     /// Align the start of SCP11 EC workspace to the returned number of bytes.
     pub fn TC_FFI_scp11_ec_workspace_alignment(curve: u32) -> usize;
     /// Wipe the entire aligned session buffer, including uninitialized storage.
-    /// An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact.
+    /// An initialized SCP03 session returns TC_FFI_STATE and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6033,7 +6048,7 @@ unsafe extern "C" {
         protected_ne: *mut u32,
     ) -> i32;
     /// Clear keys and abort the initialized session. Clear the storage before reuse.
-    /// An initialized SCP03 session returns TC_FFI_ARGUMENT and remains intact.
+    /// An initialized SCP03 session returns TC_FFI_STATE and remains intact.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6459,7 +6474,8 @@ unsafe extern "C" {
     ) -> i32;
     /// Derive standalone keys in a fresh, zeroed session workspace. Role and
     /// implementation are unused. Select the proof's sender with TC_FFI_SCP_HOST
-    /// or TC_FFI_SCP_CARD. Clear the workspace with scp_tdea_session_clear.
+    /// or TC_FFI_SCP_CARD. Clear the workspace with scp_tdea_session_clear. An
+    /// occupied workspace returns STATE and keeps its contents.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6491,7 +6507,9 @@ unsafe extern "C" {
         challenges: *const TC_FFI_scp_tdea_challenges,
         proof: TC_FFI_bytes,
     ) -> i32;
-    /// Start an SCP01 or SCP02 session from the selected configuration and challenges.
+    /// Start an SCP01 or SCP02 session from the selected configuration and
+    /// challenges. A workspace holding keys or the other protocol's session returns
+    /// STATE and keeps its contents.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -7093,6 +7111,8 @@ unsafe extern "C" {
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_piv_link_unsecure(job: *const TC_FFI_workspace) -> i32;
     /// Check that the supplied certificate corresponds to the secure messaging peer.
+    /// INVALID reports another certificate and STATE a link without a live secure
+    /// messaging session.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -7172,7 +7192,8 @@ unsafe extern "C" {
         card_control: u32,
         authenticated_key: TC_FFI_bytes,
     ) -> i32;
-    /// OK for the certificate bound to this live session, INVALID otherwise.
+    /// OK for the certificate bound to this confirmed session and INVALID for any
+    /// other. STATE reports a session that has confirmed no peer.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.

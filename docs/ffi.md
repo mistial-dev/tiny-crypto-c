@@ -213,9 +213,26 @@ in place and tags written by the library. A null pointer is valid with a zero
 count where the operation accepts empty data. Callbacks receive a pointer and a
 length as separate arguments.
 
-An operation on an object in the wrong state returns `TC_FFI_STATE`, a failed
-entropy source `TC_FFI_ENTROPY` and an exhausted limit or short output
-`TC_FFI_LIMIT`. The status enum in the C header states the full policy.
+Every call that takes a caller-owned object reports its status the same way.
+
+| Status               | Meaning                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `TC_FFI_ARGUMENT`    | A null, misaligned, wrong-size or overlapping argument or workspace, an unknown selector or a wrong fixed size |
+| `TC_FFI_STATE`       | A well-formed workspace with no live object for the call                                                       |
+| `TC_FFI_INVALID`     | Rejected data                                                                                                  |
+| `TC_FFI_LIMIT`       | An exhausted limit or short output or workspace                                                                |
+| `TC_FFI_UNSUPPORTED` | A selection outside this build                                                                                 |
+| `TC_FFI_ENTROPY`     | A failed entropy source                                                                                        |
+
+A workspace holds no live object when it was never initialized, was cleared,
+finished or aborted, or holds an object of another kind or in another role or
+phase. A `TC_FFI_STATE` refusal writes nothing, charges no work, advances no
+counter and leaves a live object usable. Queries and refusals with their own
+documented status, such as `TC_FFI_END` before the first publication of a store
+or `TC_FFI_REFUSED` from a PIV link, keep it.
+
+Python raises `RuntimeError` for `TC_FFI_STATE`, .NET `InvalidOperationException`
+and the Rust host module returns `Error(TC_FFI_STATE)`.
 
 For standalone operations, Python and .NET translate `TC_FFI_ARGUMENT` to
 `ValueError` and `ArgumentException`. Resource limits raise `OverflowError` or
