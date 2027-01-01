@@ -51,6 +51,7 @@ static inline TC_PIV_oid_profile tc_twic_reader_oids(int twic_reader_policy,
  * TC_ENABLE_TWIC. */
 static inline int tc_twic_rules_apply(TC_PIV_card_profile profile)
 {
+  (void)profile; /* unused when CHUID signer profiles are disabled */
   return TC_TWIC_CHUID_SIGNER_PROFILES && tc_twic_profile_value(profile);
 }
 #endif
