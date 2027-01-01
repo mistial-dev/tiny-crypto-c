@@ -21,7 +21,8 @@ extern "C" {
 
 /* MD5 context. count is the number of bytes absorbed, buf holds the
  * partial block and buf_len is its fill level. Fields are private. */
-/** Running checksum for legacy MD5 formats. */
+/** Running checksum for legacy MD5 formats.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 struct TC_MD5_ctx {
   uint64_t count;
   uint32_t state[4];
@@ -37,19 +38,24 @@ struct TC_MD5_ctx {
  * it is empty, and the total message is limited to 2^64 - 1 bytes. Context
  * storage must be disjoint from input and digest buffers. One-shot input and
  * digest may overlap. Failed argument checks preserve context and output.
- * final and ctx_clear wipe the context. */
+ * final and ctx_clear wipe the context.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 TC_status TC_MD5_init(struct TC_MD5_ctx* ctx);
 /** Append the next fragment to a legacy MD5 checksum. Use SHA-256 or stronger for new
- * designs. */
+ * designs.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 TC_status TC_MD5_update(struct TC_MD5_ctx* ctx, TC_bytes data);
-/** Finish a legacy MD5 checksum and write the 16-byte digest. */
+/** Finish a legacy MD5 checksum and write the 16-byte digest.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 TC_status TC_MD5_final(struct TC_MD5_ctx* ctx, uint8_t digest[TC_MD5_DIGESTLEN]);
-/** Wipe the MD5 state before releasing or reusing its storage. */
+/** Wipe the MD5 state before releasing or reusing its storage.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 void TC_MD5_ctx_clear(struct TC_MD5_ctx* ctx);
 #endif
 #if TC_MD5_PUBLIC_ONESHOT
 /** Compute a 16-byte MD5 checksum for legacy formats. MD5 does not provide collision
- * resistance. */
+ * resistance.
+ * Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 TC_status TC_MD5_digest(TC_bytes data, uint8_t digest[TC_MD5_DIGESTLEN]);
 #endif
 

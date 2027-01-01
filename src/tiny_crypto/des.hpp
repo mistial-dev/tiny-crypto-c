@@ -21,7 +21,10 @@ namespace tiny_crypto {
  * 16- or 24-byte bundle when enabled by the DES context profile. A failed init leaves
  * the object unkeyed, and later cipher calls return TC_ERROR. Keys and IVs are
  * borrowed spans that must stay disjoint from the object. Mode calls transform
- * data in place under the rules of des.h. The destructor clears the context. */
+ * data in place under the rules of des.h. The destructor clears the context.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 class DES {
 public:
   DES() noexcept = default;
@@ -228,7 +231,7 @@ public:
   /** Encrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   TC_CPP_NODISCARD TC_status encrypt_cfb1(buffer data, size_t bits) noexcept
   {
-    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_encrypt(&ctx_, data, bits) : TC_ERROR;
+    return TC_DES_CFB1_encrypt(&ctx_, data, bits);
   }
   /** Encrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   template <size_t N>
@@ -241,7 +244,7 @@ public:
   /** Decrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   TC_CPP_NODISCARD TC_status decrypt_cfb1(buffer data, size_t bits) noexcept
   {
-    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_decrypt(&ctx_, data, bits) : TC_ERROR;
+    return TC_DES_CFB1_decrypt(&ctx_, data, bits);
   }
   /** Decrypt in place with 1-bit feedback. Continue the next fragment with the updated state. */
   template <size_t N>
@@ -270,19 +273,12 @@ public:
     TC_DES_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_DES_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_DES_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
-#if TC_DES_PUBLIC_CFB(1)
-  /* bits must fit in data_len bytes. */
-  static bool cfb1_fits(size_t data_len, size_t bits) noexcept
-  {
-    return bits / 8u < data_len || (bits / 8u == data_len && bits % 8u == 0);
-  }
-#endif
   TC_DES_ctx ctx_{};
 };
 #endif
@@ -298,12 +294,16 @@ TC_CPP_NODISCARD inline TC_status des_cmac(bytes key, bytes message, buffer tag)
 {
   return TC_DES_CMAC(key, message, tag);
 }
+#if TC_FOOTGUN_SHORT_TAGS
 /** A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its length and limit
- * failed verifications per key (SP 800-38B Appendix A.2). */
+ * failed verifications per key (SP 800-38B Appendix A.2).
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status des_cmac_short_tag(bytes key, bytes message, buffer tag) noexcept
 {
   return TC_DES_CMAC_short_tag(key, message, tag);
 }
+#endif
 #endif
 
 #if TC_DES_CMAC_VERIFY_MASK
@@ -314,12 +314,16 @@ TC_CPP_NODISCARD inline TC_status des_cmac_verify(bytes key, bytes message, byte
 {
   return TC_DES_CMAC_verify(key, message, tag);
 }
-/** Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes message,
                                                             bytes tag) noexcept
 {
   return TC_DES_CMAC_verify_short_tag(key, message, tag);
 }
+#endif
 
 #endif
 
@@ -329,11 +333,12 @@ TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes mes
  * init, a finish and clear leave the object unkeyed, and update and finish
  * then return TC_ERROR until the next successful init. Compare a received tag
  * with des_cmac_verify or tiny_crypto::ct_equal. The destructor clears the
- * context. */
-class DESCMAC {
+ * context.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
+class DESCMAC : public detail::tag_size_constant<TC_DES_CMAC_TAG_MAX> {
 public:
-  static const size_t tag_size = TC_DES_CMAC_TAG_MAX;
-
   DESCMAC() noexcept = default;
   ~DESCMAC() noexcept
   {
@@ -361,6 +366,11 @@ public:
   {
     return ::TC_DES_CMAC_set_iv(&ctx_, iv);
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status set_iv(const uint8_t (&iv)[N]) noexcept
+  {
+    return set_iv(bytes{iv, N});
+  }
   /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -375,6 +385,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[TC_DES_CMAC_TAG_MAX]) noexcept
   {
     return TC_DES_CMAC_final(&ctx_, TC_buffer{tag, TC_DES_CMAC_TAG_MAX});
+  }
+  /** tag.capacity must be TC_DES_CMAC_TAG_MAX. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_DES_CMAC_TAG_MAX ? TC_DES_CMAC_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the DES CMAC state before releasing or reusing its storage. */
   void clear() noexcept
@@ -401,7 +416,10 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac(TC_DES_ISO9797_algorithm algor
 {
   return TC_DES_ISO9797_MAC(algorithm, padding, key, message, tag);
 }
-/** Generate an ISO 9797 MAC under the short-tag policy using the selected padding rule. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Generate an ISO 9797 MAC under the short-tag policy using the selected padding rule.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                                             TC_DES_ISO9797_padding padding,
                                                             bytes key, bytes message,
@@ -409,6 +427,7 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algor
 {
   return TC_DES_ISO9797_MAC_short_tag(algorithm, padding, key, message, tag);
 }
+#endif
 
 #endif
 
@@ -419,11 +438,11 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algor
  * then return TC_ERROR until the next successful init. An update with invalid
  * arguments keeps the state.
  * Compare a received MAC with des_iso9797_verify or tiny_crypto::ct_equal.
- * The destructor clears the context. */
-class DESISO9797 {
+ * The destructor clears the context.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
+class DESISO9797 : public detail::tag_size_constant<TC_DES_BLOCKLEN> {
 public:
-  static const size_t tag_size = TC_DES_BLOCKLEN;
-
   DESISO9797() noexcept = default;
   ~DESISO9797() noexcept
   {
@@ -461,6 +480,11 @@ public:
   {
     return TC_DES_ISO9797_final(&ctx_, TC_buffer{tag, TC_DES_BLOCKLEN});
   }
+  /** tag.capacity must be TC_DES_BLOCKLEN. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_DES_BLOCKLEN ? TC_DES_ISO9797_final(&ctx_, tag) : TC_ERROR;
+  }
   /** Wipe the context. */
   void clear() noexcept
   {
@@ -481,7 +505,10 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_verify(TC_DES_ISO9797_algorithm al
 {
   return TC_DES_ISO9797_verify(algorithm, padding, key, message, tag);
 }
-/** Check a truncated ISO 9797 MAC with the same algorithm and padding used by the sender. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Check a truncated ISO 9797 MAC with the same algorithm and padding used by the sender.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status des_iso9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                                                TC_DES_ISO9797_padding padding,
                                                                bytes key, bytes message,
@@ -489,6 +516,7 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_verify_short_tag(TC_DES_ISO9797_al
 {
   return TC_DES_ISO9797_verify_short_tag(algorithm, padding, key, message, tag);
 }
+#endif
 
 #endif
 
