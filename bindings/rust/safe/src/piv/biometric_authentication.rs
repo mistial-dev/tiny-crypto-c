@@ -3,21 +3,19 @@
 
 use super::{
     chuid_authentication::AuthenticatedChuid,
-    objects::cbeff::{Envelope, Format, Metadata, Timestamp},
+    objects::cbeff::{Envelope, Metadata},
     signed_objects::{read_bound_biometric_cms, BiometricIdentifiers},
 };
 use crate::{
-    cms::{
-        path::{trust::authenticate_signed_data_with_policy, MessagePart, SignedDataRequest},
-        AttributeOids,
-    },
+    cms::path::{trust::authenticate_signed_data_with_policy, MessagePart, SignedDataRequest},
     span, status,
     x509::{
         trust::{Authenticated, OutcomeFor},
-        PublicKey, SignatureBudget, SignatureInput, UtcTime,
+        PublicKey, SignatureBudget, SignatureInput,
     },
     Error,
 };
+use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_capability = "piv-biometric-embedded-signer")]
@@ -28,6 +26,7 @@ pub use crate::cms::path::trust::{Options, Scratch};
 
 /// Biometric record profile expected for the object's application.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RecordFormat {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
     /// Fingerprint minutiae template.
@@ -41,24 +40,24 @@ pub enum RecordFormat {
 }
 
 impl RecordFormat {
-    fn validate(self, header: Format, record: &[u8], _twic: bool) -> Result<(), Error> {
-        use super::objects::biometric;
-        match (self, header) {
+    /// The CBEFF format this selection expects. The card profile selects the
+    /// face rules, so a face format of the other application is rejected.
+    fn native(self, _twic: bool) -> Result<sys::TC_PIV_CBEFF_format, Error> {
+        match self {
             #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
-            (Self::FingerprintTemplate, Format::FingerprintTemplate) => {
-                biometric::FingerprintRecord::read(record)?;
+            Self::FingerprintTemplate => {
+                Ok(sys::TC_PIV_CBEFF_format_TC_PIV_CBEFF_FINGERPRINT_TEMPLATE)
             }
             #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
-            (Self::PivFaceImage, Format::FaceImage) => {
-                biometric::FaceRecord::read(record, biometric::FaceProfile::Piv)?;
-            }
+            Self::PivFaceImage if !_twic => Ok(sys::TC_PIV_CBEFF_format_TC_PIV_CBEFF_FACE_IMAGE),
             #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
-            (Self::TwicFaceImage, Format::FaceImage) if _twic => {
-                biometric::FaceRecord::read(record, biometric::FaceProfile::Twic)?;
-            }
-            _ => return Err(Error::Invalid),
+            Self::TwicFaceImage if _twic => Ok(sys::TC_PIV_CBEFF_format_TC_PIV_CBEFF_FACE_IMAGE),
+            #[cfg(any(
+                tc_capability = "piv-biometric-authenticate-face-piv",
+                tc_capability = "piv-biometric-authenticate-face-twic"
+            ))]
+            _ => Err(Error::Invalid),
         }
-        Ok(())
     }
 }
 
@@ -80,6 +79,8 @@ pub struct Request<'input> {
     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
     embedded_trust: Option<&'input Context<'input>>,
 }
+
+crate::opaque_debug!(['input] Request<'input>, Request);
 
 impl<'input> Request<'input> {
     /// Select the expected format, standard signed attributes and current validity.
@@ -114,6 +115,25 @@ impl<'input> Request<'input> {
         self.embedded_trust = Some(trust);
         self
     }
+
+    /// The transaction form of [Self::with_embedded_signer_trust], for an
+    /// optional context. `None` keeps the CHUID signer.
+    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+    #[cfg_attr(
+        not(any(
+            tc_federal_biometric,
+            tc_legacy_live_biometric,
+            tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer"
+        )),
+        allow(dead_code)
+    )]
+    pub(crate) const fn with_optional_embedded_signer_trust(
+        mut self,
+        trust: Option<&'input Context<'input>>,
+    ) -> Self {
+        self.embedded_trust = trust;
+        self
+    }
 }
 
 /// Signed CBEFF content bound to the authenticated CHUID identifiers.
@@ -123,6 +143,8 @@ pub struct AuthenticatedBiometric<'input> {
     format: RecordFormat,
     signer: Authenticated<'input>,
 }
+
+crate::opaque_debug!(['input] AuthenticatedBiometric<'input>, AuthenticatedBiometric);
 
 impl<'input> AuthenticatedBiometric<'input> {
     /// Exact bytes authenticated by the signature.
@@ -177,29 +199,27 @@ pub fn authenticate<
         return Err(Error::Limit);
     }
     budget.charge(request.cbeff.len())?;
+    let format = request.format.native(twic)?;
+    let mut cbeff = MaybeUninit::uninit();
+    let mut checked = MaybeUninit::uninit();
+    // SAFETY: The CBEFF encoding and CHUID FASC-N are live immutable bytes, and
+    // the outputs are separate writable values.
+    status(unsafe {
+        sys::tc_piv_biometric_contents_check(
+            span(request.cbeff),
+            profile.native(),
+            format,
+            &policy.at.native(),
+            i32::from(request.validity == Validity::Current),
+            span(chuid.chuid().fascn),
+            cbeff.as_mut_ptr(),
+            checked.as_mut_ptr(),
+        )
+    })?;
     let envelope = Envelope::read(request.cbeff)?;
     let metadata = Metadata::read(request.cbeff)?;
-    if metadata.encrypted {
-        return Err(Error::Unsupported);
-    }
-    if (request.validity == Validity::Current
-        && !policy
-            .at
-            .is_within_bounds(utc(metadata.valid_from)?, utc(metadata.valid_until)?)?)
-        || envelope.fascn != chuid.chuid().fascn
-    {
-        return Err(Error::Invalid);
-    }
-    request
-        .format
-        .validate(metadata.format.classify(), envelope.record, twic)?;
 
-    let mut verification = options.verification;
-    verification.attributes.oids = if twic {
-        AttributeOids::PivTwic
-    } else {
-        AttributeOids::Piv
-    };
+    let verification = super::signed_objects::profile_verification(options.verification, profile);
     let options = Options {
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
@@ -283,15 +303,4 @@ pub fn authenticate<
         format: request.format,
         signer: accepted.into_signer(),
     }))
-}
-
-fn utc(time: Timestamp) -> Result<UtcTime, Error> {
-    UtcTime::new(
-        time.year,
-        time.month,
-        time.day,
-        time.hour,
-        time.minute,
-        time.second,
-    )
 }

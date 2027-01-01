@@ -14,6 +14,8 @@ pub struct Stream<'a, F: FnMut(Record) -> Result<(), SinkError>> {
     sink: PhantomData<&'a mut F>,
 }
 
+crate::opaque_debug!(['a, F: FnMut(Record) -> Result<(), SinkError>] Stream<'a, F>, Stream);
+
 impl<'a, F: FnMut(Record) -> Result<(), SinkError>> Stream<'a, F> {
     /// Set inclusive byte and record limits. The callback must return without
     /// panicking across the native call.

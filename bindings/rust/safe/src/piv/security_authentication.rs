@@ -3,7 +3,7 @@
 
 use super::{
     chuid_authentication::AuthenticatedChuid,
-    objects::{security::DataGroupMap, span_descriptor, ContainerEncoding},
+    objects::{security::DataGroupMap, ContainerEncoding},
     signed_objects::SecurityEnvelope,
 };
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
             trust::{authenticate_signed_data_with_policy, Outcome},
             SignedDataRequest,
         },
-        AttributeOids, SignerEncoding,
+        SignerEncoding,
     },
     span, status,
     x509::{
@@ -57,6 +57,8 @@ pub struct AuthenticatedSecurity<'input, 'content> {
     #[cfg(tc_twic_unsigned_chuid_validation)]
     signed_card: super::chuid_authentication::ChuidIdentity<'input>,
 }
+
+crate::opaque_debug!(['input, 'content] AuthenticatedSecurity<'input, 'content>, AuthenticatedSecurity);
 
 impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
     /// The original Security Object, including its outer map.
@@ -163,12 +165,15 @@ pub enum DigestCheck {
 }
 
 /// The original Security Object in the selected container encoding.
+#[derive(Clone)]
 pub struct Request<'input> {
     /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
     /// Framing rules applied while decoding the signed data.
     pub encoding: ContainerEncoding,
 }
+
+crate::opaque_debug!(['input] Request<'input>, Request);
 
 /// Authenticate attached Security Object content and reconcile its outer map.
 /// The CHUID card profile governs both the CMS and LDS digest algorithms.
@@ -194,7 +199,7 @@ pub fn authenticate<
     request: Request<'input>,
     options: &Options,
     content: &'content mut [u8],
-    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    mut scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
     budget: &mut SignatureBudget,
     verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<OutcomeFor<AuthenticatedSecurity<'input, 'content>>, Error>
@@ -209,12 +214,7 @@ where
     }
     budget.charge(request.encoded.len())?;
     let profile = chuid.profile();
-    let mut verification = options.verification;
-    verification.attributes.oids = if profile.is_twic() {
-        AttributeOids::PivTwic
-    } else {
-        AttributeOids::Piv
-    };
+    let verification = super::signed_objects::profile_verification(options.verification, profile);
     let options = Options {
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
@@ -246,16 +246,7 @@ where
             trust,
             cms,
             &options,
-            Scratch {
-                trust: crate::x509::trust::Scratch {
-                    validation: &mut *scratch.trust.validation,
-                    search: scratch.trust.search,
-                    held_path: scratch.trust.held_path,
-                    revocation: scratch.trust.revocation,
-                },
-                signer: scratch.signer,
-                signature: scratch.signature,
-            },
+            scratch.reborrow(),
             budget,
             |path, workspace, work| {
                 status(sys::tc_piv_apply_content_signer_policy(
@@ -300,14 +291,13 @@ where
         raw.assume_init()
     };
     if envelope.object().mapping.group_mask() != lds.groups
-        || (profile.is_twic()
-            // SAFETY: The policy query receives only the selected profile and parsed hash by value.
-            && unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0)
+        // SAFETY: The policy query receives only the selected profile and parsed hash by value.
+        || unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0
     {
         return Err(Error::Invalid);
     }
-    let lds_der = borrowed_span(octets, span_descriptor(&lds.encoded))
-        .or_else(|_| borrowed_span(content, span_descriptor(&lds.encoded)))?;
+    let lds_der = borrowed_span(octets, crate::copy_span(&lds.encoded))
+        .or_else(|_| borrowed_span(content, crate::copy_span(&lds.encoded)))?;
     Ok(OutcomeFor::Accepted(AuthenticatedSecurity {
         envelope,
         signer,

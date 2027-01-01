@@ -47,14 +47,6 @@ pub use chuid::ChuidSignature;
 #[cfg(tc_piv_chuid)]
 pub use chuid::{Chuid, ChuidProfile};
 
-#[cfg(any(tc_piv_chuid, tc_piv_security))]
-pub(super) fn span_descriptor(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
-    tiny_crypto_c_sys::TC_bytes {
-        data: bytes.data,
-        length: bytes.length,
-    }
-}
-
 /// Framing for a card object carried in a `53` template.
 #[cfg(any(
     tc_piv_chuid,
@@ -183,6 +175,9 @@ pub struct BitGroup<'a> {
 }
 
 #[cfg(tc_capability = "piv-object-bit-group")]
+crate::opaque_debug!(['a] BitGroup<'a>, BitGroup);
+
+#[cfg(tc_capability = "piv-object-bit-group")]
 impl<'a> BitGroup<'a> {
     /// Read the complete `7F61` template as returned by GET DATA.
     ///
@@ -225,6 +220,9 @@ impl<'a> BitGroup<'a> {
 /// Wipe the input buffer after the last use of the code.
 #[cfg(tc_capability = "piv-object-pairing-code")]
 pub struct PairingCode<'a>(&'a [u8; 8]);
+
+#[cfg(tc_capability = "piv-object-pairing-code")]
+crate::opaque_debug!(['a] PairingCode<'a>, PairingCode);
 
 #[cfg(tc_capability = "piv-object-pairing-code")]
 impl<'a> PairingCode<'a> {

@@ -14,6 +14,9 @@ pub struct PackedKeys<'a> {
 }
 
 #[cfg(tc_capability = "twic-ccl-index-memory")]
+crate::opaque_debug!(['a] PackedKeys<'a>, PackedKeys);
+
+#[cfg(tc_capability = "twic-ccl-index-memory")]
 impl<'a> PackedKeys<'a> {
     /// Describe an image. Opening the index validates its size and key order.
     pub fn new(image: &'a [u8]) -> Self {
@@ -44,6 +47,8 @@ pub struct Index<'a> {
     native: sys::TC_TWIC_CCL_index,
     borrowed: PhantomData<&'a mut ()>,
 }
+
+crate::opaque_debug!(['a] Index<'a>, Index);
 
 impl<'a> Index<'a> {
     /// Open an index over a packed image.
@@ -114,12 +119,16 @@ impl<'a> Index<'a> {
     }
 
     /// Search for a key, making at most `max_reads` backing-store reads.
-    pub fn contains(&mut self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
+    pub fn contains(
+        &mut self,
+        fascn: &Fascn,
+        max_reads: usize,
+    ) -> Result<super::Listing, CclError> {
         let mut listed = 0;
         // SAFETY: The query retains its source borrow and writes only to the local flag.
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_index_contains(&self.native, span(fascn), max_reads, &mut listed)
         })?;
-        Ok(listed != 0)
+        Ok(super::Listing::from_bool(listed != 0))
     }
 }

@@ -7,14 +7,11 @@ use super::{
     signed_objects::ChuidEnvelope,
 };
 use crate::{
-    cms::{
-        path::{
-            trust::{
-                authenticate_signed_data_with_policy, Options as CmsOptions, Scratch as CmsScratch,
-            },
-            MessagePart, SignedDataRequest,
+    cms::path::{
+        trust::{
+            authenticate_signed_data_with_policy, Options as CmsOptions, Scratch as CmsScratch,
         },
-        AttributeOids,
+        MessagePart, SignedDataRequest,
     },
     span, status,
     x509::{
@@ -30,6 +27,8 @@ pub struct CardCertificate<'input> {
     identity: Identity<'input>,
     certificate: Authenticated<'input>,
 }
+
+crate::opaque_debug!(['input] CardCertificate<'input>, CardCertificate);
 
 impl<'input> CardCertificate<'input> {
     /// Return the identity derived from the certificate.
@@ -140,6 +139,8 @@ pub struct AuthenticatedChuid<'input> {
     card_not_after: UtcTime,
 }
 
+crate::opaque_debug!(['input] AuthenticatedChuid<'input>, AuthenticatedChuid);
+
 impl<'input> AuthenticatedChuid<'input> {
     /// Return the CHUID associated with this credential.
     pub const fn chuid(&self) -> &Chuid<'input> {
@@ -232,6 +233,7 @@ pub(super) fn check_binding(
 /// A TWIC card's PIV application uses `ChuidProfile::PivSp80073_4`.
 /// Its TWIC application uses `ChuidProfile::TwicSigned`. Choose the profile
 /// for the application that returned these bytes.
+#[derive(Clone)]
 pub struct Request<'input> {
     /// Full encoding borrowed from the input.
     pub encoded: &'input [u8],
@@ -241,19 +243,7 @@ pub struct Request<'input> {
     pub profile: ChuidProfile,
 }
 
-fn profile_matches(chuid: ChuidProfile, twic: bool) -> bool {
-    let _ = twic;
-    match chuid {
-        #[cfg(tc_capability = "piv-object-chuid")]
-        ChuidProfile::Piv => !twic,
-        #[cfg(tc_capability = "piv-object-chuid-legacy")]
-        ChuidProfile::PivSp80073_4 => true,
-        #[cfg(tc_capability = "twic-object-chuid-signed")]
-        ChuidProfile::TwicSigned => twic,
-        #[cfg(tc_capability = "twic-object-chuid-unsigned")]
-        ChuidProfile::TwicUnsigned => false,
-    }
-}
+crate::opaque_debug!(['input] Request<'input>, Request);
 
 /// Authenticate a signed CHUID and bind its identifiers to the card certificate.
 ///
@@ -279,8 +269,10 @@ pub fn authenticate<
 ) -> Result<OutcomeFor<AuthenticatedChuid<'input>>, Error> {
     let policy = trust.cms_path_inputs().1;
     let profile = card.identity.profile();
-    let twic = profile.is_twic();
-    if card.certificate.evaluation_time() != policy.at || !profile_matches(request.profile, twic) {
+    // SAFETY: The policy query receives only the two profile values.
+    let allowed =
+        unsafe { sys::tc_piv_chuid_profile_allowed(profile.native(), request.profile.native()) };
+    if card.certificate.evaluation_time() != policy.at || allowed == 0 {
         return Err(Error::Argument);
     }
     if request.encoded.len() > policy.parsing.max_input {
@@ -288,12 +280,7 @@ pub fn authenticate<
     }
     budget.charge(request.encoded.len())?;
 
-    let mut verification = options.verification;
-    verification.attributes.oids = if twic {
-        AttributeOids::PivTwic
-    } else {
-        AttributeOids::Piv
-    };
+    let verification = super::signed_objects::profile_verification(options.verification, profile);
     let options = CmsOptions {
         verification,
         max_candidate_bytes: options.max_candidate_bytes,
@@ -352,6 +339,25 @@ pub fn authenticate<
         trust,
         card_not_after,
     }))
+}
+
+/// A selection that authenticates TWIC cards keeps the TWIC CHUID form and
+/// digest rules, whichever other capabilities build the native library.
+#[cfg(all(test, tc_capability = "twic-certificate-profile"))]
+#[test]
+fn twic_profiles_keep_their_chuid_and_digest_rules() {
+    let nexgen = Profile::TwicNexgen.native();
+    let legacy = Profile::TwicLegacy.native();
+    let signed = sys::TC_PIV_CHUID_profile_TC_CHUID_PROFILE_TWIC_SIGNED;
+    let piv = sys::TC_PIV_CHUID_profile_TC_CHUID_PROFILE_PIV;
+    let sha1 = sys::TC_hash_algorithm_TC_HASH_SHA1;
+    // SAFETY: The policy queries receive only values.
+    unsafe {
+        assert_ne!(sys::tc_piv_chuid_profile_allowed(nexgen, signed), 0);
+        assert_eq!(sys::tc_piv_chuid_profile_allowed(nexgen, piv), 0);
+        assert_eq!(sys::tc_piv_digest_allowed(nexgen, sha1), 0);
+        assert_ne!(sys::tc_piv_digest_allowed(legacy, sha1), 0);
+    }
 }
 
 #[cfg(all(test, tc_twic_unsigned_chuid_validation))]

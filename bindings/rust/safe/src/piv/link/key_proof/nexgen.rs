@@ -14,6 +14,7 @@ pub enum NexgenRoute {
 
 /// Card Authentication algorithm used by the NEXGEN card.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum NexgenAlgorithm {
     /// ECDSA P-384 over the SHA-384 digest of the random message.
     #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]
@@ -27,6 +28,7 @@ pub enum NexgenAlgorithm {
 }
 
 /// Proof request for TWIC NEXGEN Card Authentication (RSA-2048 or P-384).
+#[derive(Clone)]
 pub struct NexgenRequest<'cert, 'der> {
     /// Validate trust, revocation, and the certificate's binding to the card before proof.
     pub certificate: &'cert Certificate<'der>,
@@ -35,6 +37,8 @@ pub struct NexgenRequest<'cert, 'der> {
     /// Algorithm expected from the certificate and card.
     pub algorithm: NexgenAlgorithm,
 }
+
+crate::opaque_debug!(['cert, 'der] NexgenRequest<'cert, 'der>, NexgenRequest);
 
 impl<T: Transport> Link<'_, T> {
     /// Prove TWIC NEXGEN Card Authentication using the selected application.

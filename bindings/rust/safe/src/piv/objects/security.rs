@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrow the data-group map and CMS value from a PIV or TWIC Security Object.
 
-use super::{read_status, span_descriptor, ContainerEncoding};
+use super::{read_status, ContainerEncoding};
 use crate::{borrowed_span, span, Error};
 use core::{iter::FusedIterator, mem::MaybeUninit};
 use tiny_crypto_c_sys as ffi;
@@ -133,10 +133,10 @@ impl<'a> SecurityObject<'a> {
     ) -> Result<Self, Error> {
         Ok(Self {
             mapping: DataGroupMap {
-                encoded: borrowed_span(input, span_descriptor(&raw.mapping))?,
+                encoded: borrowed_span(input, crate::copy_span(&raw.mapping))?,
                 groups: raw.groups,
             },
-            cms: borrowed_span(input, span_descriptor(&raw.cms))?,
+            cms: borrowed_span(input, crate::copy_span(&raw.cms))?,
         })
     }
 }

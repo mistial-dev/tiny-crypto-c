@@ -16,7 +16,7 @@ use crate::{
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
-pub use crate::execution::WorkBudget;
+pub use crate::WorkBudget;
 
 #[cfg(tc_twic_nexgen_key_proof)]
 mod nexgen;
@@ -49,6 +49,7 @@ impl Slot {
 /// Padding for an RSA challenge. Both formats use SHA-256.
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RsaPadding {
     #[cfg(tc_piv_key_proof_rsa_v15)]
     /// RSA signature with PKCS #1 v1.5 encoding.
@@ -161,6 +162,7 @@ impl Policy {
 
 /// Request for the certificate belonging to the selected key slot.
 #[cfg(tc_piv_ordinary_key_proof)]
+#[derive(Clone)]
 pub struct Request<'cert, 'der> {
     /// Validate the certificate's trust, revocation status, and binding to the
     /// card and slot before proving possession.
@@ -171,8 +173,13 @@ pub struct Request<'cert, 'der> {
     pub policy: Policy,
 }
 
+#[cfg(tc_piv_ordinary_key_proof)]
+crate::opaque_debug!(['cert, 'der] Request<'cert, 'der>, Request);
+
 /// Caller-owned storage for one proof, sized for the selected build.
 pub struct Workspace(pub(super) MaybeUninit<sys::TC_PIV_key_proof_workspace>);
+
+crate::opaque_debug!([] Workspace, Workspace);
 
 impl Workspace {
     /// Storage size required in bytes for this build.
@@ -257,7 +264,7 @@ impl<T: Transport> Link<'_, T> {
         let call = sys::tc_piv_key_proof_call {
             provider: &provider,
             workspace: workspace.0.as_mut_ptr(),
-            work: &mut work.0,
+            work: &mut *work.steps(),
         };
         let mut wire = MaybeUninit::uninit();
         let wire = wire.as_mut_ptr();

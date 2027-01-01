@@ -104,12 +104,12 @@ impl<'a, 'link, T: Transport> Checked<'a, 'link, T> {
                     self.link.workspace.0.as_mut_ptr(),
                     &request,
                     scratch,
-                    &mut work.0,
+                    &mut *work.steps(),
                     self.raw,
                 )
             }
         })?;
-        crate::status(result)?;
+        self.link.check(result)?;
         if self.raw.count.checked_sub(start) != Some(slots.len()) {
             return Err(Error::NativeFailure.into());
         }

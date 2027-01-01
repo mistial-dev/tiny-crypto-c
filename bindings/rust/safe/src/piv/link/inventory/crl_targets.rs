@@ -13,6 +13,8 @@ use tiny_crypto_c_sys as sys;
 #[repr(transparent)]
 pub struct CrlTargetSlot(MaybeUninit<sys::TC_X509_crl_target>);
 
+crate::opaque_debug!([] CrlTargetSlot, CrlTargetSlot);
+
 impl CrlTargetSlot {
     /// Reserve an empty slot for one certificate revocation target.
     pub const fn new() -> Self {
@@ -33,6 +35,8 @@ pub struct CrlTargetWorkspace<const DEPTH: usize, const OIDS: usize> {
     /// Also collect retired key management certificates. Defaults to false.
     pub include_retired: bool,
 }
+
+crate::opaque_debug!([const DEPTH: usize, const OIDS: usize] CrlTargetWorkspace<DEPTH, OIDS>, CrlTargetWorkspace);
 
 impl<const DEPTH: usize, const OIDS: usize> CrlTargetWorkspace<DEPTH, OIDS> {
     /// Initialize scratch space for extracting revocation targets from the inventory.
@@ -67,7 +71,7 @@ impl Inventory<'_> {
     ///     let mut scratch = CrlTargetWorkspace::<16, 32>::new();
     ///     let mut slots = [const { CrlTargetSlot::new() }; 8];
     ///     let mut der = [0; 4096];
-    ///     let targets = card.crl_targets(limits, &mut scratch, &mut der, &mut slots, &mut 65536).unwrap();
+    ///     let targets = card.crl_targets(limits, &mut scratch, &mut der, &mut slots, &mut tiny_crypto_rust::WorkBudget::new(65536)).unwrap();
     ///     der[0] = 1;
     ///     let _ = targets[0].serial();
     /// }
@@ -78,8 +82,9 @@ impl Inventory<'_> {
         scratch: &mut CrlTargetWorkspace<DEPTH, OIDS>,
         certificates: &'a mut [u8],
         slots: &'a mut [CrlTargetSlot],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<&'a [CrlTarget<'a>], Error> {
+        let work = &mut work.remaining;
         // SAFETY: All fields are integer arrays, lengths or raw pointers. Rebind the
         // descriptors after every move. The reader retains no scratch pointers.
         let native = unsafe { scratch.native.assume_init_mut() };
@@ -105,10 +110,7 @@ impl Inventory<'_> {
             // SAFETY: A successful native read initialized exactly this prefix.
             let target = unsafe { slot.0.assume_init_ref() };
             for field in [&target.serial, &target.issuer] {
-                let span = || sys::TC_bytes {
-                    data: field.data,
-                    length: field.length,
-                };
+                let span = || crate::copy_span(field);
                 borrowed_span(pool, span()).or_else(|_| borrowed_span(certificates, span()))?;
             }
         }

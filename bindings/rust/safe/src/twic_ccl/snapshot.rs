@@ -18,8 +18,11 @@ use tiny_crypto_c_sys as sys;
 pub struct SnapshotSlot<'image> {
     native: UnsafeCell<sys::TC_TWIC_CCL_snapshot>,
     image: UnsafeCell<sys::TC_bytes>,
-    borrowed: PhantomData<&'image mut ()>,
+    // Staging through a shared store makes the image lifetime invariant.
+    borrowed: PhantomData<UnsafeCell<&'image [u8]>>,
 }
+
+crate::opaque_debug!(['image] SnapshotSlot<'image>, SnapshotSlot);
 
 const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
     index: sys::TC_TWIC_CCL_index {
@@ -42,10 +45,7 @@ impl SnapshotSlot<'_> {
     pub const fn new() -> Self {
         Self {
             native: UnsafeCell::new(EMPTY_SLOT),
-            image: UnsafeCell::new(sys::TC_bytes {
-                data: ptr::null(),
-                length: 0,
-            }),
+            image: UnsafeCell::new(crate::EMPTY_SPAN),
             borrowed: PhantomData,
         }
     }
@@ -75,7 +75,7 @@ impl Default for SnapshotSlot<'_> {
 /// let replacement = lists.prepare(&verified_image, 64, publication)?;
 /// // Persist the verified image and publication floor before publishing.
 /// replacement.publish(revision)?;
-/// assert!(lists.acquire()?.contains(&verified_image, 1)?);
+/// assert!(lists.acquire()?.contains(&verified_image, 1)?.is_listed());
 /// # Ok(())
 /// # }
 /// ```
@@ -85,6 +85,8 @@ pub struct SnapshotStore<'slots, 'image> {
     #[cfg(tc_capability = "twic-ccl-index-source")]
     operation: RefCell<()>,
 }
+
+crate::opaque_debug!(['slots, 'image] SnapshotStore<'slots, 'image>, SnapshotStore);
 
 impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// Borrow the slots and start without an active list.
@@ -114,6 +116,18 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// The packed image must remain readable for the lifetime of the slots.
     /// The application checks freshness and persists the image and rollback
     /// floor before calling [PreparedSnapshot::publish].
+    ///
+    /// An image that the store would outlive is rejected.
+    ///
+    /// ```compile_fail,E0597
+    /// use tiny_crypto_rust::twic_ccl::{Publication, SnapshotStore};
+    ///
+    /// fn stage_short_lived(store: &SnapshotStore<'_, 'static>) {
+    ///     let image = [0x11; 25];
+    ///     let publication = Publication { published_at: 100, received_at: 101 };
+    ///     let _ = store.prepare(&image, 64, publication);
+    /// }
+    /// ```
     pub fn prepare(
         &self,
         packed_keys: &'image [u8],
@@ -166,7 +180,7 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
     /// let candidate = store.prepare_source(&mut storage, 2, 64, publication)?;
     /// // Persist the verified list and publication floor before publishing.
     /// candidate.publish(store.revision())?;
-    /// assert!(store.acquire()?.contains(&[0x11; 25], 2)?);
+    /// assert!(store.acquire()?.contains(&[0x11; 25], 2)?.is_listed());
     /// # Ok(())
     /// # }
     /// ```
@@ -246,10 +260,7 @@ impl Drop for SnapshotStore<'_, '_> {
             // SAFETY: All live handles borrow the store, so only forgotten handles can remain.
             unsafe {
                 *slot.native.get() = EMPTY_SLOT;
-                *slot.image.get() = sys::TC_bytes {
-                    data: ptr::null(),
-                    length: 0,
-                };
+                *slot.image.get() = crate::EMPTY_SPAN;
             }
         }
     }
@@ -261,6 +272,8 @@ pub struct PreparedSnapshot<'store, 'slots, 'image> {
     slot: &'store SnapshotSlot<'image>,
     prepared: bool,
 }
+
+crate::opaque_debug!(['store, 'slots, 'image] PreparedSnapshot<'store, 'slots, 'image>, PreparedSnapshot);
 
 impl PreparedSnapshot<'_, '_, '_> {
     /// Publish at the observed revision. Failure leaves the current list
@@ -299,9 +312,11 @@ pub struct Snapshot<'store, 'slots, 'image> {
     store: PhantomData<&'store SnapshotStore<'slots, 'image>>,
 }
 
+crate::opaque_debug!(['store, 'slots, 'image] Snapshot<'store, 'slots, 'image>, Snapshot);
+
 impl Snapshot<'_, '_, '_> {
     /// Look up one FASC-N. A retired reader returns [CclError::Stale].
-    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
+    pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<super::Listing, CclError> {
         #[cfg(tc_capability = "twic-ccl-index-source")]
         let _operation = self.store.begin_operation()?;
         let mut listed = 0;
@@ -314,7 +329,7 @@ impl Snapshot<'_, '_, '_> {
                 &mut listed,
             )
         })?;
-        Ok(listed != 0)
+        Ok(super::Listing::from_bool(listed != 0))
     }
 
     /// Publication metadata associated with this reader's list.

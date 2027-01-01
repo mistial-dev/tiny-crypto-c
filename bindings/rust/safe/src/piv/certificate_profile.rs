@@ -26,6 +26,7 @@ pub fn civ_content_signing_policy_oid() -> &'static [u8] {
 
 /// Credential rules for the certificate. Select the profile you expect.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Profile {
     /// Federal Personal Identity Verification (PIV) profile.
     Piv,
@@ -148,6 +149,8 @@ pub enum Usage<'a> {
     },
 }
 
+crate::opaque_debug!(['a] Usage<'a>, Usage);
+
 impl Usage<'_> {
     pub(super) fn native(self) -> (u8, sys::TC_bytes) {
         match self {
@@ -254,8 +257,9 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
     usage: Usage<'_>,
     limits: Limits,
     workspace: &mut CertificateWorkspace<DEPTH, OIDS>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<Identity<'der>, Error> {
+    let work = &mut work.remaining;
     let (key_reference, card_guid) = usage.native();
     let request = sys::TC_PIV_certificate_identity_request {
         certificate: span(certificate),

@@ -12,6 +12,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Select the slot and identifier requirements at the application boundary.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum IdentifierRules<'a> {
     /// Strict 9E card profile. TWIC NEXGEN requires a FASC-N-derived UUID.
     CardAuthentication(Profile),
@@ -51,8 +52,9 @@ impl<'a> SubjectAltName<'a> {
         rules: IdentifierRules<'_>,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         let names = span(encoded);
         let limits = &limits.into();
         let frames = frames.native();
@@ -128,13 +130,14 @@ impl<'a> SubjectAltName<'a> {
 
     /// Compare with an authenticated CHUID using the rules selected at read time.
     /// TWIC readers require the full FASC-N and compare any present card UUID.
-    /// A mismatch returns `Ok(false)`. Work exhaustion returns an error.
+    /// A mismatch returns [`crate::Verdict::Fail`]. Work exhaustion returns an error.
     pub fn matches_chuid(
         &self,
         fascn: &[u8; 25],
         guid: &[u8; 16],
-        work: &mut usize,
-    ) -> Result<bool, Error> {
+        work: &mut crate::WorkBudget,
+    ) -> Result<crate::Verdict, Error> {
+        let work = &mut work.remaining;
         let compare = sys::TC_PIV_card_identifiers_match;
         #[cfg(tc_capability = "twic-certificate-profile")]
         let compare = if self.twic_reader {
@@ -153,6 +156,6 @@ impl<'a> SubjectAltName<'a> {
                 &mut matched,
             )
         })?;
-        Ok(matched != 0)
+        Ok(crate::Verdict::from_bool(matched != 0))
     }
 }

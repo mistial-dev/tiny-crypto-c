@@ -4,15 +4,16 @@
 //!
 //! ```
 //! use core::num::NonZeroU8;
-//! use tiny_crypto_c_sys::TC_PIV_card_report;
-//! use tiny_crypto_rust::{Error, piv::card_report::{Kind, Report, Requirement}};
+//! use tiny_crypto_rust::{
+//!     piv::card_report::{Kind, Report, Requirement},
+//!     Verdict,
+//! };
 //!
-//! fn checked_path(native: &TC_PIV_card_report, key: NonZeroU8) -> Result<bool, Error> {
-//!     let report = Report::from_native(native)?;
-//!     Ok(report.accepts(&[
+//! fn checked_path(report: &Report<'_>, key: NonZeroU8) -> Verdict {
+//!     report.accepts(&[
 //!         Requirement::new(Kind::CertificatePath).for_key(key),
 //!         Requirement::new(Kind::Revocation).for_key(key),
-//!     ]))
+//!     ])
 //! }
 //! ```
 
@@ -175,6 +176,8 @@ impl Check {
 #[repr(transparent)]
 pub struct Requirement(sys::TC_PIV_check_requirement);
 
+crate::opaque_debug!([] Requirement, Requirement);
+
 impl Requirement {
     /// Match every key and container of this kind.
     pub const fn new(kind: Kind) -> Self {
@@ -215,10 +218,13 @@ impl Clone for Requirement {
 /// An immutable view of a completed native card report.
 pub struct Report<'a>(&'a sys::TC_PIV_card_report);
 
+crate::opaque_debug!(['a] Report<'a>, Report);
+
 impl<'a> Report<'a> {
     /// Borrow a report produced by a trusted native card check.
     /// Checks the count and scalar codes without following any retained pointers.
-    pub fn from_native(native: &'a sys::TC_PIV_card_report) -> Result<Self, Error> {
+    #[cfg_attr(not(any(test, tc_capability = "piv-card-check")), allow(dead_code))]
+    pub(crate) fn from_native(native: &'a sys::TC_PIV_card_report) -> Result<Self, Error> {
         let entries = native.checks.get(..native.count).ok_or(Error::Invalid)?;
         if entries.iter().any(|raw| Check::decode(raw).is_none()) {
             return Err(Error::Invalid);
@@ -242,10 +248,91 @@ impl<'a> Report<'a> {
 
     /// Require a nonempty list, at least one match per requirement and
     /// a passing outcome on every match, including duplicates.
-    pub fn accepts(&self, required: &[Requirement]) -> bool {
+    pub fn accepts(&self, required: &[Requirement]) -> crate::Verdict {
         // SAFETY: The transparent requirement array stays borrowed for the call.
-        unsafe {
-            sys::TC_PIV_card_report_accepts(self.0, required.as_ptr().cast(), required.len()) == 1
-        }
+        let accepted = unsafe {
+            sys::TC_PIV_card_report_accepts(self.0, required.as_ptr().cast(), required.len())
+        };
+        crate::Verdict::from_bool(accepted == 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report() -> sys::TC_PIV_card_report {
+        // SAFETY: The native report holds integers and pointers, so all zeros is a
+        // value of it. Its views stay empty.
+        let mut native: sys::TC_PIV_card_report = unsafe { core::mem::zeroed() };
+        native.count = 3;
+        native.checks[0] = sys::TC_PIV_check {
+            kind: sys::TC_PIV_check_kind_TC_PIV_CHECK_CERTIFICATE_PATH as u8,
+            outcome: sys::TC_PIV_check_outcome_TC_PIV_CHECK_PASSED as u8,
+            status: sys::TC_result_TC_RESULT_OK,
+            reason: sys::TC_PIV_check_reason_TC_PIV_REASON_NONE as u8,
+            container: 0x0500,
+            key_reference: 0x9e,
+            card_status: 0,
+        };
+        native.checks[1] = sys::TC_PIV_check {
+            kind: sys::TC_PIV_check_kind_TC_PIV_CHECK_CERTIFICATE_PATH as u8,
+            outcome: sys::TC_PIV_check_outcome_TC_PIV_CHECK_FAILED as u8,
+            status: sys::TC_result_TC_RESULT_REVOKED,
+            reason: sys::TC_PIV_check_reason_TC_PIV_REASON_NONE as u8,
+            container: 0x0101,
+            key_reference: 0x9a,
+            card_status: 0,
+        };
+        native.checks[2] = sys::TC_PIV_check {
+            kind: sys::TC_PIV_check_kind_TC_PIV_CHECK_KEY_PROOF as u8,
+            outcome: sys::TC_PIV_check_outcome_TC_PIV_CHECK_NOT_CHECKABLE as u8,
+            status: sys::TC_result_TC_RESULT_UNAVAILABLE,
+            reason: sys::TC_PIV_check_reason_TC_PIV_REASON_DENIED as u8,
+            container: 0x0500,
+            key_reference: 0x9e,
+            card_status: 0x6982,
+        };
+        native
+    }
+
+    #[test]
+    fn find_returns_the_first_match_while_acceptance_requires_every_match() {
+        let native = report();
+        let report = Report::from_native(&native).unwrap();
+        let path = Requirement::new(Kind::CertificatePath);
+        let authentication = path.for_key(NonZeroU8::new(0x9e).unwrap());
+        let proof = Requirement::new(Kind::KeyProof);
+        let missing = Requirement::new(Kind::Chuid);
+        assert_eq!(report.iter().len(), 3);
+        assert_eq!(report.find(&path).unwrap().outcome, Outcome::Passed);
+        let revoked = report
+            .find(&path.for_container(NonZeroU16::new(0x0101).unwrap()))
+            .unwrap();
+        assert_eq!(revoked.status, Status::Revoked);
+        assert_eq!(revoked.outcome, Outcome::Failed);
+        assert_eq!(revoked.key_reference, NonZeroU8::new(0x9a));
+        let denied = report.find(&proof).unwrap();
+        assert_eq!(denied.outcome, Outcome::NotCheckable);
+        assert_eq!(denied.reason, Reason::Denied);
+        assert_eq!(denied.card_status, NonZeroU16::new(0x6982));
+        assert_eq!(report.find(&missing), None);
+        assert!(report
+            .accepts(core::slice::from_ref(&authentication))
+            .passed());
+        assert!(!report.accepts(&[path]).passed());
+        assert!(!report.accepts(&[authentication.clone(), proof]).passed());
+        assert!(!report.accepts(&[authentication, missing]).passed());
+        assert!(!report.accepts(&[]).passed());
+    }
+
+    #[test]
+    fn reject_invalid_native_counts_and_unknown_entry_values() {
+        let mut native = report();
+        native.count = native.checks.len() + 1;
+        assert!(matches!(Report::from_native(&native), Err(Error::Invalid)));
+        native.count = 1;
+        native.checks[0].outcome = u8::MAX;
+        assert!(matches!(Report::from_native(&native), Err(Error::Invalid)));
     }
 }

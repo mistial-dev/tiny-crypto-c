@@ -22,6 +22,8 @@ pub struct Request<'der, 'guid> {
     twic_reader: bool,
 }
 
+crate::opaque_debug!(['der, 'guid] Request<'der, 'guid>, Request);
+
 impl<'der, 'guid> Request<'der, 'guid> {
     /// Select slot 9E for a TWIC profile. Slot 9A belongs to the PIV application.
     pub const fn new(encoded: &'der [u8], profile: Profile, usage: Usage<'guid>) -> Self {
@@ -46,7 +48,7 @@ impl<'der, 'guid> Request<'der, 'guid> {
 }
 
 /// The accepted path and identifiers borrow the original certificate.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Report<'der> {
     /// Result of validating the certificate path.
     pub path: CertificateReport<'der>,
@@ -66,6 +68,9 @@ pub struct Ocsp<'a> {
     /// Zero allows only an issuer-signed response.
     pub max_certificates: usize,
 }
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+crate::opaque_debug!(['a] Ocsp<'a>, Ocsp);
 
 impl Context<'_> {
     /// Check the certificate's purpose, trust path, CRLs and subject identifiers.

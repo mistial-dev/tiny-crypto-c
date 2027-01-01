@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::super::{
-    credential_objects::{match_digest, DigestError, ReadError},
-    TWIC_APPLICATION,
-};
+use super::super::{credential_objects::match_digest, TWIC_APPLICATION};
 use super::{
     accepted, unix, validate_retained, AuthenticatedCredential, AuthenticationError, Cancellation,
     Check, Credential, Execution, Link, Policy, PublicKey, Scratch, SignatureBudget,
@@ -22,20 +19,20 @@ use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_nexgen_live_biometric)]
-use super::super::twic_authentication::decrypt_biometric;
+use super::super::twic_authentication::{verify_biometric, Plaintext, StoredBiometric};
 #[cfg(tc_nexgen_live_biometric)]
 use crate::{
+    cms::path::trust::Options as CmsOptions,
     credentials::twic::PrivacyKey,
-    piv::biometric_authentication::{self, RecordFormat},
+    piv::biometric_authentication::{self, AuthenticatedBiometric, RecordFormat, Validity},
+    piv::chuid_authentication::AuthenticatedChuid,
     piv::security_authentication::AuthenticatedSecurity,
-    tlv::Limits,
 };
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
-use crate::{
-    gzip,
-    piv::objects::certificate::{decode, DecodeProfile, Der},
-};
+use super::super::transaction::decode_certificate;
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+use crate::{gzip, piv::objects::certificate::DecodeProfile};
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
 use crate::x509::trust::Context;
@@ -48,6 +45,7 @@ const CHUID_ID: u16 = 0x3000;
 
 /// Storage for the objects acquired by the on-link transaction. Keep buffers
 /// separate so the original card bytes survive parsing and digest checks.
+#[non_exhaustive]
 pub struct LiveReads<'input> {
     /// Storage for the authentication certificate read from the card.
     pub certificate: &'input mut [u8],
@@ -66,6 +64,30 @@ pub struct LiveReads<'input> {
     pub biometrics: Option<BiometricReads<'input>>,
 }
 
+crate::opaque_debug!(['input] LiveReads<'input>, LiveReads);
+
+impl<'input> LiveReads<'input> {
+    /// Supply the storage every transaction needs. Set the optional fields to
+    /// request GZIP decoding or biometric checks.
+    pub fn new(
+        certificate: &'input mut [u8],
+        signed_chuid: &'input mut [u8],
+        security: &'input mut [u8],
+        joined_lds: &'input mut [u8],
+    ) -> Self {
+        Self {
+            certificate,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            certificate_gzip: None,
+            signed_chuid,
+            security,
+            joined_lds,
+            #[cfg(tc_nexgen_live_biometric)]
+            biometrics: None,
+        }
+    }
+}
+
 /// Caller-owned GZIP storage for TWIC-application 9E compatibility.
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
 pub struct CertificateGzip<'input> {
@@ -78,26 +100,26 @@ pub struct CertificateGzip<'input> {
 }
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+crate::opaque_debug!(['input] CertificateGzip<'input>, CertificateGzip);
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
 impl<'input> CertificateGzip<'input> {
     fn decode(self, input: &'input [u8], limit: NonZeroUsize) -> Result<&'input [u8], Error> {
-        let capacity = self.der.len().min(limit.get());
-        let decoded = decode(
+        decode_certificate(
             input,
             DecodeProfile::Twic,
             limit,
             self.workspace,
             self.work,
-            &mut self.der[..capacity],
-        )?;
-        Ok(match decoded.certificate {
-            Der::Borrowed(der) | Der::Decompressed(der) => der,
-        })
+            self.der,
+        )
     }
 }
 
 /// Optional requirements for signed NEXGEN biometric objects. Each supplied
 /// buffer makes that biometric mandatory for this transaction.
 #[cfg(tc_nexgen_live_biometric)]
+#[non_exhaustive]
 pub struct BiometricReads<'input> {
     /// The application obtains this key for the card, such as from its barcode.
     pub privacy_key: &'input PrivacyKey,
@@ -110,15 +132,37 @@ pub struct BiometricReads<'input> {
 }
 
 #[cfg(tc_nexgen_live_biometric)]
+crate::opaque_debug!(['input] BiometricReads<'input>, BiometricReads);
+
+#[cfg(tc_nexgen_live_biometric)]
+impl<'input> BiometricReads<'input> {
+    /// Start with no biometric required. Set a field to require that object.
+    pub fn new(privacy_key: &'input PrivacyKey) -> Self {
+        Self {
+            privacy_key,
+            #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+            fingerprint: None,
+            #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
+            face: None,
+        }
+    }
+}
+
+#[cfg(tc_nexgen_live_biometric)]
 /// Temporary response space for the requested biometric reads.
+#[non_exhaustive]
 pub struct BiometricBuffers<'input> {
     /// Caller-owned space for the returned biometric data.
     pub response: &'input mut [u8],
     /// Buffer for the BC payload. Its capacity must cover the encrypted value,
     /// including padding. The signed digest is checked over the original
-    /// stored value, including its framing. Clear this caller-owned buffer
-    /// after use to remove the decrypted biometric record.
+    /// stored value, including its framing. A successful receipt borrows the
+    /// decrypted record, which the caller clears after use. A failed
+    /// transaction clears it.
     pub plaintext: &'input mut [u8],
+    /// Whether the record must be current. [Validity::AllowHistorical] accepts
+    /// an expired record.
+    pub validity: Validity,
     /// Explicit trust for a certificate carried in this biometric CMS object.
     /// Its evaluation time must match the credential policy. The signer must
     /// use a key distinct from the CHUID key. An omitted certificate uses
@@ -127,15 +171,34 @@ pub struct BiometricBuffers<'input> {
     pub embedded_signer_trust: Option<&'input Context<'input>>,
 }
 
+#[cfg(tc_nexgen_live_biometric)]
+crate::opaque_debug!(['input] BiometricBuffers<'input>, BiometricBuffers);
+
+#[cfg(tc_nexgen_live_biometric)]
+impl<'input> BiometricBuffers<'input> {
+    /// Require a current record from the CHUID signer.
+    pub fn new(response: &'input mut [u8], plaintext: &'input mut [u8]) -> Self {
+        Self {
+            response,
+            plaintext,
+            validity: Validity::Current,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+            embedded_signer_trust: None,
+        }
+    }
+}
+
 /// Proof for a TWIC application transaction with on-link 9E, CHUID and
 /// Security Object acquisition and all explicitly requested biometric checks.
 pub struct LiveCredential<'input> {
     credential: AuthenticatedCredential<'input>,
     #[cfg(tc_nexgen_live_biometric)]
-    checked_fingerprint: bool,
+    fingerprint: Option<AuthenticatedBiometric<'input>>,
     #[cfg(tc_nexgen_live_biometric)]
-    checked_face: bool,
+    face: Option<AuthenticatedBiometric<'input>>,
 }
+
+crate::opaque_debug!(['input] LiveCredential<'input>, LiveCredential);
 
 impl<'input> LiveCredential<'input> {
     /// Return the authenticated credential for this card exchange.
@@ -144,15 +207,27 @@ impl<'input> LiveCredential<'input> {
     }
 
     #[cfg(tc_nexgen_live_biometric)]
+    /// The verified stored fingerprint, when the transaction requested it.
+    pub const fn fingerprint(&self) -> Option<&AuthenticatedBiometric<'input>> {
+        self.fingerprint.as_ref()
+    }
+
+    #[cfg(tc_nexgen_live_biometric)]
     /// Return whether fingerprint evidence was checked during authentication.
     pub const fn checked_fingerprint(&self) -> bool {
-        self.checked_fingerprint
+        self.fingerprint.is_some()
     }
 
     #[cfg(tc_nexgen_live_biometric)]
     /// Return whether a facial record was checked during authentication.
     pub const fn checked_face(&self) -> bool {
-        self.checked_face
+        self.face.is_some()
+    }
+
+    #[cfg(tc_nexgen_live_biometric)]
+    /// The verified facial record, when the transaction requested it.
+    pub const fn face(&self) -> Option<&AuthenticatedBiometric<'input>> {
+        self.face.as_ref()
     }
 }
 
@@ -266,92 +341,55 @@ impl<T: Transport> Link<'_, T> {
                 },
                 &policy.cms,
                 reads.joined_lds,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(AuthenticationError::Security)?,
+            ),
             Check::SecurityObject,
         )?;
         match_digest(&security, CHUID_ID, chuid.value, execution.signature_work)?;
 
         #[cfg(tc_nexgen_live_biometric)]
-        let (checked_fingerprint, checked_face) = if let Some(biometrics) = reads.biometrics {
+        let (mut fingerprint, mut face) = (None, None);
+        #[cfg(tc_nexgen_live_biometric)]
+        if let Some(biometrics) = reads.biometrics {
+            let context = BiometricContext {
+                key: biometrics.privacy_key,
+                chuid: &checked.chuid,
+                security: &security,
+                cms: &policy.cms,
+            };
             #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
-            let fingerprint = if let Some(storage) = biometrics.fingerprint {
-                let request = self.biometric_request(
+            if let Some(storage) = biometrics.fingerprint {
+                fingerprint = Some(self.biometric(
                     BiometricRoute {
                         tag: [0xdf, 0xc1, 0x03],
                         container: 0x2003,
                         format: RecordFormat::FingerprintTemplate,
                     },
-                    biometrics.privacy_key,
+                    &context,
                     storage,
-                    limits,
-                    &security,
+                    scratch.cms.reborrow(),
                     execution.signature_work,
-                )?;
-                accepted(
-                    biometric_authentication::authenticate(
-                        &checked.chuid,
-                        request,
-                        &policy.cms,
-                        scratch.cms(),
-                        execution.signature_work,
-                        &mut verify,
-                    )
-                    .map_err(|error| AuthenticationError::Biometric {
-                        container: 0x2003,
-                        error,
-                    })?,
-                    Check::Biometric(0x2003),
-                )?;
-                true
-            } else {
-                false
-            };
-            #[cfg(not(tc_capability = "piv-biometric-authenticate-fingerprint"))]
-            let fingerprint = false;
-
+                    &mut verify,
+                )?);
+            }
             #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
-            let face = if let Some(storage) = biometrics.face {
-                let request = self.biometric_request(
+            if let Some(storage) = biometrics.face {
+                face = Some(self.biometric(
                     BiometricRoute {
                         tag: [0xdf, 0xc1, 0x08],
                         container: 0x6030,
                         format: RecordFormat::TwicFaceImage,
                     },
-                    biometrics.privacy_key,
+                    &context,
                     storage,
-                    limits,
-                    &security,
+                    scratch.cms.reborrow(),
                     execution.signature_work,
-                )?;
-                accepted(
-                    biometric_authentication::authenticate(
-                        &checked.chuid,
-                        request,
-                        &policy.cms,
-                        scratch.cms(),
-                        execution.signature_work,
-                        &mut verify,
-                    )
-                    .map_err(|error| AuthenticationError::Biometric {
-                        container: 0x6030,
-                        error,
-                    })?,
-                    Check::Biometric(0x6030),
-                )?;
-                true
-            } else {
-                false
-            };
-            #[cfg(not(tc_capability = "piv-biometric-authenticate-face-twic"))]
-            let face = false;
-            (fingerprint, face)
-        } else {
-            (false, false)
-        };
+                    &mut verify,
+                )?);
+            }
+        }
 
         let credential = self.complete_proof(
             checked,
@@ -364,22 +402,42 @@ impl<T: Transport> Link<'_, T> {
         Ok(LiveCredential {
             credential,
             #[cfg(tc_nexgen_live_biometric)]
-            checked_fingerprint,
+            fingerprint: fingerprint.map(keep_record),
             #[cfg(tc_nexgen_live_biometric)]
-            checked_face,
+            face: face.map(keep_record),
         })
     }
 
     #[cfg(tc_nexgen_live_biometric)]
-    fn biometric_request<'input>(
+    fn biometric<
+        'input,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
         &mut self,
         route: BiometricRoute,
-        key: &PrivacyKey,
+        context: &BiometricContext<'_, 'input, '_>,
         storage: BiometricBuffers<'input>,
-        limits: Limits,
-        security: &AuthenticatedSecurity<'_, '_>,
+        scratch: biometric_authentication::Scratch<
+            '_,
+            '_,
+            'input,
+            CRLS,
+            NODES,
+            DEPTH,
+            POLICIES,
+            CANDIDATES,
+        >,
         budget: &mut SignatureBudget,
-    ) -> Result<biometric_authentication::Request<'input>, AuthenticationError> {
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<CheckedRecord<'input>, AuthenticationError> {
         let container = route.container;
         let object = self.read_credential_object(
             TWIC_APPLICATION,
@@ -388,34 +446,53 @@ impl<T: Transport> Link<'_, T> {
             ObjectForm::Container,
             storage.response,
         )?;
-        match_digest(security, container, object.value, budget)?;
-        let error = |error| AuthenticationError::Biometric { container, error };
-        let record = decrypt_biometric(object.value, key, storage.plaintext, limits, budget)
-            .map_err(error)?;
-        let request = biometric_authentication::Request::new(record, route.format);
-        #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
-        if let Some(trust) = storage.embedded_signer_trust {
-            return Ok(request.with_embedded_signer_trust(trust));
-        }
-        Ok(request)
+        match_digest(context.security, container, object.value, budget)?;
+        verify_biometric(
+            StoredBiometric {
+                container,
+                value: object.value,
+                key: context.key,
+                plaintext: storage.plaintext,
+            },
+            |record| {
+                let request = biometric_authentication::Request::new(record, route.format)
+                    .with_validity(storage.validity);
+                #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+                let request =
+                    request.with_optional_embedded_signer_trust(storage.embedded_signer_trust);
+                request
+            },
+            context.chuid,
+            context.cms,
+            scratch,
+            budget,
+            verify,
+        )
     }
+}
+
+/// Evidence shared by the biometric checks of one transaction.
+#[cfg(tc_nexgen_live_biometric)]
+struct BiometricContext<'a, 'input, 'security> {
+    key: &'a PrivacyKey,
+    chuid: &'a AuthenticatedChuid<'input>,
+    security: &'a AuthenticatedSecurity<'input, 'security>,
+    cms: &'a CmsOptions,
+}
+
+/// A verified record with the guard that clears it if the transaction fails.
+#[cfg(tc_nexgen_live_biometric)]
+type CheckedRecord<'input> = (Plaintext<'input>, AuthenticatedBiometric<'input>);
+
+#[cfg(tc_nexgen_live_biometric)]
+fn keep_record((guard, verified): CheckedRecord<'_>) -> AuthenticatedBiometric<'_> {
+    guard.keep();
+    verified
 }
 
 fn plain_certificate(input: &[u8], limit: NonZeroUsize) -> Result<&[u8], Error> {
     match read(input, ReadProfile::Twic, limit)?.certificate {
         EncodedCertificate::Plain(der) => Ok(der),
         EncodedCertificate::Gzip(_) => Err(Error::Unsupported),
-    }
-}
-
-impl From<ReadError> for AuthenticationError {
-    fn from(ReadError { container, error }: ReadError) -> Self {
-        Self::Read { container, error }
-    }
-}
-
-impl From<DigestError> for AuthenticationError {
-    fn from(DigestError { container, error }: DigestError) -> Self {
-        Self::Digest { container, error }
     }
 }
