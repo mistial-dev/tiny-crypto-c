@@ -46,11 +46,13 @@ public:
   {
     return TC_KMAC256_final(&ctx_, out);
   }
+#if TC_FOOTGUN_SHORT_TAGS
   /** Finish with an explicitly short authentication tag. */
   TC_CPP_NODISCARD TC_status finish_short_tag(buffer out) noexcept
   {
     return TC_KMAC256_final_short_tag(&ctx_, out);
   }
+#endif
   /** Wipe the context, including its key-dependent state. */
   void clear() noexcept
   {
@@ -66,6 +68,7 @@ public:
   {
     return TC_KMAC256_digest(key, data, custom, out);
   }
+#if TC_FOOTGUN_SHORT_TAGS
   /** Generate a KMAC256 tag using the short-tag policy. Output length is part of the
    * computation. */
   TC_CPP_NODISCARD static TC_status digest_short_tag(bytes key, bytes data, bytes custom,
@@ -73,6 +76,7 @@ public:
   {
     return TC_KMAC256_digest_short_tag(key, data, custom, out);
   }
+#endif
 #endif
 #if TC_KMAC256_CAN_VERIFY
 public:
@@ -82,12 +86,14 @@ public:
   {
     return TC_KMAC256_verify(key, data, custom, tag);
   }
+#if TC_FOOTGUN_SHORT_TAGS
   /** Check a KMAC256 tag under the short-tag policy using the original customization string. */
   TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes custom,
                                                      bytes tag) noexcept
   {
     return TC_KMAC256_verify_short_tag(key, data, custom, tag);
   }
+#endif
 #endif
 };
 } // namespace tiny_crypto
