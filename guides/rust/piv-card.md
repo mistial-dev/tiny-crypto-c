@@ -298,7 +298,7 @@ fn main() -> Result<(), Error> {
         let mut visited = 0;
         for (index, entry) in catalog.entries().enumerate() {
             assert_eq!(catalog.get(index), Some(entry));
-            assert_eq!(catalog.find(entry.tag), Some(entry));
+            assert_eq!(catalog.find(entry.tag()), Some(entry));
             visited += 1;
         }
         assert_eq!(visited, expected);
@@ -398,9 +398,9 @@ fn main() -> Result<(), Error> {
         assert_eq!(printed.name, "TEST");
         assert_eq!(printed.employee_affiliation, "");
         assert_eq!(printed.expiration, date);
-        assert!(printed.check_expiration(b"20260910", last)?);
-        assert!(!printed.check_expiration(b"20260910", after)?);
-        assert!(!printed.check_expiration(b"20260911", last)?);
+        assert!(printed.check_expiration(b"20260910", last)?.passed());
+        assert!(!printed.check_expiration(b"20260910", after)?.passed());
+        assert!(!printed.check_expiration(b"20260911", last)?.passed());
     }
     println!(
         "Printed: {:04}-{:02}-{:02}, valid through 23:59:59 UTC",
@@ -411,8 +411,8 @@ fn main() -> Result<(), Error> {
 ```
 
 The program prints `Printed: 2026-09-10, valid through 23:59:59 UTC`.
-The date check returns `Ok(false)` at the next midnight or when the two
-dates disagree. A malformed date returns an error.
+The date check returns `Verdict::Fail` at the next midnight or when the
+two dates disagree. A malformed date returns an error.
 
 Anyone can construct two matching dates. Before relying on them, verify
 the CHUID signature and the Security Object covering the printed data.

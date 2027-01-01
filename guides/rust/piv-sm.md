@@ -142,7 +142,7 @@ fn main() -> Result<(), Error> {
     let peer = response(&confirmation).authenticate_with(check_test_pin)?;
     let mut session = start.finish(peer, &mut work)?;
     assert_eq!(session.state()?, State::Ready);
-    assert!(session.peer_matches(&CERTIFICATE));
+    assert!(session.peer_matches(&CERTIFICATE).passed());
 
     let command = Frame {
         before: &[&[0x0c, 0x20, 0, 0x80, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
@@ -208,8 +208,8 @@ Choose the [CVC verifier](/rust/piv-cvc/) for the negotiated suite. With
 the matching verifier enabled, `Handshake::authenticate_response` checks
 the card-verifiable certificate under a validated content signer and
 confirms the session keys. Keep the exact certificate bytes from this
-exchange. A successful `peer_matches` compares them to the certificate
-already bound to this session.
+exchange. `peer_matches` compares them to the certificate already bound
+to this session and returns a `Verdict`. Call `passed()` on it.
 
 For a transport that uses the library's [APDU framing](/rust/apdu/), add
 `piv-sm-link` and the selected suite. Select the PIV application, then

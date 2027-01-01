@@ -34,7 +34,7 @@ signature byte. It lets you inspect the list without a signing key.
 use tiny_crypto_rust::{
     tlv::{Frames, Limits},
     x509::{read_crl_extensions, read_revocation_list, CrlExtension, OidWorkspace},
-    Error,
+    Error, WorkBudget,
 };
 
 fn main() -> Result<(), Error> {
@@ -51,7 +51,7 @@ fn main() -> Result<(), Error> {
         max_elements: 128,
         max_depth: 16,
     };
-    let mut work = 10_000;
+    let mut work = WorkBudget::new(10_000);
     let mut frames = Frames::<16>::new();
     let mut oids = OidWorkspace::<2>::new();
     let list = read_revocation_list(der, limits, &mut frames, &mut work)?;

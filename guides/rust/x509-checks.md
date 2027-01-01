@@ -49,7 +49,7 @@ use tiny_crypto_rust::{
         name::{self, GeneralNames, GeneralSubtrees, NameWorkspace},
         read_certificate, CertificateWorkspace, UtcTime,
     },
-    Error,
+    Error, WorkBudget,
 };
 
 fn only<T>(mut items: impl Iterator<Item = Result<T, Error>>) -> Result<T, Error> {
@@ -67,7 +67,7 @@ fn main() -> Result<(), Error> {
         max_elements: 512,
         max_depth: 24,
     };
-    let mut work = 200_000;
+    let mut work = WorkBudget::new(200_000);
     let mut frames = Frames::<24>::new();
     let mut left = [0; 256];
     let mut right = [0; 256];
@@ -78,8 +78,8 @@ fn main() -> Result<(), Error> {
     let lower = b"\x30\x0c\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01a";
     let longer = b"\x30\x18\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01A\
                   \x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01B";
-    assert!(name::equal(upper, lower, limits, &mut names, &mut work)?);
-    assert!(name::within(longer, upper, limits, &mut names, &mut work)?);
+    assert!(name::equal(upper, lower, limits, &mut names, &mut work)?.passed());
+    assert!(name::within(longer, upper, limits, &mut names, &mut work)?.passed());
 
     let host = only(GeneralNames::from_contents(
         b"\x82\x0cwww.test.org", limits, &mut frames,
@@ -90,15 +90,15 @@ fn main() -> Result<(), Error> {
     let subtree = only(GeneralSubtrees::from_contents(
         b"\x30\x0a\x82\x08test.org", limits, &mut frames,
     )?)?.value;
-    assert!(name::general_within(host, subtree, limits, None, &mut work)?);
-    assert!(!name::general_within(outside, subtree, limits, None, &mut work)?);
+    assert!(name::general_within(host, subtree, limits, None, &mut work)?.passed());
+    assert!(!name::general_within(outside, subtree, limits, None, &mut work)?.passed());
 
     let permit = name_constraints(
         b"\x30\x0e\xa0\x0c\x30\x0a\x82\x08test.org", limits,
     )?.into();
     assert!(name::check_constraints(
         host, permit, limits, &mut frames, None, &mut work,
-    )?);
+    )?.passed());
 
     let der = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -108,20 +108,20 @@ fn main() -> Result<(), Error> {
     let certificate = read_certificate(der, limits, &mut storage)?;
     assert!(name::check_certificate_names(
         &certificate, permit, limits, &mut frames, &mut names, &mut work,
-    )?);
+    )?.passed());
     let exclude = name_constraints(
         b"\x30\x28\xa1\x26\x30\x24\xa4\x22\x30\x20\x31\x1e\x30\x1c\
           \x06\x03\x55\x04\x03\x0c\x15Synthetic NEXGEN card", limits,
     )?.into();
     assert!(!name::check_certificate_names(
         &certificate, exclude, limits, &mut frames, &mut names, &mut work,
-    )?);
+    )?.passed());
 
     let last = UtcTime::new(2028, 1, 1, 0, 0, 0)?;
     let after = UtcTime::new(2028, 1, 1, 0, 0, 1)?;
     assert_eq!(last.cmp(&after), Ordering::Less);
-    assert!(certificate.valid_at(last)?);
-    assert!(!certificate.valid_at(after)?);
+    assert!(certificate.valid_at(last)?.passed());
+    assert!(!certificate.valid_at(after)?.passed());
     let seconds = last.to_unix_seconds();
     assert_eq!(seconds, 1_830_297_600);
     println!("CN match, DNS permitted, valid through {seconds}");
@@ -142,8 +142,8 @@ UTC on 1 January 2028. Both endpoints count under
 [RFC 5280 §4.1.2.5](https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.5).
 The example prints the last valid second as a Unix timestamp.
 
-In application code, pass a trusted UTC time. Handle `Ok(false)` as a
-failed check and propagate errors such as malformed input or exhausted
+In application code, pass a trusted UTC time. These checks return a
+`Verdict`. Call `passed()`, handle `false` as a failed check and propagate errors such as malformed input or exhausted
 work. A passing DNS constraint still leaves you to verify the identity
 you expected. See [X.509 in Rust](/rust/x509/) and
 [certificate path validation](/rust/x509-path/) for trust decisions.

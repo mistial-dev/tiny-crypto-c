@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-A canceled card list (CCL) pairs each 25-byte FASC-N with the date the card was added. The CSV encodes that identifier as 50 hexadecimal digits. For a single decision, `contains` checks every row, including those after a match. For many decisions, validate the publication once and search its sorted binary keys.
+A canceled card list (CCL) pairs each 25-byte FASC-N with the date the card was added. The CSV encodes that identifier as 50 hexadecimal digits. For a single decision, `contains` checks every row, including those after a match. It returns a `Listing`, and `Listed` means the card is canceled. For many decisions, validate the publication once and search its sorted binary keys.
 
 ## Import two records and replace the list
 
@@ -43,8 +43,8 @@ fn main() -> Result<(), CclError> {
     let row = read_record(&csv[..60])?;
     assert_eq!(row.fascn, first);
     assert_eq!((row.year, row.month, row.day), (2024, 2, 29));
-    assert!(contains(csv, &first, 2)?);
-    assert!(!contains(csv, &[0x33; 25], 2)?);
+    assert!(contains(csv, &first, 2)?.is_listed());
+    assert!(!contains(csv, &[0x33; 25], 2)?.is_listed());
     assert_eq!(contains(csv, &first, 1), Err(CclError::Library(Error::Limit)));
     let malformed = [&csv[..61], b"invalid\n"].concat();
     assert_eq!(
@@ -68,10 +68,10 @@ fn main() -> Result<(), CclError> {
     let image = keys.concat();
     let packed = PackedKeys::new(&image);
     let mut memory = Index::from_memory(&packed, 2)?;
-    assert!(memory.contains(&first, 2)?);
+    assert!(memory.contains(&first, 2)?.is_listed());
     let mut source = Rows(keys);
     let mut index = Index::from_source(&mut source, count, 2)?;
-    assert!(index.contains(&second, 2)?);
+    assert!(index.contains(&second, 2)?.is_listed());
 
     let initial = Publication { published_at: 100, received_at: 101 };
     let update = Publication { published_at: 110, received_at: 111 };
@@ -81,7 +81,7 @@ fn main() -> Result<(), CclError> {
     policy.check(initial)?;
     store.prepare(&image, 2, initial)?.publish(0)?;
     let old = store.acquire()?;
-    assert!(old.contains(&first, 2)?);
+    assert!(old.contains(&first, 2)?.is_listed());
 
     // Dropping an unpublished candidate returns its slot for another import.
     drop(store.prepare(&second, 1, update)?);
@@ -94,8 +94,8 @@ fn main() -> Result<(), CclError> {
     assert_eq!(policy.check(initial), Err(CclError::Stale));
     let current = store.acquire()?;
     policy.check(current.publication())?;
-    assert!(!current.contains(&first, 1)?);
-    assert!(current.contains(&second, 1)?);
+    assert!(!current.contains(&first, 1)?.is_listed());
+    assert!(current.contains(&second, 1)?.is_listed());
     let later = Freshness { now: 131, ..policy };
     assert_eq!(later.check(current.publication()), Err(CclError::Stale));
     drop(current);
@@ -116,7 +116,7 @@ The safe crate borrows packed images for the lifetime of the slots. A `KeySource
 
 In the [installed Rust host binding](/rust/operations/), `twic_ccl::read_record` decodes a line and `Stream` sends each decoded record to your callback. A rejected record ends the import. Both `Index::from_memory` and `Index::from_source` copy the keys. You can close the source as soon as construction succeeds.
 
-Use `Store::new(2, 2)?` for two slots of two records each. Check `FreshnessPolicy::is_fresh` on the trusted `Metadata` before calling `store.prepare(slot, image, metadata)`. Always propagate errors and reject a freshness result of `false`.
+Use `Store::new(2, 2)?` for two slots of two records each. Check `FreshnessPolicy::is_fresh` on the trusted `Metadata` before calling `store.prepare(slot, image, metadata)`. Always propagate errors and reject a freshness `Verdict` unless `passed()` returns `true`.
 
 Publish slot 0 against revision zero, then acquire a reader. In this two-slot store, `1 - reader.slot()` identifies the other slot. Stage the update there and publish against `reader.revision()`. A retired slot remains busy until every reader holding it drops. Release each reader even when its lookup returns `TC_FFI_STALE`.
 

@@ -40,14 +40,14 @@ fn main() -> Result<(), Error> {
         person: 0, organization: 0, series: 0, issue: 0,
         category: 0, association: 0,
     };
-    assert!(NexgenUuid::matches_fascn(&uuid, &fields)?);
+    assert!(NexgenUuid::matches_fascn(&uuid, &fields)?.passed());
     fields.credential += 1;
-    assert!(!NexgenUuid::matches_fascn(&uuid, &fields)?);
+    assert!(!NexgenUuid::matches_fascn(&uuid, &fields)?.passed());
     let mut changed = uuid;
     changed[7] ^= 1;
     assert_eq!(NexgenUuid::decode(&changed), Err(Error::Invalid));
 
-    let key = PrivacyKey::new(core::array::from_fn(|i| i as u8));
+    let key = PrivacyKey::new(&core::array::from_fn(|i| i as u8));
     let message = b"TWIC synthetic";
     let mut buffer = [0u8; 16];
     assert_eq!(PrivacyKey::encrypted_len(message.len())?, buffer.len());
@@ -66,7 +66,7 @@ fn main() -> Result<(), Error> {
 
 Select `twic-uuid-read`, `twic-uuid-write` and `twic-uuid-match` for the three operations above. `NexgenUuid::decode` checks the namespace. `encode` accepts a 14-digit decimal number, including leading zeros supplied by the field widths. In `7099-1055-048796` the fields have widths four, four and six.
 
-Use [FASC-N decoding](/rust/fascn/) for the 25-byte card identifier. `matches_fascn` compares only agency, system and credential. Distinguish `Ok(false)` for differing identifiers from an error for malformed data. Authenticate both sources before relying on a match.
+Use [FASC-N decoding](/rust/fascn/) for the 25-byte card identifier. `matches_fascn` compares only agency, system and credential. It returns `Verdict::Fail` for differing identifiers. Distinguish that answer from an error for malformed data. Authenticate both sources before relying on a match.
 
 ## Read an application and retain the inventory
 

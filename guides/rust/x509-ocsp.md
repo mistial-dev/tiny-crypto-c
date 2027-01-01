@@ -34,7 +34,7 @@ returns the bytes to send.
 use tiny_crypto_rust::{
     tlv::{Frames, Limits},
     x509::ocsp::{read_response, CertId, IssuerHashes, Request, Response, ResponseError},
-    Error,
+    Error, WorkBudget,
 };
 
 fn main() -> Result<(), Error> {
@@ -60,7 +60,7 @@ fn main() -> Result<(), Error> {
         max_depth: 16,
     };
     let mut frames = Frames::<16>::new();
-    let mut work = 10_000;
+    let mut work = WorkBudget::new(10_000);
     let response = read_response(&reply, limits, &mut frames, 1, &mut work)?;
     assert_eq!(response, Response::Unsuccessful(ResponseError::TryLater));
     assert_eq!(

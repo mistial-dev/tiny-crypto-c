@@ -39,7 +39,7 @@ the actual group data.
 ```rust
 use tiny_crypto_rust::{
     lds::{self, DataPart, Frames, GroupNumber, Limits, SecurityObject, Version, WorkBudget},
-    DigestAlgorithm, Error,
+    DigestAlgorithm, Error, Verdict,
 };
 
 fn main() -> Result<(), Error> {
@@ -82,11 +82,20 @@ fn main() -> Result<(), Error> {
     assert_eq!(lds::find_group_hash(&der, missing, limits, &mut frames, &mut work)?, None);
 
     let mut parts = [DataPart::new(b"a"), DataPart::new(b"bc")];
-    assert_eq!(joined.check_group(first, &parts, limits, &mut frames, &mut work)?, Some(true));
+    assert_eq!(
+        joined.check_group(first, &parts, limits, &mut frames, &mut work)?,
+        Some(Verdict::Pass)
+    );
     parts.reverse();
-    assert_eq!(object.check_group(first, &parts, limits, &mut frames, &mut work)?, Some(false));
+    assert_eq!(
+        object.check_group(first, &parts, limits, &mut frames, &mut work)?,
+        Some(Verdict::Fail)
+    );
     assert_eq!(object.check_group(missing, &parts, limits, &mut frames, &mut work)?, None);
-    assert_eq!(lds::check_group_hash(&der, last, &[], limits, &mut frames, &mut work)?, Some(true));
+    assert_eq!(
+        lds::check_group_hash(&der, last, &[], limits, &mut frames, &mut work)?,
+        Some(Verdict::Pass)
+    );
 
     let mut exhausted = WorkBudget::new(0);
     assert_eq!(object.group_hash(first, limits, &mut frames, &mut exhausted), Err(Error::Limit));
@@ -99,8 +108,8 @@ fn main() -> Result<(), Error> {
 
 The program prints `LDS: group 1 matches, reversed parts differ, group 2 absent, group 16 empty`.
 
-After `?` propagates errors, `Some(true)` means the group matches,
-`Some(false)` means its digest differs and `None` means the group is
+After `?` propagates errors, `Some(Verdict::Pass)` means the group matches,
+`Some(Verdict::Fail)` means its digest differs and `None` means the group is
 absent. The final lookup uses an exhausted budget to demonstrate
 `Error::Limit`.
 

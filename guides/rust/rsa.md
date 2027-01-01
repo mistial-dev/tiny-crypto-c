@@ -55,8 +55,8 @@ type Pss256 = Pss<256, PssHash, PssHash>;
 fn main() -> Result<(), Error> {
     let exponent = [1, 0, 1];
     assert!(rsa::modulus_supported(2048));
-    assert!(rsa::exponent_in_fips_range(&exponent));
-    assert!(!rsa::exponent_in_fips_range(&[1, 0, 0]));
+    assert!(rsa::exponent_in_fips_range(&exponent).passed());
+    assert!(!rsa::exponent_in_fips_range(&[1, 0, 0]).passed());
     let key = PublicKey::from_components(MODULUS, &exponent)?;
     let digest = Sha256::digest(b"Test")?;
 

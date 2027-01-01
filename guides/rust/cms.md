@@ -35,7 +35,7 @@ cargo add --path ../tiny-crypto-c/bindings/rust/safe --features full
 use tiny_crypto_rust::{
     cms::{self, AttributeEncoding, AttributePolicy, EnvelopeEncoding, OtherAttributes, Signers},
     tlv::{Frames, Limits},
-    DigestAlgorithm, Error,
+    DigestAlgorithm, Error, WorkBudget,
 };
 
 fn main() -> Result<(), Error> {
@@ -64,7 +64,7 @@ fn main() -> Result<(), Error> {
         max_depth: 16,
     };
     let mut frames = Frames::<16>::new();
-    let mut work = 100_000;
+    let mut work = WorkBudget::new(100_000);
     let message = cms::read_signed_data_der(&encoded, limits, &mut frames, &mut work)?;
     let content = message.content.ok_or(Error::Invalid)?;
     if message.content_type_oid != expected {
@@ -96,7 +96,8 @@ fn main() -> Result<(), Error> {
         let digest = cms::content_digest(
             octets, algorithm, limits, &mut frames, &mut work, &mut output,
         )?;
-        if attributes.check_content_digest(expected, algorithm, digest, &mut work)? != should_match {
+        let verdict = attributes.check_content_digest(expected, algorithm, digest, &mut work)?;
+        if verdict.passed() != should_match {
             return Err(Error::Invalid);
         }
     }
@@ -110,8 +111,7 @@ Expect `CMS: 1 signer, SHA-256 matches abc, changed content rejected`.
 ## Follow the bytes through the checks
 
 Each view borrows the input slice. You can reuse the frames for the next
-read while keeping the first result. Each call charges the same remaining
-work counter. The second call to `next` must return `Ok(None)`. The `?`
+read while keeping the first result. Each call charges the same `WorkBudget`. The second call to `next` must return `Ok(None)`. The `?`
 propagates a malformed signer or exhausted budget instead of treating
 it as the end of the set.
 
@@ -129,7 +129,7 @@ The attached value is `04 03 61 62 63`. The first byte identifies an
 OCTET STRING and the second gives its length. Pass all five bytes to the
 CMS digest helper. It hashes just `61 62 63`. The second pass supplies
 `04 03 61 62 64` while keeping the original attributes. That comparison
-must finish successfully and report a mismatch.
+must finish successfully and return `Verdict::Fail`.
 
 When signed attributes are present, the signature covers their encoded
 set. The digest you just calculated covers the document. Keep the
