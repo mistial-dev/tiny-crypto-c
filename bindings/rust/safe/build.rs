@@ -27,6 +27,53 @@ fn metadata(name: &str) -> String {
     env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
 }
 
+/// Declare the per-width RSA modules. Every width takes the same selector and
+/// constant names, so they are spelled once here for `modulus!` in rsa.rs.
+fn write_rsa_moduli() {
+    let mut source = String::new();
+    for bits in [1024, 2048, 3072, 4096, 8192] {
+        let module = format!("rsa{bits}");
+        let selectors = [
+            "keygen",
+            "raw-public",
+            "raw-private",
+            "validate-key",
+            "validate-crt",
+            "derive-crt",
+        ]
+        .map(|operation| format!(r#""{module}-{operation}""#))
+        .join(", ");
+        let words = [
+            ("raw_public", "RAW_PUBLIC"),
+            ("raw_private", "RAW_PRIVATE"),
+            ("verify", "VERIFY"),
+            ("sign", "SIGN"),
+        ]
+        .map(|(kind, name)| format!("tc_rust_rsa_{kind}_words_TC_RSA_{name}_{bits}_WORDS"))
+        .join(", ");
+        write!(
+            source,
+            r#"modulus!({selectors}, {module}, {bits}, "{bits}", {}, {}, {words}"#,
+            bits / 8,
+            bits / 16,
+        )
+        .expect("write RSA modulus selections");
+        for (hash, size) in [(1, 20), (224, 28), (256, 32), (384, 48), (512, 64)] {
+            let names = ["encode", "verify", "verify-prepared", "sign", "sign-crt"]
+                .map(|operation| format!(r#""{module}-pkcs1v15-{operation}-sha{hash}""#))
+                .join(", ");
+            write!(
+                source,
+                ", ({names}, Sha{hash}, TC_hash_algorithm_TC_HASH_SHA{hash}, {size})"
+            )
+            .expect("write RSA modulus selections");
+        }
+        source.push_str(");\n");
+    }
+    let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
+    fs::write(path.join("rsa_moduli.rs"), source).expect("write RSA modulus selections");
+}
+
 fn write_rsa_padding_profiles(
     selected: &str,
     scheme: &str,
@@ -722,6 +769,7 @@ fn main() {
         .map(|width| format!(r#""{width}""#))
         .collect::<Vec<_>>()
         .join(", ");
+    write_rsa_moduli();
     let pss = write_rsa_padding_profiles(&selected, "pss", &width_values);
     let oaep = write_rsa_padding_profiles(&selected, "oaep", &width_values);
     let rsa_decrypt_oaep = oaep.contains("decrypt") || oaep.contains("decrypt_crt");
