@@ -106,7 +106,7 @@ static void dump(void* context, const TC_PIV_object* object)
 {
   munit_assert_ptr_equal(context, &dumped);
   ++dumped.objects;
-  dumped.secret += (object->info->flags & TC_PIV_OBJECT_SECRET) != 0;
+  dumped.secret += (object->info.flags & TC_PIV_OBJECT_SECRET) != 0;
 }
 
 /* CRL bytes read through a byte source, as a file would be. */
@@ -435,6 +435,52 @@ TC_TEST(card2_key_establishment_refused)
   return MUNIT_OK;
 }
 
+/* Answers SELECT of the TWIC application with another status word. */
+static struct {
+  TC_APDU_transport card;
+  uint16_t sw;
+  size_t answered;
+} twic_refusal;
+
+static TC_status refuse_twic_select(void* context, TC_bytes command, TC_buffer response,
+                                    size_t* length)
+{
+  static const uint8_t twic_rid[] = {0xa0, 0x00, 0x00, 0x03, 0x67};
+  (void)context;
+  if (command.length >= 5 + sizeof twic_rid && command.data[1] == 0xa4 &&
+      !memcmp(command.data + 5, twic_rid, sizeof twic_rid)) {
+    munit_assert_size(response.capacity, >=, 2);
+    response.data[0] = (uint8_t)(twic_refusal.sw >> 8);
+    response.data[1] = (uint8_t)twic_refusal.sw;
+    *length = 2;
+    ++twic_refusal.answered;
+    return TC_OK;
+  }
+  return twic_refusal.card.transmit(twic_refusal.card.context, command, response, length);
+}
+
+/* Only "not found" marks the TWIC application absent. Any other SELECT status
+ * fails the run before the card is accepted. */
+TC_TEST(card2_twic_select_failure)
+{
+  static const uint16_t statuses[] = {0x6f00, 0x6a81, 0x6d00, 0x6982};
+  for (size_t i = 0; i < sizeof statuses / sizeof *statuses; ++i) {
+    TC_bytes anchors[2];
+    TC_source crls[2];
+    load("sd33_card2");
+    tc_card_simulator_init(&card, &fixture, TC_PIV_CONTACT);
+    const ExamplePIVInspectOptions options = options_for(0, TC_PIV_CONTACT, anchors, crls);
+    twic_refusal.card = tc_card_simulator_transport(&card);
+    twic_refusal.sw = statuses[i];
+    twic_refusal.answered = 0;
+    munit_assert_int(run_over(&options, (TC_APDU_transport){refuse_twic_select, NULL}), ==, 1);
+    munit_assert_size(twic_refusal.answered, ==, 1);
+    munit_assert_null(strstr(output, "Result: accepted"));
+    munit_assert_null(strstr(output, "TWIC application: absent"));
+  }
+  return MUNIT_OK;
+}
+
 /* ---- Hardware guard ---- */
 
 static tc_piv_guard guard;
@@ -591,6 +637,8 @@ int main(int argc, char** argv)
        NULL},
       {"/card2-key-establishment-refused", card2_key_establishment_refused, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
+      {"/card2-twic-select-failure", card2_twic_select_failure, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/card2-guarded", card2_guarded, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-guard-identity", card2_guard_identity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

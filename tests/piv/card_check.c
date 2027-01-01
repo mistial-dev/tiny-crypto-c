@@ -10,6 +10,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #include <tiny_crypto/piv_sm_apdu.h>
 #include <tiny_crypto/piv_vci.h>
+#include "piv_certificate_identity_internal.h"
 #include "../credential/validation_fixture.h"
 #include "card_simulator.h"
 #include "source_internal.h"
@@ -145,8 +146,9 @@ static void plain_copy_read(void)
                                    (TC_buffer){copy_bytes, COPY_BYTES}, &object),
                    ==, TC_PIV_OK);
   memset(&plain_copy, 0, sizeof plain_copy);
-  plain_copy.info =
-      TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){tag, sizeof tag});
+  munit_assert_int(TC_PIV_catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
+                                         (TC_bytes){tag, sizeof tag}, &plain_copy.info),
+                   ==, TC_OK);
   plain_copy.encoded = object.encoded;
   plain_copy.value = object.value;
   plain_copy.status = object.status;
@@ -329,12 +331,8 @@ static void expect_all_passed(const TC_PIV_check_requirement* exceptions, size_t
 /* Mapped containers of the card 2 Security Object. */
 static const uint16_t card2_mapped[] = {0xdb00, 0x3000, 0x6010, 0x3001, 0x6030, 0x6050, 0x6060};
 
-static const TC_PIV_check_requirement iris_only[] = {{TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-                                                     {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
 static const TC_PIV_check_requirement card2_exceptions[] = {
-    {TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-    {TC_PIV_CHECK_SM_CVC, 0, 0x1017},
-    {TC_PIV_CHECK_DISCOVERY_CONSISTENCY, 0, 0x6050}};
+    {TC_PIV_CHECK_SM_CVC, 0, 0x1017}, {TC_PIV_CHECK_DISCOVERY_CONSISTENCY, 0, 0x6050}};
 
 static void expect_card2_complete(void)
 {
@@ -356,7 +354,10 @@ static void expect_card2_complete(void)
     expect_passed(TC_PIV_CHECK_SECURITY_DIGEST, card2_mapped[i]);
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6010);
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6030);
-  expect(TC_PIV_CHECK_BIOMETRIC, 0x1015, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_UNSUPPORTED);
+  expect_passed(TC_PIV_CHECK_REVOCATION, 0x6010);
+  expect_passed(TC_PIV_CHECK_REVOCATION, 0x6030);
+  /* The optional iris object is empty, so it adds no entry. */
+  munit_assert_null(find(TC_PIV_CHECK_BIOMETRIC, 0x1015, 0));
   expect_passed(TC_PIV_CHECK_PRINTED_EXPIRATION, 0x3001);
   /* The card's Security Object hashes Discovery but omits the present BIT
    * group, so consistency cannot rely on the BIT bytes. */
@@ -371,7 +372,7 @@ static void expect_card2_complete(void)
   munit_assert_uint8(report.has_security, ==, 1);
   munit_assert_int(report.profile, ==, TC_PIV_CARD);
   munit_assert_int(report.application, ==, TC_PIV_APPLICATION_PIV);
-  expect_all_passed(card2_exceptions, 3);
+  expect_all_passed(card2_exceptions, 2);
 }
 
 /* ---- Key proofs ---- */
@@ -429,7 +430,7 @@ static TC_PIV_result card2_prove(unsigned keys)
 /* ---- Tests ---- */
 
 /* Card 2 on contact with the PIN and full evidence: every check passes
- * except iris, and SM_CVC has no session. Both proofs pass, and the
+ * except SM_CVC, which has no session. Both proofs pass, and the
  * baseline requirements accept the card. */
 TC_TEST(card2_contact)
 {
@@ -456,9 +457,28 @@ TC_TEST(card2_contact)
   /* SM_CVC is NOT_CHECKABLE on contact. */
   const TC_PIV_check_requirement sm[] = {{TC_PIV_CHECK_SM_CVC, 0, 0}};
   munit_assert_int(TC_PIV_card_report_accepts(&report, sm, 1), ==, 0);
-  /* Every entry matches kind 0 with any container, and iris fails it. */
+  /* Every entry matches kind 0 with any container. */
   const TC_PIV_check_requirement biometrics[] = {{TC_PIV_CHECK_BIOMETRIC, 0, 0}};
-  munit_assert_int(TC_PIV_card_report_accepts(&report, biometrics, 1), ==, 0);
+  munit_assert_int(TC_PIV_card_report_accepts(&report, biometrics, 1), ==, 1);
+  /* A requested content-signing purpose is exact under a TWIC profile too.
+   * The card 2 signer carries only id-PIV-content-signing. */
+  static const uint8_t piv_signing[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 7};
+  static const uint8_t twic_signing[] = {0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52, 6, 7};
+  const struct {
+    TC_bytes purpose;
+    TC_credential_status status;
+  } purposes[] = {{{NULL, 0}, TC_CREDENTIAL_VALID},
+                  {{piv_signing, sizeof piv_signing}, TC_CREDENTIAL_VALID},
+                  {{twic_signing, sizeof twic_signing}, TC_CREDENTIAL_INVALID}};
+  for (size_t i = 0; i < sizeof purposes / sizeof *purposes; ++i) {
+    content_trust.options.certificate.purpose = purposes[i].purpose;
+    size_t work = CHECK_WORK;
+    TC_X509_validation_report signer;
+    munit_assert_int(TC_PIV_content_signer_validate(report.chuid.signer, TC_TWIC_NEXGEN_CARD,
+                                                    &content_trust.context, &work, &signer),
+                     ==, purposes[i].status);
+  }
+  content_trust.options.certificate.purpose = (TC_bytes){NULL, 0};
   /* The SP 800-73-4 CHUID profile also accepts an SP 800-73-5 CHUID. */
   TC_PIV_card_check_request earlier = check_request();
   earlier.piv_card_chuid = TC_CHUID_PROFILE_PIV_SP800_73_4;
@@ -632,9 +652,9 @@ TC_TEST(card2_evidence)
       {TC_PIV_CHECK_REVOCATION, 0, 0x0500}, {TC_PIV_CHECK_REVOCATION, 0, 0x0101},
       {TC_PIV_CHECK_REVOCATION, 0, 0x0100}, {TC_PIV_CHECK_REVOCATION, 0, 0x0102},
       {TC_PIV_CHECK_REVOCATION, 0, 0x3000}, {TC_PIV_CHECK_REVOCATION, 0, 0x9000},
-      {TC_PIV_CHECK_REVOCATION, 0, 0x1017}, {TC_PIV_CHECK_BIOMETRIC, 0, 0x1015},
-      {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
-  for (size_t i = 0; i < 7; ++i)
+      {TC_PIV_CHECK_REVOCATION, 0, 0x1017}, {TC_PIV_CHECK_REVOCATION, 0, 0x6010},
+      {TC_PIV_CHECK_REVOCATION, 0, 0x6030}, {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
+  for (size_t i = 0; i < 9; ++i)
     expect(TC_PIV_CHECK_REVOCATION, unchecked[i].container, TC_PIV_CHECK_NOT_CHECKABLE,
            TC_PIV_REASON_NO_EVIDENCE);
   expect_all_passed(unchecked, sizeof unchecked / sizeof *unchecked);
@@ -734,8 +754,8 @@ TC_TEST(card2_failures)
   const TC_PIV_check_requirement face[] = {{TC_PIV_CHECK_MANDATORY_OBJECT, 0, 0x6030},
                                            {TC_PIV_CHECK_SECURITY_DIGEST, 0, 0x6030},
                                            {TC_PIV_CHECK_BIOMETRIC, 0, 0x6030},
-                                           iris_only[0],
-                                           iris_only[1]};
+                                           {TC_PIV_CHECK_REVOCATION, 0, 0x6030},
+                                           {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
   expect_all_passed(face, 5);
   TC_PIV_inventory_clear(&inventory);
 
@@ -763,9 +783,20 @@ TC_TEST(card2_failures)
   expect_passed(TC_PIV_CHECK_BIOMETRIC, 0x6030);
   const TC_PIV_check_requirement fingerprints[] = {{TC_PIV_CHECK_SECURITY_DIGEST, 0, 0x6010},
                                                    {TC_PIV_CHECK_BIOMETRIC, 0, 0x6010},
-                                                   iris_only[0],
-                                                   iris_only[1]};
+                                                   {TC_PIV_CHECK_REVOCATION, 0, 0x6010},
+                                                   {TC_PIV_CHECK_SM_CVC, 0, 0x1017}};
   expect_all_passed(fingerprints, 4);
+  TC_PIV_inventory_clear(&inventory);
+
+  /* A present iris record is unsupported and has no signer to report. */
+  static const uint8_t iris[] = {0x53, 0x01, 0x00};
+  link_open(TC_PIV_CONTACT);
+  munit_assert_int(
+      tc_card_simulator_override(&card, 0x5fc121, 0x9000, (TC_bytes){iris, sizeof iris}), ==, 1);
+  card2_contact_inventory();
+  munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+  expect(TC_PIV_CHECK_BIOMETRIC, 0x1015, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_UNSUPPORTED);
+  munit_assert_null(find(TC_PIV_CHECK_REVOCATION, 0x1015, 0));
   TC_PIV_inventory_clear(&inventory);
 
   /* A changed CHUID fails the CHUID and its digest. The checks that need an
@@ -892,7 +923,7 @@ TC_TEST(card4_contactless)
   expect_passed(TC_PIV_CHECK_SECURITY_SIGNATURE, 0x9000);
   expect_passed(TC_PIV_CHECK_SM_SIGNER, 0x1017);
   expect_passed(TC_PIV_CHECK_SM_CVC, 0x1017);
-  expect_all_passed(iris_only, 1);
+  expect_all_passed(NULL, 0);
   /* 9E with the recorded ECDSA input. */
   static const uint8_t key = 0x9e;
   const TC_X509_signature_provider provider = native_provider();
@@ -931,6 +962,17 @@ TC_TEST(report_limit)
   request.plain_copy_count = TC_PIV_CARD_CHECKS_MAX;
   munit_assert_int(check_run(&request), ==, TC_PIV_LIMIT);
   munit_assert_true(tc_test_all_zero(&report, sizeof report));
+  /* Key proofs without room for every entry send nothing. */
+  request.plain_copy_count = 0;
+  munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+  report.count = TC_PIV_CARD_CHECKS_MAX - 1;
+  static TC_PIV_card_report before;
+  memcpy(&before, &report, sizeof report);
+  munit_assert_int(
+      card2_prove(TC_PIV_CARD_PROVE_PIV_AUTHENTICATION | TC_PIV_CARD_PROVE_CARD_AUTHENTICATION), ==,
+      TC_PIV_LIMIT);
+  munit_assert_size(entropy.calls, ==, 0);
+  munit_assert_memory_equal(sizeof report, &before, &report);
   TC_PIV_inventory_clear(&inventory);
   TC_PIV_link_clear(&link);
   return MUNIT_OK;
@@ -1076,8 +1118,8 @@ TC_TEST(arguments)
   request.inventory = &twic;
   munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   memcpy(altered, inventory.objects, sizeof altered);
-  TC_PIV_object_info forged = *altered[0].info;
-  altered[0].info = &forged;
+  altered[0].info.contactless = TC_PIV_ACCESS_ALWAYS;
+  altered[0].info.requirement = TC_PIV_OPTIONAL;
   request.inventory = &twic;
   munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   /* The report inside the inventory pool. */
@@ -1095,9 +1137,27 @@ TC_TEST(arguments)
   munit_assert_int(
       TC_PIV_card_check(&request, &workspace, &work, (TC_PIV_card_report*)(void*)overlap), ==,
       TC_PIV_ARGUMENT);
+  /* Value bytes other than the ones encoded holds, and object bytes inside
+   * the workspace, are rejected before anything is written. */
+  request = check_request();
+  TC_PIV_object unbound = *TC_PIV_inventory_find(&inventory, 0xdb00);
+  unbound.value.data += 1;
+  unbound.value.length -= 1;
+  request.plain_copies = &unbound;
+  request.plain_copy_count = 1;
+  munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
+  TC_PIV_object inside_buffer = *TC_PIV_inventory_find(&inventory, 0xdb00);
+  munit_assert_size(inside_buffer.encoded.length, <=, workspace.lds_content.capacity);
+  memcpy(workspace.lds_content.data, inside_buffer.encoded.data, inside_buffer.encoded.length);
+  inside_buffer.value.data =
+      workspace.lds_content.data + (inside_buffer.value.data - inside_buffer.encoded.data);
+  inside_buffer.encoded.data = workspace.lds_content.data;
+  request.plain_copies = &inside_buffer;
+  munit_assert_int(TC_PIV_card_check(&request, &workspace, &work, &report), ==, TC_PIV_ARGUMENT);
   request = check_request();
   TC_PIV_object copy = *TC_PIV_inventory_find(&inventory, 0xdb00);
   copy.encoded = (TC_bytes){overlap, 16};
+  copy.state = TC_PIV_OBJECT_DENIED;
   request.plain_copies = &copy;
   request.plain_copy_count = 1;
   munit_assert_int(
@@ -1482,6 +1542,53 @@ TC_TEST(crl_targets)
   work = 16;
   munit_assert_int(targets_list(TARGETS, &work, &limited), ==, TC_PIV_LIMIT);
   munit_assert_size(limited, ==, 77);
+  /* A certificate set with an indefinite length lists the same signer. The
+   * BER form replaces the two length octets with 80 and a trailing 00 00. */
+  const TC_PIV_object* chuid = TC_PIV_inventory_find(&inventory, 0x3000);
+  munit_assert_not_null(chuid);
+  static uint8_t ber[FIXTURE_FILE_BYTES];
+  munit_assert_size(chuid->encoded.length, <=, sizeof ber);
+  memcpy(ber, chuid->encoded.data, chuid->encoded.length);
+  TC_PIV_CHUID fields;
+  munit_assert_int(TC_PIV_CHUID_read((TC_bytes){ber, chuid->encoded.length}, TC_PIV_CHUID_CONTAINER,
+                                     TC_CHUID_PROFILE_PIV, &fields),
+                   ==, TC_TLV_OK);
+  static const TC_CMS_verification_policy envelope = {.envelope = TC_CMS_ENVELOPE_BER};
+  TC_CMS_signed_data data;
+  work = CHECK_WORK;
+  munit_assert_int(TC_CMS_signed_data_read(fields.signature, &envelope, &card_trust.limits,
+                                           card_trust.parser.frames, &work, &data),
+                   ==, TC_TLV_OK);
+  uint8_t* set = ber + (data.certificates.data - ber);
+  munit_assert_uint8(set[1], ==, 0x82);
+  set[1] = 0x80;
+  memmove(set + 2, set + 4, data.certificates.length - 4);
+  memset(set + data.certificates.length - 2, 0, 2);
+  TC_PIV_object single = *chuid;
+  single.encoded.data = ber;
+  single.value.data = ber + (chuid->value.data - chuid->encoded.data);
+  TC_PIV_inventory alone = inventory;
+  alone.objects = &single;
+  alone.capacity = alone.count = 1;
+  work = CHECK_WORK;
+  size_t signers = 0;
+  munit_assert_int(TC_PIV_card_crl_targets(&alone, &card_trust.limits, &target_workspace, &work,
+                                           targets, TARGETS, &signers),
+                   ==, TC_PIV_OK);
+  munit_assert_size(signers, ==, 1);
+  /* A biometric value over max_value reports LIMIT. */
+  const TC_PIV_object* fingerprints = TC_PIV_inventory_find(&inventory, 0x6010);
+  munit_assert_not_null(fingerprints);
+  single = *fingerprints;
+  TC_TLV_limits small = card_trust.limits;
+  small.max_value = 16;
+  work = CHECK_WORK;
+  signers = 77;
+  munit_assert_int(
+      TC_PIV_card_crl_targets(&alone, &small, &target_workspace, &work, targets, TARGETS, &signers),
+      ==, TC_PIV_LIMIT);
+  munit_assert_size(signers, ==, 77);
+
   /* Argument errors leave the outputs unchanged. */
   work = CHECK_WORK;
   munit_assert_int(TC_PIV_card_crl_targets(NULL, &card_trust.limits, &target_workspace, &work,
@@ -1497,6 +1604,32 @@ TC_TEST(crl_targets)
   munit_assert_size(work, ==, CHECK_WORK);
   TC_PIV_inventory_clear(&inventory);
   TC_PIV_link_clear(&link);
+  return MUNIT_OK;
+}
+
+/* TWIC accepts either card authentication EKU or the pair (TWIC Part 2 v5
+ * section 6). PIV reads only its own OID. */
+TC_TEST(card_authentication_eku_pair)
+{
+  static const uint8_t pair[] = {0x30, 0x16, 0x06, 0x08, 0x60, 0x86, 0x48, 0x01,
+                                 0x65, 0x03, 0x06, 0x08, 0x06, 0x0a, 0x2b, 0x06,
+                                 0x01, 0x04, 0x01, 0x81, 0xe3, 0x52, 0x06, 0x08};
+  static const uint8_t repeated[] = {0x30, 0x14, 0x06, 0x08, 0x60, 0x86, 0x48, 0x01,
+                                     0x65, 0x03, 0x06, 0x08, 0x06, 0x08, 0x60, 0x86,
+                                     0x48, 0x01, 0x65, 0x03, 0x06, 0x08};
+  static const TC_PIV_card_profile profiles[] = {TC_PIV_CARD, TC_TWIC_LEGACY_CARD,
+                                                 TC_TWIC_NEXGEN_CARD};
+  const TC_TLV_limits limits = {64, 64, 8, 2};
+  for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+    TC_bytes oids[4], purpose = {NULL, 0};
+    munit_assert_int(tc_piv_card_authentication_eku((TC_bytes){pair, sizeof pair}, profiles[i],
+                                                    &limits, oids, 4, &purpose),
+                     ==, TC_TLV_OK);
+    munit_assert_ptr_equal(purpose.data, pair + 4);
+    munit_assert_int(tc_piv_card_authentication_eku((TC_bytes){repeated, sizeof repeated},
+                                                    profiles[i], &limits, oids, 4, &purpose),
+                     ==, TC_TLV_INVALID);
+  }
   return MUNIT_OK;
 }
 
@@ -1542,6 +1675,8 @@ int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/crl-targets", crl_targets, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/card-authentication-eku-pair", card_authentication_eku_pair, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-contact", card2_contact, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-contactless", card2_contactless, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card2-without-pin", card2_without_pin, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
