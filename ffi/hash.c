@@ -35,16 +35,15 @@ size_t TC_FFI_CALL TC_FFI_digest_size(uint32_t algorithm)
   return entry ? entry->size : 0;
 }
 
-int32_t TC_FFI_CALL TC_FFI_digest(uint32_t algorithm, const uint8_t* input, size_t length,
-                                  uint8_t* digest, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_digest(uint32_t algorithm, TC_FFI_bytes input, TC_FFI_buffer digest)
 {
   const hash_entry* entry = hash_find(algorithm);
   if (!entry)
     return TC_FFI_UNSUPPORTED;
-  if (!tc_internal_span_valid(input, length) || !digest ||
-      !tc_internal_span_valid(digest, capacity))
+  if (!tc_internal_span_valid(input.data, input.length) || !digest.data ||
+      !tc_internal_span_valid(digest.data, digest.capacity))
     return TC_FFI_ARGUMENT;
-  if (capacity < entry->size)
+  if (digest.capacity < entry->size)
     return TC_FFI_LIMIT;
-  return ffi_result(entry->digest((TC_bytes){input, length}, digest));
+  return ffi_result(entry->digest(ffi_bytes(input), digest.data));
 }

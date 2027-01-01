@@ -7,16 +7,41 @@
 
 #include "internal.h"
 
+/* A host entropy provider for one call. It records a failed request so that
+ * every operation reports the failure as ENTROPY. */
+typedef struct {
+  TC_FFI_entropy provider;
+  int failed;
+} ffi_random;
+
 static inline TC_status ffi_entropy_fill(void* context, uint8_t* output, size_t length)
 {
-  const TC_FFI_entropy* source = context;
+  ffi_random* source = context;
   /* Host providers receive readable mutable slices. Native scratch, including
    * the PSS salt, may be uninitialized before the first fill. */
   if (length)
     TC_secure_zero(output, length);
-  return source->fill(source->context, output, length) == TC_FFI_OK ? TC_OK : TC_ERROR;
+  if (source->provider.fill(source->provider.context, output, length) == TC_FFI_OK)
+    return TC_OK;
+  source->failed = 1;
+  return TC_ERROR;
 }
 
+static inline int32_t ffi_random_status(const ffi_random* source, int32_t status)
+{
+  return source->failed && status != TC_FFI_OK ? TC_FFI_ENTROPY : status;
+}
+
+/* Nonzero for a signing-certificate rule that this library was built without. */
+static inline int ffi_certificate_rule_gated(uint32_t rule)
+{
+#if TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE
+  (void)rule;
+  return 0;
+#else
+  return rule == TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED;
+#endif
+}
 static inline TC_bytes ffi_bytes(TC_FFI_bytes bytes)
 {
   return (TC_bytes){bytes.data, bytes.length};
@@ -27,6 +52,11 @@ static inline void ffi_bytes_list(const TC_FFI_bytes* input, size_t count, TC_by
 {
   for (size_t i = 0; i < count; ++i)
     output[i] = ffi_bytes(input[i]);
+}
+
+static inline TC_buffer ffi_output(TC_FFI_buffer output)
+{
+  return (TC_buffer){output.data, output.capacity};
 }
 
 static inline TC_buffer ffi_buffer(TC_FFI_workspace workspace)
@@ -70,6 +100,28 @@ static inline int ffi_workspace_valid(const TC_FFI_workspace* workspace, size_t 
                                      sizeof *workspace);
 }
 
+/* The host status rule for caller-owned objects, applied after a call finds no
+ * live object. A workspace that could hold one reports STATE: it was never
+ * initialized, or was cleared, finished or aborted, or holds another object.
+ * A null, misaligned, self-overlapping or undersized workspace is a wrong
+ * argument. */
+static inline int32_t ffi_no_object(const TC_FFI_workspace* workspace, size_t alignment,
+                                    size_t size)
+{
+  return ffi_workspace_valid(workspace, alignment) && workspace->capacity >= size ? TC_FFI_STATE
+                                                                                  : TC_FFI_ARGUMENT;
+}
+
+/* Writable spans of one validation call: the validation workspace, up to two
+ * outputs and the caller's work and proof work counters. Unused slots stay
+ * empty. */
+enum { FFI_WRITE_WORK = 3, FFI_WRITE_PROOF_WORK = 4, FFI_VALIDATION_WRITES = 5 };
+
+static inline TC_bytes ffi_counter(const size_t* work)
+{
+  return (TC_bytes){(const uint8_t*)work, sizeof *work};
+}
+
 static inline int ffi_workspace_disjoint(const TC_FFI_workspace* workspace, const void* data,
                                          size_t size)
 {
@@ -92,6 +144,17 @@ static inline int32_t ffi_workspace_clear(const TC_FFI_workspace* workspace, siz
     return TC_FFI_ARGUMENT;
   TC_secure_zero(workspace->data, workspace->capacity);
   return TC_FFI_OK;
+}
+
+static inline int32_t ffi_result(TC_result result);
+
+/* A native session operation reports a wrong role or phase as INVALID, the
+ * value it also reports for a rejected peer. The host ABI reports STATE for
+ * the former. in_phase is the shared role and phase rule, read before the
+ * operation ran. */
+static inline int32_t ffi_phase_result(int in_phase, TC_result result)
+{
+  return !in_phase && result == TC_RESULT_INVALID ? TC_FFI_STATE : ffi_result(result);
 }
 
 static inline int32_t ffi_result(TC_result result)

@@ -78,7 +78,7 @@ size_t TC_FFI_CALL TC_FFI_rsa_public_workspace_alignment(size_t modulus_length)
 }
 
 int32_t TC_FFI_CALL TC_FFI_rsa_raw_public(TC_FFI_bytes modulus, TC_FFI_bytes exponent,
-                                          TC_FFI_bytes input, uint8_t* output, size_t capacity,
+                                          TC_FFI_bytes input, TC_FFI_buffer output,
                                           const TC_FFI_workspace* workspace)
 {
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -91,19 +91,17 @@ int32_t TC_FFI_CALL TC_FFI_rsa_raw_public(TC_FFI_bytes modulus, TC_FFI_bytes exp
                              {(const uint8_t*)workspace, sizeof *workspace}};
   TC_RSA_workspace native;
   const int32_t status =
-      rsa_scratch(workspace, size, inputs, 4, (TC_bytes){output, capacity}, &native);
+      rsa_scratch(workspace, size, inputs, 4, (TC_bytes){output.data, output.capacity}, &native);
   if (status != TC_FFI_OK)
     return status;
   const TC_RSA_public_key key = {inputs[0], inputs[1]};
   TC_work_budget work = {TC_RSA_public_work(&key)};
-  return ffi_result(
-      TC_RSA_raw_public(&key, inputs[2], (TC_buffer){output, capacity}, &native, &work));
+  return ffi_result(TC_RSA_raw_public(&key, inputs[2], ffi_output(output), &native, &work));
 #else
   (void)modulus;
   (void)exponent;
   (void)input;
   (void)output;
-  (void)capacity;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif
@@ -111,19 +109,19 @@ int32_t TC_FFI_CALL TC_FFI_rsa_raw_public(TC_FFI_bytes modulus, TC_FFI_bytes exp
 
 int32_t TC_FFI_CALL TC_FFI_rsa_encode_digest(uint32_t scheme, uint32_t hash, uint32_t mgf_hash,
                                              TC_FFI_bytes digest, TC_FFI_bytes salt,
-                                             uint8_t* encoded, size_t modulus_length)
+                                             TC_FFI_buffer encoded)
 {
 #if TC_RSA_ENCODE_V15_MASK || TC_RSA_PSS_ENCODE_MASK
   const TC_hash_algorithm algorithm = ffi_sha_algorithm(hash);
   if (algorithm == TC_HASH_UNKNOWN)
     return TC_FFI_UNSUPPORTED;
-  const TC_buffer output = {encoded, modulus_length};
+  const TC_buffer output = ffi_output(encoded);
 #if TC_RSA_ENCODE_V15_MASK
   if (scheme == TC_FFI_RSA_V15) {
     if (mgf_hash || salt.length)
       return TC_FFI_ARGUMENT;
     const TC_RSA_v15_options options = {algorithm};
-    TC_work_budget work = {TC_RSA_encode_v15_work(&options, modulus_length)};
+    TC_work_budget work = {TC_RSA_encode_v15_work(&options, encoded.capacity)};
     return ffi_result(TC_RSA_encode_v15_digest(&options, ffi_bytes(digest), output, &work));
   }
 #endif
@@ -132,7 +130,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_encode_digest(uint32_t scheme, uint32_t hash, uin
     const TC_RSA_pss_options options = {algorithm, ffi_sha_algorithm(mgf_hash), salt.length};
     if (options.mgf_hash == TC_HASH_UNKNOWN)
       return TC_FFI_UNSUPPORTED;
-    TC_work_budget work = {TC_RSA_encode_pss_work(&options, modulus_length)};
+    TC_work_budget work = {TC_RSA_encode_pss_work(&options, encoded.capacity)};
     return ffi_result(
         TC_RSA_encode_pss_digest(&options, ffi_bytes(digest), ffi_bytes(salt), output, &work));
   }
@@ -144,7 +142,6 @@ int32_t TC_FFI_CALL TC_FFI_rsa_encode_digest(uint32_t scheme, uint32_t hash, uin
   (void)digest;
   (void)salt;
   (void)encoded;
-  (void)modulus_length;
 #endif
   return TC_FFI_UNSUPPORTED;
 }
@@ -231,24 +228,22 @@ static int32_t verify_rsa(const TC_RSA_public_key* key, const TC_RSA_prepared_pu
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_rsa_verify_digest(uint32_t scheme, uint32_t hash, uint32_t mgf_hash,
-                                             size_t salt_length, const uint8_t* modulus,
-                                             size_t modulus_length, const uint8_t* exponent,
-                                             size_t exponent_length, const uint8_t* digest,
-                                             size_t digest_length, const uint8_t* signature,
-                                             size_t signature_length,
+                                             size_t salt_length, TC_FFI_bytes modulus,
+                                             TC_FFI_bytes exponent, TC_FFI_bytes digest,
+                                             TC_FFI_bytes signature,
                                              const TC_FFI_workspace* workspace)
 {
 #if TC_RSA_VERIFY_V15_MASK || TC_RSA_PSS_VERIFY_MASK
-  const size_t size = TC_FFI_rsa_workspace_size(scheme, modulus_length);
+  const size_t size = TC_FFI_rsa_workspace_size(scheme, modulus.length);
   const TC_hash_algorithm algorithm = ffi_sha_algorithm(hash);
   if (!size || algorithm == TC_HASH_UNKNOWN)
     return TC_FFI_UNSUPPORTED;
   if (scheme == TC_FFI_RSA_V15 && (mgf_hash || salt_length))
     return TC_FFI_ARGUMENT;
-  const TC_bytes inputs[] = {{modulus, modulus_length},
-                             {exponent, exponent_length},
-                             {digest, digest_length},
-                             {signature, signature_length},
+  const TC_bytes inputs[] = {ffi_bytes(modulus),
+                             ffi_bytes(exponent),
+                             ffi_bytes(digest),
+                             ffi_bytes(signature),
                              {(const uint8_t*)workspace, sizeof *workspace}};
   TC_RSA_workspace native;
   const int32_t status = rsa_scratch(workspace, size, inputs, 5, (TC_bytes){NULL, 0}, &native);
@@ -263,13 +258,9 @@ int32_t TC_FFI_CALL TC_FFI_rsa_verify_digest(uint32_t scheme, uint32_t hash, uin
   (void)mgf_hash;
   (void)salt_length;
   (void)modulus;
-  (void)modulus_length;
   (void)exponent;
-  (void)exponent_length;
   (void)digest;
-  (void)digest_length;
   (void)signature;
-  (void)signature_length;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif
