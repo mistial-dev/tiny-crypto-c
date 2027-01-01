@@ -85,6 +85,15 @@ static ccl_import* import_of(const TC_FFI_workspace* workspace)
     return NULL;
   return stream;
 }
+
+/* A chunk rejected with ARGUMENT aborts the import. Data and callback failures
+ * keep their own status. */
+static int32_t import_status(const TC_FFI_workspace* workspace, const ccl_import* stream)
+{
+  if (!stream)
+    return ffi_no_object(workspace, offsetof(aligned_import, value), sizeof(ccl_import));
+  return stream->native.error == TC_TWIC_CCL_ARGUMENT ? TC_FFI_STATE : TC_FFI_OK;
+}
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_twic_ccl_read(TC_FFI_bytes line, TC_FFI_workspace record)
@@ -133,6 +142,10 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_init(const TC_FFI_workspace* workspac
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < sizeof(ccl_import))
     return TC_FFI_LIMIT;
+  /* An import that still accepts data is kept. */
+  const ccl_import* live = import_of(workspace);
+  if (live && !live->native.finished && !live->native.error)
+    return TC_FFI_STATE;
   ccl_import* stream = workspace->data;
   *stream = (ccl_import){0};
   return ffi_result(
@@ -151,8 +164,12 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_update(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(STREAM)
   ccl_import* stream = import_of(workspace);
-  if (!stream)
-    return TC_FFI_ARGUMENT;
+  const int32_t live = import_status(workspace, stream);
+  if (live != TC_FFI_OK)
+    return live;
+  /* Finish ends the input. A repeated finish stays OK. */
+  if (stream->native.finished)
+    return TC_FFI_STATE;
   if (stream->native.error != TC_TWIC_CCL_OK)
     return ffi_result(stream->native.error);
   if (!visit || !ffi_workspace_disjoint(workspace, chunk.data, chunk.length)) {
@@ -180,8 +197,9 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_stream_finish(const TC_FFI_workspace* worksp
 {
 #if TC_CCL_SELECTED(STREAM)
   ccl_import* stream = import_of(workspace);
-  if (!stream)
-    return TC_FFI_ARGUMENT;
+  const int32_t live = import_status(workspace, stream);
+  if (live != TC_FFI_OK)
+    return live;
   return ffi_result(TC_TWIC_CCL_stream_finish(&stream->native));
 #else
   (void)workspace;

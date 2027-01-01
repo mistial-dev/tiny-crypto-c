@@ -119,9 +119,9 @@ TC_TEST(rejected_chunk)
                          ? TC_FFI_twic_ccl_stream_update(&stream, second, NULL, &staged)
                          : TC_FFI_twic_ccl_stream_update(&stream, missing, collect, &staged);
     munit_assert_int(status, ==, TC_FFI_ARGUMENT);
-    munit_assert_int(TC_FFI_twic_ccl_stream_finish(&stream), ==, TC_FFI_ARGUMENT);
+    munit_assert_int(TC_FFI_twic_ccl_stream_finish(&stream), ==, TC_FFI_STATE);
     munit_assert_int(TC_FFI_twic_ccl_stream_update(&stream, second, collect, &staged), ==,
-                     TC_FFI_ARGUMENT);
+                     TC_FFI_STATE);
     munit_assert_size(staged.count, ==, 1);
   }
 
@@ -254,7 +254,7 @@ TC_TEST(replace_snapshot)
   munit_assert_uint32(listed, ==, 7);
   munit_assert_int(TC_FFI_twic_ccl_store_prepare(&store, old, second, 14, 15), ==, TC_FFI_LIMIT);
   munit_assert_int(TC_FFI_twic_ccl_store_release(&store, old), ==, TC_FFI_OK);
-  munit_assert_int(TC_FFI_twic_ccl_store_release(&store, old), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_twic_ccl_store_release(&store, old), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_twic_ccl_store_prepare(&store, old, second, 14, 15), ==, TC_FFI_OK);
   munit_assert_int(TC_FFI_twic_ccl_store_discard(&store, old), ==, TC_FFI_OK);
 
