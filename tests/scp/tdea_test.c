@@ -622,6 +622,13 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
       ==, TC_SCP_ARGUMENT);
   const TC_buffer mac_output = {current_rmac, sizeof current_rmac};
   const TC_bytes received_mac = {current_rmac, sizeof current_rmac};
+  /* END R-MAC SESSION carries no command data. The rejection keeps both sessions open. */
+  TC_SCP_command end_with_data = end;
+  end_with_data.data = (TC_bytes){begin_data, sizeof begin_data};
+  munit_assert_int(TC_SCP02_card_end_rmac(&card_session, end_with_data, mac_output), ==,
+                   TC_SCP_INVALID);
+  munit_assert_int(TC_SCP02_host_end_rmac(&host_session, end_with_data, 0x9000, received_mac), ==,
+                   TC_SCP_INVALID);
   munit_assert_int(TC_SCP02_card_end_rmac(&card_session, end_current, mac_output), ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof current_rmac, long_response_mac, current_rmac);
   munit_assert_int(TC_SCP02_host_end_rmac(&host_session, end_current, 0x9000, received_mac), ==,
