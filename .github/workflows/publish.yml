@@ -213,10 +213,13 @@ jobs:
           consumer="$RUNNER_TEMP/dotnet-smoke"
           cp -R tests/packages/dotnet "$consumer"
           export NUGET_PACKAGES="$RUNNER_TEMP/nuget-cache"
-          dotnet restore "$consumer/Smoke.csproj" --source "$PWD/packages" \
-            -p:SmokeVersion="${GITHUB_REF_NAME#v}"
-          dotnet build "$consumer/Smoke.csproj" --no-restore -c Release -p:SmokeVersion="${GITHUB_REF_NAME#v}"
-          LD_LIBRARY_PATH="$(dirname "$library")" dotnet "$consumer/bin/Release/net8.0/Smoke.dll"
+          feed="$PWD/packages"
+          # The folder feed holds no targeting packs. The .NET 8 SDK builds net8.0 with its own.
+          printf '{"sdk": {"version": "8.0.100", "rollForward": "latestFeature"}}\n' > "$consumer/global.json"
+          cd "$consumer"
+          dotnet restore Smoke.csproj --source "$feed" -p:SmokeVersion="${GITHUB_REF_NAME#v}"
+          dotnet build Smoke.csproj --no-restore -c Release -p:SmokeVersion="${GITHUB_REF_NAME#v}"
+          LD_LIBRARY_PATH="$(dirname "$library")" dotnet bin/Release/net8.0/Smoke.dll
       - name: Request a short-lived NuGet API key
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         id: login
