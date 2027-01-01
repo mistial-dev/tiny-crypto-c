@@ -110,7 +110,12 @@ platform with your application. To keep it elsewhere, select it by absolute path
 first call:
 
 ```csharp
-NativeLibraryLocation.Use("/opt/example/lib/libtiny-crypto-c-ffi.so");
+using System.IO;
+using OpenPhysical.TinyCryptoNet;
+
+const string path = "/opt/example/lib/libtiny-crypto-c-ffi.so";
+if (File.Exists(path))
+    NativeLibraryLocation.Use(path);
 ```
 
 ## API Reference
