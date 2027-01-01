@@ -14,11 +14,11 @@ matching Python, .NET and Rust clients with the shared library. The
 Algorithms outside the ordinary set belong to one of three classes, named in their declarations and
 in every binding's documentation.
 
-| Class        | Meaning                                  | Effect                                 |
-| ------------ | ---------------------------------------- | -------------------------------------- |
-| Footgun      | Actively stupid or dangerous             | Compiled out unless its switch is set  |
-| Deprecated   | Withdrawn or disallowed for new use      | Built only when you name it, no switch |
-| Transitional | Approved today with a published end date | Label only                             |
+| Class        | Meaning                                   | Effect                                 |
+| ------------ | ----------------------------------------- | -------------------------------------- |
+| Footgun      | Unsafe without protocol-specific controls | Compiled out unless its switch is set  |
+| Deprecated   | Withdrawn or disallowed for new use       | Built only when you name it, no switch |
+| Transitional | Approved today with a published end date  | Label only                             |
 
 Set a switch only for a protocol that requires the operation. With CMake use
 `-DTINY_CRYPTO_FOOTGUN_<NAME>=ON`. Direct source builds define `TC_FOOTGUN_<NAME>=1`. Selecting a
