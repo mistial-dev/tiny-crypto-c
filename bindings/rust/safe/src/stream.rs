@@ -19,6 +19,8 @@ macro_rules! stream {
             state: MaybeUninit<sys::$ctx>,
         }
 
+        crate::opaque_debug!([] $name, $name);
+
         impl $name {
             /// Start at the given 64-byte block number. The stream stores its
             /// own key and nonce and retains no references to the inputs.

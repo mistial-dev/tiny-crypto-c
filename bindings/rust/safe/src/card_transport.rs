@@ -2,10 +2,7 @@
 #[cfg(any(tc_piv_application, tc_piv_link, tc_capability = "apdu-channel"))]
 use core::num::NonZeroUsize;
 #[cfg(tc_piv_link)]
-use core::{
-    ffi::c_void,
-    slice::{from_raw_parts, from_raw_parts_mut},
-};
+use core::{ffi::c_void, slice::from_raw_parts};
 #[cfg(any(
     tc_piv_link,
     tc_capability = "apdu-command",
@@ -71,6 +68,21 @@ pub struct CardLimits {
     pub response_bytes: Option<NonZeroUsize>,
 }
 
+/// Lend a response window to a safe transport. C leaves the window unwritten,
+/// so clear it before it becomes a readable slice.
+///
+/// # Safety
+///
+/// `data` must be valid for `capacity` bytes and exclusive for `'a`.
+#[cfg(any(tc_piv_link, tc_apdu_exchange))]
+unsafe fn response_window<'a>(data: *mut u8, capacity: usize) -> &'a mut [u8] {
+    // SAFETY: The caller owns the window for 'a.
+    unsafe {
+        core::ptr::write_bytes(data, 0, capacity);
+        core::slice::from_raw_parts_mut(data, capacity)
+    }
+}
+
 #[cfg(tc_piv_link)]
 unsafe extern "C" fn transmit<T: Transport>(
     context: *mut c_void,
@@ -83,7 +95,7 @@ unsafe extern "C" fn transmit<T: Transport>(
     // SAFETY: The channel lends a complete, initialized command for this invocation.
     let command = unsafe { from_raw_parts(command.data, command.length) };
     // SAFETY: The response is exclusive scratch, separate from the command and transport.
-    let output = unsafe { from_raw_parts_mut(response.data, response.capacity) };
+    let output = unsafe { response_window(response.data, response.capacity) };
     match transport.exchange(command, output) {
         Ok(written) if (2..=output.len()).contains(&written) => {
             // SAFETY: The caller supplies a writable count outside the response storage.
@@ -129,9 +141,7 @@ impl Exchange {
                 let command =
                     unsafe { core::slice::from_raw_parts(send.command.data, send.command.length) };
                 // SAFETY: The response window is exclusively lent until the transport returns.
-                let output = unsafe {
-                    core::slice::from_raw_parts_mut(send.response.data, send.response.capacity)
-                };
+                let output = unsafe { response_window(send.response.data, send.response.capacity) };
                 transport
                     .exchange(command, output)
                     .map_err(|_| sys::TC_result_TC_RESULT_ERROR)?

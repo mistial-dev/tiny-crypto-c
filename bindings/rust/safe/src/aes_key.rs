@@ -6,6 +6,8 @@ use tiny_crypto_c_sys as sys;
 /// An expanded AES key, sized for one key width and cleared on drop.
 pub struct AesKey<const STORAGE_BYTES: usize>(pub(crate) [u8; STORAGE_BYTES]);
 
+crate::opaque_debug!([const STORAGE_BYTES: usize] AesKey<STORAGE_BYTES>, AesKey);
+
 impl<const S: usize> AesKey<S> {
     /// Number of bytes occupied by this expanded key.
     pub const STORAGE_BYTES: usize = S;

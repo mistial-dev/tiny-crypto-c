@@ -6,13 +6,19 @@
 
 #[cfg(any(tc_capability = "eac-cvc-read", tc_capability = "eac-cvc-public-key"))]
 use crate::optional_borrowed_span;
+#[cfg(any(
+    tc_capability = "eac-cvc-public-key",
+    tc_capability = "eac-cvc-read",
+    tc_capability = "eac-cvc-check-encoding"
+))]
+use crate::status;
 #[cfg(tc_capability = "eac-cvc-read")]
 use crate::tlv::Frames;
+use crate::Error;
 #[cfg(tc_eac_cvc_parser)]
 use crate::{borrowed_span, tlv::Limits};
 #[cfg(tc_capability = "eac-cvc-extensions")]
 use crate::{complete_read_status, optional_span};
-use crate::{status, Error};
 #[cfg(tc_eac_cvc_parser)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
@@ -381,6 +387,9 @@ pub struct Extensions<'a> {
 }
 
 #[cfg(tc_capability = "eac-cvc-extensions")]
+crate::opaque_debug!(['a] Extensions<'a>, Extensions);
+
+#[cfg(tc_capability = "eac-cvc-extensions")]
 impl<'a> Extensions<'a> {
     /// Set `encoded` to `None` when the certificate has no extension template.
     pub fn new(encoded: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
@@ -415,7 +424,7 @@ impl<'a> Iterator for Extensions<'a> {
             self.ended = true;
             return None;
         }
-        let item = status(result).and_then(|()| {
+        let item = complete_read_status(result, Error::Invalid).and_then(|()| {
             // SAFETY: After excluding end of input, success supplies a complete extension.
             let extension = unsafe { extension.assume_init() };
             Ok(Extension {

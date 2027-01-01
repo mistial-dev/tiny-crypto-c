@@ -59,6 +59,9 @@ pub struct CbcEncryptor<'key> {
 }
 
 #[cfg(tc_aes_cbc_encrypt)]
+crate::opaque_debug!(['key] CbcEncryptor<'key>, CbcEncryptor);
+
+#[cfg(tc_aes_cbc_encrypt)]
 impl CbcEncryptor<'_> {
     /// Encrypt one or more complete blocks. The caller handles any padding.
     pub fn encrypt_in_place(&mut self, blocks: &mut [u8]) -> Result<(), Error> {
@@ -77,6 +80,9 @@ pub struct CbcDecryptor<'key> {
 }
 
 #[cfg(tc_aes_cbc_decrypt)]
+crate::opaque_debug!(['key] CbcDecryptor<'key>, CbcDecryptor);
+
+#[cfg(tc_aes_cbc_decrypt)]
 impl CbcDecryptor<'_> {
     /// Decrypt one or more complete blocks. The caller handles any padding.
     pub fn decrypt_in_place(&mut self, blocks: &mut [u8]) -> Result<(), Error> {
@@ -93,6 +99,9 @@ pub struct Ctr<'key> {
     schedule: &'key [u8],
     stream: sys::tc_aes_ctr_stream,
 }
+
+#[cfg(tc_aes_ctr)]
+crate::opaque_debug!(['key] Ctr<'key>, Ctr);
 
 #[cfg(tc_aes_ctr)]
 impl Ctr<'_> {
@@ -114,6 +123,9 @@ pub struct Ofb<'key> {
     schedule: &'key [u8],
     stream: sys::tc_aes_ofb_stream,
 }
+
+#[cfg(tc_aes_ofb)]
+crate::opaque_debug!(['key] Ofb<'key>, Ofb);
 
 #[cfg(tc_aes_ofb)]
 impl Ofb<'_> {

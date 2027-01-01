@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![no_std]
+#![warn(missing_debug_implementations)]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
 //! Heap-free Rust APIs for tiny-crypto-c.
@@ -52,8 +53,81 @@ pub unsafe fn initialize_aes_sbox() {
     unsafe { tiny_crypto_c_sys::TC_AES_init_sbox() };
 }
 
+// Platform hooks selected by `[hardware]` in the manifest.
+pub use tiny_crypto_c_sys::{
+    define_aes_block_provider, define_aes_cbc_encrypt_provider, define_aes_cbc_mac_provider,
+    define_aes_ccm_provider, define_aes_decrypt_block_provider, define_ecdh_provider,
+    define_ecdsa_verify_provider, define_hmac_sha256_provider, define_hmac_sha512_provider,
+    define_sha256_provider, define_sha512_provider, hardware,
+};
+
 #[cfg(tc_aes_hardware_ghash)]
 mod ghash_provider;
+
+/// Take a keyed native state out of its initialization storage and wipe that
+/// storage, so the constructor leaves no second copy of the key schedule.
+///
+/// # Safety
+///
+/// `storage` must be fully initialized.
+#[allow(dead_code)]
+unsafe fn take_keyed<T>(storage: &mut core::mem::MaybeUninit<T>) -> T {
+    // SAFETY: The caller initialized the value. Native states have no destructor.
+    let value = unsafe { storage.assume_init_read() };
+    // SAFETY: The storage is exclusively borrowed and spans size_of::<T>() bytes.
+    unsafe {
+        tiny_crypto_c_sys::TC_secure_zero(storage.as_mut_ptr().cast(), core::mem::size_of::<T>())
+    };
+    value
+}
+
+/// The answer to a yes-or-no security check.
+///
+/// An `Ok` result only reports that the check ran, so read the verdict.
+///
+/// Under `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_rust::{constant_time_eq, Error};
+/// fn check() -> Result<(), Error> {
+///     constant_time_eq(b"tag", b"Tag");
+///     Ok(())
+/// }
+/// ```
+///
+/// Reading the verdict compiles:
+///
+/// ```
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_rust::constant_time_eq;
+/// assert!(!constant_time_eq(b"tag", b"Tag").passed());
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "the check ran and may still have answered Fail"]
+pub enum Verdict {
+    /// The checked property holds.
+    Pass,
+    /// The checked property does not hold.
+    Fail,
+}
+
+impl Verdict {
+    /// The verdict for a checked property.
+    pub const fn from_bool(holds: bool) -> Self {
+        if holds {
+            Self::Pass
+        } else {
+            Self::Fail
+        }
+    }
+
+    /// Whether the checked property holds.
+    #[must_use]
+    pub const fn passed(self) -> bool {
+        matches!(self, Self::Pass)
+    }
+}
 
 /// Errors reported by safe operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -103,15 +177,69 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+/// The native descriptor of an absent byte field.
+#[allow(dead_code)]
+const EMPTY_SPAN: tiny_crypto_c_sys::TC_bytes = tiny_crypto_c_sys::TC_bytes {
+    data: core::ptr::null(),
+    length: 0,
+};
+
+/// Copy a native descriptor. The bytes stay borrowed by the caller.
+#[allow(dead_code)]
+fn copy_span(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
+    tiny_crypto_c_sys::TC_bytes {
+        data: bytes.data,
+        length: bytes.length,
+    }
+}
+
+/// Pick the native operation of a tag. The short form exists only with the
+/// `footgun-short-tags` feature, and no short tag is built without it.
+#[allow(unused_macros)]
+macro_rules! short_tag_operation {
+    ($short:expr, $short_operation:path, $operation:path) => {{
+        #[cfg(tc_footgun_short_tags)]
+        let selected = if $short { $short_operation } else { $operation };
+        #[cfg(not(tc_footgun_short_tags))]
+        let selected = {
+            let _ = $short;
+            $operation
+        };
+        selected
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use short_tag_operation;
+
+/// Give a type a Debug form that names it and prints no contents, so keys and
+/// plaintext stay out of logs.
+#[allow(unused_macros)]
+macro_rules! opaque_debug {
+    ([$($generics:tt)*] $type:ty, $name:ident) => {
+        impl<$($generics)*> core::fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                formatter
+                    .debug_struct(stringify!($name))
+                    .finish_non_exhaustive()
+            }
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use opaque_debug;
+// Narrow selections without a keyed wrapper leave this type and its macros unused.
+#[allow(dead_code, unused_macros, unused_imports)]
+mod key_material;
+
 /// Compare byte contents in constant time for public lengths.
 ///
 /// The scan length depends on the input lengths. Use this for detached tags
 /// and other authentication values when an operation-specific verifier is
 /// unavailable.
-pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+pub fn constant_time_eq(left: &[u8], right: &[u8]) -> Verdict {
     // SAFETY: Both spans borrow readable bytes for the duration of the call.
     let result = unsafe { tiny_crypto_c_sys::TC_ct_equal(span(left), span(right)) };
-    result == tiny_crypto_c_sys::TC_result_TC_RESULT_OK
+    Verdict::from_bool(result == tiny_crypto_c_sys::TC_result_TC_RESULT_OK)
 }
 
 const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
@@ -176,7 +304,10 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "x509-extension-name-constraints",
     tc_capability = "x509-extension-policies",
     tc_piv_certificate_identity,
-    tc_der_borrowed,
+    tc_capability = "der-algorithm-identifier",
+    tc_capability = "der-subject-public-key",
+    tc_capability = "der-private-key-info",
+    tc_capability = "der-rsa-key-read",
     tc_capability = "eac-cvc-read",
     tc_capability = "eac-cvc-public-key",
     tc_x509_public_key,
@@ -211,7 +342,10 @@ fn optional_borrowed_span(
     tc_capability = "x509-extension-name-constraints",
     tc_capability = "x509-extension-policies",
     tc_piv_certificate_identity,
-    tc_der_borrowed,
+    tc_capability = "der-algorithm-identifier",
+    tc_capability = "der-subject-public-key",
+    tc_capability = "der-private-key-info",
+    tc_capability = "der-rsa-key-read",
     tc_x509_signed_callback,
     tc_x509_resolved_digest_callback,
     tc_capability = "eac-cvc-read",
@@ -248,13 +382,7 @@ fn map_optional_native_span<T>(
     tc_capability = "eac-cvc-extensions"
 ))]
 fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
-    bytes.map_or(
-        tiny_crypto_c_sys::TC_bytes {
-            data: core::ptr::null(),
-            length: 0,
-        },
-        span,
-    )
+    bytes.map_or(EMPTY_SPAN, span)
 }
 
 #[cfg(any(
@@ -321,7 +449,13 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_an10922,
     tc_capability = "kmac256-generate-oneshot",
     tc_capability = "kmac256-generate-stream",
-    tc_aes_binding_key
+    tc_aes_binding_key,
+    tc_ec_public,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_ec_sign_random,
+    tc_ec_sign_rfc6979
 ))]
 fn buffer(output: &mut [u8]) -> tiny_crypto_c_sys::TC_buffer {
     tiny_crypto_c_sys::TC_buffer {
@@ -367,6 +501,7 @@ fn borrowed_in_place(
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
+    tc_lds,
     tc_piv_cms
 ))]
 fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
@@ -382,6 +517,7 @@ fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_piv_object_reads,
+    tc_lds,
     tc_piv_cms,
     tc_x509_certificate,
     tc_capability = "eac-cvc-extensions"
@@ -394,6 +530,22 @@ fn complete_read_status(
         return Err(incomplete);
     }
     status(result)
+}
+
+/// Give the generic `TC_ERROR` of a primitive or channel its cause at the
+/// call site. Other statuses keep their own cause.
+#[cfg(any(
+    tc_capability = "apdu-channel",
+    tc_capability = "blake2",
+    tc_aes_gcm_seal_oneshot,
+    tc_aes_gcm_seal_stream,
+    tc_aes_gcm_open
+))]
+fn caused(result: Result<(), Error>, cause: Error) -> Result<(), Error> {
+    result.map_err(|error| match error {
+        Error::NativeFailure => cause,
+        other => other,
+    })
 }
 
 #[cfg(tc_has_status_result)]
@@ -507,15 +659,33 @@ pub mod osdp_sc;
     tc_capability = "scp11-card-core"
 ))]
 mod scp;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_scp01,
+    tc_scp02
+))]
+mod scp_level;
 #[cfg(any(tc_capability = "chacha20", tc_capability = "salsa20"))]
 pub mod stream;
 #[cfg(any(
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_host,
+    tc_scp_tdea_card
 ))]
-pub use scp::TransitionError;
+mod transition;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_host,
+    tc_scp_tdea_card
+))]
+pub use transition::TransitionError;
 #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp03-card-core"))]
 pub mod scp03;
 #[cfg(any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core"))]
@@ -587,6 +757,8 @@ pub mod tlv;
 pub mod twic_ccl;
 #[cfg(tc_capability = "validation-workspace")]
 pub mod validation;
+mod work_budget;
+pub use work_budget::WorkBudget;
 #[cfg(any(
     tc_piv_certificate_identity,
     tc_cms_verify,
@@ -629,7 +801,8 @@ pub mod keywrap;
     tc_hmac,
     tc_capability = "kmac256-generate-oneshot",
     tc_capability = "kmac256-generate-stream",
-    tc_capability = "kmac256-verify"
+    tc_capability = "kmac256-verify",
+    tc_aes_dynamic_cmac_generate
 ))]
 pub mod mac;
 #[cfg(tc_aes_iv_modes)]

@@ -8,14 +8,8 @@ use tiny_crypto_c_sys as sys;
 
 const SEMIBLOCK: usize = 8;
 
-/// AES key-encryption key. The owned bytes are wiped on drop.
-pub struct Key<const N: usize>([u8; N]);
-
-impl<const N: usize> Drop for Key<N> {
-    fn drop(&mut self) {
-        // SAFETY: This object owns the writable key bytes.
-        unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), N) }
-    }
+crate::key_material::key_wrapper! {
+    /// AES key-encryption key. The owned bytes are wiped on drop.
 }
 
 #[cfg(any(tc_aes_kw_wrap, tc_aes_kwp_wrap))]
@@ -104,7 +98,7 @@ macro_rules! wrap_methods {
             output: &'out mut [u8],
         ) -> Result<&'out mut [u8], Error> {
             let written = wrap(
-                &self.0,
+                self.0.as_bytes(),
                 span(key_data),
                 buffer(output),
                 $padded,
@@ -127,7 +121,7 @@ macro_rules! wrap_methods {
                 return Err(Error::Argument);
             }
             let (input, target) = borrowed_in_place(output, key_data_len);
-            let written = wrap(&self.0, input, target, $padded, sys::$operation)?;
+            let written = wrap(self.0.as_bytes(), input, target, $padded, sys::$operation)?;
             Ok(&mut output[..written])
         }
     };
@@ -146,7 +140,7 @@ macro_rules! unwrap_methods {
             wrapped: &[u8],
             output: &'out mut [u8],
         ) -> Result<&'out mut [u8], Error> {
-            let written = $operation(&self.0, span(wrapped), buffer(output))?;
+            let written = $operation(self.0.as_bytes(), span(wrapped), buffer(output))?;
             Ok(&mut output[..written])
         }
 
@@ -157,7 +151,7 @@ macro_rules! unwrap_methods {
         /// working prefix.
         pub fn $in_place<'out>(&self, wrapped: &'out mut [u8]) -> Result<&'out mut [u8], Error> {
             let (input, output) = borrowed_in_place(wrapped, wrapped.len());
-            let written = $operation(&self.0, input, output)?;
+            let written = $operation(self.0.as_bytes(), input, output)?;
             Ok(&mut wrapped[..written])
         }
     };
@@ -171,10 +165,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
         impl Key<$size> {
-            /// Store an AES key-encryption key of this width.
-            pub fn new(bytes: [u8; $size]) -> Self {
-                Self(bytes)
-            }
+            crate::key_material::key_constructor!($size);
 
             wrap_methods!($wrap, wrap_into, wrap_in_place, TC_AES_KW_wrap, false,
                 "Wrap at least 16 key bytes in multiples of eight. The output needs eight extra bytes.");

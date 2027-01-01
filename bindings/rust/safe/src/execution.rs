@@ -1,22 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(tc_has_entropy)]
 use tiny_crypto_c_sys as sys;
-
-#[cfg(tc_has_execution)]
-/// Maximum remaining work that a bounded operation may consume.
-pub struct WorkBudget(pub(crate) sys::TC_work_budget);
-
-#[cfg(tc_has_execution)]
-impl WorkBudget {
-    /// Create a budget of `units` which successive operations can charge.
-    pub const fn new(units: u32) -> Self {
-        Self(sys::TC_work_budget { remaining: units })
-    }
-
-    /// Return unspent work units available for subsequent operations.
-    pub const fn remaining(&self) -> u32 {
-        self.0.remaining
-    }
-}
 
 /// Error from a caller-provided entropy source.
 #[cfg(tc_has_entropy)]
@@ -104,19 +88,20 @@ pub(crate) fn with_random<R: Entropy, T>(
 pub(crate) fn with_entropy<R: Entropy>(
     source: &mut R,
     attempts: usize,
-    budget: &mut WorkBudget,
+    budget: &mut crate::WorkBudget,
     invoke: impl FnOnce(&mut sys::TC_execution) -> sys::TC_status,
 ) -> Result<(), crate::Error> {
     let result = with_random(source, |random| {
+        let mut steps = budget.steps();
         let mut execution = sys::TC_execution {
             random,
             random_attempts: attempts,
             work: sys::TC_work_budget {
-                remaining: budget.remaining(),
+                remaining: steps.remaining,
             },
         };
         let result = invoke(&mut execution);
-        budget.0 = execution.work;
+        steps.remaining = execution.work.remaining;
         result
     })?;
     crate::status(result)

@@ -93,6 +93,8 @@ pub struct DesKey<const KEY_BYTES: usize, const ROUND_KEYS: usize> {
     key_bytes: u8,
 }
 
+crate::opaque_debug!([const KEY_BYTES: usize, const ROUND_KEYS: usize] DesKey<KEY_BYTES, ROUND_KEYS>, DesKey);
+
 impl<const KEY_BYTES: usize, const ROUND_KEYS: usize> DesKey<KEY_BYTES, ROUND_KEYS> {
     const NATIVE_BYTES: usize = core::mem::size_of::<[sys::TC_DES_round_key; ROUND_KEYS]>() + 1;
 
@@ -176,6 +178,9 @@ impl<State> ByteStream<'_, State> {
 #[cfg(tc_des_cbc)]
 pub struct CbcSession<'a, const ENCRYPTING: bool>(ByteStream<'a, sys::tc_des_cbc_stream>);
 
+#[cfg(tc_des_cbc)]
+crate::opaque_debug!(['a, const ENCRYPTING: bool] CbcSession<'a, ENCRYPTING>, CbcSession);
+
 /// A CBC encryption session, with a fixed block primitive for the message.
 #[cfg(tc_des_cbc_encrypt)]
 pub type CbcEncryptor<'a> = CbcSession<'a, true>;
@@ -208,6 +213,9 @@ impl<'a, const ENCRYPTING: bool> CbcSession<'a, ENCRYPTING> {
 pub struct Ctr<'a>(ByteStream<'a, sys::tc_des_ctr_stream>);
 
 #[cfg(tc_des_ctr)]
+crate::opaque_debug!(['a] Ctr<'a>, Ctr);
+
+#[cfg(tc_des_ctr)]
 impl Ctr<'_> {
     /// Apply the keystream to these bytes and keep the unused bytes for the next call.
     ///
@@ -221,6 +229,9 @@ impl Ctr<'_> {
 /// An OFB message that borrows a prepared key and keeps its feedback state.
 #[cfg(tc_des_ofb)]
 pub struct Ofb<'a>(ByteStream<'a, sys::tc_des_ofb_stream>);
+
+#[cfg(tc_des_ofb)]
+crate::opaque_debug!(['a] Ofb<'a>, Ofb);
 
 #[cfg(tc_des_ofb)]
 impl Ofb<'_> {
@@ -243,6 +254,9 @@ type BitOperation = unsafe extern "C" fn(
 pub struct Cfb1Session<'a, const ENCRYPTING: bool>(
     Stream<'a, sys::tc_des_cfb_stream, BitOperation>,
 );
+
+#[cfg(tc_des_cfb1)]
+crate::opaque_debug!(['a, const ENCRYPTING: bool] Cfb1Session<'a, ENCRYPTING>, Cfb1Session);
 
 #[cfg(tc_des_cfb1)]
 impl<const ENCRYPTING: bool> Cfb1Session<'_, ENCRYPTING> {
@@ -269,6 +283,9 @@ impl<const ENCRYPTING: bool> Cfb1Session<'_, ENCRYPTING> {
 pub struct Cfb8Session<'a, const ENCRYPTING: bool>(ByteStream<'a, sys::tc_des_cfb_stream>);
 
 #[cfg(tc_des_cfb8)]
+crate::opaque_debug!(['a, const ENCRYPTING: bool] Cfb8Session<'a, ENCRYPTING>, Cfb8Session);
+
+#[cfg(tc_des_cfb8)]
 impl<const ENCRYPTING: bool> Cfb8Session<'_, ENCRYPTING> {
     /// Process bytes in place and advance the feedback register.
     pub fn process_in_place(&mut self, data: &mut [u8]) -> Result<(), Error> {
@@ -279,6 +296,9 @@ impl<const ENCRYPTING: bool> Cfb8Session<'_, ENCRYPTING> {
 /// A CFB64 message with its direction set at construction.
 #[cfg(tc_des_cfb64)]
 pub struct Cfb64Session<'a, const ENCRYPTING: bool>(ByteStream<'a, sys::tc_des_cfb64_stream>);
+
+#[cfg(tc_des_cfb64)]
+crate::opaque_debug!(['a, const ENCRYPTING: bool] Cfb64Session<'a, ENCRYPTING>, Cfb64Session);
 
 #[cfg(tc_des_cfb64)]
 impl<const ENCRYPTING: bool> Cfb64Session<'_, ENCRYPTING> {
@@ -434,7 +454,7 @@ macro_rules! des_key {
 
 des_key!(
     Des,
-    "Single DES with an eight-byte key.",
+    "Single DES with an eight-byte key.\n\nFootgun (`footgun-single-des`): one-key DES has a 56-bit key that exhaustive search recovers. See docs/footguns-rust.md.",
     8,
     16,
     "des-block-encrypt",
@@ -455,7 +475,7 @@ des_key!(
 
 des_key!(
     Tdea2Key,
-    "Two-key TDEA with a 16-byte K1 || K2 bundle.",
+    "Two-key TDEA with a 16-byte K1 || K2 bundle.\n\nDeprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP 800-131A Rev. 2 section 2).",
     16,
     48,
     "tdea2-block-encrypt",
@@ -476,7 +496,7 @@ des_key!(
 
 des_key!(
     Tdea3Key,
-    "Three-key TDEA with a 24-byte K1 || K2 || K3 bundle.",
+    "Three-key TDEA with a 24-byte K1 || K2 || K3 bundle.\n\nDeprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP 800-131A Rev. 2 section 2).",
     24,
     48,
     "tdea3-block-encrypt",
