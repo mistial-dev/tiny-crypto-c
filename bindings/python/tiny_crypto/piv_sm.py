@@ -97,8 +97,11 @@ class _PivSecureMixin:
         self._call("piv_link_unsecure")
 
     def sm_peer_matches(self, certificate: bytes) -> bool:
-        """Check the complete card CVC against the secured link."""
-        return self._call("piv_link_sm_peer_matches", _Span.borrow(certificate), allow_invalid=True)
+        """Check the complete card CVC against the secured link.
+
+        A link without secure messaging has no peer and returns False."""
+        return self._call("piv_link_sm_peer_matches", _Span.borrow(certificate), allow_invalid=True,
+                          no_match=Status.STATE)
 
     def discovery_get(self, profile: PivObjectProfile) -> PivLinkDiscovery:
         """Read policy on the selected application. Check secured before relying on it."""
@@ -181,8 +184,9 @@ class PivSmSession(_NativeSession):
                    _Span.consume(authenticated_key))
 
     def peer_matches(self, certificate: bytes) -> bool:
-        """Check for the exact CVC bound into a live exchange."""
-        return self._call("piv_sm_peer_matches", _Span.consume(certificate), allow_invalid=True)
+        """Check for the exact CVC bound into a live exchange. Without one the result is False."""
+        return self._call("piv_sm_peer_matches", _Span.consume(certificate), allow_invalid=True,
+                          no_match=Status.STATE)
 
     def ciphertext_size(self, length: int) -> int:
         """Return the padded length, including a full padding block for nonempty aligned data."""

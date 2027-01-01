@@ -19,7 +19,7 @@ internal static unsafe partial class Program
         stream.AppendAssociatedData([]);
         byte[] data = new byte[16];
         stream.Update(data.AsSpan(0, 7));
-        RequireArgumentError(() => stream.AppendAssociatedData([1]));
+        RequireStateError(() => stream.AppendAssociatedData([1]));
         stream.Update(data.AsSpan(7));
         Require(Convert.ToHexString(data) == "0388DACE60B6A392F328C2B971B2FE78", "GCM ciphertext.");
         byte[] tag = new byte[17];

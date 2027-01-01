@@ -447,6 +447,19 @@ internal static unsafe partial class Program
         catch (ArgumentException) { }
     }
 
+    private static void RequireStateError(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+        throw new InvalidOperationException("A call outside the object's state was accepted.");
+    }
+
     private static void RequireOverflow(Action operation)
     {
         try { operation(); }

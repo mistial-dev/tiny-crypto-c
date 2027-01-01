@@ -146,8 +146,11 @@ public sealed unsafe class PivSmSession : IDisposable
         {
             var session = View();
             fixed (byte* c = certificate)
-                return FfiStatus.TryResult(NativeCrypto.TC_FFI_piv_sm_peer_matches(&session,
-                    new(c, certificate.Length)), "PIV peer match");
+            {
+                int status = NativeCrypto.TC_FFI_piv_sm_peer_matches(&session, new(c, certificate.Length));
+                // A session without a confirmed peer matches nothing.
+                return status != FfiStatus.State && FfiStatus.TryResult(status, "PIV peer match");
+            }
         }
     }
 

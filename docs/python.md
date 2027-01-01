@@ -684,13 +684,17 @@ Methods whose results refer back to the input require `bytes`. Other inputs acce
 `bytearray` and `memoryview`, and methods ending in `_into` write secrets into a `bytearray`
 you can wipe. A failed `_into` call leaves the buffer unchanged.
 
-| Exception             | Meaning                                                            |
-| --------------------- | ------------------------------------------------------------------ |
-| `TypeError`           | An argument has the wrong type.                                    |
-| `ValueError`          | An argument is out of range, or data failed to parse or verify.    |
-| `OverflowError`       | A work, size or capacity limit was reached.                        |
-| `NotImplementedError` | The library build lacks the operation.                             |
-| `RuntimeError`        | The object is closed or busy, or a native or callback step failed. |
+| Exception             | Meaning                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `TypeError`           | An argument has the wrong type.                                                        |
+| `ValueError`          | An argument is out of range, or data failed to parse or verify.                        |
+| `OverflowError`       | A work, size or capacity limit was reached.                                            |
+| `NotImplementedError` | The library build lacks the operation.                                                 |
+| `RuntimeError`        | The object is closed, busy or in the wrong state, or a native or callback step failed. |
+
+A call the object is in no state for raises `RuntimeError`, such as GCM associated data after
+the first update or input to a finished TLV stream. `peer_matches` and `sm_peer_matches` return
+`False` while no peer is confirmed.
 
 The channel classes raise `Scp03Error`, `Scp11Error`, `ScpTdeaError` and `OsdpError`. A
 failure caused by an argument also derives from `ValueError`, `OverflowError` or

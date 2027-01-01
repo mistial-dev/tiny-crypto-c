@@ -479,7 +479,7 @@ class _NativeSession:
         if self._calling:
             raise RuntimeError(f"cannot reenter a {self._protocol} session during a native call")
 
-    def _call(self, operation, *args, allow_invalid=False):
+    def _call(self, operation, *args, allow_invalid=False, no_match=None):
         with self._lock:
             self._require_available()
             self._calling = True
@@ -488,7 +488,7 @@ class _NativeSession:
             finally:
                 self._calling = False
             self._guard.raise_pending()
-            if allow_invalid and status == Status.INVALID:
+            if allow_invalid and status in (Status.INVALID, no_match):
                 return False
             if status:
                 raise self._error(operation, status)

@@ -121,8 +121,12 @@ public sealed unsafe partial class PivLink
             try
             {
                 fixed (byte* data = certificate)
-                    return FfiStatus.TryResult(CardOutcome(&job, NativeCrypto.TC_FFI_piv_link_sm_peer_matches(
-                        &job, new(data, certificate.Length)), "PIV peer comparison"), "PIV peer comparison");
+                {
+                    int status = CardOutcome(&job, NativeCrypto.TC_FFI_piv_link_sm_peer_matches(
+                        &job, new(data, certificate.Length)), "PIV peer comparison");
+                    // A link without secure messaging has no peer to match.
+                    return status != FfiStatus.State && FfiStatus.TryResult(status, "PIV peer comparison");
+                }
             }
             finally { Exit(); }
         }

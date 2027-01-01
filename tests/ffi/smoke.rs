@@ -123,7 +123,7 @@ fn check_blake2(full: bool) {
                         length: 3
                     }
                 ),
-                TC_FFI_ARGUMENT
+                TC_FFI_STATE
             );
             assert_eq!(
                 TC_FFI_hash_update(
@@ -527,7 +527,7 @@ fn check_gcm_stream(full: bool) {
                     capacity: 16
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_ne!(
             TC_FFI_hash_update(
@@ -591,7 +591,7 @@ fn check_gcm_stream(full: bool) {
                     capacity: 16
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(TC_FFI_hash_clear(&ws), TC_FFI_OK);
         assert_eq!(init(&ws), TC_FFI_OK);
@@ -1422,7 +1422,7 @@ fn check_hash_rejects_mac_calls() {
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(
             TC_FFI_mac_stream_set_iv(
@@ -1432,15 +1432,15 @@ fn check_hash_rejects_mac_calls() {
                     length: 16
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(
             TC_FFI_mac_stream_final(&scratch, buffer(&mut output)),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(
             TC_FFI_kmac256_final(&scratch, TC_FFI_MAC_DEFAULT, buffer(&mut output)),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(storage, before);
         assert_eq!(output, [0xa5; 64]);
@@ -1598,11 +1598,11 @@ fn check_mac_stream(
                     length: 1
                 }
             ),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(
             TC_FFI_hash_final(&scratch, buffer(&mut output)),
-            TC_FFI_ARGUMENT
+            TC_FFI_STATE
         );
         assert_eq!(update(null(), 1), TC_FFI_ARGUMENT);
         assert_eq!(update(data, 1), TC_FFI_ARGUMENT);
@@ -1619,7 +1619,7 @@ fn check_mac_stream(
         if let MacStream::Kmac { policy, .. } = stream {
             // KMAC binds the requested length into the tag. Any valid
             // length consumes the stream, including short tags.
-            assert_eq!(finish(output.as_mut_ptr(), output.len()), TC_FFI_ARGUMENT);
+            assert_eq!(finish(output.as_mut_ptr(), output.len()), TC_FFI_STATE);
             assert_eq!(kmac_final(policy, data, len), TC_FFI_ARGUMENT);
             assert_eq!(
                 kmac_final(u32::MAX, output.as_mut_ptr(), len),
@@ -1643,7 +1643,7 @@ fn check_mac_stream(
                 if TC_FFI_kmac256_workspace_size() == 0 {
                     TC_FFI_UNSUPPORTED
                 } else {
-                    TC_FFI_ARGUMENT
+                    TC_FFI_STATE
                 }
             );
             assert_eq!(finish(data, len), TC_FFI_ARGUMENT);

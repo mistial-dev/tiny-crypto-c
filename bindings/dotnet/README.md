@@ -194,7 +194,9 @@ Console.WriteLine(reader!.Contains(listed, maxReads: 8));
 ### Errors and callbacks
 
 Argument mistakes raise `ArgumentException`, exhausted work or capacity `OverflowException`, and
-operations the native build lacks `NotSupportedException`. Rejected RSA keys and failed OAEP
+operations the native build lacks `NotSupportedException`. A call the object is in no state for
+raises `InvalidOperationException`, and `PeerMatches` and `SmPeerMatches` return false while no
+peer is confirmed. Rejected RSA keys and failed OAEP
 checks raise `CryptographicException`. Channel classes raise `Scp03Exception`, `Scp11Exception`,
 `ScpTdeaException` or an OSDP exception for protocol failures. An exception thrown inside your
 transport, entropy or authorization callback reaches the caller unchanged.

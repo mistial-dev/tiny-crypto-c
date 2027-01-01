@@ -614,7 +614,7 @@ def check_scp11_card(library, enabled):
         ctypes.byref(scratch_view)), OK)
     before = ctypes.string_at(host.data, host.capacity)
     expect("SCP03 clear rejects SCP11 storage", library.TC_FFI_scp03_session_clear(
-        ctypes.byref(host)), ARGUMENT)
+        ctypes.byref(host)), STATE)
     expect("SCP11 host preserved", ctypes.string_at(host.data, host.capacity), before)
     check_scp_aes_wrong_phase(library, "scp11", host, card, idle=True)
     protected = (ctypes.c_uint8 * 40)()
@@ -765,9 +765,9 @@ def check_scp03_storage(library, enabled):
 
     before = ctypes.string_at(workspace.data, workspace.capacity)
     expect("SCP11 abort rejects SCP03 storage", library.TC_FFI_scp11_session_abort(
-        ctypes.byref(workspace)), ARGUMENT)
+        ctypes.byref(workspace)), STATE)
     expect("SCP11 clear rejects SCP03 storage", library.TC_FFI_scp11_session_clear(
-        ctypes.byref(workspace)), ARGUMENT)
+        ctypes.byref(workspace)), STATE)
     expect("SCP03 host preserved", ctypes.string_at(workspace.data, workspace.capacity), before)
     auth = (ctypes.c_ubyte * 16)()
     auth_output = workspace_view(auth)
@@ -2039,7 +2039,7 @@ def check_gcm_stream(crypto, full):
             stream.update_aad(b"he")
             stream.update_aad(b"ader")
             first = stream.update(data[:3])
-            rejects(ValueError, stream.update_aad, b"late")
+            rejects(RuntimeError, stream.update_aad, b"late")
             rest = bytearray(data[3:])
             stream.update_in_place(rest)
             expect("GCM stream ciphertext", first + rest, encrypted)
@@ -2057,7 +2057,7 @@ def check_gcm_stream(crypto, full):
         rejects(ValueError, stream.update_in_place, blocked)
         expect("short tag packet bound", blocked, bytearray(b"x"))
         expect("empty payload", stream.update(b""), b"")
-        rejects(ValueError, stream.update_aad, b"")
+        rejects(RuntimeError, stream.update_aad, b"")
         expect("short tag", len(stream.finish()), 4)
 
 
@@ -2302,7 +2302,7 @@ def check_tlv_sequences(crypto, enabled, ber_enabled, stream_enabled):
         for i, octet in enumerate(data, 1):
             expect("TLV between roots", stream.feed(bytes([octet]), pieces.append), i in (6, 8))
         stream.finish()
-        rejects(ValueError, stream.feed, b"")
+        rejects(RuntimeError, stream.feed, b"")
     expect("TLV stream chunks", [e.data for e in pieces if e.kind == value], [b"A", b"B"])
     expect("TLV split headers", [e for e in pieces if e.kind != value],
            [e for e in events if e.kind != value])
@@ -6626,6 +6626,21 @@ def check_tdea_sessions(library):
         del host_backing, card_backing
 
 
+def check_missing_objects(library):
+    """A well-formed workspace without a live object reports STATE and stays untouched."""
+    buffer = (ctypes.c_size_t * 8192)()
+    workspace = workspace_view(buffer)
+    calls = {"SCP03 end R-MAC": library.TC_FFI_scp03_session_end_rmac,
+             "APDU abort": library.TC_FFI_apdu_exchange_abort,
+             "PIV unsecure": library.TC_FFI_piv_link_unsecure,
+             "CCL finish": library.TC_FFI_twic_ccl_stream_finish}
+    for name, call in calls.items():
+        status = call(ctypes.byref(workspace))
+        if status != UNSUPPORTED:
+            expect(f"{name} without an object", status, STATE)
+            expect(f"{name} keeps storage", bytes(buffer), bytes(ctypes.sizeof(buffer)))
+
+
 def check_ctypes(path, enabled):
     library = ctypes.CDLL(str(path))
     check_exports(library, path, configure_abi(library))
@@ -6641,6 +6656,7 @@ def check_ctypes(path, enabled):
     check_ec_point_storage(library)
     check_osdp_storage(library)
     check_tdea_sessions(library)
+    check_missing_objects(library)
 
 
 def installed_file(prefix, name):

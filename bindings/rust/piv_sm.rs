@@ -180,6 +180,8 @@ impl Session {
 
     /// Require that this exact certificate is bound to the live exchange. A
     /// different certificate returns an error.
+    /// Returns `TC_FFI_INVALID` for another certificate and `TC_FFI_STATE` before
+    /// the session has confirmed a peer.
     pub fn peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
         abi()?;
         // SAFETY: The input remains live and disjoint from the session.

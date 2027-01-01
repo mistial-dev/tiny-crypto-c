@@ -111,6 +111,8 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Require that the complete card CVC is the authenticated peer. A
     /// different CVC returns an error.
+    /// Returns `TC_FFI_INVALID` for another certificate and `TC_FFI_STATE` for a
+    /// link without secure messaging.
     pub fn sm_peer_matches(&mut self, certificate: &[u8]) -> Result<(), Error> {
         abi()?;
         // SAFETY: The link is exclusive and the certificate is borrowed only for this check.
