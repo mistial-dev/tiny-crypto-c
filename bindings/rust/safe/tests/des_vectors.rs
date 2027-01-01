@@ -7,9 +7,12 @@ mod cavp;
 use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
 use tiny_crypto_rust::{
-    des::{Des, Tdea2Key, Tdea3Key},
+    des::{Tdea2Key, Tdea3Key},
     Error,
 };
+
+const ONE_KEY: bool = cfg!(feature = "footgun-single-des");
+const WEAK_KEYS: bool = cfg!(feature = "footgun-des-weak-keys");
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -63,7 +66,11 @@ fn apply(
         }};
     }
     match key.len() {
-        8 => apply_mode!(Des),
+        #[cfg(feature = "footgun-single-des")]
+        8 => {
+            use tiny_crypto_rust::des::Des;
+            apply_mode!(Des)
+        }
         16 => apply_mode!(Tdea2Key),
         24 => apply_mode!(Tdea3Key),
         n => panic!("unknown DES/TDEA key width {n}"),
@@ -102,6 +109,10 @@ fn nist_des_tdea_kat_and_multiblock() {
             ("mmt", "MMT2", 10, 16),
             ("mmt", "MMT3", 20, 24),
         ] {
+            // Single-key answers need one-key DES, and many of their keys are weak.
+            if key_length == 8 && !(ONE_KEY && WEAK_KEYS) {
+                continue;
+            }
             let file = format!("des/cavp/{directory}/{name}{suffix}.rsp");
             let vectors = corpus(&file);
             let trials = records(&vectors);
@@ -183,6 +194,13 @@ fn des_tdea_in_place_edge_vectors() {
             };
             let bytes = |name: &str| decode_hex(trial[name].as_str().unwrap(), &context);
             let key = bytes("key");
+            if key.len() == 8 && !ONE_KEY {
+                continue;
+            }
+            // Cases 1 and 2 use weak keys, and case 14 repeats a key component.
+            if matches!(trial["tcId"].as_u64(), Some(1 | 2 | 14)) && !WEAK_KEYS {
+                continue;
+            }
             let iv = bytes("iv").try_into().expect("eight-byte DES IV");
             let bits = trial["bitLength"]
                 .as_u64()
@@ -201,10 +219,13 @@ fn des_tdea_in_place_edge_vectors() {
             tested += 1;
         }
     }
-    assert_eq!(tested, 16);
-    assert_eq!(tested, vectors["numberOfTests"].as_u64().unwrap());
+    if ONE_KEY && WEAK_KEYS {
+        assert_eq!(tested, 16);
+        assert_eq!(tested, vectors["numberOfTests"].as_u64().unwrap());
+    }
 }
 
+#[cfg(feature = "footgun-single-des")]
 #[test]
 #[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
 fn iso9797_algorithm1_annex_b_vectors() {

@@ -4,12 +4,12 @@
 fn constant_time_byte_equality() {
     use tiny_crypto_rust::constant_time_eq;
 
-    assert!(constant_time_eq(b"", b""));
-    assert!(constant_time_eq(b"tag", b"tag"));
-    assert!(!constant_time_eq(b"tag", b"Tag"));
-    assert!(!constant_time_eq(b"tag", b"taG"));
-    assert!(!constant_time_eq(b"tag", b"tag\0"));
-    assert!(!constant_time_eq(b"tag\0", b"tag"));
+    assert!(constant_time_eq(b"", b"").passed());
+    assert!(constant_time_eq(b"tag", b"tag").passed());
+    assert!(!constant_time_eq(b"tag", b"Tag").passed());
+    assert!(!constant_time_eq(b"tag", b"taG").passed());
+    assert!(!constant_time_eq(b"tag", b"tag\0").passed());
+    assert!(!constant_time_eq(b"tag\0", b"tag").passed());
 }
 
 #[allow(dead_code)]
@@ -313,7 +313,7 @@ macro_rules! ec_cases {
                 let mut work =
                     WorkBudget::new($curve::work_units(Operation::DerivePublicKey).unwrap());
                 let point = $curve::derive_public_key(
-                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &$curve::PrivateKey::from_bytes(&scalar()),
                     &mut ec::KeyWorkspace::new(),
                     &mut work,
                 )
@@ -337,7 +337,7 @@ macro_rules! ec_cases {
             fn agree() {
                 let mut work = WorkBudget::new($curve::work_units(Operation::Agree).unwrap());
                 let secret = $curve::agree(
-                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &$curve::PrivateKey::from_bytes(&scalar()),
                     &generator(),
                     &mut ec::KeyWorkspace::new(),
                     &mut work,
@@ -467,7 +467,7 @@ macro_rules! deterministic_vector {
         #[test]
         fn $case() {
             use tiny_crypto_rust::ec::{$curve, Operation, SigningWorkspace, WorkBudget};
-            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let key = $curve::PrivateKey::from_bytes(&hex($secret));
             let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
             let mut workspace = SigningWorkspace::new();
             let attempts = 1 $(+ $rejected)?;
@@ -756,7 +756,7 @@ mod c509_brainpool_p512 {
             (shake, Ok(())),
             (hex(SHA512), Err(tiny_crypto_rust::Error::Invalid)),
         ] {
-            let mut budget = WorkBudget::new(units);
+            let mut budget = WorkBudget::new(units as usize);
             assert_eq!(
                 curve::verify_prehashed(&public, &digest, &signature, &mut workspace, &mut budget),
                 expected
@@ -783,7 +783,7 @@ macro_rules! random_sign_vector {
                     Ok(())
                 }
             }
-            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let key = $curve::PrivateKey::from_bytes(&hex($secret));
             let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
             let mut workspace = SigningWorkspace::new();
             let mut entropy = FixedNonce($nonce);
@@ -841,7 +841,7 @@ macro_rules! gcm_vector {
         fn $name() {
             use tiny_crypto_rust::aead::gcm::{$key, Nonce};
 
-            let key = $key::new([0; $size]);
+            let key = $key::new(&[0; $size]);
             let nonce = Nonce::new(&[0; 12]).unwrap();
             let ciphertext = hex::<16>($cipher);
             let tag = hex::<16>($tag);
@@ -857,17 +857,20 @@ macro_rules! gcm_vector {
                 assert_eq!(payload, ciphertext);
                 assert_eq!(digest.as_bytes(), tag);
 
-                let short = key
-                    .seal_into(
-                        nonce,
-                        &[],
-                        &[0; 16],
-                        &mut payload,
-                        TagLength::try_from(4).unwrap(),
-                    )
-                    .unwrap();
-                assert_eq!(short.as_bytes(), &tag[..4]);
-                assert_eq!(payload, ciphertext);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let short = key
+                        .seal_into(
+                            nonce,
+                            &[],
+                            &[0; 16],
+                            &mut payload,
+                            TagLength::try_from(4).unwrap(),
+                        )
+                        .unwrap();
+                    assert_eq!(short.as_bytes(), &tag[..4]);
+                    assert_eq!(payload, ciphertext);
+                }
             }
 
             #[cfg($stream)]
@@ -882,39 +885,75 @@ macro_rules! gcm_vector {
                 assert_eq!(stream.finalize().unwrap().as_bytes(), tag);
                 assert_eq!(payload, ciphertext);
 
-                let mut stream = key.sealer(nonce, TagLength::try_from(4).unwrap()).unwrap();
-                let mut payload = [0; 16];
-                stream.update(&mut payload).unwrap();
-                assert_eq!(stream.finalize().unwrap().as_bytes(), &tag[..4]);
-                assert_eq!(payload, ciphertext);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let mut stream = key.sealer(nonce, TagLength::try_from(4).unwrap()).unwrap();
+                    let mut payload = [0; 16];
+                    stream.update(&mut payload).unwrap();
+                    assert_eq!(stream.finalize().unwrap().as_bytes(), &tag[..4]);
+                    assert_eq!(payload, ciphertext);
+                }
             }
 
             #[cfg($open)]
             {
-                use tiny_crypto_rust::{aead::gcm::Tag, Error};
+                use tiny_crypto_rust::{
+                    aead::gcm::{Tag, TagLength},
+                    Error,
+                };
 
                 let mut payload = ciphertext;
-                key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&tag).unwrap())
+                let full = Tag::from_bytes(&tag).unwrap();
+                key.open_in_place(nonce, &[], &mut payload, &full, TagLength::FULL)
                     .unwrap();
                 assert_eq!(payload, [0; 16]);
 
-                let short = Tag::from_bytes(&tag[..4]).unwrap();
-                key.open_into(nonce, &[], &ciphertext, &mut payload, &short)
-                    .unwrap();
-                assert_eq!(payload, [0; 16]);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let short = Tag::from_bytes(&tag[..4]).unwrap();
+                    let four = TagLength::try_from(4).unwrap();
+                    key.open_short_tag_into(nonce, &[], &ciphertext, &mut payload, &short, four)
+                        .unwrap();
+                    assert_eq!(payload, [0; 16]);
 
-                let mut short_output = [0xa5; 15];
-                assert_eq!(
-                    key.open_into(nonce, &[], &ciphertext, &mut short_output, &short),
-                    Err(Error::Limit)
-                );
-                assert_eq!(short_output, [0xa5; 15]);
+                    // The verifier's length decides which tags are acceptable.
+                    assert_eq!(
+                        key.open_into(nonce, &[], &ciphertext, &mut payload, &short, four),
+                        Err(Error::Argument)
+                    );
+                    let mut payload = ciphertext;
+                    assert_eq!(
+                        key.open_in_place(nonce, &[], &mut payload, &short, TagLength::FULL),
+                        Err(Error::Invalid)
+                    );
+                    assert_eq!(payload, [0; 16]);
+
+                    let mut short_output = [0xa5; 15];
+                    assert_eq!(
+                        key.open_short_tag_into(
+                            nonce,
+                            &[],
+                            &ciphertext,
+                            &mut short_output,
+                            &short,
+                            four
+                        ),
+                        Err(Error::Limit)
+                    );
+                    assert_eq!(short_output, [0xa5; 15]);
+                }
 
                 let mut bad = tag;
                 bad[0] ^= 1;
                 let mut payload = ciphertext;
                 assert_eq!(
-                    key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&bad).unwrap()),
+                    key.open_in_place(
+                        nonce,
+                        &[],
+                        &mut payload,
+                        &Tag::from_bytes(&bad).unwrap(),
+                        TagLength::FULL
+                    ),
                     Err(Error::Invalid)
                 );
                 assert_eq!(payload, [0; 16]);
@@ -1061,7 +1100,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $wrap)]
             #[test]
             fn wrap() {
-                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let key = $key::new(&core::array::from_fn::<_, $len, _>(|i| i as u8));
                 let plain = hex::<16>("00112233445566778899aabbccddeeff");
                 let expected = hex::<24>($expected);
                 let mut output = [0xa5; 32];
@@ -1078,7 +1117,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $unwrap)]
             #[test]
             fn unwrap() {
-                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let key = $key::new(&core::array::from_fn::<_, $len, _>(|i| i as u8));
                 let plain = hex::<16>("00112233445566778899aabbccddeeff");
                 let mut wrapped = hex::<24>($expected);
                 let mut output = [0xa5; 24];
@@ -1095,7 +1134,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $wrap_padded)]
             #[test]
             fn wrap_padded() {
-                let key = $key::new(hex($padded_key));
+                let key = $key::new(&hex($padded_key));
                 let mut output = [0xa5; 24];
                 let expected = hex::<16>($padded_expected);
                 assert_eq!(key.wrap_padded_into(&[$padded_plain], &mut output).unwrap(), expected);
@@ -1108,7 +1147,7 @@ macro_rules! keywrap_vectors {
             #[cfg(tc_capability = $unwrap_padded)]
             #[test]
             fn unwrap_padded() {
-                let key = $key::new(hex($padded_key));
+                let key = $key::new(&hex($padded_key));
                 let mut wrapped = hex::<16>($padded_expected);
                 let mut output = [0xa5; 16];
                 assert_eq!(key.unwrap_padded_into(&wrapped, &mut output).unwrap(), [$padded_plain]);
@@ -1212,7 +1251,7 @@ macro_rules! cmac_vector {
             #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
             use tiny_crypto_rust::Error;
 
-            let key = $key::new(hex($key_hex));
+            let key = $key::new(&hex($key_hex));
             let message = hex::<40>(
                 "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
             );
@@ -1229,9 +1268,12 @@ macro_rules! cmac_vector {
                     Err(Error::Argument)
                 );
                 assert_eq!(short_tag, [0xa5; 4]);
-                key.authenticate_short_into(&message, &mut short_tag)
-                    .unwrap();
-                assert_eq!(short_tag, tag[..4]);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    key.authenticate_short_tag(&message, &mut short_tag)
+                        .unwrap();
+                    assert_eq!(short_tag, tag[..4]);
+                }
             }
             #[cfg(tc_capability = $stream)]
             {
@@ -1248,13 +1290,15 @@ macro_rules! cmac_vector {
             {
                 assert_eq!(key.verify(&[], &empty_tag), Ok(()));
                 assert_eq!(key.verify(&message, &tag), Ok(()));
-                assert_eq!(key.verify_short(&message, &tag[..4]), Ok(()));
+                #[cfg(tc_footgun_short_tags)]
+                assert_eq!(key.verify_short_tag(&message, &tag[..4]), Ok(()));
                 assert_eq!(key.verify(&message, &tag[..4]), Err(Error::Argument));
                 let mut altered = tag;
                 altered[0] ^= 1;
                 assert_eq!(key.verify(&message, &altered), Err(Error::Invalid));
+                #[cfg(tc_footgun_short_tags)]
                 assert_eq!(
-                    key.verify_short(&message, &altered[..4]),
+                    key.verify_short_tag(&message, &altered[..4]),
                     Err(Error::Invalid)
                 );
             }
@@ -1691,7 +1735,7 @@ macro_rules! ccm_vector {
                 Error,
             };
 
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let nonce_bytes = hex::<{ $nonce.len() / 2 }>($nonce);
             let nonce = Nonce::new(&nonce_bytes).unwrap();
             let aad = hex::<{ $aad.len() / 2 }>($aad);
@@ -1724,27 +1768,60 @@ macro_rules! ccm_vector {
 
             #[cfg(tc_capability = $open)]
             {
-                use tiny_crypto_rust::aead::ccm::Tag;
+                use tiny_crypto_rust::aead::ccm::{Tag, TagLength};
 
                 let mut payload = ciphertext;
                 let valid_tag = Tag::from_bytes(&tag).unwrap();
-                key.open_in_place(nonce, &aad, &mut payload, &valid_tag)
-                    .unwrap();
+                let length = TagLength::try_from(tag.len()).unwrap();
+                // SP 800-38C tags below TC_MIN_TAG_LEN open only through the
+                // short-tag methods, and longer tags only through the others.
+                let open_in_place = |payload: &mut [u8], received, short| {
+                    #[cfg(tc_footgun_short_tags)]
+                    if short {
+                        return key.open_short_tag_in_place(nonce, &aad, payload, received, length);
+                    }
+                    // Without the footgun only the full method exists.
+                    let _: bool = short;
+                    key.open_in_place(nonce, &aad, payload, received, length)
+                };
+                let open_into = |output: &mut [u8], received, short| {
+                    #[cfg(tc_footgun_short_tags)]
+                    if short {
+                        return key.open_short_tag_into(
+                            nonce,
+                            &aad,
+                            &ciphertext,
+                            output,
+                            received,
+                            length,
+                        );
+                    }
+                    // Without the footgun only the full method exists.
+                    let _: bool = short;
+                    key.open_into(nonce, &aad, &ciphertext, output, received, length)
+                };
+                let short = length.is_short();
+                assert_eq!(short, tag.len() < 8);
+                // The other method family refuses the length.
+                #[cfg(tc_footgun_short_tags)]
+                assert_eq!(
+                    open_in_place(&mut payload, &valid_tag, !short),
+                    Err(Error::Argument)
+                );
+                assert_eq!(payload, ciphertext);
+                open_in_place(&mut payload, &valid_tag, short).unwrap();
                 assert_eq!(payload, plain);
 
-                let mut short = [0xa5; 16];
-                assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut short, &valid_tag),
-                    Err(Error::Limit)
-                );
-                assert_eq!(short, [0xa5; 16]);
+                let mut small = [0xa5; 16];
+                assert_eq!(open_into(&mut small, &valid_tag, short), Err(Error::Limit));
+                assert_eq!(small, [0xa5; 16]);
 
                 let mut altered = tag;
                 altered[0] ^= 1;
                 let bad_tag = Tag::from_bytes(&altered).unwrap();
                 let mut oversized = [0xa5; 18];
                 assert_eq!(
-                    key.open_into(nonce, &aad, &ciphertext, &mut oversized, &bad_tag),
+                    open_into(&mut oversized, &bad_tag, short),
                     Err(Error::Invalid)
                 );
                 assert_eq!(oversized[..17], [0; 17]);
@@ -1768,6 +1845,7 @@ ccm_vector!(
     "1da320c8bab525e375f37a3bba3e0eb9"
 );
 // Wycheproof AES-CCM case 348.
+#[cfg(tc_footgun_short_tags)]
 ccm_vector!(
     aes128_ccm_short_tag,
     Aes128,
@@ -1794,6 +1872,7 @@ ccm_vector!(
     "7b8527e98192d7111dafff551782f701"
 );
 // Wycheproof AES-CCM case 396.
+#[cfg(tc_footgun_short_tags)]
 ccm_vector!(
     aes192_ccm_short_tag,
     Aes192,
@@ -1820,6 +1899,7 @@ ccm_vector!(
     "f7f0c0e0c01bf772cbd90cb98093dfb8"
 );
 // Wycheproof AES-CCM case 444.
+#[cfg(tc_footgun_short_tags)]
 ccm_vector!(
     aes256_ccm_short_tag,
     Aes256,
@@ -1851,7 +1931,7 @@ fn ccm_nonce_payload_limit() {
     assert_eq!(nonce.maximum_payload_bytes(), 65535);
     let mut payload = [0xa5; 65536];
     assert_eq!(
-        Aes128::new([0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::FULL),
+        Aes128::new(&[0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::FULL),
         Err(Error::Limit)
     );
     assert!(payload.iter().all(|&byte| byte == 0xa5));
@@ -1921,15 +2001,16 @@ macro_rules! eax_vector {
             };
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
             let aad = hex::<{ $aad.len() / 2 }>($aad);
             let plaintext = hex::<LEN>($plain);
             let ciphertext = hex::<LEN>($cipher);
             let tag = hex::<16>($tag);
 
-            assert_eq!(TagLength::try_from(0), Err(Error::Argument));
-            assert_eq!(TagLength::try_from(17), Err(Error::Argument));
+            for length in [0, 1, 2, 3, 17] {
+                assert_eq!(TagLength::try_from(length), Err(Error::Argument));
+            }
 
             #[cfg(tc_capability = $seal)]
             {
@@ -1940,44 +2021,65 @@ macro_rules! eax_vector {
                 assert_eq!(full.as_bytes(), tag);
                 assert_eq!(&output[..LEN], ciphertext);
                 assert_eq!(output[LEN], 0xa5);
-                let mut in_place = plaintext;
-                let short = key
-                    .seal_in_place(&nonce, &aad, &mut in_place, TagLength::try_from(4).unwrap())
-                    .unwrap();
-                assert_eq!(in_place, ciphertext);
-                assert_eq!(short.as_bytes(), &tag[..4]);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let mut in_place = plaintext;
+                    let short = key
+                        .seal_in_place(&nonce, &aad, &mut in_place, TagLength::try_from(4).unwrap())
+                        .unwrap();
+                    assert_eq!(in_place, ciphertext);
+                    assert_eq!(short.as_bytes(), &tag[..4]);
+                }
             }
 
             #[cfg(tc_capability = $open)]
             {
-                use tiny_crypto_rust::aead::eax::Tag;
+                use tiny_crypto_rust::aead::eax::{Tag, TagLength};
 
                 let mut output = [0xa5; LEN + 1];
                 let full = Tag::from_bytes(&tag).unwrap();
-                key.open_into(&nonce, &aad, &ciphertext, &mut output, &full)
-                    .unwrap();
+                key.open_into(
+                    &nonce,
+                    &aad,
+                    &ciphertext,
+                    &mut output,
+                    &full,
+                    TagLength::FULL,
+                )
+                .unwrap();
                 assert_eq!(&output[..LEN], plaintext);
                 assert_eq!(output[LEN], 0xa5);
 
-                let mut in_place = ciphertext;
-                let short = Tag::from_bytes(&tag[..4]).unwrap();
-                key.open_in_place(&nonce, &aad, &mut in_place, &short)
-                    .unwrap();
-                assert_eq!(in_place, plaintext);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let mut in_place = ciphertext;
+                    let short = Tag::from_bytes(&tag[..4]).unwrap();
+                    let four = TagLength::try_from(4).unwrap();
+                    key.open_short_tag_in_place(&nonce, &aad, &mut in_place, &short, four)
+                        .unwrap();
+                    assert_eq!(in_place, plaintext);
 
-                let mut bad = tag;
-                bad[0] ^= 1;
-                let bad = Tag::from_bytes(&bad[..4]).unwrap();
-                assert_eq!(
-                    key.open_into(&nonce, &aad, &ciphertext, &mut output, &bad),
-                    Err(Error::Invalid)
-                );
-                assert_eq!(output[..LEN], [0; LEN]);
-                assert_eq!(output[LEN], 0xa5);
+                    let mut bad = tag;
+                    bad[0] ^= 1;
+                    let bad = Tag::from_bytes(&bad[..4]).unwrap();
+                    assert_eq!(
+                        key.open_short_tag_into(&nonce, &aad, &ciphertext, &mut output, &bad, four),
+                        Err(Error::Invalid)
+                    );
+                    assert_eq!(output[..LEN], [0; LEN]);
+                    assert_eq!(output[LEN], 0xa5);
+                }
 
                 let mut small = [0xa5; LEN - 1];
                 assert_eq!(
-                    key.open_into(&nonce, &aad, &ciphertext, &mut small, &full),
+                    key.open_into(
+                        &nonce,
+                        &aad,
+                        &ciphertext,
+                        &mut small,
+                        &full,
+                        TagLength::FULL
+                    ),
                     Err(Error::Limit)
                 );
                 assert_eq!(small, [0xa5; LEN - 1]);
@@ -2037,7 +2139,7 @@ macro_rules! eax_prime_vector {
             use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let header = hex::<{ $header.len() / 2 }>($header);
             let plaintext = hex::<LEN>($plain);
             let ciphertext = hex::<LEN>($cipher);
@@ -2088,43 +2190,78 @@ macro_rules! eax_prime_vector {
     };
 }
 
-// Worked vector tcId 5 in eax_prime_worked.json.
+// Test vector 2 of the C12.22 EAX' description submitted to NIST.
 eax_prime_vector!(
     aes128_eax_prime,
     Aes128,
     "aes128-eax-prime-seal",
     "aes128-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "2e34247e1232420997a2a2390fd9808870",
-    "b6e79570",
+    "01020304050607080102030405060708",
+    "a20c060a607c86f7540116007b02a703020104a803020102ac0fa20da00ba109800102810448f3d2f8be19281781159aa60d060b607c86f7540116007b82110248f3d2f8",
+    "54454d500b40000700051a00000200e4",
+    "8d2fbb7a0a8c4d40edaa10a46431c9b8",
+    "fec6d9e8",
 );
 
-// The same worked vector with a wider key, evaluated with OpenSSL AES.
-eax_prime_vector!(
+// The published vectors are AES-128 only. The wider keys check round trips and
+// header authentication.
+macro_rules! eax_prime_round_trip {
+    ($test:ident, $key_type:ident, $len:literal, $seal:literal, $open:literal) => {
+        #[cfg(all(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
+
+            let key = $key_type::new(&[0x42; $len]);
+            let header = [0x68; 17];
+            let mut message = [0x17; 17];
+            let tag = key.seal_in_place(&header, &mut message).unwrap();
+            let sealed = message;
+            key.open_in_place(&header, &mut message, &tag).unwrap();
+            assert_eq!(message, [0x17; 17]);
+            let mut wrong = sealed;
+            assert_eq!(
+                key.open_in_place(&[0x6f; 17], &mut wrong, &tag),
+                Err(Error::Invalid)
+            );
+            assert_eq!(wrong, [0; 17]);
+
+            for length in [0, 1, 15, 16] {
+                let short = &header[..length];
+                let mut output = [0xa5; 17];
+                assert_eq!(
+                    key.seal_into(short, &message, &mut output),
+                    Err(Error::Argument)
+                );
+                assert_eq!(
+                    key.open_into(short, &sealed, &mut output, &tag),
+                    Err(Error::Argument)
+                );
+                assert_eq!(output, [0xa5; 17]);
+                let mut payload = sealed;
+                assert_eq!(
+                    key.open_in_place(short, &mut payload, &tag),
+                    Err(Error::Argument)
+                );
+                assert_eq!(payload, sealed);
+            }
+        }
+    };
+}
+
+eax_prime_round_trip!(
     aes192_eax_prime,
     Aes192,
+    24,
     "aes192-eax-prime-seal",
-    "aes192-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f0001020304050607",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "4969297cf94b986b78d686962c00533298",
-    "5efeac62",
+    "aes192-eax-prime-open"
 );
-
-// The same worked vector with a wider key, evaluated with OpenSSL AES.
-eax_prime_vector!(
+eax_prime_round_trip!(
     aes256_eax_prime,
     Aes256,
+    32,
     "aes256-eax-prime-seal",
-    "aes256-eax-prime-open",
-    "404142434445464748494a4b4c4d4e4f000102030405060708090a0b0c0d0e0f",
-    "40658aafd4f91e43688db2d7fc21466b90",
-    "bfac9986f3e0cd3a2714016e5b48b5a28f",
-    "10387596c14e30c238197d218b7ae6eefe",
-    "95b41599",
+    "aes256-eax-prime-open"
 );
 
 #[cfg(all(
@@ -2149,7 +2286,7 @@ fn disabled_eax_widths() {
         data: bytes.as_mut_ptr(),
         capacity: bytes.len(),
     };
-    let header = [0; 16];
+    let header = [0; 17];
     let message = [0; 16];
     let mut payload = [0xa5; 16];
     let mut tag = [0xa5; 16];
@@ -2217,7 +2354,7 @@ macro_rules! siv_vector {
             };
 
             const LEN: usize = $plain.len() / 2;
-            let key = $key_type::new(hex($key));
+            let key = $key_type::new(&hex($key));
             let aad = hex::<{ $aad.len() / 2 }>($aad);
             let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
             let components = [AssociatedData::new(&aad), AssociatedData::new(&nonce)];
@@ -2471,11 +2608,14 @@ macro_rules! hmac_vector {
                 $hash::authenticate_into(&key, &message, &mut out[..$hash::MIN_TAG_BYTES]).unwrap();
                 assert_eq!(&out[..$hash::MIN_TAG_BYTES], &tag[..$hash::MIN_TAG_BYTES]);
                 assert_eq!(out[$hash::MIN_TAG_BYTES], 0xa5);
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let mut short = [0xa5; 5];
+                    $hash::authenticate_short_tag(&key, &message, &mut short[..4]).unwrap();
+                    assert_eq!(&short[..4], &tag[..4]);
+                    assert_eq!(short[4], 0xa5);
+                }
                 let mut short = [0xa5; 5];
-                $hash::authenticate_short_tag(&key, &message, &mut short[..4]).unwrap();
-                assert_eq!(&short[..4], &tag[..4]);
-                assert_eq!(short[4], 0xa5);
-                short = [0xa5; 5];
                 assert_eq!(
                     $hash::authenticate_into(&key, &message, &mut short),
                     Err(Error::Argument)
@@ -2487,21 +2627,26 @@ macro_rules! hmac_vector {
             {
                 $hash::verify(&key, &message, &tag).unwrap();
                 $hash::verify(&key, &message, &tag[..$hash::MIN_TAG_BYTES]).unwrap();
+                #[cfg(tc_footgun_short_tags)]
                 $hash::verify_short_tag(&key, &message, &tag[..4]).unwrap();
                 assert_eq!(
                     $hash::verify(&key, &message, &tag[..4]),
                     Err(Error::Argument)
                 );
+                #[cfg(tc_footgun_short_tags)]
                 assert_eq!(
                     $hash::verify_short_tag(&key, &message, &tag[..3]),
                     Err(Error::Argument)
                 );
-                let mut modified = tag;
-                modified[0] ^= 1;
-                assert_eq!(
-                    $hash::verify_short_tag(&key, &message, &modified[..4]),
-                    Err(Error::Invalid)
-                );
+                #[cfg(tc_footgun_short_tags)]
+                {
+                    let mut modified = tag;
+                    modified[0] ^= 1;
+                    assert_eq!(
+                        $hash::verify_short_tag(&key, &message, &modified[..4]),
+                        Err(Error::Invalid)
+                    );
+                }
                 let mut modified = tag;
                 modified[$hash::TAG_BYTES - 1] ^= 1;
                 assert_eq!(
@@ -2643,7 +2788,7 @@ fn kmac256_fixed_output() {
     use tiny_crypto_rust::mac::kmac256;
 
     #[cfg(any(
-        tc_capability = "kmac256-generate-oneshot",
+        all(tc_capability = "kmac256-generate-oneshot", tc_footgun_short_tags),
         tc_capability = "kmac256-verify"
     ))]
     use tiny_crypto_rust::Error;
@@ -2654,6 +2799,7 @@ fn kmac256_fixed_output() {
     let key = hex::<32>("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
     let message = hex::<137>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788");
     let customization = hex::<15>("6f64642d627974652d6f7574707574");
+    #[cfg(any(tc_footgun_short_tags, tc_capability = "kmac256-verify"))]
     let short = hex::<4>("d11bf645");
     let tag = hex::<65>("dd5274e443d76b2a72e7d293ee731abc2587f1c36ef6c33a3064d4b5d92aa0e401e8689b5e8676aca056268a116ed6c13497fff254215eb13881cb3613753675c7");
     let multi_block_tag = hex::<145>("5983740f907ac4c14f9402f0cf8515bcfbe3783fc25423cd8431fcf58c3a2dac855cb833304d75f1f7363ec3615a815b65bdcbaf22083782c07b114cee05bce0a020997e5aa02835103fb9fd08626ed125b15747a8cc714be1fa71ad5f81cc1814fcf7a34e690b6584fa2519b2b618cc2165657bb3e95c35364277abe4164d9bfa70f7309676fb4f250e3fb12330faf35c");
@@ -2665,15 +2811,18 @@ fn kmac256_fixed_output() {
         assert_eq!(&out[..65], &tag);
         assert_eq!(out[65], 0xa5);
 
-        let mut generated_short = [0; 4];
-        kmac256::authenticate_short_tag(&key, &message, &customization, &mut generated_short)
-            .unwrap();
-        assert_eq!(generated_short, short);
-        assert_eq!(
-            kmac256::authenticate_into(&key, &message, &customization, &mut generated_short),
-            Err(Error::Argument)
-        );
-        assert_eq!(generated_short, short);
+        #[cfg(tc_footgun_short_tags)]
+        {
+            let mut generated_short = [0; 4];
+            kmac256::authenticate_short_tag(&key, &message, &customization, &mut generated_short)
+                .unwrap();
+            assert_eq!(generated_short, short);
+            assert_eq!(
+                kmac256::authenticate_into(&key, &message, &customization, &mut generated_short),
+                Err(Error::Argument)
+            );
+            assert_eq!(generated_short, short);
+        }
 
         let mut generated_long = [0; 145];
         kmac256::authenticate_into(&key, &message, &customization, &mut generated_long).unwrap();
@@ -2697,16 +2846,20 @@ fn kmac256_fixed_output() {
         stream.finalize_into(&mut out).unwrap();
         assert_eq!(out, multi_block_tag);
 
-        let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
-        stream.update(&message).unwrap();
-        let mut out = [0; 4];
-        stream.finalize_short_tag(&mut out).unwrap();
-        assert_eq!(out, short);
+        #[cfg(tc_footgun_short_tags)]
+        {
+            let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
+            stream.update(&message).unwrap();
+            let mut out = [0; 4];
+            stream.finalize_short_tag(&mut out).unwrap();
+            assert_eq!(out, short);
+        }
     }
 
     #[cfg(tc_capability = "kmac256-verify")]
     {
         kmac256::verify(&key, &message, &customization, &tag).unwrap();
+        #[cfg(tc_footgun_short_tags)]
         kmac256::verify_short_tag(&key, &message, &customization, &short).unwrap();
         kmac256::verify(&key, &message, &customization, &multi_block_tag).unwrap();
         assert_eq!(
@@ -2731,6 +2884,7 @@ fn kmac256_fixed_output() {
             kmac256::verify(&key, &message, &customization, &short),
             Err(Error::Argument)
         );
+        #[cfg(tc_footgun_short_tags)]
         assert_eq!(
             kmac256::verify_short_tag(&key, &message, &customization, &short[..3]),
             Err(Error::Argument)
@@ -3137,9 +3291,12 @@ macro_rules! des_cmac_vector {
             let tag: [u8; 8] = $tag;
             assert_eq!(key.authenticate(DES_CMAC_MESSAGE), Ok(tag));
             let mut short = [0; 4];
-            key.authenticate_short_into(DES_CMAC_MESSAGE, &mut short)
-                .unwrap();
-            assert_eq!(short, tag[..4]);
+            #[cfg(tc_footgun_short_tags)]
+            {
+                key.authenticate_short_tag(DES_CMAC_MESSAGE, &mut short)
+                    .unwrap();
+                assert_eq!(short, tag[..4]);
+            }
             assert_eq!(
                 key.authenticate_into(DES_CMAC_MESSAGE, &mut short),
                 Err(Error::Argument)
@@ -3170,7 +3327,8 @@ macro_rules! des_cmac_vector {
             let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
             let tag: [u8; 8] = $tag;
             assert_eq!(key.verify(DES_CMAC_MESSAGE, &tag), Ok(()));
-            assert_eq!(key.verify_short(DES_CMAC_MESSAGE, &tag[..4]), Ok(()));
+            #[cfg(tc_footgun_short_tags)]
+            assert_eq!(key.verify_short_tag(DES_CMAC_MESSAGE, &tag[..4]), Ok(()));
             assert_eq!(
                 key.verify(DES_CMAC_MESSAGE, &tag[..4]),
                 Err(Error::Argument)
@@ -4082,21 +4240,24 @@ macro_rules! iso9797_vector {
         #[cfg(tc_capability = $oneshot)]
         #[test]
         fn $oneshot_case() {
-            use tiny_crypto_rust::{mac::iso9797::$variant::$padding as Mac, Error};
+            use tiny_crypto_rust::mac::iso9797::$variant::$padding as Mac;
 
             let key = $key;
             let message = $message;
             let expected = hex::<8>($answer);
             assert_eq!(Mac::authenticate(&key, message), Ok(expected));
-            let mut short = [0xa5; 8];
-            Mac::authenticate_short_into(&key, message, &mut short[..4]).unwrap();
-            assert_eq!(&short[..4], &expected[..4]);
-            assert_eq!(&short[4..], &[0xa5; 4]);
-            assert_eq!(
-                Mac::authenticate_short_into(&key, message, &mut short),
-                Err(Error::Argument)
-            );
-            assert_eq!(&short[4..], &[0xa5; 4]);
+            #[cfg(tc_footgun_short_tags)]
+            {
+                let mut short = [0xa5; 8];
+                Mac::authenticate_short_tag(&key, message, &mut short[..4]).unwrap();
+                assert_eq!(&short[..4], &expected[..4]);
+                assert_eq!(&short[4..], &[0xa5; 4]);
+                assert_eq!(
+                    Mac::authenticate_short_tag(&key, message, &mut short),
+                    Err(tiny_crypto_rust::Error::Argument)
+                );
+                assert_eq!(&short[4..], &[0xa5; 4]);
+            }
         }
 
         #[cfg(tc_capability = $stream)]
@@ -4123,15 +4284,18 @@ macro_rules! iso9797_vector {
             let message = $message;
             let mut expected = hex::<8>($answer);
             assert_eq!(Mac::verify(&key, message, &expected), Ok(()));
-            assert_eq!(Mac::verify_short(&key, message, &expected[..7]), Ok(()));
+            #[cfg(tc_footgun_short_tags)]
+            assert_eq!(Mac::verify_short_tag(&key, message, &expected[..7]), Ok(()));
+            #[cfg(tc_footgun_short_tags)]
             assert_eq!(
-                Mac::verify_short(&key, message, &expected[..3]),
+                Mac::verify_short_tag(&key, message, &expected[..3]),
                 Err(Error::Argument)
             );
             expected[0] ^= 1;
             assert_eq!(Mac::verify(&key, message, &expected), Err(Error::Invalid));
+            #[cfg(tc_footgun_short_tags)]
             assert_eq!(
-                Mac::verify_short(&key, message, &expected[..7]),
+                Mac::verify_short_tag(&key, message, &expected[..7]),
                 Err(Error::Invalid)
             );
         }

@@ -55,7 +55,7 @@ fn exercise_encrypt<const N: usize>(
     expected: &[u8; N],
     max_message: usize,
     words: usize,
-    cost: u32,
+    cost: usize,
     mut encrypt: impl FnMut(
         &[u8],
         &mut [u8; N],
@@ -121,7 +121,7 @@ fn exercise_encrypt<const N: usize>(
 fn exercise_decrypt(
     capacity: usize,
     words: usize,
-    cost: u32,
+    cost: usize,
     mut decrypt: impl for<'out> FnMut(
         &[u8],
         &'out mut [u8],
@@ -306,7 +306,12 @@ macro_rules! oaep_case {
     };
 }
 
-fn check_padding_work(width: usize, hash: &str, mgf: &str, work: fn(&[u8]) -> Result<u32, Error>) {
+fn check_padding_work(
+    width: usize,
+    hash: &str,
+    mgf: &str,
+    work: fn(&[u8]) -> Result<usize, Error>,
+) {
     let bytes = |name: &str| fixture::HASHES.iter().find(|h| h.0 == name).unwrap().2;
     let hash = bytes(hash);
     let mgf = bytes(mgf);
@@ -315,8 +320,8 @@ fn check_padding_work(width: usize, hash: &str, mgf: &str, work: fn(&[u8]) -> Re
     let db_mask = db + db.div_ceil(mgf) * (hash + 5);
     let seed_mask = hash + hash.div_ceil(mgf) * (db + 5);
     let cost = width + 1 + db_mask + seed_mask;
-    assert_eq!(work(&[]), Ok(cost as u32));
-    assert_eq!(work(LABEL), Ok((cost + LABEL.len()) as u32));
+    assert_eq!(work(&[]), Ok(cost));
+    assert_eq!(work(LABEL), Ok(cost + LABEL.len()));
 }
 
 macro_rules! oaep_profiles {

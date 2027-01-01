@@ -8,6 +8,7 @@ mod cavp;
 mod wycheproof;
 
 use cavp::{corpus, decode_hex, records};
+#[cfg(feature = "footgun-rsa-raw")]
 use std::num::NonZeroUsize;
 use tiny_crypto_rust::{hash, rsa, Error};
 
@@ -67,7 +68,7 @@ fn nist_cavp_rsa_signature_verification() {
                     let signature = signature.as_slice().try_into().map_err(|_| Error::Invalid);
                     let key_and_signature = PublicKey::from_components(modulus, &exponent)
                         .and_then(|key| signature.map(|signature| (key, signature)));
-                    let mut budget = rsa::WorkBudget::new(u32::MAX);
+                    let mut budget = rsa::WorkBudget::new(usize::MAX);
                     macro_rules! with_hash {
                         ($hash:ident) => {{
                             let digest = hash::$hash::digest(&message).unwrap();
@@ -136,8 +137,10 @@ fn nist_cavp_rsa_signature_verification() {
     }
 }
 
+#[cfg(feature = "footgun-rsa-raw")]
 struct TestBlinding(Option<usize>);
 
+#[cfg(feature = "footgun-rsa-raw")]
 impl rsa::Entropy for TestBlinding {
     fn fill(&mut self, output: &mut [u8]) -> Result<(), rsa::EntropyError> {
         if self.0.take() != Some(output.len()) || output.is_empty() {
@@ -150,6 +153,8 @@ impl rsa::Entropy for TestBlinding {
     }
 }
 
+// These files give n, e and d only, so signing goes through the raw primitive.
+#[cfg(feature = "footgun-rsa-raw")]
 #[test]
 #[ignore = "requires the checked-out CAVP corpora"]
 fn nist_cavp_rsa_signature_generation() {
@@ -208,7 +213,7 @@ fn nist_cavp_rsa_signature_generation() {
                     )
                     .unwrap();
                     let mut encoded = [0; $bytes];
-                    let mut work = rsa::WorkBudget::new(u32::MAX);
+                    let mut work = rsa::WorkBudget::new(usize::MAX);
                     macro_rules! with_hash {
                         ($hash:ident) => {{
                             let digest = hash::$hash::digest(&message).unwrap();
