@@ -135,7 +135,7 @@ int main()
 
     TC_PIV_CHUID chuid;
     tc::fascn::fields fields;
-    bool matched = false;
+    int matched = 0;
     const auto id = report.identifiers.fascn;
     if (tc::piv::read_chuid(object.view, TC_PIV_CHUID_CONTAINER,
                             TC_CHUID_PROFILE_TWIC_SIGNED, chuid) != TC_RESULT_OK ||
@@ -154,7 +154,7 @@ Success prints `Certificate and CHUID identifiers agree`. A missing file,
 an input over 4096 bytes, an exhausted work budget, a validation failure
 or an identifier mismatch stops the program with exit status 1.
 `uuid_match` reports two things. Its return status tells you whether
-the comparison ran. The value of `matched` tells you whether it succeeded.
+the comparison ran. The value of `matched`, 1 or 0, tells you whether it succeeded.
 
 Keep the six input buffers in place while using the report and CHUID.
 Their fields point into the original data. The validation context also

@@ -27,7 +27,7 @@ int main(void)
     fields.credential = 42;
     uint8_t uuid[TC_TWIC_UUID_BYTES];
     uint64_t number = 0;
-    bool match = false;
+    int match = 0;
     TC_bytes encoded = {uuid, sizeof uuid};
     if (twic::uuid_write(42, {uuid, sizeof uuid}) != TC_TLV_OK ||
         twic::uuid_read(encoded, number) != TC_TLV_OK || number != 42 ||
@@ -40,7 +40,7 @@ int main(void)
 
 On an invalid namespace, length or number, discard prior output. The final
 call compares the UUID for credential 42 with fields for credential 43.
-The comparison succeeds (`TC_TLV_OK`) and reports `match == false`.
+The comparison succeeds (`TC_TLV_OK`) and reports `match == 0`.
 The program exits with zero only if it detects that difference.
 
 ## Check a card offline
