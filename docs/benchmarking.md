@@ -30,6 +30,8 @@ PlatformIO installs the Uno platform and AVR packages during measurement.
 
 Use `make benchmark-report` to update the report. Both Make targets validate the fixtures
 on the host, build the board programs and render the stored Cortex-M4 counts.
+The check allows resource-table measurements to vary by 2% or 64 bytes, whichever is larger;
+it still requires the same cases, build settings, instruction counts and board capacity limits.
 To render saved board measurements without cross-compiling, use a `resources.json`
 from the same revision and write the preview to a separate path.
 

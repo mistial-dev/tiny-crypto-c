@@ -231,6 +231,20 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(destination.read_bytes(), b"stale\n")
             self.assertEqual((directory / "build/benchmarks.md").read_bytes(), expected)
 
+    def test_check_allows_small_measurement_drift_only(self):
+        documented = "# Resources\n| Feature | Flash bytes | Flash % |\n| AES | 5,980 | 18.25% |\n"
+        measured = "# Resources\n| Feature | Flash bytes | Flash % |\n| AES | 6,014 | 18.35% |\n"
+        self.assertTrue(report.resource_rows_match(documented, measured))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("6,014", "6,200")))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("| AES |", "| DES |")))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("# Resources", "# Other resources")))
+        speed = "\n| Cipher | Guest instructions |\n| AES | 2,842,489 |\n"
+        self.assertFalse(report.resource_rows_match(
+            documented + speed, documented + speed.replace("2,842,489", "2,842,500")))
+
     def test_path_storage_required(self):
         for field in ("path_workspace", "policy_node", "policy_edge", "policy_expected", "policy_mapping"):
             for value in (0, -1, True, "16"):

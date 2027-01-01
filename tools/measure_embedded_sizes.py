@@ -28,6 +28,7 @@ from pathlib import Path
 from benchmark_report import run as run_tool, sections_from_objdump
 import embedded_size_cases
 import feature_registry
+import resource_tolerance
 import select_sources
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,12 +243,6 @@ def update_document(path, name, text):
                            flags=re.DOTALL))
 
 
-# A measured figure may differ from the documented one by this share of it, or
-# by this many bytes, whichever is larger. Compiler builds differ slightly.
-TOLERANCE_SHARE = 0.02
-TOLERANCE_BYTES = 64
-
-
 def documented_rows(contents, name):
     """{program: figures} of one target's table. An unmeasured figure is None."""
     begin, end = f"<!-- sizes:{name} -->", f"<!-- /sizes:{name} -->"
@@ -280,8 +275,8 @@ def differences(contents, name, report):
                 ("flash", "constants", "static RAM", "stack"), figures, measured):
             if value is None:
                 continue
-            if documented_value is None or abs(value - documented_value) > max(
-                    TOLERANCE_BYTES, documented_value * TOLERANCE_SHARE):
+            if documented_value is None or not resource_tolerance.close(
+                    documented_value, value, resource_tolerance.TOLERANCE_BYTES):
                 found.append(f"{name}: {row['label']}: {column} is {value}, "
                              f"documented {documented_value}")
     found += [f"{name}: {label}: documented and not measured" for label in documented]
