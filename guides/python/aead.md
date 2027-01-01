@@ -60,7 +60,12 @@ An existing packet format determines which mode to use. CCM and EAX
 take the header as associated data and the nonce separately. ANSI C12.22
 EAX-prime takes the entire cleartext header in the nonce argument. Pass
 empty associated data and explicitly select its four-byte tag on both
-calls. The two bytes `v1` stand in for a header in this test.
+calls. The header must be longer than 16 bytes, and a shorter one raises
+`ValueError`. The 23-byte header in this test is made-up data.
+
+Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
+rules, and records sealed by 4.0 fail to verify. Upgrade both ends
+together.
 
 Run this as a separate program with the same library argument. The key
 and nonce patterns are public test values. Each mode uses a different key.
@@ -93,7 +98,14 @@ for mode, first_byte in [(Aead.CCM, 0x42), (Aead.EAX, 0x43), (Aead.EAX_PRIME, 0x
     if not crypto.can_seal(mode, len(key)) or not crypto.can_open(mode, len(key)):
         raise NotImplementedError(f"Build lacks {mode.name} with a 16-byte key")
     if mode == Aead.EAX_PRIME:
-        check_packet(mode, key, b"v1", b"", 4, short_tag=True)
+        header = b"meter=0001 message=0042"
+        check_packet(mode, key, header, b"", 4, short_tag=True)
+        try:
+            crypto.seal(mode, key, header[:16], b"", b"payload", tag_length=4, short_tag=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("16-byte header accepted")
     else:
         check_packet(mode, key, b"\x22" + bytes(11), b"v1", 16, short_tag=False)
         size = 6 if mode == Aead.CCM else 4
@@ -122,7 +134,7 @@ The second CCM and EAX packets use a fresh test nonce beginning with
 `23` in hex. CCM includes the requested length in its authentication
 calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
 to six bytes gives the wrong value. EAX uses the leading bytes of its
-full tag. Here the sender requests four bytes.
+full tag and accepts 4 bytes or more. Here the sender requests four bytes.
 
 Use short tags only for existing formats that require them. Set a fixed
 length for each format, check it before opening the packet and limit
