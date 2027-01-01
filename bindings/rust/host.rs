@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Standalone clients for the installed Tiny-Crypto host ABI.
 //!
-//! Call [ffi::layouts_match] before using the library. The installed profile
-//! determines which operations are available. Keep the raw declarations and
-//! the shared library at the same revision.
+//! The first safe call that reaches the library checks its ABI version and
+//! record layouts. A mismatch makes calls return `Error(ffi::TC_FFI_ERROR)`,
+//! and queries without a status report that nothing is available. The installed
+//! profile determines which operations are available. Call [ffi::layouts_match]
+//! before using the raw declarations directly.
+
+#![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod aamva;
 pub mod aead;
@@ -15,6 +19,8 @@ pub mod cms;
 pub mod der;
 pub mod drbg;
 pub mod eac_cvc;
+#[rustfmt::skip]
+#[allow(clippy::undocumented_unsafe_blocks)] // Generated layout probe.
 pub mod ffi;
 pub mod gcm;
 pub mod gzip;
@@ -53,3 +59,19 @@ pub mod x509_ocsp;
 pub mod x509_path;
 pub mod x509_store;
 pub mod x509_trust_anchor;
+
+// Sessions, channels and pending challenges move between threads.
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<apdu::Channel>();
+    send::<key_challenge::Challenge>();
+    send::<scp_aes::Session<'static>>();
+    send::<scp_aes::SessionKeys>();
+    send::<scp11::Authorize<'static>>();
+    send::<scp_tdea::SessionKeys<'static>>();
+    send::<scp_tdea::HostAuthentication>();
+    send::<scp_tdea::HostConfirmation>();
+    send::<scp_tdea::CardAuthentication>();
+    send::<scp_tdea::Host>();
+    send::<scp_tdea::Card>();
+};

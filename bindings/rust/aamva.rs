@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrow subfiles and fields from a decoded ANSI AAMVA barcode.
-//! Declare beside the ffi and parse modules.
+//!
+//! Host modules: `ffi`, `parse`.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
@@ -32,12 +34,14 @@ fn find<'a>(
 /// Find a subfile by its two uppercase ASCII letters, returning `None` if absent.
 /// The borrowed bytes include the designator and final carriage return.
 pub fn find_subfile<'a>(input: &'a [u8], designator: &[u8; 2]) -> Result<Option<&'a [u8]>, Error> {
+    abi()?;
     find(input, designator, ffi::TC_FFI_aamva_subfile_find)
 }
 
 /// Find a field by its three uppercase ASCII letters in a complete text subfile.
 /// The value borrows the subfile. An empty field returns `Some("")`, an absent field `None`.
 pub fn find_field<'a>(subfile: &'a [u8], identifier: &[u8; 3]) -> Result<Option<&'a str>, Error> {
+    abi()?;
     find(subfile, identifier, ffi::TC_FFI_aamva_field_find)?
         .map(|bytes| core::str::from_utf8(bytes).map_err(|_| BAD_LAYOUT))
         .transpose()

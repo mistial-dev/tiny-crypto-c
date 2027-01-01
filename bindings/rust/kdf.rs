@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Derive keys with the installed host library. Declare this module alongside
-//! `ffi`, `parse`, `hashing` and `mac`. The output slice sets the requested key
+//! Derive keys with the installed host library.
+//! The output slice sets the requested key
 //! length for expand and derive calls. Clear the output after its last use.
+//!
+//! Host modules: `ffi`, `parse`, `hashing`, `mac`.
 //!
 //! HKDF can derive keys for different purposes from a shared secret. Use the
 //! salt and distinct context labels agreed by both parties.
@@ -17,12 +19,13 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
     hashing::Algorithm,
     mac,
-    parse::{check, spans, BAD_LAYOUT},
+    parse::{buffer, check, span, spans, BAD_LAYOUT},
 };
 
 /// Maximum number of borrowed input slices in one multipart HKDF or SSKDF call.
@@ -53,6 +56,9 @@ pub enum HkdfStep {
 
 /// Hash length in bytes for an enabled HKDF step.
 pub fn hkdf_size(hash: Algorithm, step: HkdfStep) -> Option<usize> {
+    if abi().is_err() {
+        return None;
+    }
     // SAFETY: Both selectors are passed by value.
     let size = unsafe { ffi::TC_FFI_hkdf_size(hash as u32, step as u32) };
     (size != 0).then_some(size)
@@ -66,19 +72,10 @@ pub fn hkdf_extract<'a>(
     ikm: &[u8],
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let size = hkdf_size(hash, HkdfStep::Extract).ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
     // SAFETY: Input slices remain live and output is exclusive for the call.
-    check(unsafe {
-        ffi::TC_FFI_hkdf_extract(
-            hash as u32,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
-    })?;
+    check(unsafe { ffi::TC_FFI_hkdf_extract(hash as u32, span(salt), span(ikm), buffer(output)) })?;
     output.get(..size).ok_or(BAD_LAYOUT)
 }
 
@@ -91,18 +88,17 @@ pub fn hkdf_extract_parts<'a>(
     ikm: &[&[u8]],
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let (size, parts) = kdf_inputs(hkdf_size(hash, HkdfStep::Extract), ikm)?;
     // SAFETY: The descriptors, input slices and salt outlive this call.
     // The exclusive output slice is disjoint from every borrowed input.
     check(unsafe {
         ffi::TC_FFI_hkdf_extract_parts(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
+            span(salt),
             parts.as_ptr(),
             parts.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })?;
     output.get(..size).ok_or(BAD_LAYOUT)
@@ -116,18 +112,9 @@ pub fn hkdf_expand(
     info: &[u8],
     output: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: All slices remain live and the destination is exclusively borrowed.
-    check(unsafe {
-        ffi::TC_FFI_hkdf_expand(
-            hash as u32,
-            prk.as_ptr(),
-            prk.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
-    })
+    check(unsafe { ffi::TC_FFI_hkdf_expand(hash as u32, span(prk), span(info), buffer(output)) })
 }
 
 /// Extract and expand in one call. The native library wipes the intermediate key.
@@ -138,18 +125,15 @@ pub fn hkdf_derive(
     info: &[u8],
     output: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: The destination cannot overlap any borrowed input.
     check(unsafe {
         ffi::TC_FFI_hkdf_derive(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
-            ikm.as_ptr(),
-            ikm.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            span(salt),
+            span(ikm),
+            span(info),
+            buffer(output),
         )
     })
 }
@@ -164,26 +148,27 @@ pub fn hkdf_derive_parts(
     info: &[u8],
     output: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     let (_, parts) = kdf_inputs(hkdf_size(hash, HkdfStep::Derive), ikm)?;
     // SAFETY: The descriptors and all input slices remain readable
     // throughout the call and the output is exclusively borrowed.
     check(unsafe {
         ffi::TC_FFI_hkdf_derive_parts(
             hash as u32,
-            salt.as_ptr(),
-            salt.len(),
+            span(salt),
             parts.as_ptr(),
             parts.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            span(info),
+            buffer(output),
         )
     })
 }
 
 /// Bytes per PBKDF2 block, or `None` when this HMAC is unavailable.
 pub fn pbkdf2_size(hash: Algorithm) -> Option<usize> {
+    if abi().is_err() {
+        return None;
+    }
     // SAFETY: The selector is passed by value.
     let size = unsafe { ffi::TC_FFI_pbkdf2_size(hash as u32) };
     (size != 0).then_some(size)
@@ -200,24 +185,25 @@ pub fn pbkdf2(
     max_hmac_calls: u32,
     output: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     // SAFETY: Both inputs remain borrowed separately from the writable output.
     check(unsafe {
         ffi::TC_FFI_pbkdf2_derive_bounded(
             hash as u32,
-            password.as_ptr(),
-            password.len(),
-            salt.as_ptr(),
-            salt.len(),
+            span(password),
+            span(salt),
             iterations,
             max_hmac_calls,
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })
 }
 
 /// Bytes per single-step KDF block, or `None` when the hash is unavailable.
 pub fn sskdf_size(hash: Algorithm) -> Option<usize> {
+    if abi().is_err() {
+        return None;
+    }
     // SAFETY: The selector is passed by value.
     let size = unsafe { ffi::TC_FFI_sskdf_size(hash as u32) };
     (size != 0).then_some(size)
@@ -226,17 +212,10 @@ pub fn sskdf_size(hash: Algorithm) -> Option<usize> {
 /// Supply a nonempty shared secret and the protocol's complete FixedInfo
 /// encoding for SP 800-56C Rev. 2, section 4.1, option 1.
 pub fn sskdf(hash: Algorithm, secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), Error> {
+    abi()?;
     // SAFETY: The destination is exclusively borrowed and disjoint from both inputs.
     check(unsafe {
-        ffi::TC_FFI_sskdf_derive(
-            hash as u32,
-            secret.as_ptr(),
-            secret.len(),
-            info.as_ptr(),
-            info.len(),
-            output.as_mut_ptr(),
-            output.len(),
-        )
+        ffi::TC_FFI_sskdf_derive(hash as u32, span(secret), span(info), buffer(output))
     })
 }
 
@@ -262,18 +241,17 @@ pub fn sskdf_parts(
     info: &[&[u8]],
     output: &mut [u8],
 ) -> Result<(), Error> {
+    abi()?;
     let (_, parts) = kdf_inputs(sskdf_size(hash), info)?;
     // SAFETY: The descriptors, borrowed fields and secret outlive this call.
     // The exclusive output slice cannot overlap those inputs.
     check(unsafe {
         ffi::TC_FFI_sskdf_derive_parts(
             hash as u32,
-            secret.as_ptr(),
-            secret.len(),
+            span(secret),
             parts.as_ptr(),
             parts.len(),
-            output.as_mut_ptr(),
-            output.len(),
+            buffer(output),
         )
     })
 }
@@ -293,6 +271,9 @@ pub enum An10922 {
 impl An10922 {
     /// Length in bytes for both the master and derived key when available.
     pub fn key_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: The selector is passed by value.
         let size = unsafe { ffi::TC_FFI_an10922_size(self as u32) };
         (size != 0).then_some(size)
@@ -306,18 +287,11 @@ impl An10922 {
         input: &[u8],
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let size = self.key_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         // SAFETY: Each slice lives through the call. The output is exclusive.
         check(unsafe {
-            ffi::TC_FFI_an10922_diversify(
-                self as u32,
-                master.as_ptr(),
-                master.len(),
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
-            )
+            ffi::TC_FFI_an10922_diversify(self as u32, span(master), span(input), buffer(output))
         })?;
         output.get(..size).ok_or(BAD_LAYOUT)
     }
@@ -385,6 +359,9 @@ impl Kbkdf<'_> {
     /// Check the combination of mode and MAC. The native build also
     /// determines the key widths accepted by CMAC.
     pub fn is_available(self, mac: mac::Algorithm) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: The selectors are passed by value.
         unsafe { ffi::TC_FFI_kbkdf_available(mac as u32, self.mode()) != 0 }
     }
@@ -398,6 +375,7 @@ impl Kbkdf<'_> {
         fixed: &[u8],
         output: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let first: &[u8] = match self {
             Self::Counter { prefix, .. } => prefix,
             Self::Feedback { iv, .. } => iv,
@@ -421,14 +399,10 @@ impl Kbkdf<'_> {
                 self.mode(),
                 bits,
                 location,
-                key.as_ptr(),
-                key.len(),
-                first.as_ptr(),
-                first.len(),
-                fixed.as_ptr(),
-                fixed.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(key),
+                span(first),
+                span(fixed),
+                buffer(output),
             )
         })
     }
@@ -442,18 +416,11 @@ pub fn kbkdf_fixed_input<'a>(
     derived_bytes: usize,
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     // SAFETY: The label and context stay borrowed for the call. The output
     // is exclusive and the native implementation checks its capacity.
     check(unsafe {
-        ffi::TC_FFI_kbkdf_fixed_input(
-            label.as_ptr(),
-            label.len(),
-            context.as_ptr(),
-            context.len(),
-            derived_bytes,
-            output.as_mut_ptr(),
-            output.len(),
-        )
+        ffi::TC_FFI_kbkdf_fixed_input(span(label), span(context), derived_bytes, buffer(output))
     })?;
     let length = label
         .len()

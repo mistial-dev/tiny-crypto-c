@@ -16,11 +16,14 @@ For a card reader, select secure channels, certificate validation and PIV or TWI
 [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) ·
 [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)
 
+Dangerous operations need a `footgun-` feature. See
+[footguns in safe Rust](../../docs/footguns-rust.md).
+
 ## Features
 
-- **`tiny-crypto-rust` 4.0.0** provides the safe API. Rust values own keys and
+- **`tiny-crypto-rust` 5.0.0** provides the safe API. Rust values own keys and
   contexts. You supply output buffers and reusable workspaces for larger operations.
-- **`tiny-crypto-c-sys` 4.0.0** builds the native archive and generates raw
+- **`tiny-crypto-c-sys` 5.0.0** builds the native archive and generates raw
   bindings with bindgen. Use it directly when you need the C interface and
   can uphold its pointer, lifetime and buffer requirements. The safe crate
   depends on this exact version.
@@ -49,7 +52,7 @@ such as `piv-get-data`, `twic-get-data` and `twic-uuid-match`.
 
 ## Quick Start
 
-Use the matching 4.0.0 checkout. Install Rust 1.85 or newer, CMake 3.24 or newer,
+Use the matching 5.0.0 checkout. Install Rust 1.85 or newer, CMake 3.24 or newer,
 a C compiler for your target
 and [libclang for bindgen](https://rust-lang.github.io/rust-bindgen/requirements.html).
 If bindgen cannot locate libclang, set `LIBCLANG_PATH` to its directory.
@@ -100,6 +103,15 @@ fn main() {
     println!("{}", tiny_crypto_c_sys::BUILD_REPORT);
 }
 ```
+
+The sys crate's
+[raw SHA-256 example](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/examples/sha256.rs)
+calls C and checks its status. From a checkout, run it with
+`cargo run -p tiny-crypto-c-sys --features sha256 --example sha256`.
+
+A build script in a package that depends on `tiny-crypto-c-sys` finds the
+installed headers in `DEP_TINY_CRYPTO_C_INCLUDE`, for C code that calls the
+same library build.
 
 ## API Reference
 

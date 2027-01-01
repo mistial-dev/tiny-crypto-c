@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Authenticated encryption with detached tags. Declare beside `ffi` and `parse`.
+//! Authenticated encryption with detached tags.
 //! Protect the header as associated data and use a unique nonce per message
 //! under a given key. For C12.22 EAX-prime, pass the header as the nonce, empty
-//! associated data and a four-byte tag with [`Aead::with_short_tag`].
+//! associated data and a four-byte tag. It needs the `footgun-eax-prime` feature. The header
+//! must be longer than 16 bytes, and a shorter one is an argument error.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::aead::{Aead, Error, Mode};
@@ -21,10 +24,11 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{buffers, check, BAD_LAYOUT},
+    parse::{buffer, buffers, check, span, BAD_LAYOUT},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,19 +41,36 @@ pub enum Mode {
     Ccm = ffi::TC_FFI_AES_CCM,
     /// AES-EAX with separate nonce, header and message inputs.
     Eax = ffi::TC_FFI_AES_EAX,
-    /// ANSI C12.22 EAX′ with a four-byte tag.
+    /// Footgun (TC_FOOTGUN_EAX_PRIME): ANSI C12.22 EAX′, whose four-byte tag can be forged.
+    /// See docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-eax-prime")]
     EaxPrime = ffi::TC_FFI_AES_EAX_PRIME,
 }
 
 impl Mode {
+    // EAX' passes its fixed four-byte tag under the short policy.
+    fn policy(self) -> u32 {
+        #[cfg(feature = "footgun-eax-prime")]
+        if self == Self::EaxPrime {
+            return ffi::TC_FFI_AEAD_SHORT;
+        }
+        ffi::TC_FFI_AEAD_DEFAULT
+    }
+
     /// Check encryption support for a key length in bytes.
     pub fn can_seal(self, key_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_aead_can_seal(self as u32, key_length) != 0 }
     }
 
     /// Check decryption support independently of encryption.
     pub fn can_open(self, key_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_aead_can_open(self as u32, key_length) != 0 }
     }
@@ -68,12 +89,16 @@ impl<'a> Aead<'a> {
         Self {
             mode,
             key,
-            policy: ffi::TC_FFI_AEAD_DEFAULT,
+            policy: mode.policy(),
         }
     }
 
+    /// Footgun (TC_FOOTGUN_SHORT_TAGS): a tag below 8 bytes can be forged by guessing.
+    ///
     /// Select a short tag only when the protocol specifies it. Set the tag
     /// length from trusted protocol settings before receiving a packet.
+    /// See docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-short-tags")]
     #[must_use]
     pub fn with_short_tag(mut self) -> Self {
         self.policy = ffi::TC_FFI_AEAD_SHORT;
@@ -112,6 +137,7 @@ impl<'a> Aead<'a> {
         output: &mut [u8],
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (src, len, dest, capacity) = buffers(input, output);
         // SAFETY: inputs remain borrowed, text aliases exactly or is disjoint,
         // and the tag has its own exclusive slice for the synchronous call.
@@ -119,18 +145,18 @@ impl<'a> Aead<'a> {
             ffi::TC_FFI_aead_seal(
                 self.mode as u32,
                 self.policy,
-                self.key.as_ptr(),
-                self.key.len(),
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                src,
-                len,
-                dest,
-                capacity,
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(self.key),
+                span(nonce),
+                span(aad),
+                ffi::TC_FFI_bytes {
+                    data: src,
+                    length: len,
+                },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
+                buffer(tag),
             )
         })
     }
@@ -168,6 +194,7 @@ impl<'a> Aead<'a> {
         tag: &[u8],
         output: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (src, len, dest, capacity) = buffers(input, output);
         // SAFETY: the only writable region is the exclusive output slice.
         // Native decryption supports the exact in-place layout from buffers.
@@ -175,18 +202,18 @@ impl<'a> Aead<'a> {
             ffi::TC_FFI_aead_open(
                 self.mode as u32,
                 self.policy,
-                self.key.as_ptr(),
-                self.key.len(),
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                src,
-                len,
-                tag.as_ptr(),
-                tag.len(),
-                dest,
-                capacity,
+                span(self.key),
+                span(nonce),
+                span(aad),
+                ffi::TC_FFI_bytes {
+                    data: src,
+                    length: len,
+                },
+                span(tag),
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
             )
         })
     }

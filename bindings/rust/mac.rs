@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Message authentication with the installed host library. Declare this module beside
-//! `ffi` and `parse`. Keep the key and expected tag length under application control.
+//! Message authentication with the installed host library.
+//! Keep the key and expected tag length under application control.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! For a complete message, call `generate` or `verify`. For a message split into
 //! packets, start one stream and supply each packet in order. The tag covers their
@@ -21,10 +23,11 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace},
+    parse::{buffer, check, span, workspace},
 };
 
 /// The host can build each direction independently.
@@ -45,7 +48,9 @@ pub enum Operation {
 pub enum TagPolicy {
     /// Enforce the minimum configured in the native library.
     Default = ffi::TC_FFI_MAC_DEFAULT,
-    /// For protocols that require a shorter tag and limit failed attempts per key.
+    /// Footgun (TC_FOOTGUN_SHORT_TAGS): a tag below 8 bytes can be forged by guessing.
+    /// See docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-short-tags")]
     Short = ffi::TC_FFI_MAC_SHORT,
 }
 
@@ -74,6 +79,9 @@ pub enum Algorithm {
 impl Algorithm {
     /// Minimum one-shot tag bytes, or `None` if neither direction supports this policy.
     pub fn minimum_tag_len(self, policy: TagPolicy) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: the native query takes only scalar selectors.
         let size = unsafe { ffi::TC_FFI_mac_minimum_size(self as u32, policy as u32) };
         (size != 0).then_some(size)
@@ -81,6 +89,9 @@ impl Algorithm {
 
     /// Full tag size in bytes, or `None` when this direction is disabled.
     pub fn tag_len(self, operation: Operation) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: the three capability queries receive only scalar selectors.
         let size = unsafe {
             match operation {
@@ -94,6 +105,9 @@ impl Algorithm {
 
     /// Bytes allocated by [Self::stream], or zero when streaming is disabled.
     pub fn workspace_size(self) -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: this query takes only the algorithm selector.
         unsafe { ffi::TC_FFI_mac_stream_workspace_size(self as u32) }
     }
@@ -106,17 +120,15 @@ impl Algorithm {
         policy: TagPolicy,
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: all pointers refer to live slices. The output is exclusively borrowed.
         check(unsafe {
             ffi::TC_FFI_mac_generate(
                 self as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                buffer(tag),
             )
         })
     }
@@ -129,29 +141,28 @@ impl Algorithm {
         policy: TagPolicy,
         tag: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: all three byte slices stay readable through the call.
         check(unsafe {
             ffi::TC_FFI_mac_verify(
                 self as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(tag),
             )
         })
     }
 
     /// Start full-tag generation. The library absorbs the key during initialization.
     pub fn stream(self, key: &[u8]) -> Result<Stream, Error> {
+        abi()?;
         let len = self
             .tag_len(Operation::Stream)
             .ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         Stream::new(self.workspace_size(), Some(len), |state| {
             // SAFETY: the input and fresh workspace are live and disjoint.
-            unsafe { ffi::TC_FFI_mac_stream_init(self as u32, key.as_ptr(), key.len(), state) }
+            unsafe { ffi::TC_FFI_mac_stream_init(self as u32, span(key), state) }
         })
     }
 }
@@ -167,6 +178,9 @@ pub struct Kmac256<'a> {
 impl Kmac256<'_> {
     /// Minimum tag bytes for this policy, or `None` if KMAC256 is disabled.
     pub fn minimum_tag_len(self, policy: TagPolicy) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: the native query takes only scalar selectors.
         let size = unsafe { ffi::TC_FFI_kmac256_minimum_size(policy as u32) };
         (size != 0).then_some(size)
@@ -174,12 +188,18 @@ impl Kmac256<'_> {
 
     /// Whether the native profile supports the selected operation.
     pub fn available(self, operation: Operation) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: this query takes a scalar operation selector.
         unsafe { ffi::TC_FFI_kmac256_available(operation as u32) != 0 }
     }
 
     /// Bytes allocated by [Self::stream], or zero when streaming is disabled.
     pub fn workspace_size(self) -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: the size query has no pointer inputs.
         unsafe { ffi::TC_FFI_kmac256_workspace_size() }
     }
@@ -192,18 +212,15 @@ impl Kmac256<'_> {
         policy: TagPolicy,
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: all inputs remain readable and disjoint from the mutable tag.
         check(unsafe {
             ffi::TC_FFI_kmac256_generate(
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                self.customization.as_ptr(),
-                self.customization.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(self.customization),
+                buffer(tag),
             )
         })
     }
@@ -216,35 +233,25 @@ impl Kmac256<'_> {
         policy: TagPolicy,
         tag: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the four slices remain readable for the duration of verification.
         check(unsafe {
             ffi::TC_FFI_kmac256_verify(
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                self.customization.as_ptr(),
-                self.customization.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(self.customization),
+                span(tag),
             )
         })
     }
 
     /// Absorb the key and customization. Choose the tag size at finalization.
     pub fn stream(self, key: &[u8]) -> Result<Stream, Error> {
+        abi()?;
         Stream::new(self.workspace_size(), None, |state| {
             // SAFETY: both slices remain live and separate from the new workspace.
-            unsafe {
-                ffi::TC_FFI_kmac256_init(
-                    key.as_ptr(),
-                    key.len(),
-                    self.customization.as_ptr(),
-                    self.customization.len(),
-                    state,
-                )
-            }
+            unsafe { ffi::TC_FFI_kmac256_init(span(key), span(self.customization), state) }
         })
     }
 }
@@ -285,6 +292,9 @@ pub struct Iso9797 {
 impl Iso9797 {
     /// Query the exact combination of operation, padding and key size in bytes.
     pub fn available(self, operation: Operation, key_len: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: the query takes only scalar selectors and a key size.
         unsafe {
             ffi::TC_FFI_iso9797_available(
@@ -298,6 +308,9 @@ impl Iso9797 {
 
     /// Native workspace size in bytes. Check [Self::available] for each key width.
     pub fn workspace_size(self) -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: the query has no pointer inputs.
         unsafe { ffi::TC_FFI_iso9797_workspace_size() }
     }
@@ -310,18 +323,16 @@ impl Iso9797 {
         policy: TagPolicy,
         tag: &mut [u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the two input slices are live and disjoint from the output.
         check(unsafe {
             ffi::TC_FFI_iso9797_generate(
                 self.algorithm as u32,
                 self.padding as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_mut_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                buffer(tag),
             )
         })
     }
@@ -334,24 +345,23 @@ impl Iso9797 {
         policy: TagPolicy,
         tag: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: all three slices stay readable through verification.
         check(unsafe {
             ffi::TC_FFI_iso9797_verify(
                 self.algorithm as u32,
                 self.padding as u32,
                 policy as u32,
-                key.as_ptr(),
-                key.len(),
-                message.as_ptr(),
-                message.len(),
-                tag.as_ptr(),
-                tag.len(),
+                span(key),
+                span(message),
+                span(tag),
             )
         })
     }
 
     /// Start a stream that produces a complete eight-byte tag.
     pub fn stream(self, key: &[u8]) -> Result<Stream, Error> {
+        abi()?;
         Stream::new(
             self.workspace_size(),
             Some(ffi::constants::DES_BLOCKLEN),
@@ -361,8 +371,7 @@ impl Iso9797 {
                     ffi::TC_FFI_iso9797_init(
                         self.algorithm as u32,
                         self.padding as u32,
-                        key.as_ptr(),
-                        key.len(),
+                        span(key),
                         state,
                     )
                 }
@@ -398,22 +407,16 @@ impl Stream {
     /// Supply a protocol-defined CMAC chaining block before the first nonempty update.
     /// Use 16 bytes for AES or eight for DES. Other algorithms reject this call.
     pub fn set_iv(&mut self, iv: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the workspace is exclusively owned and separate from the IV.
-        check(unsafe {
-            ffi::TC_FFI_mac_stream_set_iv(&workspace(&mut self.storage), iv.as_ptr(), iv.len())
-        })
+        check(unsafe { ffi::TC_FFI_mac_stream_set_iv(&workspace(&mut self.storage), span(iv)) })
     }
 
     /// Append the next chunk in wire order. An empty chunk leaves the message unchanged.
     pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the input stays readable while native code updates the owned state.
-        check(unsafe {
-            ffi::TC_FFI_mac_stream_update(
-                &workspace(&mut self.storage),
-                chunk.as_ptr(),
-                chunk.len(),
-            )
-        })
+        check(unsafe { ffi::TC_FFI_mac_stream_update(&workspace(&mut self.storage), span(chunk)) })
     }
 
     /// Write the complete tag and return its byte count. For KMAC256, `tag.len()`
@@ -423,14 +426,11 @@ impl Stream {
     /// or a KMAC256 length error with a corrected slice. With ISO 9797 and no
     /// padding, a misaligned or empty message consumes the state and returns an error.
     pub fn finish(&mut self, tag: &mut [u8]) -> Result<usize, Error> {
+        abi()?;
         if let Some(len) = self.fixed_len {
             // SAFETY: the native length check precedes any write into the output slice.
             check(unsafe {
-                ffi::TC_FFI_mac_stream_final(
-                    &workspace(&mut self.storage),
-                    tag.as_mut_ptr(),
-                    tag.len(),
-                )
+                ffi::TC_FFI_mac_stream_final(&workspace(&mut self.storage), buffer(tag))
             })?;
             Ok(len)
         } else {
@@ -438,8 +438,12 @@ impl Stream {
         }
     }
 
+    /// Footgun (TC_FOOTGUN_SHORT_TAGS): a tag below 8 bytes can be forged by guessing.
+    ///
     /// Request a KMAC256 tag between four bytes and the native minimum minus one.
     /// Fixed-length streams support only [Self::finish].
+    /// See docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-short-tags")]
     pub fn finish_short(&mut self, tag: &mut [u8]) -> Result<usize, Error> {
         if self.fixed_len.is_some() {
             return Err(Error(ffi::TC_FFI_UNSUPPORTED));
@@ -448,14 +452,10 @@ impl Stream {
     }
 
     fn finish_kmac(&mut self, policy: TagPolicy, tag: &mut [u8]) -> Result<usize, Error> {
+        abi()?;
         // SAFETY: the native call receives separate live storage for state and tag.
         check(unsafe {
-            ffi::TC_FFI_kmac256_final(
-                &workspace(&mut self.storage),
-                policy as u32,
-                tag.as_mut_ptr(),
-                tag.len(),
-            )
+            ffi::TC_FFI_kmac256_final(&workspace(&mut self.storage), policy as u32, buffer(tag))
         })?;
         Ok(tag.len())
     }
