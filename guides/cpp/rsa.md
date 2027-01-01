@@ -36,6 +36,11 @@ Reproducing the exact PSS block requires the test vector's salt. A verifier
 only needs the salt length. A signer needs fresh random salt for each
 signature. Use the verification functions for the acceptance decision.
 
+The raw public operation needs the
+[`TC_FOOTGUN_RSA_RAW` switch](/footguns-c/#raw-rsa), which is off by default
+because RSA without a padding scheme gives no security. Applications decide
+with the verification functions and leave the switch off. Add `-DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON` to the CMake configure command and rebuild.
+
 ```cpp
 #include <tiny_crypto/hash.hpp>
 #include <tiny_crypto/rsa.hpp>

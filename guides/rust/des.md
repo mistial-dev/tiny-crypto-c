@@ -18,10 +18,15 @@ Create a sibling project from the directory containing your `tiny-crypto-c`
 checkout. Select the single DES block operations, two-key CBC decryption, three-key TDEA CBC
 and the two stream modes used below.
 
+The single-block check uses one-key DES, which needs the
+[`footgun-single-des` feature](/footguns-rust/#one-key-des). It is off by
+default because exhaustive search recovers a 56-bit key. Leave it off unless a
+card or device protocol requires DES. Two- and three-key TDEA are deprecated and need no switch.
+
 ```sh
 cargo new legacy-record
 cd legacy-record
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea2-cbc-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt,tdea3-ctr,tdea3-ofb
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea2-cbc-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt,tdea3-ctr,tdea3-ofb,footgun-single-des
 ```
 
 Each Rust block is a complete program. Save one at a time in `src/main.rs`.

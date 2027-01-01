@@ -17,12 +17,18 @@ from two Wycheproof files. The files supply the public key for this test.
 In an application, obtain the key from a trusted source and select the
 signature scheme from the protocol before verifying.
 
+The encoding check calls the raw public operation through
+`tiny_crypto.footguns`. The native library needs the
+[`TC_FOOTGUN_RSA_RAW` switch](/footguns-python/#raw-rsa), which is off by
+default because RSA without a padding scheme gives no security. Applications
+decide with the verification methods and leave it off. Add `-DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON` to the CMake configure command and rebuild.
+
 ```python
 import json
 import sys
 from pathlib import Path
 
-from tiny_crypto import Crypto, Digest
+from tiny_crypto import Crypto, Digest, footguns
 
 crypto = Crypto(sys.argv[1])
 vectors = Path("tests/vectors/wycheproof/testvectors_v1")
@@ -64,9 +70,9 @@ for digest, expected in ((original, True), (changed, False)):
 salt = bytes.fromhex("9b0ed64f308ed97fc9f1456a17aacb2eedba98a6ff721b4e8d504b0d0ad49a52")
 encoded_v15 = crypto.encode_rsa_v15(sha, original, width)
 encoded_pss = crypto.encode_rsa_pss(sha, original, width, mgf_hash=sha, salt=salt)
-if crypto.rsa_raw_public(modulus, exponent, v15) != encoded_v15:
+if footguns.rsa_raw_public(crypto, modulus, exponent, v15) != encoded_v15:
     raise ValueError("Unexpected PKCS #1 v1.5 encoding")
-if crypto.rsa_raw_public(modulus, exponent, pss) != encoded_pss:
+if footguns.rsa_raw_public(crypto, modulus, exponent, pss) != encoded_pss:
     raise ValueError("Unexpected PSS encoding")
 print("RSA-2048: both encodings match")
 
@@ -99,7 +105,7 @@ Check the key's provenance separately.
 ## Inspect an encoded block
 
 Use the encoding checks to inspect the bytes exchanged with a
-hardware signer. `rsa_raw_public` applies the public RSA operation and
+hardware signer. `footguns.rsa_raw_public` applies the public RSA operation and
 returns a block the width of the modulus. The signature verifiers above
 also check the padding and [message digest](/python/hash/).
 

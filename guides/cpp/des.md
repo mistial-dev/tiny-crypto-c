@@ -34,6 +34,12 @@ bytes again for the third DES step. With the same IV and text, this
 produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
 bytes long. Use the key format to choose between them.
 
+The first check uses an eight-byte key. One-key DES needs the
+[`TC_FOOTGUN_SINGLE_DES` switch](/footguns-c/#one-key-des), which is off by
+default because exhaustive search recovers a 56-bit key. Leave it off unless a
+card or device protocol requires DES. Two- and three-key TDEA are deprecated and need no switch.
+The build commands below turn the switch on for this test program.
+
 ```cpp
 #include <tiny_crypto/des.hpp>
 #include <cstdio>
@@ -128,6 +134,7 @@ install the full profile into a local directory so the headers match the library
 ```sh
 cmake -S . -B build-des -DTINY_CRYPTO_BUILD_TESTS=OFF \
   -DTINY_CRYPTO_TARGET=full -DCMAKE_INSTALL_LIBDIR=lib \
+  -DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON \
   -DCMAKE_INSTALL_PREFIX="$PWD/build-des/install"
 cmake --build build-des
 cmake --install build-des

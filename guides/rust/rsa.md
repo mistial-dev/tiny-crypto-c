@@ -15,10 +15,14 @@ From the directory containing the `tiny-crypto-c` checkout, create a
 sibling project. The `full` feature includes both verifiers and the
 low-level operations used to inspect the signatures.
 
+`apply_raw` needs the [`footgun-rsa-raw` feature](/footguns-rust/#raw-rsa),
+which is off by default because RSA without a padding scheme gives no
+security. Applications decide with the `verify` methods and leave it off.
+
 ```sh
 cargo new rsa-check
 cd rsa-check
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features full
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features full,footgun-rsa-raw
 ```
 
 Save the program below in `src/main.rs` and run `cargo run`. The program

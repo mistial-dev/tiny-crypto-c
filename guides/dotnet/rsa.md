@@ -22,10 +22,18 @@ digest. For PSS, the first hash argument identifies the message digest and
 the second selects the mask generation function's hash (MGF1). This fixture
 uses SHA-256 for both and a 32-byte salt.
 
+The encoding check calls `Rsa.RawPublic`. It needs the `TCFG004` suppression
+in the program and a native library built with the
+[`TC_FOOTGUN_RSA_RAW` switch](/footguns-dotnet/#raw-rsa). Both are off by
+default because RSA without a padding scheme gives no security. Applications
+decide with the verification methods and leave them off. Add `-DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON` to the CMake configure command and rebuild.
+
 ```csharp
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCFG004 // Raw RSA, a footgun, to inspect encodings.
 
 byte[] modulus = Convert.FromBase64String(
     "orRRoH0KpfluRVZxUTVQUUqKW0YuvvcXCU+h/ugiJOY3+XRtP3yv0xh42AMltu9aFwD2" +

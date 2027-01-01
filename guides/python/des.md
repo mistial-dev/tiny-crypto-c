@@ -29,6 +29,12 @@ bytes again for the third DES step. With the same IV and text, this
 produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
 bytes long. Use the key format to choose between them.
 
+The single-block check uses one-key DES. The native library needs the
+[`TC_FOOTGUN_SINGLE_DES` switch](/footguns-python/#one-key-des), which is off
+by default because exhaustive search recovers a 56-bit key. Leave it off
+unless a card or device protocol requires DES. Add `-DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON` to the CMake configure command and rebuild.
+Two- and three-key TDEA are deprecated and need no switch.
+
 ```python
 import sys
 from tiny_crypto import Crypto, CipherDirection, CipherMode

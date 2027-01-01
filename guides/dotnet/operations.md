@@ -72,9 +72,10 @@ finally
 `GcmSealer.Finish` writes the tag and consumes the instance. `TryFinish`
 allows a retry with a larger destination. `Aead.CanSeal` and `CanOpen`
 take the `AeadMode` and key size in bytes. GCM, CCM and EAX write one
-ciphertext byte per plaintext byte. [C12.22 EAX-prime](/ffi/#authenticated-encryption)
+ciphertext byte per plaintext byte. [C12.22 EAX-prime](/footguns-dotnet/#eax)
 uses the clear header as its nonce, empty associated data and a four-byte
-tag with `shortTag: true`.
+tag. It needs the `TCFG005` suppression and a library built with
+`TC_FOOTGUN_EAX_PRIME`, which is off by default.
 
 ### Preserve component boundaries with AES-SIV
 

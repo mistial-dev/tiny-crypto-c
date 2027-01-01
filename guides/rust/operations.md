@@ -24,8 +24,8 @@ The safe crate starts with an empty default feature set. `tiny_crypto_rust::BUIL
 
 | Task | Safe module | Inputs and result |
 | --- | --- | --- |
-| Encrypt and authenticate a packet | `aead` | [GCM, CCM, EAX, EAX-prime or SIV](/rust-reference/#authenticated-encryption). Pass the required nonce or ordered associated data and retain the detached tag. Release plaintext only after a successful open. |
-| Authenticate cleartext | `mac` | [HMAC, KMAC256, AES-CMAC, DES/TDEA-CMAC or ISO 9797](/rust-reference/#message-authentication). Supply the protocol's key, bytes and tag length. Compare a received tag through the verifier. |
+| Encrypt and authenticate a packet | `aead` | [GCM, CCM, EAX or SIV](/rust-reference/#authenticated-encryption). EAX-prime needs the [`footgun-eax-prime` feature](/footguns-rust-host/#eax). Pass the required nonce or ordered associated data and retain the detached tag. Release plaintext only after a successful open. |
+| Authenticate cleartext | `mac` | [HMAC, KMAC256, AES-CMAC, TDEA-CMAC or ISO 9797](/rust-reference/#message-authentication). Supply the protocol's key, bytes and tag length. Compare a received tag through the verifier. |
 | Hash bytes | `hash`, `blake2` | [SHA-256](/rust/examples/), [legacy MD5](/rust/md5/) or [BLAKE2](/rust-reference/#stream-ciphers-and-blake2). Finalizing a streaming digest consumes the state. |
 | Detect transmission errors | `checksum` | [CRC_A, CRC_B, IEEE or DESFire CRC-32](/rust/crc/). Update in wire order and apply the protocol's byte order to the result. |
 

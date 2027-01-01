@@ -28,11 +28,20 @@ bytes again for the third DES step. With the same IV and text, this
 produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
 bytes long. Use the key format to choose between them.
 
+The single-block check uses one-key DES. The native library needs the
+[`TC_FOOTGUN_SINGLE_DES` switch](/footguns-dotnet/#one-key-des), which is off
+by default because exhaustive search recovers a 56-bit key. Leave it off
+unless a card or device protocol requires DES. Add `-DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON` to the CMake configure command and rebuild.
+TDEA is deprecated, so .NET reports `TCDEP003`, which these programs
+suppress.
+
 ```csharp
 using System;
 using System.Text;
 using OpenPhysical.TinyCryptoNet;
 using Mode = OpenPhysical.TinyCryptoNet.BlockCipherMode;
+
+#pragma warning disable TCDEP003 // TDEA is deprecated.
 
 byte[] single = Convert.FromHexString("133457799BBCDFF1");
 byte[] block = Convert.FromHexString("0123456789ABCDEF");
@@ -136,6 +145,8 @@ they belong to the surrounding record.
 using System;
 using OpenPhysical.TinyCryptoNet;
 using Mode = OpenPhysical.TinyCryptoNet.BlockCipherMode;
+
+#pragma warning disable TCDEP003 // TDEA is deprecated.
 
 byte[] key = Convert.FromHexString("0123456789ABCDEF23456789ABCDEF01456789ABCDEF0123");
 byte[] iv = Convert.FromHexString("1234567890ABCDEF");

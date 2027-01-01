@@ -190,7 +190,8 @@ For [AES key wrap](/python/aes-kw/), `wrap_key` returns protected bytes and
 Associated data, such as a record header, stays readable. Changing it
 invalidates the authentication tag even when the ciphertext is intact.
 Use `seal` to produce ciphertext and an authentication tag for AES-GCM,
-CCM, EAX or EAX-prime. Check `can_seal` and `can_open` with the mode and
+CCM or EAX. [EAX-prime](/footguns-python/#eax) is a footgun operation in
+`tiny_crypto.footguns` and is off by default. Check `can_seal` and `can_open` with the mode and
 key length if your build selects individual operations. The receiver must
 supply the same associated data and nonce and enforce the required tag
 length before calling `open`.
