@@ -90,6 +90,18 @@ static inline int ffi_workspace_valid(const TC_FFI_workspace* workspace, size_t 
                                      sizeof *workspace);
 }
 
+/* The host status rule for caller-owned objects, applied after a call finds no
+ * live object. A workspace that could hold one reports STATE: it was never
+ * initialized, or was cleared, finished or aborted, or holds another object.
+ * A null, misaligned, self-overlapping or undersized workspace is a wrong
+ * argument. */
+static inline int32_t ffi_no_object(const TC_FFI_workspace* workspace, size_t alignment,
+                                    size_t size)
+{
+  return ffi_workspace_valid(workspace, alignment) && workspace->capacity >= size ? TC_FFI_STATE
+                                                                                  : TC_FFI_ARGUMENT;
+}
+
 /* Writable spans of one validation call: the validation workspace, up to two
  * outputs and the caller's work and proof work counters. Unused slots stay
  * empty. */

@@ -11,11 +11,6 @@
 
 #if TC_AES_ENABLE_GCM
 
-#define TC_AES_GCM_PHASE_UNINIT 0u
-#define TC_AES_GCM_PHASE_AAD 1u
-#define TC_AES_GCM_PHASE_TEXT 2u
-#define TC_AES_GCM_PHASE_FINAL 3u
-
 static TC_status tc_aes_gcm_cipher(const struct TC_AES_GCM_ctx* ctx, uint8_t block[TC_AES_BLOCKLEN])
 {
 #if TC_AES_GCM_FIXED_KEY

@@ -9,6 +9,12 @@
 #include "block_cipher_internal.h"
 #include "internal.h"
 
+/* Values of TC_AES_GCM_ctx.phase. The host ABI reads them to report late AAD. */
+#define TC_AES_GCM_PHASE_UNINIT 0u
+#define TC_AES_GCM_PHASE_AAD 1u
+#define TC_AES_GCM_PHASE_TEXT 2u
+#define TC_AES_GCM_PHASE_FINAL 3u
+
 #if TC_ENABLE_AES && TC_AES_CAVP
 /* AESAVS test only. Encrypt exactly TC_AES_BLOCKLEN bytes in place.
  * An invalid block or key setup failure returns TC_ERROR before writing. */

@@ -30,7 +30,7 @@ TC_TEST(cipher_state)
   munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){(uint8_t*)&state, 1}), ==,
                    TC_FFI_ARGUMENT);
   munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){raw + 2, 1}), ==, TC_FFI_ARGUMENT);
-  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){buf, 1}), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hash_update(&state, (TC_FFI_bytes){buf, 1}), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_cipher_update_bits(&state, (TC_FFI_buffer){buf, 1}, 7), ==,
                    TC_FFI_ARGUMENT);
   /* An unsupported key length leaves the active stream intact. */
@@ -49,7 +49,7 @@ TC_TEST(cipher_state)
   munit_assert_int(
       TC_FFI_cipher_init(TC_FFI_AES_CTR, TC_FFI_ENCRYPT, (TC_FFI_bytes){key, 16}, &state), ==,
       TC_FFI_OK);
-  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_ERROR);
+  munit_assert_int(TC_FFI_cipher_update(&state, (TC_FFI_buffer){buf, 1}), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_cipher_clear(&state), ==, TC_FFI_OK);
   for (size_t i = 0; i < sizeof raw; ++i)
     munit_assert_uint8(raw[i], ==, 0);
@@ -113,8 +113,7 @@ TC_TEST(mac_stream_selection)
   munit_assert_int(
       TC_FFI_mac_stream_init(TC_FFI_HMAC_SHA256, (TC_FFI_bytes){key, sizeof key}, &state), ==,
       TC_FFI_OK);
-  munit_assert_int(TC_FFI_hash_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==,
-                   TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_hash_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_mac_stream_update(&state, (TC_FFI_bytes){(const uint8_t*)"Hi There", 8}),
                    ==, TC_FFI_OK);
   munit_assert_int(TC_FFI_mac_stream_final(&state, (TC_FFI_buffer){tag, sizeof tag}), ==,

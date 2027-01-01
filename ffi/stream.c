@@ -194,16 +194,13 @@ static int32_t stream_apply(const TC_FFI_workspace* workspace, int keyed, stream
   if ((finishing(op) && !data) || !ffi_workspace_disjoint(workspace, data, size))
     return TC_FFI_ARGUMENT;
   uint8_t* storage = workspace->data;
-  /* Clearing, finishing and a failed update zero the tag. */
-  if (!storage[0])
-    return TC_FFI_STATE;
-  const stream_entry* stream = active_stream(keyed, storage[0]);
-  if (!stream)
-    return TC_FFI_ARGUMENT;
-  /* KMAC binds the requested length. Fixed-size final treats it as capacity. */
-  if ((op == FINAL && stream->kind == KMAC) ||
+  /* Clearing, finishing and a failed update zero the tag. A digest, a MAC and a
+   * KMAC stream are each no live object for the calls of the others. KMAC binds
+   * the requested length, and fixed-size final treats it as capacity. */
+  const stream_entry* stream = storage[0] ? active_stream(keyed, storage[0]) : NULL;
+  if (!stream || (op == FINAL && stream->kind == KMAC) ||
       ((op == KMAC_FINAL || op == KMAC_SHORT) && stream->kind != KMAC))
-    return TC_FFI_ARGUMENT;
+    return TC_FFI_STATE;
   if (workspace->capacity < stream->workspace_size)
     return TC_FFI_LIMIT;
   if (op == FINAL) {

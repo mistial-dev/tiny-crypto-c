@@ -353,6 +353,20 @@ static int32_t load_iv(const cipher_entry* entry, cipher_state* state, TC_bytes 
 #endif
 }
 
+/* A chaining or counter mode takes data once set_iv has started a message.
+ * Counter exhaustion keeps the native status. */
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+static int des_message_open(const struct TC_DES_ctx* ctx, uint32_t mode)
+{
+#if TC_DES_PUBLIC_CFB(64)
+  if (mode == TC_FFI_DES_CFB64 && ctx->cfb64_finished)
+    return 0;
+#endif
+  (void)mode;
+  return ctx->iv_loaded == 1;
+}
+#endif
+
 static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buffer data,
                          int partial, size_t bits)
 {
@@ -367,6 +381,10 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
   case AES:
     if (entry->mode == TC_FFI_AES_CBC && n % TC_AES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_AES && TC_AES_HAVE_IV
+    if (state->aes.iv_loaded != 1)
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.aes(&state->aes, data));
   case DYNAMIC: {
     dynamic_state* ctx = &state->dynamic;
@@ -392,10 +410,18 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
     if ((entry->mode == TC_FFI_DES_CBC || entry->mode == TC_FFI_DES_CBC_INVERSE) &&
         n % TC_DES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+    if (!des_message_open(&state->des, entry->mode))
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.des(&state->des, data));
   case DES_BITS:
     if (partial ? bits / 8 + (bits % 8 != 0) > n : n > SIZE_MAX / 8)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+    if (!des_message_open(&state->des, entry->mode))
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.bits(&state->des, data, partial ? bits : n * 8));
   case BLOWFISH:
 #if TC_ENABLE_BLOWFISH
@@ -432,18 +458,22 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
 #if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20
   if (storage[0] == STREAM_TAG) {
     size_t required = TC_FFI_stream_cipher_workspace_size(storage[1]);
-    if (iv || partial || !required)
+    if (!required)
+      return TC_FFI_STATE;
+    if (iv || partial)
       return TC_FFI_ARGUMENT;
     size = required - HEADER;
   } else
 #endif
   {
     if (storage[0] < CIPHER_TAG || storage[0] >= CIPHER_TAG + ENTRY_COUNT)
-      return TC_FFI_ARGUMENT;
+      return TC_FFI_STATE;
     entry = &ciphers[storage[0] - CIPHER_TAG];
     size = state_size(entry, storage[1]);
   }
-  if (!size || workspace->capacity < HEADER + size)
+  if (!size)
+    return TC_FFI_STATE;
+  if (workspace->capacity < HEADER + size)
     return TC_FFI_ARGUMENT;
   /* The foreign storage may be unaligned. Retain native cleanup on errors. */
   cipher_state state;

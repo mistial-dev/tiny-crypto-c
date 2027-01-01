@@ -224,15 +224,14 @@ static int32_t gcm_apply(const TC_FFI_workspace* workspace, gcm_operation op, TC
       workspace->capacity < GCM_HEADER)
     return TC_FFI_ARGUMENT;
   uint8_t* storage = workspace->data;
-  if (!storage[0])
-    return TC_FFI_STATE;
   if (storage[0] != GCM_TAG || !TC_FFI_gcm_workspace_size(storage[1]))
-    return TC_FFI_ARGUMENT;
+    return TC_FFI_STATE;
   struct TC_AES_GCM_ctx ctx;
   if (workspace->capacity < GCM_HEADER + sizeof ctx)
     return TC_FFI_LIMIT;
   memcpy(&ctx, storage + GCM_HEADER, sizeof ctx);
-  int32_t status = TC_FFI_ARGUMENT;
+  /* A damaged context holds no live stream. */
+  int32_t status = TC_FFI_STATE;
   /* Check indices before using them to read the caller's saved state. */
   if (ctx.ghash_len >= TC_AES_BLOCKLEN || ctx.stream_pos > TC_AES_BLOCKLEN ||
       tc_aes_gcm_tag_class(ctx.tag_len) < 0)
@@ -245,6 +244,9 @@ static int32_t gcm_apply(const TC_FFI_workspace* workspace, gcm_operation op, TC
     status = TC_FFI_LIMIT;
     goto done;
   }
+  /* All AAD precedes the first update. */
+  if (op == GCM_AAD && ctx.phase != TC_AES_GCM_PHASE_AAD)
+    goto done;
   TC_status result;
   if (op == GCM_AAD)
     result = TC_AES_GCM_aad_update(&ctx, aad);
