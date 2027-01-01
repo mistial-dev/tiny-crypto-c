@@ -59,7 +59,7 @@ Certificates:
   9C: serial 00cb, valid 2019-08-05T08:30:00Z to 2040-12-31T08:30:00Z, RSA 2048, accepted
   9D: serial 00cc, valid 2019-08-05T08:30:00Z to 2040-12-31T08:30:00Z, RSA 2048, accepted
   9E: serial 00ca, valid 2019-08-05T08:30:00Z to 2040-12-31T08:30:00Z, RSA 2048, accepted
-Checks (40):
+Checks (41):
   PASSED        mandatory object        db00
   PASSED        mandatory object        3000
   PASSED        mandatory object        0101
@@ -89,8 +89,9 @@ Checks (40):
   PASSED        security digest         6050
   PASSED        security digest         6060
   PASSED        biometric               6010
+  PASSED        revocation              6010
   PASSED        biometric               6030
-  NOT_CHECKABLE biometric               1015 unsupported
+  PASSED        revocation              6030
   PASSED        printed expiration      3001
   NOT_CHECKABLE discovery consistency   6050 dependency
   PASSED        SM signer               1017
@@ -100,5 +101,5 @@ Checks (40):
   PASSED        copy match              3000
   PASSED        key proof               0101 key 9a
   PASSED        key proof               0500 key 9e
-Summary: 38 passed, 0 failed, 2 not checkable
+Summary: 40 passed, 0 failed, 1 not checkable
 Result: accepted
