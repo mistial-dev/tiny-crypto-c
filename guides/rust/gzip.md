@@ -9,7 +9,7 @@ This example accepts up to 4096 decoded bytes. Supply a work limit appropriate t
 Add the decoder to a Rust application.
 
 ```sh
-cargo add tiny-crypto-rust@3.0.0 --features gzip-decode
+cargo add tiny-crypto-rust@4.1.0 --features gzip-decode
 ```
 
 Put this program in `src/main.rs` and run `cargo run`. Each member contains

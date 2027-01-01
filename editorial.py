@@ -61,11 +61,11 @@ SHARED = {
 }
 
 PACKAGES = {
-    "c": "For PlatformIO, add `mistial/tiny-crypto-c@3.0.0` to `lib_deps`. See the [registry](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) or the [Flipper source package](/flipper/).",
-    "cpp": "The C++11 headers ship with the C library. For PlatformIO, add [`mistial/tiny-crypto-c@3.0.0`](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) to `lib_deps` and build the C sources with the same settings.",
-    "rust": "For SHA-256, run `cargo add tiny-crypto-rust@3.0.0 --features sha256`. The [safe crate](https://crates.io/crates/tiny-crypto-rust) builds the C implementation through [tiny-crypto-c-sys](https://crates.io/crates/tiny-crypto-c-sys).",
-    "python": "Install the [PyPI package](https://pypi.org/project/tiny-crypto-python/) with `python -m pip install tiny-crypto-python==3.0.0`. [Build the native library](#install) separately for host ABI 3.",
-    "dotnet": "Run `dotnet add package OpenPhysical.TinyCryptoNet --version 3.0.0`. The [NuGet package](https://www.nuget.org/packages/OpenPhysical.TinyCryptoNet/) provides the managed assembly. Deploy the [native ABI 3 library](/ffi/) alongside it.",
+    "c": "For PlatformIO, add `mistial/tiny-crypto-c@5.0.0` to `lib_deps`. See the [registry](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) or the [Flipper source package](/flipper/).",
+    "cpp": "The C++11 headers ship with the C library. For PlatformIO, add [`mistial/tiny-crypto-c@5.0.0`](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) to `lib_deps` and build the C sources with the same settings.",
+    "rust": "For SHA-256, run `cargo add tiny-crypto-rust@5.0.0 --features sha256`. The [safe crate](https://crates.io/crates/tiny-crypto-rust) builds the C implementation through [tiny-crypto-c-sys](https://crates.io/crates/tiny-crypto-c-sys).",
+    "python": "Install the [PyPI package](https://pypi.org/project/tiny-crypto-python/) with `python -m pip install tiny-crypto-python==5.0.0`. [Build the native library](#install) separately for host ABI 5.",
+    "dotnet": "Run `dotnet add package OpenPhysical.TinyCryptoNet --version 5.0.0`. The [NuGet package](https://www.nuget.org/packages/OpenPhysical.TinyCryptoNet/) provides the managed assembly. Deploy the [native ABI 5 library](/ffi/) alongside it.",
 }
 
 
