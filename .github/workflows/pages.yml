@@ -80,7 +80,9 @@ jobs:
             -DTINY_CRYPTO_AES_CMAC_KDF_COUNTER_WIDTHS=128-192-256 \
             -DTINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS=128-192-256 \
             -DTINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS=128-192-256 \
-            -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib
+            -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib \
+            -DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON -DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON \
+            -DTINY_CRYPTO_FOOTGUN_EAX_PRIME=ON
           cmake --build "$RUNNER_TEMP/native" --parallel 4
           cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/install"
           python3 native_examples.py library "$RUNNER_TEMP/install"

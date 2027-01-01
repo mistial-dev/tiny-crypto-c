@@ -38,7 +38,9 @@ cmake -S "$library" -B "$work/native" -DTINY_CRYPTO_BUILD_TESTS=OFF \
   -DTINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled -DTINY_CRYPTO_TARGET=full \
-  -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib
+  -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib \
+  -DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON -DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON \
+  -DTINY_CRYPTO_FOOTGUN_EAX_PRIME=ON
 cmake --build "$work/native" --parallel
 cmake --install "$work/native" --prefix "$work/install"
 ext=so
@@ -54,6 +56,11 @@ from `sys.argv[1]` starts a program. Subsequent fragments run in order in that
 program. The Rust runner uses each tutorial’s Cargo features and `crypto.toml`
 settings. The X.509 store chapter also runs a separate host client against
 the same native library as Python and .NET.
+
+The build turns on three footgun switches for the guides whose subject needs
+them: one-key DES (`des`), raw RSA (`rsa`) and EAX-prime (`aead`). Every other
+example and every reader build recipe leaves all switches off. A Rust guide
+names the matching `footgun-` feature in its `--features` line.
 
 ## Add an operation
 
@@ -73,8 +80,8 @@ For streaming AES-GCM, the runners compare the entire ciphertext, the tag
 and its eight-byte prefix with [NIST example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf).
 The MAC examples check [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
 at all three key widths, plus separate Triple DES CMAC and retail MAC results.
-Each language runner checks that the short-tag CCM and EAX cases ran exactly
-once. The C index requires examples for every operation in the
+Each language runner checks that the eight-byte-tag CCM and EAX cases ran
+exactly once. The C index requires examples for every operation in the
 completed headers listed in `native.py`. Add each header there once the guides
 cover all its operations.
 

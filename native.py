@@ -180,7 +180,10 @@ def link_examples(directory):
         "x509_store.h", "x509_trust_anchor.h",
     ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
-        missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys()
+        # The _short_tag calls exist only with a footgun switch. The examples
+        # use the ordinary calls, and the footgun pages document the rest.
+        missing = {name for name in set(re.findall(r"`(TC_\w+)`", section)) - references.keys()
+                   if not name.endswith("_short_tag")}
         if missing:
             raise ValueError(f"{header} needs C examples for {sorted(missing)}")
     intro, title, functions = text.partition("## Functions by header")
@@ -262,12 +265,16 @@ def check_example_builds():
         return set(re.findall(r"-DTINY_CRYPTO_\w+=[\w-]+", command))
 
     shared = options(Path(".github/workflows/pages.yml").read_text())
-    static = shared - {"-DTINY_CRYPTO_BUILD_FFI=ON"}
-    if static == shared:
+    # Reader recipes keep every footgun switch off. A guide that needs one says so.
+    # README.md reproduces the Pages build, which turns on the switches it tests.
+    recipe = {option for option in shared if "_FOOTGUN_" not in option}
+    static = recipe - {"-DTINY_CRYPTO_BUILD_FFI=ON"}
+    if static == recipe:
         raise ValueError("Pages examples need the shared library")
+    expected = {"README.md": shared, "C and C++": static}
     for path in ("README.md", "guides/python/api.md", "guides/dotnet/examples.md",
                  "guides/rust/operations.md", "C and C++"):
         actual = options(FULL_INSTALL if path == "C and C++" else Path(path).read_text())
-        difference = actual ^ (static if path == "C and C++" else shared)
+        difference = actual ^ expected.get(path, recipe)
         if difference:
             raise ValueError(f"{path} differs from the Pages example build: {sorted(difference)}")
