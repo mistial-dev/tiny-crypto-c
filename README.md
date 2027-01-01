@@ -164,7 +164,7 @@ Report vulnerabilities as described in the [security policy](SECURITY.md).
 
 ## Copyright
 
-The Tiny-Crypto suite of families is Copyright 2026, The CORE Group.  Available under GPL, or
+The Tiny-Crypto suite of families is Copyright 2026, The CORE Group. Available under GPL, or
 alternate commercial license.
 
 ## License
