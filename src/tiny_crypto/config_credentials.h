@@ -50,12 +50,15 @@
 #if TC_ENABLE_CRC != 0 && TC_ENABLE_CRC != 1
 #error "TC_ENABLE_CRC must be 0 or 1"
 #endif
+/** Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 #ifndef TC_ENABLE_MD5
 #define TC_ENABLE_MD5 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 #ifndef TC_MD5_PUBLIC_ONESHOT
 #define TC_MD5_PUBLIC_ONESHOT TC_ENABLE_MD5
 #endif
+/** Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 #ifndef TC_MD5_PUBLIC_STREAM
 #define TC_MD5_PUBLIC_STREAM TC_ENABLE_MD5
 #endif
@@ -179,8 +182,10 @@
 #ifndef TC_PIV_CHUID_ENABLE_TWIC_SIGNED
 #define TC_PIV_CHUID_ENABLE_TWIC_SIGNED TC_ENABLE_TWIC
 #endif
+/** Footgun (TC_FOOTGUN_UNSIGNED_CHUID): an unsigned CHUID is unauthenticated data.
+ * See docs/footguns-c.md. */
 #ifndef TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED
-#define TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED TC_ENABLE_TWIC
+#define TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED TC_GATED(TC_FOOTGUN_UNSIGNED_CHUID, TC_ENABLE_TWIC)
 #endif
 #if TC_ENABLE_PIV_CHUID != 0 && TC_ENABLE_PIV_CHUID != 1
 #error "TC_ENABLE_PIV_CHUID must be 0 or 1"

@@ -91,33 +91,6 @@ TC_TLV_result tc_x509_crl_scope_prepare(const tc_x509_crl_operation_source* cand
   return tc_pki_storage_plan_finish(&plan, trust->tree->work);
 }
 
-TC_TLV_result tc_x509_crl_scope_execute(const tc_x509_crl_operation_source* candidates,
-                                        const tc_x509_crl_scope_processing* processing,
-                                        const tc_x509_crl_trust* trust,
-                                        const tc_x509_crl_scope_selection* selection,
-                                        TC_X509_search_report* out)
-{
-  if (!selection)
-    return TC_TLV_ARGUMENT;
-  const int all_scopes = selection->all_scopes;
-  TC_TLV_result result = tc_x509_crl_scope_arguments(processing, trust, all_scopes, out);
-  if (result != TC_TLV_OK)
-    return result;
-  TC_bytes writes[CRL_SCOPE_WRITES];
-  const size_t initial_work = *trust->tree->work;
-  result = tc_x509_crl_scope_prepare(candidates, processing, trust, selection->points, NULL, NULL,
-                                     out, writes);
-  if (result != TC_TLV_OK)
-    return result;
-  int source_failed = 0;
-  result = tc_x509_crl_scope_run(&candidates->candidates, processing, trust, selection, writes,
-                                 &source_failed, out);
-  /* The only work_used write: it covers the preflight and every attempt. */
-  if (result == TC_TLV_OK && !all_scopes)
-    out->validation.work_used = initial_work - *trust->tree->work;
-  return result;
-}
-
 TC_TLV_result tc_x509_crl_source_search(const void* candidates,
                                         const tc_x509_crl_signer_query* query,
                                         const tc_x509_crl_trust* trust, TC_X509_search_report* out,
@@ -348,6 +321,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   /* A covering CRL that no result can ignore: authenticated and conflicting or
    * unsupported, or with a CRL profile error. */
   TC_TLV_result blocked = TC_TLV_OK;
+  /* The part of blocked that authenticated CRLs caused. */
+  TC_TLV_result authenticated = TC_TLV_OK;
   int contributed = 0;
   processing.evidence = &pending;
   processing.query = &current_query;
@@ -398,6 +373,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
       }
       searched |= reasons;
       if (all_scopes) {
+        if (found.group.result != TC_TLV_OK)
+          crl_scope_block(&authenticated, found.group.result);
         result = crl_scope_add_group(&found.group, &pending, &blocked);
         if (result != TC_TLV_OK)
           return result;
@@ -408,6 +385,9 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
         return result;
     }
   }
+  if (processing.authenticated_block)
+    *processing.authenticated_block =
+        status == TC_X509_REVOCATION_REVOKED ? TC_TLV_OK : authenticated;
   if (status != TC_X509_REVOCATION_REVOKED && blocked != TC_TLV_OK)
     return blocked;
   if (status == TC_X509_REVOCATION_UNDETERMINED && failure != TC_TLV_END)
@@ -452,6 +432,32 @@ TC_TLV_result tc_x509_crl_certificate_extension(void* context, const TC_X509_ext
   }
 }
 
+/* Find the scope of records[at] among the representatives linked from cursor. */
+static TC_TLV_result crl_scope_match(const TC_X509_crl_index* index, size_t at, size_t cursor,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     const TC_X509_name_workspace* names,
+                                     TC_X509_revocation_scope* slots)
+{
+  const TC_X509_crl_record* record = &index->records[at];
+  for (; cursor != SIZE_MAX && slots[at].representative == SIZE_MAX; cursor = slots[cursor].next) {
+    const TC_X509_crl_record* previous = &index->records[cursor];
+    int same;
+    if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    const TC_TLV_result result =
+        tc_x509_crl_scope_equal(&record->crl, &record->extensions, &previous->crl,
+                                &previous->extensions, limits, tree, names, &same);
+    if (result != TC_TLV_OK)
+      return result;
+    if (same)
+      slots[at].representative = cursor;
+  }
+  return TC_TLV_OK;
+}
+
+/* Representatives are chained by hash bucket. An issuer without a hash could
+ * match any bucket, so its representative goes on the unhashed chain, which
+ * every record searches. A record without a hash searches every bucket. */
 TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree,
                                        const TC_X509_name_workspace* names,
@@ -464,8 +470,11 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(tree->work, index->count) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  for (size_t i = 0; i < index->count; ++i)
+  for (size_t i = 0; i < index->count; ++i) {
     slots[i].head = SIZE_MAX;
+    slots[i].compared_base = slots[i].compared_delta = 0;
+  }
+  size_t unhashed = SIZE_MAX;
   for (size_t i = 0; i < index->count; ++i) {
     const TC_X509_crl_record* record = &index->records[i];
     slots[i].representative = SIZE_MAX;
@@ -477,29 +486,34 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
       return TC_TLV_ARGUMENT;
     if (tc_pki_work_charge(tree->work, distribution.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    uint32_t hash = tc_x509_crl_bytes_hash(distribution);
-    hash =
-        (hash ^ !!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION)) * UINT32_C(16777619);
-    const size_t bucket = (size_t)hash % index->count;
-    for (size_t cursor = slots[bucket].head; cursor != SIZE_MAX; cursor = slots[cursor].next) {
-      const TC_X509_crl_record* previous = &index->records[cursor];
-      int same;
-      if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+    uint32_t issuer_hash = 0;
+    const TC_TLV_result hashed =
+        tc_x509_name_hash(record->crl.issuer, limits, names, tree, &issuer_hash);
+    if (hashed == TC_TLV_ARGUMENT)
+      return hashed;
+    size_t* chain = &unhashed;
+    TC_TLV_result result = crl_scope_match(index, i, unhashed, limits, tree, names, slots);
+    if (hashed == TC_TLV_OK) {
+      /* Presence of the distribution point extension, then the issuer. */
+      const uint8_t key[] = {!!(record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION),
+                             (uint8_t)issuer_hash, (uint8_t)(issuer_hash >> 8),
+                             (uint8_t)(issuer_hash >> 16), (uint8_t)(issuer_hash >> 24)};
+      const uint32_t hash = tc_pki_fnv1a(tc_x509_crl_bytes_hash(distribution), key, sizeof key);
+      chain = &slots[(size_t)hash % index->count].head;
+      if (result == TC_TLV_OK)
+        result = crl_scope_match(index, i, *chain, limits, tree, names, slots);
+    } else {
+      if (tc_pki_work_charge(tree->work, index->count) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      TC_TLV_result result =
-          tc_x509_crl_scope_equal(&record->crl, &record->extensions, &previous->crl,
-                                  &previous->extensions, limits, tree, names, &same);
-      if (result != TC_TLV_OK)
-        return result;
-      if (same) {
-        slots[i].representative = cursor;
-        break;
-      }
+      for (size_t bucket = 0; bucket < index->count && result == TC_TLV_OK; ++bucket)
+        result = crl_scope_match(index, i, slots[bucket].head, limits, tree, names, slots);
     }
+    if (result != TC_TLV_OK)
+      return result;
     if (slots[i].representative == SIZE_MAX) {
       slots[i].representative = i;
-      slots[i].next = slots[bucket].head;
-      slots[bucket].head = i;
+      slots[i].next = *chain;
+      *chain = i;
     }
   }
   return TC_TLV_OK;

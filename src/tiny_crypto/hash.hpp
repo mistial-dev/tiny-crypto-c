@@ -73,16 +73,15 @@ namespace detail {
   };
 
 #define TINY_CRYPTO_HMAC_VERIFY(name, C_NAME, digest_len)                                          \
-  struct name {                                                                                    \
-    static const size_t tag_size = digest_len;                                                     \
+  struct name : tag_size_constant<digest_len> {                                                    \
     TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept            \
     {                                                                                              \
       return TC_HMAC_##C_NAME##_verify(key, data, tag);                                            \
     }                                                                                              \
-    TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept  \
-    {                                                                                              \
+    TC_IF_SHORT_TAGS(TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data,     \
+                                                                        bytes tag) noexcept {      \
       return TC_HMAC_##C_NAME##_verify_short_tag(key, data, tag);                                  \
-    }                                                                                              \
+    })                                                                                             \
   };
 
 struct tc_no_hmac_verify {};
@@ -105,16 +104,21 @@ template <class Traits> struct tc_hmac_mac {
     return mac(key, data, buffer{out, tag_size});
   }
 
+#if TC_FOOTGUN_SHORT_TAGS
   /** Compute a truncated HMAC tag using the explicit short-tag policy. */
   TC_CPP_NODISCARD static TC_status mac_short_tag(bytes key, bytes data, buffer out) noexcept
   {
     return Traits::digest_short_tag(key, data, out);
   }
+#endif
 };
+
+template <class Traits> const size_t tc_hmac_mac<Traits>::tag_size;
 
 template <class Mac, class Verifier> struct tc_hmac_oneshot : public Mac, public Verifier {
   static const size_t tag_size = Mac::tag_size;
 };
+template <class Mac, class Verifier> const size_t tc_hmac_oneshot<Mac, Verifier>::tag_size;
 
 #define TINY_CRYPTO_HMAC_ONESHOT(name, C_NAME, digest_len)                                         \
   struct name##_traits {                                                                           \
@@ -123,10 +127,10 @@ template <class Mac, class Verifier> struct tc_hmac_oneshot : public Mac, public
     {                                                                                              \
       return TC_HMAC_##C_NAME##_digest(key, data, tag);                                            \
     }                                                                                              \
-    static TC_status digest_short_tag(bytes key, bytes data, buffer tag) noexcept                  \
-    {                                                                                              \
+    TC_IF_SHORT_TAGS(static TC_status digest_short_tag(bytes key, bytes data,                      \
+                                                       buffer tag) noexcept {                      \
       return TC_HMAC_##C_NAME##_digest_short_tag(key, data, tag);                                  \
-    }                                                                                              \
+    })                                                                                             \
   };                                                                                               \
   using name = tc_hmac_mac<name##_traits>;
 
@@ -137,11 +141,13 @@ template <class Traits> struct tc_hmac_verify {
   {
     return Traits::verify(key, data, tag);
   }
+#if TC_FOOTGUN_SHORT_TAGS
   /** Check a truncated HMAC under the short-tag policy. Fix its length in the protocol. */
   TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept
   {
     return Traits::verify_short_tag(key, data, tag);
   }
+#endif
 };
 
 #if TC_MD5_PUBLIC_STREAM && TC_MD5_PUBLIC_ONESHOT
@@ -374,6 +380,8 @@ private:
   typename Traits::context ctx_;
 };
 
+template <class Traits> const size_t basic_hash<Traits>::digest_size;
+
 namespace detail {
 
 /** Preserve the combined type and expose only the streaming members here. */
@@ -394,6 +402,8 @@ public:
   /** Compute the digest in one call. The output must hold exactly digest_size bytes. */
   TINY_CRYPTO_HASH_DIGEST_METHODS
 };
+
+template <class Traits> const size_t tc_hash_oneshot_only<Traits>::digest_size;
 
 } // namespace detail
 
@@ -469,7 +479,10 @@ public:
 private:
   typename Traits::context ctx_{};
 };
+template <class Traits, class Verifier, class Mac>
+const size_t basic_hmac<Traits, Verifier, Mac>::tag_size;
 
+/** Deprecated: MD5 collisions are practical (RFC 6151 section 2). */
 #if TC_MD5_PUBLIC_STREAM && TC_MD5_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_md5_traits> MD5;
 #elif TC_MD5_PUBLIC_STREAM
@@ -477,6 +490,8 @@ typedef detail::tc_hash_stream_only<detail::tc_md5_traits> MD5;
 #elif TC_MD5_PUBLIC_ONESHOT
 typedef detail::tc_hash_oneshot_only<detail::tc_md5_traits> MD5;
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #if TC_SHA1_PUBLIC_STREAM && TC_SHA1_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha1_traits> SHA1;
 #elif TC_SHA1_PUBLIC_STREAM
@@ -512,12 +527,18 @@ typedef detail::tc_hash_stream_only<detail::tc_sha512_traits> SHA512;
 #elif TC_SHA512_PUBLIC_ONESHOT
 typedef detail::tc_hash_oneshot_only<detail::tc_sha512_traits> SHA512;
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #if TC_HMAC_CAN_GENERATE_STREAM(SHA1)
 using HMAC_SHA1 = basic_hmac<detail::tc_hmac_sha1_traits, detail::tc_hmac_sha1_verifier,
                              detail::tc_hmac_sha1_mac>;
 #elif TC_HMAC_CAN_GENERATE_ONESHOT(SHA1)
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 using HMAC_SHA1 = detail::tc_hmac_oneshot<detail::tc_hmac_sha1_mac, detail::tc_hmac_sha1_verifier>;
 #elif TC_HMAC_CAN_VERIFY(SHA1)
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 typedef detail::tc_hmac_sha1_verifier HMAC_SHA1;
 #endif
 #if TC_HMAC_CAN_GENERATE_STREAM(SHA224)

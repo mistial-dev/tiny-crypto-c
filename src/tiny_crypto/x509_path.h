@@ -399,7 +399,8 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
  * each signature. out->work_used reports the units spent.
  * Returns VALID with out written. ERROR for NULL arguments, unknown flags,
  * an invalid options.at, initial policies or a purpose with malformed OID
- * contents, or overlap. The options are checked before any work. INVALID
+ * contents, unknown key_usage bits, REQUIRE_EXTENDED_KEY_USAGE without a
+ * purpose, both SCP11 roles, or overlap. The options are checked before any work. INVALID
  * for an empty chain, an empty certificate or any failed check. LIMIT for count above max_certificates or workspace
  * capacity, before any work, and for exhausted max_work, max_input, parsing
  * limits or workspace capacities. UNSUPPORTED for an unsupported algorithm,
@@ -419,7 +420,8 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
  * anchor, an anchor certificate outside its validity period at options.at, and
  * a version 3 anchor certificate without a critical basicConstraints that sets
  * cA. TC_X509_PATH_ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR and
- * ALLOW_PROFILE_VIOLATIONS relax those checks. certificatePolicies, policyConstraints, inhibitAnyPolicy and
+ * ALLOW_PROFILE_VIOLATIONS relax those checks. INVALID also for a keyUsage
+ * without keyCertSign in either anchor extension list. certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in anchor->extensions are ignored (RFC 5914 section 2.6).
  * UNSUPPORTED for an unimplemented critical anchor extension, a missing
  * normalized path control, or a normalized path length above an unreplaced

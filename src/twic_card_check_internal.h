@@ -5,6 +5,11 @@
 #define TC_TWIC_CARD_CHECK_INTERNAL_H_
 #include <tiny_crypto/piv_card_check.h>
 
+/* The CHUID profile for a card that keeps the SP 800-73-2 key map. Builds
+ * without the legacy form read it as TC_CHUID_PROFILE_PIV. */
+#define TC_PIV_EARLIER_CHUID_PROFILE                                                               \
+  (TC_PIV_CHUID_ENABLE_PIV_LEGACY ? TC_CHUID_PROFILE_PIV_SP800_73_4 : TC_CHUID_PROFILE_PIV)
+
 /* 1 for the TWIC card application, and 0 in builds without TWIC support, so
  * TWIC application rules compile out of PIV-only builds. */
 static inline int tc_twic_application(unsigned application)
@@ -25,9 +30,9 @@ static inline int tc_twic_piv_read_denial_expected(int twic_piv, TC_PIV_interfac
 }
 
 #if TC_ENABLE_TWIC && TC_PIV_NEEDS_CARD_CHUID_PROFILE
-/* TC_PIV_card_chuid_profile for a TWIC profile: the SP 800-73-4 form on the
- * PIV application, which keeps the SP 800-73-2 key map, and the signed TWIC
- * form on the TWIC application. ARGUMENT otherwise. */
+/* TC_PIV_card_chuid_profile for a TWIC profile: TC_PIV_EARLIER_CHUID_PROFILE
+ * on the PIV application and the signed TWIC form on the TWIC application.
+ * ARGUMENT otherwise. */
 TC_TLV_result tc_twic_card_chuid_profile(TC_PIV_application_id application,
                                          TC_PIV_card_profile profile, TC_PIV_CHUID_profile* out);
 #endif

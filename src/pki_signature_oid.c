@@ -23,10 +23,26 @@ typedef struct {
   uint8_t hash;
 } tc_pki_signature_oid_entry;
 
-/* A zero hash marks algorithms without a built-in digest verifier. */
+/* A zero hash marks algorithms without a built-in digest verifier. SHA-1 and
+ * broken digests stay listed so the strength guard can refuse them before an
+ * application provider sees the signature. */
 static const tc_pki_signature_oid_entry signature_oids[] TC_FLASH_STORAGE = {
-    {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 2}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
-    {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 4}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
+    {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 2},
+     9,
+     TC_PKI_SIGNATURE_BROKEN_DIGEST,
+     TC_HASH_UNKNOWN},
+    /* md4WithRSAEncryption and the OIW md5WithRSA and SHA-1 identifiers. */
+    {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 3},
+     9,
+     TC_PKI_SIGNATURE_BROKEN_DIGEST,
+     TC_HASH_UNKNOWN},
+    {{0x2b, 0x0e, 3, 2, 3}, 5, TC_PKI_SIGNATURE_BROKEN_DIGEST, TC_HASH_UNKNOWN},
+    {{0x2b, 0x0e, 3, 2, 27}, 5, TC_PKI_SIGNATURE_UNKNOWN, TC_HASH_SHA1},
+    {{0x2b, 0x0e, 3, 2, 29}, 5, TC_PKI_SIGNATURE_UNKNOWN, TC_HASH_SHA1},
+    {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 4},
+     9,
+     TC_PKI_SIGNATURE_BROKEN_DIGEST,
+     TC_HASH_UNKNOWN},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 5}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA1},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 10}, 9, TC_PKI_SIGNATURE_RSA_PSS, TC_HASH_UNKNOWN},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA256},
@@ -35,7 +51,7 @@ static const tc_pki_signature_oid_entry signature_oids[] TC_FLASH_STORAGE = {
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 14}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA224},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 15}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 16}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
-    {{0x2a, 0x86, 0x48, 0xce, 0x38, 4, 3}, 7, TC_PKI_SIGNATURE_DSA, TC_HASH_UNKNOWN},
+    {{0x2a, 0x86, 0x48, 0xce, 0x38, 4, 3}, 7, TC_PKI_SIGNATURE_DSA, TC_HASH_SHA1},
     {{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 1}, 7, TC_PKI_SIGNATURE_ECDSA, TC_HASH_SHA1},
     {{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 1}, 8, TC_PKI_SIGNATURE_ECDSA, TC_HASH_SHA224},
     {{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2}, 8, TC_PKI_SIGNATURE_ECDSA, TC_HASH_SHA256},

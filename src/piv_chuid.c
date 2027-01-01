@@ -9,6 +9,8 @@
 #include "piv_container_internal.h"
 #include "credential_text_internal.h"
 #include "piv_uuid_internal.h"
+#include "progmem_internal.h"
+#include "piv_chuid_bound_internal.h"
 #include <string.h>
 
 /* One bit per TC_PIV_CHUID_profile value. */
@@ -19,10 +21,16 @@
 #define PIV_PROFILES (PIV_PROFILE | SP800_73_4_PROFILE)
 #define TWIC_SIGNED_PROFILE                                                                        \
   (TC_PIV_CHUID_ENABLE_TWIC_SIGNED ? PROFILE_BIT(TC_CHUID_PROFILE_TWIC_SIGNED) : 0u)
+/* The Security Object check parses the unsigned form in every TWIC build.
+ * Callers of TC_PIV_CHUID_read reach it only under its footgun. */
+#define HAS_BOUND_UNSIGNED                                                                         \
+  (TC_ENABLE_TWIC || TC_PIV_CHUID_ENABLE_TWIC_SIGNED || TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED)
 #define TWIC_UNSIGNED_PROFILE                                                                      \
-  (TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED ? PROFILE_BIT(TC_CHUID_PROFILE_TWIC_UNSIGNED) : 0u)
+  (HAS_BOUND_UNSIGNED ? PROFILE_BIT(TC_CHUID_PROFILE_TWIC_UNSIGNED) : 0u)
 #define SIGNED_PROFILES (PIV_PROFILES | TWIC_SIGNED_PROFILE)
 #define ALL_PROFILES (SIGNED_PROFILES | TWIC_UNSIGNED_PROFILE)
+#define CALLER_PROFILES                                                                            \
+  (SIGNED_PROFILES | (TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED ? TWIC_UNSIGNED_PROFILE : 0u))
 #define HAS_SIGNED_PROFILE                                                                         \
   (TC_PIV_CHUID_ENABLE_PIV || TC_PIV_CHUID_ENABLE_PIV_LEGACY || TC_PIV_CHUID_ENABLE_TWIC_SIGNED)
 
@@ -46,10 +54,11 @@ enum {
  * 4.6.1 and 4.6.3. The SP 800-73-4 profile adds Buffer Length, Organizational
  * Identifier and DUNS from SP 800-73-4 Part 1 Table 9 and the key map from
  * SP 800-73-2 Part 1 Table 8. */
-static const struct {
+typedef struct {
   uint8_t tag;
   uint8_t allowed, required;
-} fields[] = {
+} chuid_field;
+static const chuid_field fields[] TC_FLASH_STORAGE = {
 #if TC_PIV_CHUID_ENABLE_PIV_LEGACY
     {BUFFER_LENGTH_TAG, SP800_73_4_PROFILE, 0},
 #endif
@@ -79,9 +88,11 @@ enum { FIELD_COUNT = sizeof fields / sizeof *fields };
 static int field_find(unsigned tag, unsigned profile_bit, size_t* position)
 {
   for (; *position < FIELD_COUNT; ++*position) {
-    if (fields[*position].tag == tag && (fields[*position].allowed & profile_bit))
+    chuid_field field;
+    TC_FLASH_COPY(&field, &fields[*position], sizeof field);
+    if (field.tag == tag && (field.allowed & profile_bit))
       return 1;
-    if (fields[*position].required & profile_bit)
+    if (field.required & profile_bit)
       return 0;
   }
   return 0;
@@ -207,14 +218,14 @@ static TC_TLV_result read_fields(TC_bytes contents, TC_PIV_CHUID_profile profile
   return position == FIELD_COUNT ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
-TC_TLV_result TC_PIV_CHUID_read(TC_bytes encoded, TC_PIV_CHUID_encoding encoding,
-                                TC_PIV_CHUID_profile profile, TC_PIV_CHUID* out)
+static TC_TLV_result chuid_read(TC_bytes encoded, TC_PIV_CHUID_encoding encoding,
+                                TC_PIV_CHUID_profile profile, unsigned allowed, TC_PIV_CHUID* out)
 {
   TC_PIV_CHUID chuid;
   TC_bytes contents = encoded;
   TC_TLV_result result;
   if (!out || (!encoded.data && encoded.length) || (unsigned)profile >= 8 ||
-      !(PROFILE_BIT(profile) & ALL_PROFILES) ||
+      !(PROFILE_BIT(profile) & allowed) ||
       (encoding != TC_PIV_CHUID_CONTENTS && encoding != TC_PIV_CHUID_CONTAINER) ||
       !tc_internal_ranges_disjoint(encoded.data, encoded.length, out, sizeof *out))
     return TC_TLV_ARGUMENT;
@@ -231,4 +242,18 @@ TC_TLV_result TC_PIV_CHUID_read(TC_bytes encoded, TC_PIV_CHUID_encoding encoding
   *out = chuid;
   return TC_TLV_OK;
 }
+
+TC_TLV_result TC_PIV_CHUID_read(TC_bytes encoded, TC_PIV_CHUID_encoding encoding,
+                                TC_PIV_CHUID_profile profile, TC_PIV_CHUID* out)
+{
+  return chuid_read(encoded, encoding, profile, CALLER_PROFILES, out);
+}
+
+#if HAS_BOUND_UNSIGNED
+TC_TLV_result tc_piv_chuid_read_bound(TC_bytes encoded, TC_PIV_CHUID_encoding encoding,
+                                      TC_PIV_CHUID* out)
+{
+  return chuid_read(encoded, encoding, TC_CHUID_PROFILE_TWIC_UNSIGNED, TWIC_UNSIGNED_PROFILE, out);
+}
+#endif
 #endif

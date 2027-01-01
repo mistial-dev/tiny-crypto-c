@@ -16,6 +16,7 @@
 #if TC_SCP_ENABLE_11
 #include "pki_names_internal.h"
 #include "scp11_internal.h"
+#include "string_internal.h"
 #endif
 
 /* Map an id-ce extension number to its summary slot. Extensions outside the
@@ -272,9 +273,7 @@ static TC_TLV_result scp11_sd_subject(TC_bytes subject, const TC_TLV_limits* lim
           (value.value.length & 1u))
         return TC_TLV_INVALID;
       for (size_t i = 0; i < value.value.length; ++i) {
-        const uint8_t digit = value.value.data[i];
-        if (!(digit >= '0' && digit <= '9') && !(digit >= 'A' && digit <= 'F') &&
-            !(digit >= 'a' && digit <= 'f'))
+        if (tc_hex_value(value.value.data[i]) < 0)
           return TC_TLV_INVALID;
       }
       has_sdin = 1;

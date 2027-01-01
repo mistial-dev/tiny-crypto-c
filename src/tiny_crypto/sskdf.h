@@ -37,7 +37,9 @@ extern "C" {
  * count, an invalid span, an overlap, or a hash input above 2^64 - 1 bits
  * (section 4.1 step 4). A hash failure after derivation starts wipes output.
  * The hash context and digest block live on the stack and are wiped before
- * return. All lengths are bytes. */
+ * return. All lengths are bytes.
+ * Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 TC_status TC_SSKDF_SHA1(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 #if TC_SSKDF_PUBLIC(SHA224)

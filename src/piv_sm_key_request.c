@@ -8,6 +8,7 @@
 #include "internal.h"
 #include "piv_link_internal.h"
 #include "piv_sm_apdu_internal.h"
+#include "piv_sm_internal.h"
 #include "piv_template_internal.h"
 
 enum {
@@ -37,11 +38,6 @@ static int suite_known(TC_PIV_SM_suite suite)
   return suite == TC_PIV_SM_CS2 || suite == TC_PIV_SM_CS7;
 }
 
-static int suite_built(TC_PIV_SM_suite suite)
-{
-  return suite == TC_PIV_SM_CS2 ? TC_PIV_SM_HAS_CS2 : TC_PIV_SM_HAS_CS7;
-}
-
 /* 7C {81 {CB_H 00 || ID_sH || Q_eH}, 82 00} (4.1.8). Returns the length,
  * at most REQUEST_MAX_BYTES for both suites. */
 static size_t request_write(const TC_PIV_SM_handshake* handshake, uint8_t* out)
@@ -57,7 +53,8 @@ static size_t request_write(const TC_PIV_SM_handshake* handshake, uint8_t* out)
  * complete 7F21 DO (Part 2 4.1.5 Table 19). */
 static int peer_read(TC_bytes answer, TC_PIV_SM_suite suite, TC_PIV_SM_peer* out)
 {
-  const size_t nonce_bytes = suite == TC_PIV_SM_CS2 ? 16u : 24u;
+  /* The request accepted only a suite this build holds. */
+  const size_t nonce_bytes = tc_sm_suite_get(suite)->nonce_bytes;
   const size_t prefix = CONTROL_BYTES + nonce_bytes + CRYPTOGRAM_BYTES;
   TC_bytes value;
   if (tc_piv_template_read(answer, &response_tag, 1, &value) != TC_TLV_OK ||
@@ -133,7 +130,7 @@ static TC_PIV_result prepare_request(TC_PIV_link* link, const tc_piv_sm_key_call
   if (!request_valid(link, call->session, suite, host_id, random, call->response, call->peer,
                      call->workspace))
     return TC_PIV_ARGUMENT;
-  if (!suite_built(suite) || (link->sm_suite && link->sm_suite != (uint8_t)suite))
+  if (!tc_sm_suite_get(suite) || (link->sm_suite && link->sm_suite != (uint8_t)suite))
     return TC_PIV_UNSUPPORTED;
   /* Re-keying a secured link needs TC_PIV_link_unsecure first. */
   if (link->application != TC_PIV_APPLICATION_PIV ||

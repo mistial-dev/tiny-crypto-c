@@ -13,10 +13,9 @@ typedef enum {
   TC_SCP_EXTERNAL_ACTIVATE
 } tc_scp_external_action;
 
-static inline tc_scp_external_action tc_scp_external_result(uint8_t role, int pending,
-                                                            uint16_t status_word)
+static inline tc_scp_external_action tc_scp_external_result(int in_phase, uint16_t status_word)
 {
-  if (role != TC_SCP_ROLE_HOST || !pending)
+  if (!in_phase)
     return TC_SCP_EXTERNAL_UNEXPECTED;
   return status_word == 0x9000u ? TC_SCP_EXTERNAL_ACTIVATE : TC_SCP_EXTERNAL_ABORT;
 }

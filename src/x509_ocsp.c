@@ -18,10 +18,17 @@ static int cert_id_hash_supported(TC_hash_algorithm hash)
   return hash == TC_HASH_SHA1 || hash == TC_HASH_SHA256;
 }
 
+/* RFC 9654 section 2.1: a request nonce holds 32 to 128 octets. */
+static int request_nonce_length_valid(size_t length)
+{
+  return length >= 32 && length <= 128;
+}
+
 #if TC_X509_NEEDS_OCSP_VERIFY || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include "pki_hash_parts_internal.h"
 #include "pki_names_internal.h"
 #include "pki_storage_internal.h"
+#include "x509_path_internal.h"
 
 /* Hash one borrowed span under the parsing limits, charging work as every
  * PKI digest does. Callers pass SHA-1 or SHA-256, so out holds 32 bytes. */
@@ -122,7 +129,7 @@ static void write_request(uint8_t* encoded, const request_layout* layout, TC_byt
 TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_bytes nonce,
                                          TC_buffer encoded, size_t* length)
 {
-  if (!id || !length || (nonce.length && (nonce.length < 32 || nonce.length > 128)))
+  if (!id || !length || (nonce.length && !request_nonce_length_valid(nonce.length)))
     return TC_TLV_ARGUMENT;
   const TC_bytes writable[] = {{encoded.data, encoded.capacity},
                                {(const uint8_t*)length, sizeof *length}};
@@ -249,19 +256,31 @@ typedef struct {
 /* revokedInfo: revocationTime GeneralizedTime, revocationReason [0] EXPLICIT
  * CRLReason OPTIONAL (RFC 6960 4.2.1). removeFromCRL appears only in delta
  * CRLs (RFC 5280 5.3.1), so a response that carries it is INVALID. */
+/* Read a required GeneralizedTime field. Limits keep their status. */
+static TC_TLV_result time_field(TC_TLV_reader* reader, TC_X509_time* out)
+{
+  TC_TLV_element field;
+  const TC_TLV_result result = tc_pki_field(reader, 0x18, &field);
+  return result == TC_TLV_OK ? time_value(&field, out) : result;
+}
+
 static TC_TLV_result revoked_info(TC_bytes contents, const TC_TLV_limits* limits,
                                   ocsp_single_times* result)
 {
   TC_TLV_reader revoked;
   TC_TLV_element field;
-  if (tc_pki_contents_reader(&revoked, contents, limits) != TC_TLV_OK ||
-      tc_pki_field(&revoked, 0x18, &field) != TC_TLV_OK ||
-      time_value(&field, &result->revocation_time) != TC_TLV_OK)
-    return TC_TLV_INVALID;
+  TC_TLV_result status = tc_pki_contents_reader(&revoked, contents, limits);
+  if (status == TC_TLV_OK)
+    status = time_field(&revoked, &result->revocation_time);
+  if (status != TC_TLV_OK)
+    return status;
   if (!tc_pki_end(&revoked)) {
-    if (tc_pki_field(&revoked, 0xa0, &field) != TC_TLV_OK ||
-        tc_pki_crl_reason_read(field.value, &result->reason) != TC_TLV_OK ||
-        result->reason == TC_PKI_CRL_REASON_REMOVE)
+    status = tc_pki_field(&revoked, 0xa0, &field);
+    if (status == TC_TLV_OK)
+      status = tc_pki_crl_reason_read(field.value, &result->reason);
+    if (status != TC_TLV_OK)
+      return status;
+    if (result->reason == TC_PKI_CRL_REASON_REMOVE)
       return TC_TLV_INVALID;
     result->has_reason = 1;
   }
@@ -295,19 +314,23 @@ static TC_TLV_result read_single_status(TC_TLV_reader* reader, const TC_TLV_limi
   default:
     return TC_TLV_UNSUPPORTED;
   }
-  if (tc_pki_field(reader, 0x18, &field) != TC_TLV_OK ||
-      time_value(&field, &result->this_update) != TC_TLV_OK)
-    return TC_TLV_INVALID;
+  TC_TLV_result status = time_field(reader, &result->this_update);
+  if (status != TC_TLV_OK)
+    return status;
   if (!tc_pki_end(reader)) {
     TC_TLV_reader date;
     TC_TLV_reader probe = *reader;
-    if (tc_tlv_next(&probe, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+    status = tc_tlv_next(&probe, &field);
+    if (status != TC_TLV_OK)
+      return status == TC_TLV_MORE ? TC_TLV_INVALID : status;
     if (tc_tlv_tag_is(&field, 0xa0)) {
       *reader = probe;
-      if (tc_pki_contents_reader(&date, field.value, limits) != TC_TLV_OK ||
-          tc_pki_field(&date, 0x18, &field) != TC_TLV_OK || !tc_pki_end(&date) ||
-          time_value(&field, &result->next_update) != TC_TLV_OK)
+      status = tc_pki_contents_reader(&date, field.value, limits);
+      if (status == TC_TLV_OK)
+        status = time_field(&date, &result->next_update);
+      if (status != TC_TLV_OK)
+        return status;
+      if (!tc_pki_end(&date))
         return TC_TLV_INVALID;
       result->has_next_update = 1;
     }
@@ -445,26 +468,52 @@ static TC_TLV_result read_envelope(TC_bytes encoded, const TC_TLV_limits* limits
   return TC_TLV_OK;
 }
 
+static TC_TLV_result open_single_response(TC_bytes encoded, const TC_TLV_limits* limits,
+                                          TC_TLV_reader* reader, TC_bytes* cert_id)
+{
+  TC_TLV_element field;
+  if (sequence(encoded, limits, reader) != TC_TLV_OK ||
+      tc_pki_field(reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  *cert_id = field.encoded;
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result read_optional_extensions(TC_TLV_reader* reader, int* has_extensions,
+                                              TC_bytes* ext_value)
+{
+  *has_extensions = 0;
+  *ext_value = (TC_bytes){NULL, 0};
+  if (tc_pki_end(reader))
+    return TC_TLV_OK;
+  TC_TLV_element field;
+  if (tc_pki_field(reader, 0xa1, &field) != TC_TLV_OK || !tc_pki_end(reader))
+    return TC_TLV_INVALID;
+  *has_extensions = 1;
+  *ext_value = field.value;
+  return TC_TLV_OK;
+}
+
 #if TC_ENABLE_X509_OCSP_READ
 static TC_TLV_result read_single_syntax(TC_bytes encoded, const TC_TLV_limits* limits)
 {
   TC_TLV_reader reader;
-  TC_TLV_element field;
+  TC_bytes cert_id, ext_value;
   ocsp_cert_id id;
   ocsp_cert_status cert_status;
   ocsp_single_times times;
-  if (sequence(encoded, limits, &reader) != TC_TLV_OK ||
-      tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK ||
-      read_cert_id(field.encoded, limits, &id) != TC_TLV_OK)
+  int has_extensions;
+  if (open_single_response(encoded, limits, &reader, &cert_id) != TC_TLV_OK ||
+      read_cert_id(cert_id, limits, &id) != TC_TLV_OK)
     return TC_TLV_INVALID;
   TC_TLV_result status = read_single_status(&reader, limits, &times, &cert_status);
   if (status != TC_TLV_OK)
     return status;
-  if (!tc_pki_end(&reader)) {
+  if (read_optional_extensions(&reader, &has_extensions, &ext_value) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  if (has_extensions) {
     TC_TLV_element extensions;
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK ||
-        read_extensions(field.value, limits, &extensions) != TC_TLV_OK ||
-        !extensions.value.length || !tc_pki_end(&reader))
+    if (read_extensions(ext_value, limits, &extensions) != TC_TLV_OK || !extensions.value.length)
       return TC_TLV_INVALID;
   }
   return TC_TLV_OK;
@@ -498,11 +547,13 @@ static TC_TLV_result read_basic_syntax(TC_bytes encoded, const TC_TLV_limits* li
     return status;
   if (!out->response_count)
     return TC_TLV_INVALID;
-  if (!tc_pki_end(&data)) {
+  int has_extensions;
+  TC_bytes ext_value;
+  if (read_optional_extensions(&data, &has_extensions, &ext_value) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  if (has_extensions) {
     TC_TLV_element extensions;
-    if (tc_pki_field(&data, 0xa1, &field) != TC_TLV_OK ||
-        read_extensions(field.value, limits, &extensions) != TC_TLV_OK ||
-        !extensions.value.length || !tc_pki_end(&data))
+    if (read_extensions(ext_value, limits, &extensions) != TC_TLV_OK || !extensions.value.length)
       return TC_TLV_INVALID;
     out->extensions = extensions.encoded;
   }
@@ -554,9 +605,10 @@ typedef struct {
   TC_X509_ocsp_report result;
   ocsp_cert_status status;
   int responder_by_key, matched, nonce_present;
-  /* Entries for the target disagree without a revocation, and an entry with
-   * the target's serial uses an unsupported CertID hash. */
-  int conflict, unsupported_id;
+  /* Entries for the target disagree without a revocation, an entry with the
+   * target's serial uses an unsupported CertID hash, and such an entry says
+   * something other than good. */
+  int conflict, unsupported_id, unsupported_not_good;
 } ocsp_response;
 
 /* CertID needs only these spans of the target DER. The full certificate
@@ -565,7 +617,18 @@ typedef struct {
   TC_bytes issuer, serial;
 } ocsp_target;
 
+/* Cached issuer name and key digests for one hash algorithm across the
+ * SingleResponse loop in response_data. */
+typedef struct {
+  TC_hash_algorithm hash;
+  uint8_t has_name;
+  uint8_t has_key;
+  uint8_t name[32];
+  uint8_t key[32];
+} ocsp_target_hashes;
+
 static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target,
+                                     ocsp_target_hashes* cache,
                                      const TC_X509_ocsp_verify_request* request, size_t* work,
                                      int* matched)
 {
@@ -573,7 +636,6 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target
   ocsp_cert_id id;
   TC_hash_algorithm hash;
   tc_hash_info info;
-  uint8_t computed[32];
   TC_TLV_result status = read_cert_id(encoded, request->parsing, &id);
   if (status != TC_TLV_OK)
     return status;
@@ -592,15 +654,25 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const ocsp_target* target
     return TC_TLV_INVALID;
   /* RFC 6960 section 4.1.1: issuerNameHash covers the DER of the issuer
    * field in the certificate being checked. */
-  status = digest(hash, target->issuer, request->parsing, computed, work);
-  if (status != TC_TLV_OK)
-    return status;
-  if (memcmp(id.name_hash.data, computed, info.digest_length))
+  if (cache->hash != hash || !cache->has_name) {
+    status = digest(hash, target->issuer, request->parsing, cache->name, work);
+    if (status != TC_TLV_OK)
+      return status;
+    if (cache->hash != hash)
+      cache->has_key = 0;
+    cache->hash = hash;
+    cache->has_name = 1;
+  }
+  if (memcmp(id.name_hash.data, cache->name, info.digest_length))
     return TC_TLV_OK;
-  status = digest(hash, issuer->public_key.key, request->parsing, computed, work);
-  if (status == TC_TLV_OK)
-    *matched = !memcmp(id.key_hash.data, computed, info.digest_length);
-  return status;
+  if (!cache->has_key) {
+    status = digest(hash, issuer->public_key.key, request->parsing, cache->key, work);
+    if (status != TC_TLV_OK)
+      return status;
+    cache->has_key = 1;
+  }
+  *matched = !memcmp(id.key_hash.data, cache->key, info.digest_length);
+  return TC_TLV_OK;
 }
 
 /* Extension check state. Only responseExtensions may carry a nonce. */
@@ -724,38 +796,41 @@ static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
 }
 
 static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target,
+                                     ocsp_target_hashes* cache,
                                      const TC_X509_ocsp_verify_request* request,
                                      const TC_X509_path_workspace* workspace, size_t* work,
                                      ocsp_response* parsed)
 {
   TC_TLV_reader reader;
-  TC_TLV_element field;
+  TC_bytes cert_id, ext_value;
   ocsp_single_times result = {0};
   ocsp_cert_status cert_status;
-  int matched;
-  TC_TLV_result status = sequence(encoded, request->parsing, &reader);
-  if (status != TC_TLV_OK || tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
-    return TC_TLV_INVALID;
-  status = cert_id_matches(field.encoded, target, request, work, &matched);
+  int matched, has_extensions, skipped_id = 0;
+  TC_TLV_result status = open_single_response(encoded, request->parsing, &reader, &cert_id);
+  if (status != TC_TLV_OK)
+    return status;
+  status = cert_id_matches(cert_id, target, cache, request, work, &matched);
   if (status == TC_TLV_UNSUPPORTED) {
     /* Another entry can name the target under a supported hash. */
     parsed->unsupported_id = 1;
+    skipped_id = 1;
     matched = 0;
   } else if (status != TC_TLV_OK)
     return status;
   status = read_single_status(&reader, request->parsing, &result, &cert_status);
   if (status != TC_TLV_OK)
     return status;
-  if (!tc_pki_end(&reader)) {
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+  status = read_optional_extensions(&reader, &has_extensions, &ext_value);
+  if (status != TC_TLV_OK)
+    return status;
+  if (has_extensions) {
     ocsp_extensions single = {request->parsing, 0, 0, {NULL, 0}};
-    status = extensions(field.value, request, workspace, work, &single);
+    status = extensions(ext_value, request, workspace, work, &single);
     if (status != TC_TLV_OK)
       return status;
   }
-  if (!tc_pki_end(&reader))
-    return TC_TLV_INVALID;
+  if (skipped_id && cert_status != OCSP_GOOD)
+    parsed->unsupported_not_good = 1;
   return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
@@ -775,30 +850,36 @@ static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_targ
   if (status != TC_TLV_OK)
     return status;
   size_t count = 0;
+  ocsp_target_hashes cache = {0};
   while ((status = tc_tlv_next(&responses, &field)) == TC_TLV_OK) {
     if (++count > request->max_responses)
       return TC_TLV_LIMIT;
     if (!tc_tlv_tag_is(&field, TC_ASN1_SEQUENCE))
       return TC_TLV_INVALID;
-    status = single_response(field.encoded, target, request, workspace, work, parsed);
+    status = single_response(field.encoded, target, &cache, request, workspace, work, parsed);
     if (status != TC_TLV_OK)
       return status;
   }
-  if (status != TC_TLV_END || !count)
+  if (status != TC_TLV_END)
+    return status == TC_TLV_MORE ? TC_TLV_INVALID : status;
+  if (!count)
     return TC_TLV_INVALID;
   if (!parsed->matched)
     return parsed->unsupported_id ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
-  if (!tc_pki_end(&reader)) {
-    if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
-      return TC_TLV_INVALID;
+  int has_extensions;
+  TC_bytes ext_value;
+  status = read_optional_extensions(&reader, &has_extensions, &ext_value);
+  if (status != TC_TLV_OK)
+    return status;
+  if (has_extensions) {
     ocsp_extensions response = {request->parsing, 1, 0, {NULL, 0}};
-    status = extensions(field.value, request, workspace, work, &response);
+    status = extensions(ext_value, request, workspace, work, &response);
     if (status != TC_TLV_OK)
       return status;
     parsed->nonce = response.nonce;
     parsed->nonce_present = response.nonce_present;
   }
-  return tc_pki_end(&reader) ? TC_TLV_OK : TC_TLV_INVALID;
+  return TC_TLV_OK;
 }
 
 static TC_TLV_result basic_response(TC_bytes encoded, const ocsp_target* target,
@@ -982,7 +1063,7 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
 {
   if (search->examined++ >= request->max_certificates)
     return TC_TLV_LIMIT;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace);
   TC_X509_certificate signer;
   TC_X509_public_key key;
   int matches = 0, nocheck = 0;
@@ -1078,7 +1159,7 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return status;
   ocsp_target target;
   {
-    TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+    TC_X509_workspace parser = tc_x509_path_parser(workspace);
     TC_X509_certificate certificate;
     status = tc_x509_read(request->certificate, request->parsing, &parser, &certificate);
     if (status != TC_TLV_OK)
@@ -1108,6 +1189,9 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
   /* Entries that disagree without a revocation give no decision. */
   if (parsed.conflict && parsed.status != OCSP_REVOKED)
     return TC_TLV_UNSUPPORTED;
+  /* A skipped entry may name the target, so it can withhold good. */
+  if (parsed.unsupported_not_good && parsed.status == OCSP_GOOD)
+    return TC_TLV_UNSUPPORTED;
   parsed.result.status = parsed.status == OCSP_REVOKED   ? TC_X509_REVOCATION_REVOKED
                          : parsed.status == OCSP_UNKNOWN ? TC_X509_REVOCATION_UNKNOWN
                                                          : TC_X509_REVOCATION_GOOD;
@@ -1128,8 +1212,8 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
       (request->certificates && request->certificates->candidate_count &&
        !request->certificates->candidate) ||
       (request->expected_nonce.length &&
-       (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
-        request->expected_nonce.length > 128)) ||
+       (!request->expected_nonce.data ||
+        !request_nonce_length_valid(request->expected_nonce.length))) ||
       (request->path_flags & ~(unsigned)TC_X509_PATH_EXCEPTIONS) ||
       (request->nonce_mode != TC_X509_OCSP_NONCE_REQUIRED &&
        request->nonce_mode != TC_X509_OCSP_NONCE_OPTIONAL) ||
@@ -1217,19 +1301,26 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
   tc_hash_info info;
   if (!certificate.data || !trust_anchor_present(issuer) || !parsing || !workspace ||
       !workspace->frames.data || !workspace->oids || !work || !length ||
-      (nonce.length && (!nonce.data || nonce.length < 32 || nonce.length > 128)))
+      (nonce.length && (!nonce.data || !request_nonce_length_valid(nonce.length))))
     return TC_TLV_ARGUMENT;
   /* encoded, length and work are written. Every borrowed input stays clear
    * of them. */
-  TC_bytes writes[3];
+  TC_bytes writes[8];
   tc_pki_storage_plan plan;
-  tc_pki_storage_plan_begin(&plan, writes, 3, SIZE_MAX);
+  tc_pki_storage_plan_begin(&plan, writes, 8, SIZE_MAX);
   tc_pki_storage_plan_write_span(&plan, (TC_bytes){encoded.data, encoded.capacity});
+  TC_PKI_PLAN_WRITE(&plan, workspace->frames.data, workspace->frames.capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->oids, workspace->oid_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.left, workspace->names.scalar_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.right, workspace->names.scalar_capacity);
+  TC_PKI_PLAN_WRITE(&plan, workspace->names.matched, workspace->names.attribute_capacity);
   TC_PKI_PLAN_WRITE(&plan, length, 1);
   TC_PKI_PLAN_WRITE(&plan, work, 1);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, request, 1);
   TC_PKI_PLAN_INPUT(&plan, issuer, 1);
+  TC_PKI_PLAN_INPUT(&plan, parsing, 1);
+  TC_PKI_PLAN_INPUT(&plan, workspace, 1);
   const TC_bytes inputs[] = {certificate, issuer->name, issuer->public_key.key, nonce};
   tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
   if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
@@ -1244,7 +1335,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
 #endif
   if (!cert_id_hash_supported(hash) || !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
     return TC_TLV_UNSUPPORTED;
-  TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
+  TC_X509_workspace parser = tc_x509_path_parser(workspace);
   TC_X509_certificate target;
   TC_TLV_result status = tc_x509_read(certificate, parsing, &parser, &target);
   if (status != TC_TLV_OK)
@@ -1262,7 +1353,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_LIMIT;
   }
 
-  uint8_t name_hash[64], key_hash[64];
+  uint8_t name_hash[32], key_hash[32];
   if (info.digest_length > sizeof name_hash)
     return TC_TLV_UNSUPPORTED;
   /* RFC 6960 section 4.1.1: hash the certificate's issuer encoding. The

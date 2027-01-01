@@ -8,11 +8,11 @@
 
 #define TC_USER_CONFIG_CHECK "tc_user_config_check.h"
 
-#define TC_CONFIG_FINGERPRINT 0xec9a0f19af096dcaULL
+#define TC_CONFIG_FINGERPRINT 0x56d202ea9e5af0adULL
 
 #define TC_PRESET_P256_VERIFY 1
 
-#include <tiny_crypto/tc_presets_26beec3946056a38_defaults.h>
+#include <tiny_crypto/tc_presets_9d1db69aaefff63f_defaults.h>
 #ifndef TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS
 #define TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS 0
 #endif
@@ -85,6 +85,9 @@
 #ifndef TC_DES_ENABLE_TDES
 #define TC_DES_ENABLE_TDES 0
 #endif
+#ifndef TC_DES_REJECT_WEAK_KEYS
+#define TC_DES_REJECT_WEAK_KEYS 1
+#endif
 #ifndef TC_EC_ECDH_CURVES
 #define TC_EC_ECDH_CURVES 0
 #endif
@@ -151,6 +154,12 @@
 #ifndef TC_ENABLE_SHA512
 #define TC_ENABLE_SHA512 0
 #endif
+#ifndef TC_FOOTGUN_DES_WEAK_KEYS
+#define TC_FOOTGUN_DES_WEAK_KEYS 0
+#endif
+#ifndef TC_FOOTGUN_SINGLE_DES
+#define TC_FOOTGUN_SINGLE_DES 0
+#endif
 #ifndef TC_HKDF_SHA256_DERIVE
 #define TC_HKDF_SHA256_DERIVE 0
 #endif
@@ -199,6 +208,6 @@
 #ifndef TC_SHA512_PUBLIC_ONESHOT
 #define TC_SHA512_PUBLIC_ONESHOT 0
 #endif
-#define TC_MANIFEST_SHA256 "6b5d48e96e0f21de34403dddd83fb9b764d9867da3dd3ec0b701a43f13aa8043"
+#define TC_MANIFEST_SHA256 "7299f4c69df8c66e95effa5e49ff2ea34f980e1e943b1cd91bf6081ae5842f63"
 #endif
 // clang-format on

@@ -12,6 +12,15 @@ static inline uint8_t tc_ascii_fold(uint8_t c)
   return c >= 'A' && c <= 'Z' ? (uint8_t)(c + ('a' - 'A')) : c;
 }
 
+/* Value of an ASCII hex digit (0..15), or -1 for any other byte. */
+static inline int tc_hex_value(uint8_t c)
+{
+  c = tc_ascii_fold(c);
+  if (c >= '0' && c <= '9')
+    return c - '0';
+  return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
 /* Decode one scalar from UTF8String, PrintableString, IA5String, VisibleString,
  * UniversalString or BMPString contents. Offset and point change only on OK.
  * TeletexString needs a separate, explicitly chosen character mapping. */

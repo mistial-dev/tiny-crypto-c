@@ -17,7 +17,14 @@ static TC_TLV_result lds_number(TC_TLV_reader* reader, const tc_pki_tree_workspa
 {
   TC_TLV_element field;
   TC_TLV_result result = tc_pki_tree_field(reader, 2, tree, &field);
-  return result == TC_TLV_OK ? tc_der_uint32_contents(field.value, number) : result;
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_der_uint32_contents(field.value, number);
+  if (result != TC_TLV_LIMIT)
+    return result;
+  /* A value past 32 bits is out of range, which the callers report. */
+  *number = UINT32_MAX;
+  return TC_TLV_OK;
 }
 
 static TC_TLV_result lds_version_string(TC_TLV_reader* reader, const tc_pki_tree_workspace* tree,
@@ -238,7 +245,7 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
                                 const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
                                 TC_TLV_frames frames, size_t* work, int* matched)
 {
-  enum { WRITES = 3, MAX_DIGEST_BYTES = 64 };
+  enum { WRITES = 3 };
   TC_bytes writes[WRITES], expected;
   tc_pki_storage_plan plan;
   if (!object || !limits || !work || !matched || !number || number > TC_LDS_MAX_GROUPS)
@@ -271,7 +278,7 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
   if (result != TC_TLV_OK)
     return result;
   TC_hash_context scratch;
-  uint8_t digest[MAX_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
   result = tc_pki_hash_parts(parts, count, object->hash, limits, &tree, &scratch, digest);
   if (result == TC_TLV_OK) {

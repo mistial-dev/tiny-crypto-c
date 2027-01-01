@@ -144,6 +144,10 @@ public:
   {
     return &link_;
   }
+  TC_CPP_NODISCARD const ::TC_PIV_link* native() const noexcept
+  {
+    return &link_;
+  }
 };
 
 #endif

@@ -78,10 +78,12 @@ TC_credential_status tc_credential_session_verify(tc_credential_session* session
 int tc_credential_result_current(TC_PIV_card_profile result_profile, const TC_X509_time* result_at,
                                  TC_PIV_card_profile profile, const TC_validation_context* context);
 
-/* An accepted CHUID result: a 25-byte FASC-N, a 16-byte GUID, a signer and
- * the same profile and evaluation time. */
-int tc_credential_chuid_bound(const TC_PIV_CHUID_report* chuid, TC_PIV_card_profile profile,
-                              const TC_validation_context* context);
+/* Bind an open session to an accepted CHUID result: a 25-byte FASC-N, a
+ * 16-byte GUID, a signer and the same profile and evaluation time. A result
+ * accepted under the TWIC reader policy widens the session OIDs to match.
+ * Returns 1 on success and leaves the session unchanged otherwise. */
+int tc_credential_session_chuid(tc_credential_session* session, const TC_PIV_CHUID_report* chuid,
+                                TC_PIV_card_profile profile, const TC_validation_context* context);
 
 /* The CMS identifier set that matches a card's PIV OID profile. */
 static inline TC_CMS_attribute_oids tc_credential_attribute_oids(TC_PIV_oid_profile oids)

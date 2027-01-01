@@ -104,6 +104,8 @@
     (TC_DES_ENABLE_CFB64_DECRYPT != 0 && TC_DES_ENABLE_CFB64_DECRYPT != 1)
 #error "DES-CFB64 direction selectors must be 0 or 1"
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_ENABLE_TDES
 #define TC_DES_ENABLE_TDES TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
@@ -121,69 +123,111 @@
 #ifndef TC_DES_ENABLE_CMAC
 #define TC_DES_ENABLE_CMAC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_DES_GENERATE
-#define TC_DES_CMAC_DES_GENERATE TC_DES_ENABLE_CMAC
+#define TC_DES_CMAC_DES_GENERATE TC_GATED(TC_FOOTGUN_SINGLE_DES, TC_DES_ENABLE_CMAC)
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_DES_GENERATE_ONESHOT
 #define TC_DES_CMAC_DES_GENERATE_ONESHOT TC_DES_CMAC_DES_GENERATE
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_DES_GENERATE_STREAM
 #define TC_DES_CMAC_DES_GENERATE_STREAM TC_DES_CMAC_DES_GENERATE
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_DES_VERIFY
-#define TC_DES_CMAC_DES_VERIFY TC_DES_ENABLE_CMAC
+#define TC_DES_CMAC_DES_VERIFY TC_GATED(TC_FOOTGUN_SINGLE_DES, TC_DES_ENABLE_CMAC)
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA2_GENERATE
 #define TC_DES_CMAC_TDEA2_GENERATE TC_DES_ENABLE_CMAC
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA2_GENERATE_ONESHOT
 #define TC_DES_CMAC_TDEA2_GENERATE_ONESHOT TC_DES_CMAC_TDEA2_GENERATE
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA2_GENERATE_STREAM
 #define TC_DES_CMAC_TDEA2_GENERATE_STREAM TC_DES_CMAC_TDEA2_GENERATE
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA2_VERIFY
 #define TC_DES_CMAC_TDEA2_VERIFY TC_DES_ENABLE_CMAC
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA3_GENERATE
 #define TC_DES_CMAC_TDEA3_GENERATE TC_DES_ENABLE_CMAC
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA3_GENERATE_ONESHOT
 #define TC_DES_CMAC_TDEA3_GENERATE_ONESHOT TC_DES_CMAC_TDEA3_GENERATE
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA3_GENERATE_STREAM
 #define TC_DES_CMAC_TDEA3_GENERATE_STREAM TC_DES_CMAC_TDEA3_GENERATE
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_TDEA3_VERIFY
 #define TC_DES_CMAC_TDEA3_VERIFY TC_DES_ENABLE_CMAC
 #endif
 #ifndef TC_DES_CMAC_KDF_PROVIDER
 #define TC_DES_CMAC_KDF_PROVIDER TC_DES_ENABLE_CMAC
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_KDF_DES_COUNTER
-#define TC_DES_CMAC_KDF_DES_COUNTER TC_DES_CMAC_KDF_PROVIDER
+#define TC_DES_CMAC_KDF_DES_COUNTER TC_GATED(TC_FOOTGUN_SINGLE_DES, TC_DES_CMAC_KDF_PROVIDER)
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA2_COUNTER
 #define TC_DES_CMAC_KDF_TDEA2_COUNTER TC_DES_CMAC_KDF_PROVIDER
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA3_COUNTER
 #define TC_DES_CMAC_KDF_TDEA3_COUNTER TC_DES_CMAC_KDF_PROVIDER
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_KDF_DES_FEEDBACK
-#define TC_DES_CMAC_KDF_DES_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
+#define TC_DES_CMAC_KDF_DES_FEEDBACK TC_GATED(TC_FOOTGUN_SINGLE_DES, TC_DES_CMAC_KDF_PROVIDER)
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA2_FEEDBACK
 #define TC_DES_CMAC_KDF_TDEA2_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA3_FEEDBACK
 #define TC_DES_CMAC_KDF_TDEA3_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
 #endif
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
 #ifndef TC_DES_CMAC_KDF_DES_PIPELINE
-#define TC_DES_CMAC_KDF_DES_PIPELINE TC_DES_CMAC_KDF_PROVIDER
+#define TC_DES_CMAC_KDF_DES_PIPELINE TC_GATED(TC_FOOTGUN_SINGLE_DES, TC_DES_CMAC_KDF_PROVIDER)
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA2_PIPELINE
 #define TC_DES_CMAC_KDF_TDEA2_PIPELINE TC_DES_CMAC_KDF_PROVIDER
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_DES_CMAC_KDF_TDEA3_PIPELINE
 #define TC_DES_CMAC_KDF_TDEA3_PIPELINE TC_DES_CMAC_KDF_PROVIDER
 #endif
@@ -238,8 +282,10 @@
 #ifndef TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS
 #define TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS 7
 #endif
+/** Footgun (TC_FOOTGUN_DES_WEAK_KEYS): weak and degenerate DES keys collapse the cipher's
+ * strength. See docs/footguns-c.md. */
 #ifndef TC_DES_REJECT_WEAK_KEYS
-#define TC_DES_REJECT_WEAK_KEYS TC_PROFILE_VALUE(0, 0, 0, 0)
+#define TC_DES_REJECT_WEAK_KEYS TC_UNLESS(TC_FOOTGUN_DES_WEAK_KEYS)
 #endif
 #if TC_DES_ENABLE_ECB != 0 && TC_DES_ENABLE_ECB != 1
 #error "TC_DES_ENABLE_ECB must be 0 or 1"

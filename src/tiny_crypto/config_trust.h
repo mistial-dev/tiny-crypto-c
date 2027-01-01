@@ -14,7 +14,9 @@
 #ifndef TC_ENABLE_PIV_OIDS
 #define TC_ENABLE_PIV_OIDS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
-/* CITE test builds replace the corresponding production identifiers. */
+/* CITE test builds replace the corresponding production identifiers.
+ * Footgun (TC_FOOTGUN_CITE_TEST_OIDS): CITE test identifiers make production code accept test
+ * credentials. See docs/footguns-c.md. */
 #ifndef TC_PIV_CITE_TEST_OIDS
 #define TC_PIV_CITE_TEST_OIDS 0
 #endif

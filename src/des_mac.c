@@ -200,10 +200,12 @@ TC_status TC_DES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag)
   return tc_des_cmac_generate(key, msg, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag)
 {
   return tc_des_cmac_generate(key, msg, tag, 1);
 }
+#endif
 #endif
 
 #if TC_DES_CMAC_VERIFY_MASK
@@ -226,10 +228,12 @@ TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag)
   return tc_des_cmac_verify(key, msg, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 {
   return tc_des_cmac_verify(key, msg, tag, 1);
 }
+#endif
 #endif
 
 #endif /* DES-CMAC */
@@ -259,15 +263,16 @@ static TC_status tc_des_iso9797_init(struct TC_DES_ISO9797_ctx* ctx,
       !tc_des_iso9797_selected((uint32_t)algorithm, (uint32_t)padding, key.length, operation))
     return TC_ERROR;
 
+#if TC_DES_REJECT_WEAK_KEYS
+  if (tc_des_bundle_is_rejected(key.data, key.length))
+    return TC_ERROR;
+#else
   /* Adjacent equal effective keys collapse a DES stage. */
   uint8_t degenerate = (uint8_t)tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN);
   if (key.length == TC_DES_KEYLEN_3KEY)
     degenerate |=
         (uint8_t)tc_des_keys_equal(key.data + TC_DES_KEYLEN, key.data + TC_DES_KEYLEN_2KEY);
   if (degenerate)
-    return TC_ERROR;
-#if TC_DES_REJECT_WEAK_KEYS
-  if (tc_des_bundle_is_rejected(key.data, key.length))
     return TC_ERROR;
 #endif
 
@@ -442,6 +447,7 @@ TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_
   return tc_des_iso9797_compute(algorithm, padding, key, msg, tag, TC_ISO9797_ONESHOT);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag)
@@ -451,6 +457,7 @@ TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
     return TC_ERROR;
   return tc_des_iso9797_compute(algorithm, padding, key, msg, tag, TC_ISO9797_ONESHOT);
 }
+#endif
 #endif
 
 #if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
@@ -473,11 +480,13 @@ TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO97
   return tc_des_iso9797_verify(algorithm, padding, key, msg, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag)
 {
   return tc_des_iso9797_verify(algorithm, padding, key, msg, tag, 1);
 }
+#endif
 #endif
 #endif /* TC_DES_ISO9797_MASK */

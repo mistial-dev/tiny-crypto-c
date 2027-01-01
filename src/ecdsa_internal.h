@@ -30,6 +30,18 @@ static void digest_scalar(ec_state* s, word* out, const uint8_t* digest, size_t 
 
 #endif
 
+#if EC_VERIFY_MASK || TC_EC_SIGN_MASK
+/* out = x mod n for the affine x in field slot 0, leaving Montgomery form
+ * first (FIPS 186-5 sections 6.4.1 and 6.4.2). Slot 3 is scratch. */
+static void affine_x_mod_order(ec_state* s, word* out)
+{
+  memset(EC_FIELD(s, 3), 0, s->storage_bytes);
+  EC_FIELD(s, 3)[0] = 1;
+  mul(s, EC_FIELD(s, 0), EC_FIELD(s, 0), EC_FIELD(s, 3));
+  tc_mp_reduce(out, EC_FIELD(s, 0), 0, EC_FIELD(s, EC_N), s->words, s->w->reduced);
+}
+#endif
+
 #if EC_VERIFY_MASK
 static int verification_scalars(ec_state* s, const uint8_t* digest, size_t digest_len,
                                 const uint8_t* signature, TC_ECDSA_workspace* workspace)
@@ -104,10 +116,7 @@ static TC_EC_result verify(TC_EC_curve curve, size_t bytes, const uint8_t* publi
   if (tc_mp_zero_mask(EC_FIELD(&s, 2), s.words))
     goto done;
   point_to_affine(&s);
-  memset(EC_FIELD(&s, 3), 0, s.storage_bytes);
-  EC_FIELD(&s, 3)[0] = 1;
-  mul(&s, EC_FIELD(&s, 0), EC_FIELD(&s, 0), EC_FIELD(&s, 3));
-  tc_mp_reduce(EC_FIELD(&s, 0), EC_FIELD(&s, 0), 0, EC_FIELD(&s, EC_N), s.words, s.w->reduced);
+  affine_x_mod_order(&s, EC_FIELD(&s, 0));
   import_value(&s, EC_FIELD(&s, 1), signature);
   if (tc_mp_equal(EC_FIELD(&s, 0), EC_FIELD(&s, 1), s.words))
     status = TC_EC_OK;
@@ -209,11 +218,7 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
     if (point_at_infinity)
       continue;
     point_to_affine(&s);
-    memset(EC_FIELD(&s, 3), 0, s.storage_bytes);
-    EC_FIELD(&s, 3)[0] = 1;
-    mul(&s, EC_FIELD(&s, 0), EC_FIELD(&s, 0), EC_FIELD(&s, 3));
-    tc_mp_reduce(workspace->point[0], EC_FIELD(&s, 0), 0, EC_FIELD(&s, EC_N), s.words,
-                 s.w->reduced);
+    affine_x_mod_order(&s, workspace->point[0]);
     word r_is_zero = tc_mp_zero_mask(workspace->point[0], s.words);
     TC_TEST_DECLASSIFY(r_is_zero);
     if (r_is_zero)

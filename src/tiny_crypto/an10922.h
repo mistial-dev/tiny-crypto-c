@@ -21,11 +21,17 @@ extern "C" {
 typedef enum {
   TC_AN10922_AES128 = 1,    /* 16-byte master and derived keys. */
   TC_AN10922_TDEA_2KEY = 2, /* 16-byte master and derived keys. */
-  TC_AN10922_TDEA_3KEY = 3  /* 24-byte master and derived keys. */
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
+  TC_AN10922_TDEA_3KEY = 3 /* 24-byte master and derived keys. */
 } TC_AN10922_algorithm;
 
 #define TC_AN10922_AES128_KEYLEN 16
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #define TC_AN10922_TDEA_2KEY_KEYLEN 16
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #define TC_AN10922_TDEA_3KEY_KEYLEN 24
 /* Longest diversification input of each cipher. */
 #define TC_AN10922_AES128_INPUT_MAX 31

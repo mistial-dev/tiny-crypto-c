@@ -204,16 +204,12 @@ TC_TLV_result TC_PIV_printed_expiration_check(const TC_PIV_printed* printed,
   if (!tc_credential_yyyymmdd(chuid_expiration.data, chuid_expiration.length, &year, &parsed_month,
                               &day))
     return TC_TLV_INVALID;
-  TC_X509_time expires = printed->expiration;
-  expires.hour = 23;
-  expires.minute = 59;
-  expires.second = 59;
-  int order;
-  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
+  int current;
+  const TC_TLV_result result = tc_x509_day_current(printed->expiration, at, &current);
   if (result != TC_TLV_OK)
     return result;
   *valid = printed->expiration.year == year && printed->expiration.month == parsed_month &&
-           printed->expiration.day == day && order <= 0;
+           printed->expiration.day == day && current;
   return TC_TLV_OK;
 }
 #endif

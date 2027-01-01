@@ -12,14 +12,6 @@
 #include "string_internal.h"
 #include "x509_prefix_internal.h"
 
-/* A missing member of a required SEQUENCE is malformed input. */
-#define TC_CMS_BIND_TRY(call)                                                                      \
-  do {                                                                                             \
-    const TC_TLV_result step = (call);                                                             \
-    if (step != TC_TLV_OK)                                                                         \
-      return step == TC_TLV_END ? TC_TLV_INVALID : step;                                           \
-  } while (0)
-
 /* IssuerSerial (RFC 5035 section 3): one directoryName holding the issuer and
  * the serial number, compared byte for byte with the certificate. */
 static inline TC_TLV_result tc_cms_issuer_serial_check(TC_bytes encoded, TC_bytes certificate,
@@ -32,24 +24,25 @@ static inline TC_TLV_result tc_cms_issuer_serial_check(TC_bytes encoded, TC_byte
   TC_TLV_element general_names, name, serial;
   TC_bytes directory;
   tc_x509_prefix named;
-  TC_CMS_BIND_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &general_names));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, 2, tree, &serial));
+  TC_CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
+  TC_CMS_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &general_names));
+  TC_CMS_TRY(tc_pki_tree_field(&fields, 2, tree, &serial));
   if (!tc_pki_end(&fields))
     return TC_TLV_INVALID;
+  TC_CMS_TRY(tc_der_integer_contents(serial.value));
   /* A second GeneralName, or another choice, cannot name the certificate. */
-  TC_CMS_BIND_TRY(tc_pki_directory_name(general_names.value, profile, limits, tree, &directory));
+  TC_CMS_TRY(tc_pki_directory_name(general_names.value, profile, limits, tree, &directory));
   if (!directory.data) {
     *matched = 0;
     return TC_TLV_OK;
   }
   if (!directory.length)
     return TC_TLV_INVALID;
-  TC_CMS_BIND_TRY(tc_pki_tree_read(directory, profile, limits, tree, &name));
+  TC_CMS_TRY(tc_pki_tree_read(directory, profile, limits, tree, &name));
   if (!tc_tlv_tag_is(&name, TC_ASN1_SEQUENCE) || name.encoded.length != directory.length)
     return TC_TLV_INVALID;
-  TC_CMS_BIND_TRY(tc_pki_work_charge(tree->work, certificate.length));
-  TC_CMS_BIND_TRY(tc_x509_prefix_read(certificate, limits, &named));
+  TC_CMS_TRY(tc_pki_work_charge(tree->work, certificate.length));
+  TC_CMS_TRY(tc_x509_prefix_read(certificate, limits, &named));
   *matched = tc_pki_equal(name.encoded, named.issuer) && tc_pki_equal(serial.value, named.serial);
   return TC_TLV_OK;
 }
@@ -69,20 +62,20 @@ tc_cms_signing_certificate_check(TC_bytes encoded, int version2, TC_bytes certif
   TC_hash_algorithm algorithm = version2 ? TC_HASH_SHA256 : TC_HASH_SHA1;
   tc_hash_info info;
   int equal;
-  TC_CMS_BIND_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &outer));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&outer, TC_ASN1_SEQUENCE, tree, &certs));
-  TC_CMS_BIND_TRY(
+  TC_CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &outer));
+  TC_CMS_TRY(tc_pki_tree_field(&outer, TC_ASN1_SEQUENCE, tree, &certs));
+  TC_CMS_TRY(
       tc_pki_tree_open(certs.encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &identifiers));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&identifiers, TC_ASN1_SEQUENCE, tree, &identifier));
-  TC_CMS_BIND_TRY(
+  TC_CMS_TRY(tc_pki_tree_field(&identifiers, TC_ASN1_SEQUENCE, tree, &identifier));
+  TC_CMS_TRY(
       tc_pki_tree_open(identifier.encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
-  TC_CMS_BIND_TRY(tc_pki_tree_next(&fields, tree, &element));
+  TC_CMS_TRY(tc_pki_tree_next(&fields, tree, &element));
   /* ESSCertIDv2.hashAlgorithm is a SEQUENCE before the OCTET STRING certHash. */
   if (version2 && tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE)) {
     TC_DER_algorithm identified;
-    TC_CMS_BIND_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, tree, &identified));
-    TC_CMS_BIND_TRY(tc_pki_hash_algorithm_profile(&identified, profile, &algorithm));
-    TC_CMS_BIND_TRY(tc_pki_tree_next(&fields, tree, &element));
+    TC_CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, tree, &identified));
+    TC_CMS_TRY(tc_pki_hash_algorithm_profile(&identified, profile, &algorithm));
+    TC_CMS_TRY(tc_pki_tree_next(&fields, tree, &element));
   }
   if (!tc_hash_available(algorithm) || !tc_hash_info_get(algorithm, &info))
     return TC_TLV_UNSUPPORTED;
@@ -90,14 +83,14 @@ tc_cms_signing_certificate_check(TC_bytes encoded, int version2, TC_bytes certif
     return TC_TLV_LIMIT;
   if (tc_hash_digest_parts(algorithm, &certificate, 1, digest, hash) != TC_OK)
     return TC_TLV_INVALID;
-  TC_CMS_BIND_TRY(tc_pki_octets_equal(element.encoded, 4, (TC_bytes){digest, info.digest_length},
-                                      profile, limits, tree, &equal));
+  TC_CMS_TRY(tc_pki_octets_equal(element.encoded, 4, (TC_bytes){digest, info.digest_length},
+                                 profile, limits, tree, &equal));
   if (!tc_pki_end(&fields)) {
     int named;
-    TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
+    TC_CMS_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
     if (!tc_pki_end(&fields))
       return TC_TLV_INVALID;
-    TC_CMS_BIND_TRY(
+    TC_CMS_TRY(
         tc_cms_issuer_serial_check(element.encoded, certificate, profile, limits, tree, &named));
     equal = equal && named;
   }
@@ -130,43 +123,45 @@ static inline int tc_cms_protected_parameters(const TC_DER_algorithm* digest,
  * and explicit RSASSA-PSS fields. matched is written on OK. */
 static inline TC_TLV_result tc_cms_algorithm_protection_check(
     TC_bytes encoded, const TC_CMS_signer_info* signer, const TC_X509_public_key* key,
-    const tc_cms_signature_algorithm* resolved, TC_TLV_profile profile,
-    TC_TLV_profile signer_profile, const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-    int* matched)
+    const tc_cms_signature_algorithm* resolved, TC_TLV_profile profile, const TC_TLV_limits* limits,
+    const tc_pki_tree_workspace* tree, int* matched)
 {
   TC_TLV_reader fields;
   TC_TLV_element element;
   TC_DER_algorithm digest;
   tc_pki_oid_value signature;
   *matched = 0;
-  TC_CMS_BIND_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
-  TC_CMS_BIND_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, tree, &digest));
+  TC_CMS_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
+  TC_CMS_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
+  TC_CMS_TRY(tc_pki_tree_algorithm(element.encoded, profile, limits, tree, &digest));
   /* SignedData carries signatureAlgorithm [1] and no macAlgorithm [2]. */
   if (tc_pki_end(&fields))
     return TC_TLV_OK;
-  TC_CMS_BIND_TRY(tc_pki_tree_next(&fields, tree, &element));
+  TC_CMS_TRY(tc_pki_tree_next(&fields, tree, &element));
   if (!tc_tlv_tag_is(&element, 0xa1) || !tc_pki_end(&fields))
     return TC_TLV_OK;
-  TC_CMS_BIND_TRY(tc_pki_tree_oid_value(element.encoded, 0xa1, profile, limits, tree, &signature));
+  TC_CMS_TRY(tc_pki_tree_oid_value(element.encoded, 0xa1, profile, limits, tree, &signature));
   if (!tc_pki_equal(digest.oid, signer->digest_algorithm.oid) ||
       !tc_cms_protected_parameters(&digest, signer, resolved, profile) ||
       !tc_pki_equal(signature.oid, signer->signature_algorithm.oid))
     return TC_TLV_OK;
+  /* Attributes are DER under a BER envelope. Resolve both attribute algorithms
+   * under the attribute profile. */
   TC_CMS_signer_info protected_signer = *signer;
+  protected_signer.digest_algorithm = digest;
   protected_signer.signature_algorithm = (TC_DER_algorithm){signature.oid, signature.value};
   tc_cms_signature_algorithm named;
   const TC_TLV_result result = tc_cms_signature_resolve_policy(
-      &protected_signer, key, profile == TC_TLV_BER ? TC_TLV_BER : signer_profile, limits, tree,
-      TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT, &named);
+      &protected_signer, key, profile, limits, tree, TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT, &named);
   if (result == TC_TLV_LIMIT)
     return result;
-  *matched = result == TC_TLV_OK && named.signature.scheme == resolved->signature.scheme &&
-             named.signature.hash == resolved->signature.hash &&
-             named.signature.mgf_hash == resolved->signature.mgf_hash &&
-             named.signature.salt_length == resolved->signature.salt_length;
+  *matched = result == TC_TLV_OK && named.message_signature == resolved->message_signature &&
+             (resolved->message_signature ||
+              (named.signature.scheme == resolved->signature.scheme &&
+               named.signature.hash == resolved->signature.hash &&
+               named.signature.mgf_hash == resolved->signature.mgf_hash &&
+               named.signature.salt_length == resolved->signature.salt_length));
   return TC_TLV_OK;
 }
 
-#undef TC_CMS_BIND_TRY
 #endif

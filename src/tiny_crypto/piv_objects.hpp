@@ -1,6 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* PIV and TWIC card objects. Keep input bytes stable while any view is in use.
+ * Credential operations are in tiny_crypto::validation (cms.hpp). Secure
+ * messaging sizing and peer matching are members of PIVSM (piv_sm.hpp).
  * See docs/cpp-piv-objects.md and docs/api.md for policy and storage contracts. */
 #ifndef TINY_CRYPTO_PIV_OBJECTS_HPP_
 #define TINY_CRYPTO_PIV_OBJECTS_HPP_
@@ -19,9 +21,6 @@
 #include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/piv_printed.h>
 #include <tiny_crypto/piv_security.h>
-#if TC_ENABLE_CREDENTIAL
-#include <tiny_crypto/credential.h>
-#endif
 #if TC_PIV_SM_CORE
 #include <tiny_crypto/piv_sm.hpp>
 #endif
@@ -232,27 +231,6 @@ TC_CPP_NODISCARD inline result find_security_group(const ::TC_PIV_security_objec
 }
 #endif
 
-#if TC_ENABLE_CREDENTIAL
-/** Bind the signed digest map to a validated CHUID. Keep encoded bytes and
- * workspace.content unchanged while using the map. Only VALID writes out. */
-TC_CPP_NODISCARD inline credential_status
-authenticate_security(const ::TC_PIV_security_signature_request& request,
-                      const ::TC_validation_context& context,
-                      const ::TC_PIV_security_validation_workspace& workspace, size_t& work,
-                      ::TC_PIV_security_map& out) noexcept
-{
-  return ::TC_PIV_security_authenticate(&request, &context, &workspace, &work, &out);
-}
-
-/** Supply each object's parts in hash order. An absent mapping returns UNAVAILABLE. */
-TC_CPP_NODISCARD inline credential_status
-check_security_digest(const ::TC_PIV_security_map& map, const ::TC_PIV_security_data& object,
-                      size_t& work) noexcept
-{
-  return ::TC_PIV_security_digest_check(&map, &object, &work);
-}
-#endif
-
 #if TC_ENABLE_PIV_CVC
 /** Parse a card verifiable certificate and preserve its original signed fields. */
 TC_CPP_NODISCARD inline result read_cvc(bytes encoded, ::TC_PIV_CVC& out) noexcept
@@ -269,20 +247,6 @@ verify_cvc_chain(const ::TC_PIV_CVC_chain_request& request, const ::TC_TLV_limit
                  size_t& work, ::TC_PIV_CVC& out) noexcept
 {
   return ::TC_PIV_CVC_chain_verify(&request, &limits, &provider, &points, &work, &out);
-}
-#endif
-
-#if TC_PIV_SM_CORE
-/** Return the padded size in bytes. An empty plaintext needs no ciphertext. */
-TC_CPP_NODISCARD inline status sm_ciphertext_size(size_t plaintext, size_t& ciphertext) noexcept
-{
-  return ::TC_PIV_SM_ciphertext_size(plaintext, &ciphertext);
-}
-
-/** Compare the original CVC bytes to the authenticated session transcript. */
-TC_CPP_NODISCARD inline bool sm_peer_matches(PIVSM& session, bytes certificate) noexcept
-{
-  return ::TC_PIV_SM_peer_matches(session.native(), certificate) != 0;
 }
 #endif
 

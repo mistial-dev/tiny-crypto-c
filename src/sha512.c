@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * SHA-384 and SHA-512 compression and their public hash and HMAC APIs
@@ -14,6 +15,9 @@
 #include <tiny_crypto/hash.h>
 #include "hash_core_internal.h"
 #include "internal.h"
+#if TC_SHA512_HARDWARE_DIGEST
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 /* The 128-bit length field represents any 64-bit byte count, so the only
  * limit is the 64-bit count field. */
@@ -246,7 +250,17 @@ TC_HASH_DEFINE_ONESHOT(SHA384, sha384)
 TC_HASH_DEFINE_STREAM(SHA512, sha512)
 #endif
 #if TC_SHA512_PUBLIC_ONESHOT
+#if TC_SHA512_HARDWARE_DIGEST
+TC_status TC_SHA512_digest(TC_bytes data, uint8_t digest[TC_SHA512_DIGESTLEN])
+{
+  struct TC_SHA512_ctx ctx;
+  uint8_t result[TC_SHA512_DIGESTLEN];
+  return tc_hash_core_offload_digest(TC_crypto_hal_sha512_digest, &tc_sha512_info, &ctx, data,
+                                     result, digest);
+}
+#else
 TC_HASH_DEFINE_ONESHOT(SHA512, sha512)
+#endif
 #endif
 
 /*****************************************************************************/

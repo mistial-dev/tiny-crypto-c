@@ -11,6 +11,8 @@
 #ifndef TC_ENABLE_SSKDF
 #define TC_ENABLE_SSKDF TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #ifndef TC_SSKDF_SHA1_PUBLIC
 #define TC_SSKDF_SHA1_PUBLIC TC_ENABLE_SHA1
 #endif
@@ -161,7 +163,8 @@
  * lengths, and the EAX' tag is fixed at 4 bytes by ANSI C12.22. */
 #if defined(TC_AES_EAX_MIN_TAG_LEN) || defined(TC_AES_CMAC_MIN_TAG_LEN) ||                         \
     defined(TC_DES_CMAC_MIN_TAG_LEN)
-#error "Per-mode minimum tag lengths are removed: set TC_MIN_TAG_LEN or call the _short_tag APIs"
+#error                                                                                             \
+    "Per-mode minimum tag lengths are removed: set TC_MIN_TAG_LEN, or set TC_FOOTGUN_SHORT_TAGS=1 and call the _short_tag APIs"
 #endif
 #ifndef TC_MIN_TAG_LEN
 #define TC_MIN_TAG_LEN TC_PROFILE_VALUE(8, 8, 8, 8)

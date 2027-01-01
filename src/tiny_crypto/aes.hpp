@@ -47,6 +47,11 @@ public:
       clear();
     return rc;
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD status init(const uint8_t (&key)[N]) noexcept
+  {
+    return init(bytes{key, N});
+  }
   /** Wipe a key schedule. */
   void clear() noexcept
   {
@@ -58,12 +63,22 @@ public:
   {
     return ::TC_AES_ECB_encrypt(&key_, {block, sizeof block});
   }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD status encrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_ECB_encrypt(&key_, block) : TC_ERROR;
+  }
 #endif
 #if TC_AES_ENABLE_ECB_DECRYPT
   /** Decrypt one 16-byte block in place. Use a message mode for longer inputs. */
   TC_CPP_NODISCARD status decrypt(uint8_t (&block)[TC_AES_BLOCKLEN]) const noexcept
   {
     return ::TC_AES_ECB_decrypt(&key_, {block, sizeof block});
+  }
+  /** block.capacity must be TC_AES_BLOCKLEN. Another capacity returns TC_ERROR with the block unchanged. */
+  TC_CPP_NODISCARD status decrypt(buffer block) const noexcept
+  {
+    return block.capacity == TC_AES_BLOCKLEN ? ::TC_AES_ECB_decrypt(&key_, block) : TC_ERROR;
   }
 #endif
 };
@@ -223,9 +238,9 @@ public:
     TC_AES_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_AES_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_AES_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
@@ -263,7 +278,8 @@ public:
   {
     return init(bytes{key, N}, iv, tag_len);
   }
-  /** tag_len is 4 or 8 bytes under the SP 800-38D Appendix C packet limits. */
+#if TC_FOOTGUN_SHORT_TAGS
+  /** tag_len is 4 bytes under the SP 800-38D Appendix C packet limits. */
   TC_CPP_NODISCARD TC_status init_short_tag(bytes key, bytes iv, size_t tag_len) noexcept
   {
     return TC_AES_GCM_init_short_tag(&ctx_, key, iv, tag_len);
@@ -275,11 +291,17 @@ public:
   {
     return init_short_tag(bytes{key, N}, iv, tag_len);
   }
+#endif
   /** aad_update absorbs AAD, and encrypt_update encrypts buf in place and absorbs the
    * ciphertext. Supply all AAD first. */
   TC_CPP_NODISCARD TC_status aad_update(bytes aad) noexcept
   {
     return TC_AES_GCM_aad_update(&ctx_, TC_bytes{aad.data, aad.length});
+  }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status aad_update(const uint8_t (&aad)[N]) noexcept
+  {
+    return aad_update(bytes{aad, N});
   }
   /** Encrypt the next plaintext fragment in place. Supply all associated data before the
    * first nonempty fragment. */
@@ -315,9 +337,9 @@ public:
     TC_AES_GCM_ctx_clear(&ctx_);
   }
   /** Borrow the internal context. The wrapper owns the storage and clears it on destruction. */
-  const TC_AES_GCM_ctx& get_c_ctx() const noexcept
+  TC_CPP_NODISCARD const TC_AES_GCM_ctx* native() const noexcept
   {
-    return ctx_;
+    return &ctx_;
   }
 
 private:
@@ -350,22 +372,30 @@ TC_CPP_NODISCARD inline TC_status aes_cmac_verify(bytes key, bytes message, byte
 }
 #endif
 #if TC_AES_CMAC_GENERATE_ONESHOT_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Short-tag AES-CMAC and verify. tag_len must be in 1..TC_MIN_TAG_LEN - 1. Use them only
  * when the protocol fixes the short tag and limits failed verifications for the key (SP
- * 800-38B Appendix A.2). */
+ * 800-38B Appendix A.2).
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status aes_cmac_short_tag(bytes key, bytes message, buffer tag) noexcept
 {
   return TC_AES_CMAC_short_tag(key, message, tag);
 }
 #endif
+#endif
 #if TC_AES_CMAC_VERIFY_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Compare a truncated CMAC using the short-tag policy. Fix the expected length in the
- * protocol. */
+ * protocol.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status aes_cmac_verify_short_tag(bytes key, bytes message,
                                                             bytes tag) noexcept
 {
   return TC_AES_CMAC_verify_short_tag(key, message, tag);
 }
+#endif
 #endif
 
 #if TC_AES_CMAC_GENERATE_STREAM_MASK
@@ -375,10 +405,8 @@ TC_CPP_NODISCARD inline TC_status aes_cmac_verify_short_tag(bytes key, bytes mes
  * return TC_ERROR until the next successful init. Compare a received tag with
  * aes_cmac_verify or tiny_crypto::ct_equal. The destructor clears the
  * context. */
-class AESCMAC {
+class AESCMAC : public detail::tag_size_constant<TC_AES_CMAC_TAG_MAX> {
 public:
-  static const size_t tag_size = TC_AES_CMAC_TAG_MAX;
-
   AESCMAC() noexcept = default;
   ~AESCMAC() noexcept
   {
@@ -406,6 +434,11 @@ public:
   {
     return ::TC_AES_CMAC_set_iv(&ctx_, iv);
   }
+  /** Borrow a whole C array. */
+  template <size_t N> TC_CPP_NODISCARD TC_status set_iv(const uint8_t (&iv)[N]) noexcept
+  {
+    return set_iv(bytes{iv, N});
+  }
   /** Append another message fragment in order. Keep input separate from the active context. */
   TC_CPP_NODISCARD TC_status update(bytes data) noexcept
   {
@@ -420,6 +453,11 @@ public:
   TC_CPP_NODISCARD TC_status finish(uint8_t (&tag)[TC_AES_CMAC_TAG_MAX]) noexcept
   {
     return TC_AES_CMAC_final(&ctx_, TC_buffer{tag, TC_AES_CMAC_TAG_MAX});
+  }
+  /** tag.capacity must be TC_AES_CMAC_TAG_MAX. Another capacity returns TC_ERROR and keeps the state. */
+  TC_CPP_NODISCARD TC_status finish(buffer tag) noexcept
+  {
+    return tag.capacity == TC_AES_CMAC_TAG_MAX ? TC_AES_CMAC_final(&ctx_, tag) : TC_ERROR;
   }
   /** Wipe the AES CMAC state before releasing or reusing its storage. */
   void clear() noexcept
@@ -454,8 +492,11 @@ TC_CPP_NODISCARD inline TC_status gcm_decrypt(bytes key, bytes iv, bytes aad, by
 }
 #endif
 #if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-GCM under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status gcm_encrypt_short_tag(bytes key, bytes iv, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
@@ -463,15 +504,20 @@ TC_CPP_NODISCARD inline TC_status gcm_encrypt_short_tag(bytes key, bytes iv, byt
   return TC_AES_GCM_encrypt_short_tag(key, iv, aad, plaintext, ciphertext, tag);
 }
 #endif
+#endif
 #if TC_AES_ENABLE_GCM && TC_AES_GCM_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-GCM under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status gcm_decrypt_short_tag(bytes key, bytes iv, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
 {
   return TC_AES_GCM_decrypt_short_tag(key, iv, aad, ciphertext, tag, plaintext);
 }
+#endif
 #endif
 
 #if TC_AES_ENABLE_CCM
@@ -493,8 +539,11 @@ TC_CPP_NODISCARD inline TC_status ccm_decrypt(bytes key, bytes nonce, bytes aad,
 }
 #endif
 #if TC_AES_CCM_SEAL_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-CCM under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status ccm_encrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
@@ -502,15 +551,20 @@ TC_CPP_NODISCARD inline TC_status ccm_encrypt_short_tag(bytes key, bytes nonce, 
   return TC_AES_CCM_encrypt_short_tag(key, nonce, aad, plaintext, ciphertext, tag);
 }
 #endif
+#endif
 #if TC_AES_CCM_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-CCM under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status ccm_decrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
 {
   return TC_AES_CCM_decrypt_short_tag(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
 #endif
 #endif
 
@@ -533,8 +587,11 @@ TC_CPP_NODISCARD inline TC_status eax_decrypt(bytes key, bytes nonce, bytes aad,
 }
 #endif
 #if TC_AES_EAX_SEAL_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-EAX under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status eax_encrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
@@ -542,9 +599,13 @@ TC_CPP_NODISCARD inline TC_status eax_encrypt_short_tag(bytes key, bytes nonce, 
   return TC_AES_EAX_encrypt_short_tag(key, nonce, aad, plaintext, ciphertext, tag);
 }
 #endif
+#endif
 #if TC_AES_EAX_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-EAX under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status eax_decrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
@@ -553,10 +614,14 @@ TC_CPP_NODISCARD inline TC_status eax_decrypt_short_tag(bytes key, bytes nonce, 
 }
 #endif
 #endif
+#endif
 
 #if TC_AES_ENABLE_EAX_PRIME
 #if TC_AES_EAX_PRIME_SEAL_MASK
-/** Seal an ANSI C12.22 message, authenticating the cleartext and writing a four-byte tag. */
+/** Seal an ANSI C12.22 message, authenticating the cleartext and writing a four-byte tag. The
+ * cleartext must be longer than TC_AES_BLOCKLEN bytes, otherwise the result is TC_ERROR.
+ * Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status
 eax_prime_encrypt(bytes key, bytes cleartext, bytes plaintext, buffer ciphertext,
                   uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN]) noexcept
@@ -566,8 +631,10 @@ eax_prime_encrypt(bytes key, bytes cleartext, bytes plaintext, buffer ciphertext
 }
 #endif
 #if TC_AES_EAX_PRIME_OPEN_MASK
-/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. Consume
- * plaintext only on TC_OK. */
+/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. A cleartext
+ * of TC_AES_BLOCKLEN bytes or fewer returns TC_ERROR. Consume plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline TC_status eax_prime_decrypt(bytes key, bytes cleartext, bytes ciphertext,
                                                     const uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN],
                                                     buffer plaintext) noexcept

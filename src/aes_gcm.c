@@ -11,11 +11,6 @@
 
 #if TC_AES_ENABLE_GCM
 
-#define TC_AES_GCM_PHASE_UNINIT 0u
-#define TC_AES_GCM_PHASE_AAD 1u
-#define TC_AES_GCM_PHASE_TEXT 2u
-#define TC_AES_GCM_PHASE_FINAL 3u
-
 static TC_status tc_aes_gcm_cipher(const struct TC_AES_GCM_ctx* ctx, uint8_t block[TC_AES_BLOCKLEN])
 {
 #if TC_AES_GCM_FIXED_KEY
@@ -114,9 +109,10 @@ static void tc_aes_gcm_increment32(uint8_t* counter)
   (void)tc_internal_increment_be(counter + 12, 4);
 }
 
-/* GCTR (SP 800-38D section 6.5): XOR the counter keystream into buf. A
+/* GCTR (SP 800-38D section 6.5): The input may equal the output. A
  * partial keystream block left by the previous call is used first. */
-static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, uint8_t* buf, size_t length)
+static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, const uint8_t* input, uint8_t* buf,
+                                 size_t length)
 {
   while (length != 0) {
     size_t available;
@@ -133,7 +129,8 @@ static TC_status tc_aes_gcm_gctr(struct TC_AES_GCM_ctx* ctx, uint8_t* buf, size_
     available = TC_AES_BLOCKLEN - ctx->stream_pos;
     count = length < available ? length : available;
     for (i = 0; i < count; ++i)
-      buf[i] ^= ctx->stream[ctx->stream_pos + i];
+      buf[i] = input[i] ^ ctx->stream[ctx->stream_pos + i];
+    input += count;
     buf += count;
     length -= count;
     ctx->stream_pos = (uint8_t)(ctx->stream_pos + count);
@@ -151,16 +148,20 @@ static void tc_aes_gcm_finish_ghash(struct TC_AES_GCM_ctx* ctx)
   tc_aes_gcm_ghash_block(ctx, length_block);
 }
 
-/* SP 800-38D §5.2.1.2 permits these lengths. Short tags need explicit use. */
+/* SP 800-38D section 5.2.1.2 permits these lengths. A length below
+ * TC_MIN_TAG_LEN is short. Eight-byte tags carry the Appendix C packet bound
+ * either way. */
 int tc_aes_gcm_tag_class(size_t length)
 {
   if (length >= 12 && length <= 16)
     return 0;
-  return length == 4 || length == 8 ? 1 : -1;
+  if (length != 4 && length != 8)
+    return -1;
+  return length < TC_MIN_TAG_LEN;
 }
 
 /*
- * Appendix C packet bound for short tags only (most permissive table row).
+ * Appendix C packet bound for 4 and 8 byte tags (most permissive table row).
  * 96–128 bit tags have no Appendix C size cap. Overflow-safe for MCU math.
  * The application tracks lifetime decryption-invocation limits and rotates
  * keys per Appendix C. The library has no NVRAM or key store.
@@ -186,6 +187,8 @@ static int tc_aes_gcm_packet_length_ok(const struct TC_AES_GCM_ctx* ctx, uint64_
 
 static void tc_aes_gcm_invalidate(struct TC_AES_GCM_ctx* ctx)
 {
+  if (ctx == NULL)
+    return;
   gcm_clear(ctx);
   ctx->phase = TC_AES_GCM_PHASE_FINAL;
 }
@@ -267,7 +270,8 @@ static TC_status gcm_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad_span)
 }
 
 #if TC_AES_GCM_SEAL_MASK
-static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
+static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, const uint8_t* input,
+                                    TC_buffer buffer)
 {
   uint8_t* buf = buffer.data;
   const size_t length = buffer.capacity;
@@ -279,7 +283,7 @@ static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer
     return TC_ERROR;
 
   tc_aes_gcm_start_text(ctx);
-  if (tc_aes_gcm_gctr(ctx, buf, length) != TC_OK) {
+  if (tc_aes_gcm_gctr(ctx, input, buf, length) != TC_OK) {
     TC_secure_zero(buf, length);
     tc_aes_gcm_invalidate(ctx);
     return TC_ERROR;
@@ -315,11 +319,13 @@ TC_status TC_AES_GCM_init(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
   return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 0, TC_AES_GCM_SEAL_STREAM_MASK);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_GCM_init_short_tag(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
                                     size_t tag_len)
 {
   return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 1, TC_AES_GCM_SEAL_STREAM_MASK);
 }
+#endif
 
 TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad)
 {
@@ -328,7 +334,7 @@ TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad)
 
 TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
 {
-  return gcm_encrypt_update(ctx, buffer);
+  return gcm_encrypt_update(ctx, buffer.data, buffer);
 }
 
 TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag)
@@ -349,14 +355,12 @@ static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, T
                                       TC_buffer output, TC_bytes tag, int short_tag,
                                       unsigned widths)
 {
-  return key.data != NULL && TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL &&
-         iv.length != 0 && tc_internal_span_valid(aad.data, aad.length) && tag.data != NULL &&
+  return tc_aes_aead_args_ok(key, iv, aad, input, output, tag) &&
+         TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL && iv.length != 0 &&
          tc_aes_gcm_tag_class(tag.length) == short_tag &&
          tc_aes_gcm_length_is_valid(0, iv.length, TC_AES_GCM_MAX_IV_BYTES) &&
          tc_aes_gcm_length_is_valid(0, aad.length, TC_AES_GCM_MAX_AAD_BYTES) &&
          tc_aes_gcm_length_is_valid(0, input.length, TC_AES_GCM_MAX_PLAINTEXT_BYTES) &&
-         tc_aes_text_ok(input, output) &&
-         tc_internal_ranges_disjoint(output.data, input.length, tag.data, tag.length) &&
          tc_aes_gcm_packet_lengths_ok(tag.length, (uint64_t)aad.length, (uint64_t)input.length, 0);
 }
 
@@ -381,16 +385,18 @@ static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
     status = gcm_aad_update(&ctx, aad);
   if (status == TC_OK) {
     /* AAD is consumed before the text output is written, so it may overlap. */
-    if (plaintext.data != ciphertext.data && plaintext.length != 0)
-      memcpy(ciphertext.data, plaintext.data, plaintext.length);
-    status = gcm_encrypt_update(&ctx, (TC_buffer){ciphertext.data, plaintext.length});
+    status =
+        gcm_encrypt_update(&ctx, plaintext.data, (TC_buffer){ciphertext.data, plaintext.length});
   }
   if (status == TC_OK)
     status = gcm_encrypt_finish(&ctx, tag);
-  if (status != TC_OK && plaintext.length != 0)
-    TC_secure_zero(ciphertext.data, plaintext.length);
-
-  gcm_clear(&ctx);
+  /* A successful finish already cleared all key material. */
+  if (status != TC_OK) {
+    if (plaintext.length != 0)
+      TC_secure_zero(ciphertext.data, plaintext.length);
+    /* init can fail before it writes ctx, so clear without reading it. */
+    gcm_clear(&ctx);
+  }
   return status;
 }
 
@@ -426,11 +432,8 @@ static TC_status tc_aes_gcm_decrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
   /* Tags are secret until checked. The comparison runs in constant time. */
   if (status == TC_OK)
     status = TC_ct_equal((TC_bytes){expected, ctx.tag_len}, tag);
-  if (status == TC_OK && length != 0) {
-    if (plaintext.data != ciphertext.data)
-      memcpy(plaintext.data, ciphertext.data, length);
-    status = tc_aes_gcm_gctr(&ctx, plaintext.data, length);
-  }
+  if (status == TC_OK && length != 0)
+    status = tc_aes_gcm_gctr(&ctx, ciphertext.data, plaintext.data, length);
   if (status != TC_OK && length != 0)
     TC_secure_zero(plaintext.data, length);
 
@@ -448,11 +451,13 @@ TC_status TC_AES_GCM_encrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes p
   return tc_aes_gcm_encrypt_impl(key, iv, aad, plaintext, ciphertext, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_GCM_encrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                                        TC_buffer ciphertext, TC_buffer tag)
 {
   return tc_aes_gcm_encrypt_impl(key, iv, aad, plaintext, ciphertext, tag, 1);
 }
+#endif
 
 #endif
 
@@ -463,11 +468,13 @@ TC_status TC_AES_GCM_decrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes c
   return tc_aes_gcm_decrypt_impl(key, iv, aad, ciphertext, tag, plaintext, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_GCM_decrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
                                        TC_bytes tag, TC_buffer plaintext)
 {
   return tc_aes_gcm_decrypt_impl(key, iv, aad, ciphertext, tag, plaintext, 1);
 }
+#endif
 
 #endif
 #endif

@@ -9,6 +9,7 @@
 #include "internal.h"
 #include "pki_internal.h"
 #include "rsa_key_internal.h"
+#include "progmem_internal.h"
 
 #if TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_PUBLIC_KEY
 static const TC_TLV_limits unbounded = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
@@ -78,9 +79,9 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
     if (!tc_rsa_public_shape_valid(key.modulus, key.exponent))
       return TC_TLV_INVALID;
   } else if (family == 2 && id >= 1 && id <= 5) {
-    static const unsigned hashes[] = {160, 224, 256, 384, 512};
+    static const uint16_t hashes[] TC_FLASH_STORAGE = {160, 224, 256, 384, 512};
     key.algorithm = usage == 2 ? TC_EAC_ECDSA : TC_EAC_ECDH;
-    key.hash_bits = hashes[id - 1];
+    key.hash_bits = TC_FLASH_WORD(&hashes[id - 1]);
     if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
       return TC_TLV_INVALID;
     if (tc_tlv_tag_is(&element, 0x81)) {

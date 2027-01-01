@@ -22,9 +22,11 @@
 #ifndef TC_ENABLE_SCP
 #define TC_ENABLE_SCP TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 #ifndef TC_SCP_ENABLE_01
 #define TC_SCP_ENABLE_01 TC_ENABLE_SCP
 #endif
+/** Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 #ifndef TC_SCP_ENABLE_02
 #define TC_SCP_ENABLE_02 TC_ENABLE_SCP
 #endif
@@ -55,15 +57,19 @@
 #ifndef TC_SCP11_AES_WIDTHS
 #define TC_SCP11_AES_WIDTHS 8
 #endif
+/** Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 #ifndef TC_SCP01_ENABLE_HOST
 #define TC_SCP01_ENABLE_HOST TC_SCP_ENABLE_01
 #endif
+/** Deprecated: SCP01 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix D). */
 #ifndef TC_SCP01_ENABLE_CARD
 #define TC_SCP01_ENABLE_CARD TC_SCP_ENABLE_01
 #endif
+/** Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 #ifndef TC_SCP02_ENABLE_HOST
 #define TC_SCP02_ENABLE_HOST TC_SCP_ENABLE_02
 #endif
+/** Deprecated: SCP02 is deprecated (GlobalPlatform Card Specification v2.3.1 Appendix E). */
 #ifndef TC_SCP02_ENABLE_CARD
 #define TC_SCP02_ENABLE_CARD TC_SCP_ENABLE_02
 #endif

@@ -6,6 +6,14 @@
 #include "hash_dispatch_internal.h"
 #include "pki_tree_internal.h"
 
+/* A missing member of a required SEQUENCE or SET is malformed input. */
+#define TC_CMS_TRY(call)                                                                           \
+  do {                                                                                             \
+    const TC_TLV_result cms_try_result = (call);                                                   \
+    if (cms_try_result != TC_TLV_OK)                                                               \
+      return cms_try_result == TC_TLV_END ? TC_TLV_INVALID : cms_try_result;                       \
+  } while (0)
+
 static inline int tc_cms_rsa_parameters_valid(TC_CMS_rsa_parameters policy)
 {
   return policy == TC_CMS_RSA_PARAMETERS_NULL || policy == TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;
@@ -32,8 +40,11 @@ static inline int tc_cms_verification_policy_valid(TC_CMS_verification_policy po
           policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL) &&
          (policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING ||
           policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_ANY) &&
-         (policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_CHECK ||
-          policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_UNCHECKED);
+         (policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_CHECK
+#if TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE
+          || policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_UNCHECKED
+#endif
+         );
 }
 
 /* TLV profile of the SignedData and SignerInfo framing. */
@@ -51,9 +62,6 @@ typedef enum {
 } tc_cms_certificate_kind;
 enum { TC_CMS_SIGNER_SPAN_COUNT = 11 };
 
-TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
-                                       const TC_TLV_limits* limits,
-                                       const tc_pki_tree_workspace* tree, TC_hash_algorithm* out);
 TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile profile,
                                                const TC_DER_algorithm* required,
                                                const TC_TLV_limits* limits,

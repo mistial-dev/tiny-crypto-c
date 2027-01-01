@@ -21,6 +21,8 @@ typedef enum { TC_PIV_CHUID_CONTENTS, TC_PIV_CHUID_CONTAINER } TC_PIV_CHUID_enco
 typedef enum {
   TC_CHUID_PROFILE_PIV,
   TC_CHUID_PROFILE_TWIC_SIGNED,
+  /** Footgun (TC_FOOTGUN_UNSIGNED_CHUID): an unsigned CHUID is unauthenticated data.
+   * See docs/footguns-c.md. */
   TC_CHUID_PROFILE_TWIC_UNSIGNED,
   TC_CHUID_PROFILE_PIV_SP800_73_4
 } TC_PIV_CHUID_profile;

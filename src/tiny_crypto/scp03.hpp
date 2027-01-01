@@ -51,6 +51,7 @@ public:
   void clear() noexcept
   {
     ::TC_SCP03_session_keys_clear(&keys_);
+    keys_ = {};
   }
 };
 

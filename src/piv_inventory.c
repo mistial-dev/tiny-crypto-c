@@ -31,28 +31,11 @@ static int session_lost(const TC_PIV_link* link, const TC_PIV_link_info* info)
   return info->secured && !(link->flags & TC_PIV_LINK_SECURED);
 }
 
-/* Map a completed GET DATA answer other than success to ABSENT or DENIED.
- * Returns 0 for a status that aborts the inventory. */
-static int refusal_state(uint16_t sw, TC_PIV_application_id application, uint8_t* state)
-{
-  switch (tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
-  case TC_PIV_SW_NOT_FOUND:
-    *state = TC_PIV_OBJECT_ABSENT;
-    return 1;
-  case TC_PIV_SW_SECURITY_STATUS:
-  case TC_PIV_SW_NOT_SUPPORTED:
-    *state = TC_PIV_OBJECT_DENIED;
-    return 1;
-  default:
-    return 0;
-  }
-}
-
 /* Decide whether an object needs a command and record skipped states. */
 static int object_readable(const TC_PIV_link* link, const TC_PIV_link_info* info, unsigned flags,
                            TC_buffer region, TC_PIV_object* object)
 {
-  const TC_PIV_object_info* entry = object->info;
+  const TC_PIV_object_info* entry = &object->info;
   if (entry->kind == TC_PIV_KIND_PAIRING_CODE && !(flags & TC_PIV_INVENTORY_PAIRING_CODE))
     object->state = TC_PIV_OBJECT_SKIPPED;
   else if (!tc_piv_catalog_access_met(entry, info))
@@ -71,19 +54,14 @@ static TC_PIV_result object_received(const TC_PIV_link* link, const TC_PIV_link_
   object->secured = info->secured;
   switch (result) {
   case TC_PIV_OK:
-    /* TWIC Part 2 v5 4.5 note: only an optional object may answer 9000
-     * without data. */
-    if (data->form == TC_PIV_FORM_NONE && object->info->requirement != TC_PIV_OPTIONAL)
+    if (!tc_piv_inventory_take(object, data))
       return TC_PIV_INVALID;
-    object->encoded = data->encoded;
-    object->value = data->value;
     object->status = data->status;
-    object->state = data->value.length ? TC_PIV_OBJECT_PRESENT : TC_PIV_OBJECT_EMPTY;
     return TC_PIV_OK;
   case TC_PIV_CARD_STATUS:
     object->status = tc_piv_link_status(link);
     if (session_lost(link, info) ||
-        !refusal_state(object->status, info->application, &object->state))
+        !tc_piv_inventory_refusal(object->status, info->application, &object->state))
       return TC_PIV_CARD_STATUS;
     return TC_PIV_OK;
   case TC_PIV_LIMIT:
@@ -217,9 +195,10 @@ static TC_PIV_result inventory_next(const TC_PIV_link* link, tc_piv_inventory_cu
   while (cursor->index < cursor->count) {
     if (!work_charge(cursor->work, 1))
       return inventory_abort(cursor->inventory, cursor->pool.data, cursor->touched, TC_PIV_LIMIT);
-    cursor->object = (TC_PIV_object){
-        .info = TC_PIV_catalog_at(cursor->info.application, cursor->info.profile, cursor->index),
-        .state = TC_PIV_OBJECT_SKIPPED};
+    cursor->object = (TC_PIV_object){.state = TC_PIV_OBJECT_SKIPPED};
+    if (TC_PIV_catalog_get(cursor->info.application, cursor->info.profile, cursor->index,
+                           &cursor->object.info) != TC_OK)
+      return inventory_abort(cursor->inventory, cursor->pool.data, cursor->touched, TC_PIV_ERROR);
     const size_t left = cursor->pool.capacity - cursor->used;
     cursor->region = (TC_buffer){cursor->pool.data ? cursor->pool.data + cursor->used : NULL,
                                  left < cursor->cap ? left : cursor->cap};
@@ -246,7 +225,7 @@ static TC_PIV_result inventory_next(const TC_PIV_link* link, tc_piv_inventory_cu
 
 static TC_bytes inventory_tag(const tc_piv_inventory_cursor* cursor)
 {
-  const TC_PIV_object_info* entry = cursor->object.info;
+  const TC_PIV_object_info* entry = &cursor->object.info;
   return (TC_bytes){entry->tag, entry->tag_length};
 }
 
@@ -326,7 +305,7 @@ const TC_PIV_object* TC_PIV_inventory_find(const TC_PIV_inventory* inventory, ui
   if (!inventory)
     return NULL;
   for (size_t i = 0; i < inventory->count; ++i)
-    if (inventory->objects[i].info->container == container)
+    if (inventory->objects[i].info.container == container)
       return &inventory->objects[i];
   return NULL;
 }

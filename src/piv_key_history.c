@@ -4,7 +4,7 @@
 #include <tiny_crypto/piv_card_objects.h>
 #include "tlv_internal.h"
 #if TC_PIV_ENABLE_KEY_HISTORY
-#include "credential_text_internal.h"
+#include "string_internal.h"
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "pki_internal.h"
@@ -55,7 +55,7 @@ static int url_valid(TC_bytes url)
   if (!dns_name(host, host_length) || host[host_length] != '/')
     return 0;
   for (size_t i = 0; i < HASH_DIGITS; ++i)
-    if (tc_credential_hex_digit(hash[i]) < 0)
+    if (tc_hex_value(hash[i]) < 0)
       return 0;
   return 1;
 }

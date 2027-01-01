@@ -82,7 +82,7 @@ static TC_status pbkdf2_derive(const tc_hash_algorithm_info* hash, const pbkdf2_
                                                    TC_buffer output)                               \
   {                                                                                                \
     struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
-    uint8_t keyed[2 * sizeof ctx.outer_state], u[TC_SHA##N##_DIGESTLEN];                           \
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA##N##_ctx)], u[TC_SHA##N##_DIGESTLEN];  \
     const pbkdf2_state state = {&ctx, keyed, sizeof keyed, u, sizeof u};                           \
     return pbkdf2_derive(&tc_sha##N##_info, &state, password, salt, iterations, max_hmac_calls,    \
                          output);                                                                  \

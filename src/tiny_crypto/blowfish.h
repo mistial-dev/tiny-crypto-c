@@ -26,7 +26,9 @@
 /** Longest key in bytes, 448 bits. */
 #define TC_BLOWFISH_MAX_KEYLEN 56
 /** Caller-owned Blowfish schedule, about 4 KiB. Keep the fields private and wipe
- * the object with TC_Blowfish_clear when its lifetime ends. */
+ * the object with TC_Blowfish_clear when its lifetime ends.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2). */
 struct TC_Blowfish_ctx {
   uint32_t words[1042]; /**< 18 subkeys P, then four 256-entry S-boxes. */
   uint8_t active;       /**< 1 after a successful TC_Blowfish_init. */
@@ -46,10 +48,14 @@ extern "C" {
  * @return TC_OK, or TC_RESULT_ARGUMENT for a NULL ctx, a key inside ctx or an
  *         unusable key span. A NULL ctx or a key inside ctx leaves ctx
  *         unchanged. Every other failure wipes ctx, including the previous key.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_result TC_Blowfish_init(struct TC_Blowfish_ctx* ctx, TC_bytes key);
 /** Wipe the context.
- * @param ctx Context to wipe. NULL is allowed. */
+ * @param ctx Context to wipe. NULL is allowed.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2). */
 void TC_Blowfish_clear(struct TC_Blowfish_ctx* ctx);
 /**
  * @brief Encrypt one block in place.
@@ -57,6 +63,8 @@ void TC_Blowfish_clear(struct TC_Blowfish_ctx* ctx);
  * @param block Exactly 8 bytes, disjoint from ctx.
  * @return TC_OK, or TC_RESULT_ARGUMENT for an uninitialized context, another
  *         length or overlap. A rejected call leaves the block unchanged.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_result TC_Blowfish_encrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer block);
 /**
@@ -65,6 +73,8 @@ TC_result TC_Blowfish_encrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer block
  * @param block Exactly 8 bytes, disjoint from ctx.
  * @return TC_OK, or TC_RESULT_ARGUMENT for an uninitialized context, another
  *         length or overlap. A rejected call leaves the block unchanged.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_result TC_Blowfish_decrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer block);
 /**
@@ -78,6 +88,8 @@ TC_result TC_Blowfish_decrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer block
  *        span leaves iv unchanged.
  * @return TC_OK, or TC_RESULT_ARGUMENT for an uninitialized context, a wrong
  *         length or overlap. A rejected call changes neither iv nor data.
+ * Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_result TC_Blowfish_CBC_decrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer iv, TC_buffer data);
 #ifdef __cplusplus

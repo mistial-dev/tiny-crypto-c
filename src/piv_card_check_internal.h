@@ -41,6 +41,13 @@ const TC_PIV_check* tc_piv_check_add(tc_piv_check_run* run, const TC_PIV_check* 
  * name. ERROR aborts the run and returns 0, else 1. */
 int tc_piv_check_status(tc_piv_check_run* run, TC_PIV_check* check, TC_credential_status status);
 
+/* Record a signer result and the REVOCATION entry beside it: VALID passes
+ * the check and the revocation entry reports the evidence, UNAVAILABLE,
+ * REVOKED and REVOCATION_UNKNOWN apply to both, and other results leave
+ * revocation dependent. Returns 0 when the run aborted. */
+int tc_piv_check_signer(tc_piv_check_run* run, TC_credential_status status, int revocation_checked,
+                        TC_PIV_check* check, TC_PIV_check* revocation);
+
 /* The same for a TLV reader result: OK passes, LIMIT and UNSUPPORTED keep
  * their name, ARGUMENT aborts, every other result fails. */
 int tc_piv_check_tlv(tc_piv_check_run* run, TC_PIV_check* check, TC_TLV_result result);
@@ -70,6 +77,16 @@ static inline int tc_piv_check_piv(const tc_piv_check_run* run)
   const TC_PIV_card_profile profile = run->report->profile;
   return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
 }
+
+/* The key reference and container of each certificate slot, indexed by
+ * TC_PIV_CARD_SLOT_*. The table is in flash, so read it with
+ * tc_piv_card_slot_load. */
+typedef struct {
+  uint8_t key;
+  uint16_t container;
+} tc_piv_card_slot;
+extern const tc_piv_card_slot tc_piv_card_slots[TC_PIV_CARD_CERTIFICATES];
+tc_piv_card_slot tc_piv_card_slot_load(size_t slot);
 
 /* Phases in report order. Each returns early once run->result is not OK. */
 void tc_piv_check_card_certificate(tc_piv_check_run* run);

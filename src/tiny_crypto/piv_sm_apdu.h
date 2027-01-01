@@ -28,10 +28,10 @@ extern "C" {
  * 87 tag, length and indicator (5) with the padded ciphertext, 97 01 00 and
  * 8E 08 tag. Valid for nc <= TC_PIV_SM_MAX_PLAIN_NC. */
 #define TC_PIV_SM_COMMAND_DATA_BYTES(nc) (((nc) ? TC_PIV_PADDED_BYTES(nc) + 5u : 0u) + 3u + 10u)
-/* Largest card CVC C_ICC (Part 2 Table 19, CS7): 7F21 82 LL LL, 5F29 (4),
+/* Largest card CVC C_ICC (Part 2 Table 19, CS7): 7F21 82 LL LL (5), 5F29 (4),
  * 42 (10), 5F20 (19), 7F49 81 6A {06 05 OID, 86 61 point} (110), 5F4C (4) and
  * 5F37 79 {SEQUENCE algorithm, BIT STRING ECDSA P-384} (124). */
-#define TC_PIV_SM_CARD_CVC_MAX_BYTES 275u
+#define TC_PIV_SM_CARD_CVC_MAX_BYTES 276u
 /* Largest key establishment answer: 7C 82 LL LL, 82 82 LL LL, CB_ICC, the
  * CS7 nonce (24), the cryptogram (16), C_ICC and SW1 SW2. */
 #define TC_PIV_SM_KEY_RESPONSE_BYTES                                                               \
@@ -133,7 +133,8 @@ int TC_PIV_link_sm_peer_matches(const TC_PIV_link* link, TC_bytes certificate);
 
 /** Clear the bound session, wipe the secure messaging scratch and clear the
  * secured, sm_lost and VCI state, so the next commands travel in plaintext.
- * Accepts NULL and an unsecured link. */
+ * The link keeps its PIN status, and no command is sent to the card. Accepts
+ * NULL and an unsecured link. */
 void TC_PIV_link_unsecure(TC_PIV_link* link);
 #endif
 

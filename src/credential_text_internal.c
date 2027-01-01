@@ -7,26 +7,13 @@
 #include "credential_text_internal.h"
 #include "progmem_internal.h"
 #include "calendar_internal.h"
-#if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||                     \
-    TC_PIV_ENABLE_KEY_HISTORY
-int tc_credential_hex_digit(uint8_t value)
-{
-  if (value >= '0' && value <= '9')
-    return value - '0';
-  if (value >= 'A' && value <= 'F')
-    return value - 'A' + 10;
-  if (value >= 'a' && value <= 'f')
-    return value - 'a' + 10;
-  return -1;
-}
-#endif
-
+#include "string_internal.h"
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK
 int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
 {
   for (size_t i = 0; i < bytes; ++i) {
-    const int high = tc_credential_hex_digit(text[2 * i]);
-    const int low = tc_credential_hex_digit(text[2 * i + 1]);
+    const int high = tc_hex_value(text[2 * i]);
+    const int low = tc_hex_value(text[2 * i + 1]);
     if (high < 0 || low < 0)
       return 0;
     out[i] = (uint8_t)(high * 16 + low);

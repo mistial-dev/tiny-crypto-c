@@ -14,7 +14,14 @@
 
 #include <tiny_crypto/common.h>
 
-#if __cplusplus >= 201703L
+/* MSVC reports __cplusplus as 199711L without /Zc:__cplusplus. */
+#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+#define TC_CPP17 1
+#else
+#define TC_CPP17 0
+#endif
+
+#if TC_CPP17
 #define TC_CPP_NODISCARD [[nodiscard]]
 #elif defined(__GNUC__) || defined(__clang__)
 #define TC_CPP_NODISCARD __attribute__((warn_unused_result))
@@ -34,6 +41,15 @@ typedef ::TC_result result;
 typedef ::TC_status status;
 /** Decision reported by credential validation, distinct from a parser result. */
 typedef ::TC_credential_status credential_status;
+
+namespace detail {
+/** tag_size for a class that is not a template. The member of a template can be
+ * defined in a header, so code may bind it to a reference. */
+template <size_t Size> struct tag_size_constant {
+  static const size_t tag_size = Size;
+};
+template <size_t Size> const size_t tag_size_constant<Size>::tag_size;
+} // namespace detail
 
 /** Erase exactly the writable span supplied by the caller. */
 inline void secure_zero(buffer storage) noexcept

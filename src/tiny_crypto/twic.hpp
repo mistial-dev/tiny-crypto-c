@@ -33,20 +33,46 @@ TC_CPP_NODISCARD inline result uuid_write(uint64_t number, buffer encoded) noexc
 #if TC_FORMAT_SELECTED(TWIC_UUID_MATCH)
 /** Only a successful comparison replaces matched. */
 TC_CPP_NODISCARD inline result uuid_match(bytes encoded, const ::TC_FASCN& fields,
-                                          bool& matched) noexcept
+                                          int& matched) noexcept
 {
-  int value = 0;
-  const result rc = ::TC_TWIC_uuid_match(encoded, &fields, &value);
-  if (rc == TC_TLV_OK)
-    matched = value != 0;
-  return rc;
+  return ::TC_TWIC_uuid_match(encoded, &fields, &matched);
 }
 #endif
 #endif
 
 #if TC_ENABLE_TWIC_TPK || TC_ENABLE_TWIC_OBJECT_CRYPTO
-/** Caller-owned. Clear the key and its source bytes after use. */
-typedef ::TC_TWIC_tpk privacy_key;
+/** Holds one TWIC privacy key and wipes it at destruction. Clear the source
+ * bytes of the key separately. */
+class PrivacyKey {
+  ::TC_TWIC_tpk key_{};
+
+public:
+  PrivacyKey() noexcept = default;
+  ~PrivacyKey() noexcept
+  {
+    clear();
+  }
+  PrivacyKey(const PrivacyKey&) = delete;
+  PrivacyKey& operator=(const PrivacyKey&) = delete;
+  PrivacyKey(PrivacyKey&&) = delete;
+  PrivacyKey& operator=(PrivacyKey&&) = delete;
+
+  /** Wipe the key. */
+  void clear() noexcept
+  {
+    ::TC_secure_zero(key_.key, sizeof key_.key);
+  }
+  /** Borrow the C key for the duration of this object. */
+  TC_CPP_NODISCARD ::TC_TWIC_tpk* native() noexcept
+  {
+    return &key_;
+  }
+  TC_CPP_NODISCARD const ::TC_TWIC_tpk* native() const noexcept
+  {
+    return &key_;
+  }
+};
+typedef PrivacyKey privacy_key;
 #endif
 #if TC_ENABLE_TWIC_TPK
 #if TC_FORMAT_SELECTED(TWIC_TPK_CARD) || TC_FORMAT_SELECTED(TWIC_TPK_BARCODE) ||                   \
@@ -55,7 +81,7 @@ typedef ::TC_TWIC_tpk privacy_key;
 TC_CPP_NODISCARD inline result read_key(bytes encoded, ::TC_TWIC_tpk_encoding encoding,
                                         privacy_key& key) noexcept
 {
-  return ::TC_TWIC_tpk_read(encoded, encoding, &key);
+  return ::TC_TWIC_tpk_read(encoded, encoding, key.native());
 }
 #endif
 #endif
@@ -64,7 +90,7 @@ TC_CPP_NODISCARD inline result read_key(bytes encoded, ::TC_TWIC_tpk_encoding en
 TC_CPP_NODISCARD inline result encrypt(const privacy_key& key, buffer storage,
                                        size_t plaintext_length, size_t& written) noexcept
 {
-  return ::TC_TWIC_object_encrypt(&key, storage, plaintext_length, &written);
+  return ::TC_TWIC_object_encrypt(key.native(), storage, plaintext_length, &written);
 }
 #endif
 #if TC_TWIC_OBJECT_DECRYPT
@@ -72,7 +98,7 @@ TC_CPP_NODISCARD inline result encrypt(const privacy_key& key, buffer storage,
 TC_CPP_NODISCARD inline result decrypt(const privacy_key& key, buffer ciphertext,
                                        size_t& written) noexcept
 {
-  return ::TC_TWIC_object_decrypt(&key, ciphertext, &written);
+  return ::TC_TWIC_object_decrypt(key.native(), ciphertext, &written);
 }
 #endif
 

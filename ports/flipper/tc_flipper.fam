@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: Mistial Dev
+# SPDX-FileCopyrightText: The CORE Group
 # SPDX-License-Identifier: GPL-2.0-or-later
 import hashlib
 import json
 
 
-def tiny_crypto(app_root):
+def tiny_crypto(app_root, aes1=False):
     """Use the selector output in the app root for both app and library."""
     contents = (app_root / "manifest.json").read_text(encoding="utf-8")
     header = (app_root / "tc_user_config.h").read_text(encoding="utf-8")
@@ -14,11 +15,24 @@ def tiny_crypto(app_root):
     config = json.loads(contents)
     # SCons accepts a tuple for each macro and its value.
     defines = [tuple(pair) for pair in config["cdefines"]]
+    sources = list(config["sources"])
+    if aes1:
+        if not any(
+            config["defines"].get(name) == 1
+            for name in (
+                "TC_AES_HARDWARE_BLOCK",
+                "TC_AES_HARDWARE_CBC_ENCRYPT",
+                "TC_AES_HARDWARE_CBC_MAC",
+            )
+        ):
+            raise ValueError("Select an AES1 hardware hook for the AES1 adapter")
+        defines.append(("TC_FLIPPER_AES1_MUTEX_BRIDGE_CONFIRMED", 1))
+        sources.append("ports/flipper/stm32wb55_aes1.c")
     # F7 firmware uses the Arm short-enum ABI for the app and its libraries.
     defines.append(("TC_EXPECTED_RESULT_BYTES", 1))
     library = Lib(
         name="tiny-crypto-c",
-        sources=config["sources"],
+        sources=sources,
         fap_include_paths=[*config["include_dirs"], "ports/flipper"],
         cincludes=["."],
     )

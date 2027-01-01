@@ -181,12 +181,13 @@ typedef struct {
  * Miller-Rabin setup, TC_RSA_VALIDATION_ROUNDS rounds and every request for
  * each half-width factor. */
 #define TC_RSA_VALIDATE_WORK(bits, attempts)                                                       \
-  (48u * ((bits) / 8u) + 2u +                                                                      \
-   2u * ((24u * ((bits) / 16u) + 3u) + TC_RSA_VALIDATION_ROUNDS * (24u * ((bits) / 16u) + 1u) +    \
-         (attempts)))
+  (UINT32_C(48) * ((uint32_t)(bits) / 8u) + 2u +                                                   \
+   UINT32_C(2) * ((UINT32_C(24) * ((uint32_t)(bits) / 16u) + 3u) +                                 \
+                  TC_RSA_VALIDATION_ROUNDS * (UINT32_C(24) * ((uint32_t)(bits) / 16u) + 1u) +      \
+                  (uint32_t)(attempts)))
 #define TC_RSA_KEYGEN_PUBLIC_EXPONENT 65537u
 #define TC_RSA_KEYGEN_WORKSPACE_WORDS(bits) (7u * ((bits) / TC_RSA_WORD_BITS) + 2u)
-#define TC_RSA_KEYGEN_STEP_WORK(bits) (24u * ((bits) / 16u) + 3u)
+#define TC_RSA_KEYGEN_STEP_WORK(bits) (UINT32_C(24) * ((uint32_t)(bits) / 16u) + 3u)
 
 #ifdef __cplusplus
 extern "C" {
@@ -335,13 +336,17 @@ void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
  * The private operation takes a private exponent of 1 to k bytes and runs
  * full width. Work: TC_RSA_public_work(key) for the public operation, and
  * TC_RSA_private_work with a key whose crt is NULL for the private
- * operation. */
+ * operation.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC_buffer output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work);
 #endif
 #if TC_RSA_RAW_PRIVATE_MASK
 /** Apply the private exponent to one RSA representative. This primitive performs no signature
- * or encryption padding. */
+ * or encryption padding.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution);

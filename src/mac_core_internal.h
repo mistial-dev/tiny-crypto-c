@@ -49,6 +49,11 @@ TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* b
 TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block,
                             uint8_t used, const tc_mac_subkey* subkey, uint8_t* tag);
 
+/* A CBC-MAC absorb step with the contract of tc_mac_cbc_update. */
+typedef TC_status (*tc_mac_absorb_fn)(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block,
+                                      uint8_t* used, const uint8_t* data, size_t length,
+                                      int retain_last);
+
 /* CMAC of the concatenated parts. The CBC chain starts from initial, which is
  * zero for SP 800-38B CMAC. EAX' starts from D or Q. Working state is local
  * and wiped. */
@@ -68,4 +73,11 @@ TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, 
  * TC_ct_equal. Returns TC_OK, TC_MISMATCH or TC_ERROR. */
 TC_status tc_mac_cmac_verify(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
                              TC_bytes tag, int short_tag);
+#if TC_AES_HARDWARE_CBC_MAC
+/* The one-shot and verify above with an accelerated absorb step. */
+TC_status tc_mac_cmac_oneshot_with(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                                   uint8_t reduction, TC_bytes msg, TC_buffer tag, int short_tag);
+TC_status tc_mac_cmac_verify_with(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                                  uint8_t reduction, TC_bytes msg, TC_bytes tag, int short_tag);
+#endif
 #endif

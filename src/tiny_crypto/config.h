@@ -26,6 +26,7 @@
 /* Resolve providers before checking the operations that use them. CMake
  * reads the same include list to collect profile defaults and track changes. */
 #define TINY_CRYPTO_CONFIG_RESOLVING 1
+#include "config_footguns.h"
 #include "config_algorithms.h"
 #include "config_readers.h"
 #include "config_credentials.h"
@@ -40,6 +41,7 @@
 #include "config_cmac.h"
 #include "config_channels.h"
 #include "config_card.h"
+#include "config_footgun_checks.h"
 #undef TINY_CRYPTO_CONFIG_RESOLVING
 
 /* DRBG mechanism dependencies, checked after every option is defined. */
@@ -56,7 +58,8 @@
 #error "HMAC_DRBG requires a SHA algorithm"
 #endif
 #if TC_DRBG_ENABLE_CTR && !TC_DRBG_HAVE_CTR
-#error "CTR_DRBG requires AES and a selected key width"
+#error                                                                                             \
+    "CTR_DRBG requires AES and a selected key width: set TC_ENABLE_AES=1 and TC_AES_DRBG_CTR_DF_WIDTHS or TC_AES_DRBG_CTR_NO_DF_WIDTHS, or set TC_DRBG_ENABLE_CTR=0"
 #endif
 #endif
 

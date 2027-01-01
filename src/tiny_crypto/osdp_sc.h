@@ -21,6 +21,9 @@ typedef TC_result TC_OSDP_SC_result;
 #define TC_OSDP_SC_LIMIT TC_RESULT_LIMIT
 #define TC_OSDP_SC_STATE TC_RESULT_STATE
 #define TC_OSDP_SC_AUTH TC_RESULT_AUTH
+/** AES key setup failed. A runtime S-box build reports this before
+ * TC_AES_init_sbox. */
+#define TC_OSDP_SC_ERROR TC_RESULT_ERROR
 
 /** Selects the installation key or the individually provisioned secure channel base key. */
 typedef enum { TC_OSDP_SC_PROVISIONED = 1, TC_OSDP_SC_INSTALLATION = 2 } TC_OSDP_SC_key_source;

@@ -26,7 +26,13 @@ static inline int tc_hash_sha_selected_or_all(TC_hash_algorithm hash, unsigned m
   return mask == all || tc_hash_sha_selected(hash, mask);
 }
 
+enum { TC_HASH_DIGEST_INFO_PREFIX_BYTES = 19 };
+
+/* oid and digest_info point into prefix, so they live as long as the object.
+ * Fill a tc_hash_info in place and pass it by pointer. A by-value copy would
+ * still point into the original. */
 typedef struct {
+  uint8_t prefix[TC_HASH_DIGEST_INFO_PREFIX_BYTES];
   TC_bytes oid;
   TC_bytes digest_info;
   size_t digest_length;
@@ -34,6 +40,6 @@ typedef struct {
 
 /* RFC 8017 section 9.2 DER prefixes, ending before the digest bytes.
  * Metadata is available even when a hash implementation is disabled. The
- * table lives in hash_info.c and is shared by the signature and DER consumers. */
+ * table lives in flash in hash_info.c and each call copies one row into out. */
 int tc_hash_info_get(TC_hash_algorithm algorithm, tc_hash_info* out);
 #endif

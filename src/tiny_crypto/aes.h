@@ -192,7 +192,10 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
  * - CCM and EAX default entry points take tags of at least TC_MIN_TAG_LEN
  *   bytes (config.h, default 8). Their _short_tag forms take only the
  *   shorter lengths, for protocols that bound failed verifications
- *   (SP 800-38B Appendix A.2). GCM short tags follow SP 800-38D Appendix C.
+ *   (SP 800-38B Appendix A.2). CCM and EAX short tags start at 4 bytes.
+ *   GCM takes 12..16-byte tags, 8-byte tags when TC_MIN_TAG_LEN is 8, and
+ *   4-byte tags as the short form. 4 and 8-byte tags follow the packet and
+ *   key-use limits of SP 800-38D Appendix C.
  * - The text output capacity must be at least the text input length. For
  *   empty text, the output data pointer may be NULL regardless of capacity.
  * - Text input and output are exact aliases or fully disjoint. The tag is
@@ -273,9 +276,9 @@ struct TC_AES_GCM_ctx {
  * released. The calls run init, aad_update, encrypt_update, then
  * encrypt_finish.
  *
- * init keys ctx and fixes tag_len for the message: 12..16 bytes, or 4 or 8
- * bytes through the short-tag initializer under the Appendix C packet
- * limits. iv.length is 1..TC_AES_GCM_MAX_IV_BYTES, and 12 bytes is the fast
+ * init keys ctx and fixes tag_len for the message: 8 or 12..16 bytes. The
+ * short-tag initializer takes 4 bytes. 4 and 8-byte tags carry the Appendix C
+ * packet limits. iv.length is 1..TC_AES_GCM_MAX_IV_BYTES, and 12 bytes is the fast
  * path (section 7.1 step 2). key and iv must be disjoint from ctx and are
  * read only during init. Never reuse an IV with the same key (section 8).
  * Returns TC_OK, or TC_ERROR for a NULL argument, an empty or oversized IV,
@@ -284,10 +287,14 @@ struct TC_AES_GCM_ctx {
  * unchanged. Every other failure wipes ctx.
  */
 TC_status TC_AES_GCM_init(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv, size_t tag_len);
+#if TC_FOOTGUN_SHORT_TAGS
 /** Begin GCM encryption under the short-tag policy. Use a fresh IV for every message under
- * the same key. */
+ * the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_GCM_init_short_tag(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
                                     size_t tag_len);
+#endif
 
 /** aad_update absorbs AAD, and encrypt_update encrypts buf in place and
  * absorbs the ciphertext. Supply all AAD first. An aad_update after the
@@ -319,15 +326,19 @@ void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx);
 #if TC_ENABLE_AES && TC_AES_GCM_SEAL_ONESHOT_MASK
 /** One-shot GCM (SP 800-38D sections 7.1 and 7.2). Follows the one-shot
  * AEAD contract above. iv.length is 1..TC_AES_GCM_MAX_IV_BYTES. The default
- * forms take 12..16-byte tags and the _short_tag forms 4 or 8 bytes, under
- * the Appendix C packet limits. Text above TC_AES_GCM_MAX_PLAINTEXT_BYTES
+ * forms take 8 or 12..16-byte tags and the _short_tag forms 4 bytes. 4 and
+ * 8-byte tags carry the Appendix C packet limits. Text above TC_AES_GCM_MAX_PLAINTEXT_BYTES
  * returns TC_ERROR. */
 TC_status TC_AES_GCM_encrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-GCM under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_GCM_encrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                                        TC_buffer ciphertext, TC_buffer tag);
+#endif
 
 #endif
 
@@ -336,10 +347,14 @@ TC_status TC_AES_GCM_encrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, 
  * one-shot GCM contract above. */
 TC_status TC_AES_GCM_decrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
                              TC_bytes tag, TC_buffer plaintext);
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-GCM under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_GCM_decrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
                                        TC_bytes tag, TC_buffer plaintext);
+#endif
 #endif
 
 #endif /* TC_AES_ENABLE_GCM */
@@ -363,16 +378,24 @@ TC_status TC_AES_CCM_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_byte
                              TC_bytes tag, TC_buffer plaintext);
 #endif
 #if TC_AES_CCM_SEAL_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-CCM under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_CCM_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag);
 #endif
+#endif
 #if TC_AES_CCM_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-CCM under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext);
+#endif
 #endif
 
 #endif
@@ -383,8 +406,8 @@ TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 /** EAX one-shot AEAD (Bellare, Rogaway and Wagner, "The EAX Mode of
  * Operation"). Follows the one-shot AEAD contract above. The tag is the
  * leading bytes of the 16-byte EAX tag. The default entry points take
- * TC_MIN_TAG_LEN..16 bytes. The _short_tag forms take 1..TC_MIN_TAG_LEN - 1
- * bytes. Other tag lengths, including 0, return TC_ERROR. The nonce may have
+ * TC_MIN_TAG_LEN..16 bytes. The _short_tag forms take 4..TC_MIN_TAG_LEN - 1
+ * bytes. Other tag lengths return TC_ERROR before any write. The nonce may have
  * any length, including zero. Each direction accepts its configured key widths. */
 TC_status TC_AES_EAX_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);
@@ -395,22 +418,32 @@ TC_status TC_AES_EAX_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_byte
                              TC_bytes tag, TC_buffer plaintext);
 #endif
 #if TC_AES_EAX_SEAL_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Encrypt and authenticate a message with AES-EAX under the explicit short-tag policy. Use a
- * fresh nonce for each message under the same key. */
+ * fresh nonce for each message under the same key.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_EAX_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag);
 #endif
+#endif
 #if TC_AES_EAX_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Authenticate and decrypt a message with AES-EAX under the explicit short-tag policy. Use
- * plaintext only on TC_OK. */
+ * plaintext only on TC_OK.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext);
+#endif
 #endif
 
 #endif
 
 #if TC_AES_ENABLE_EAX_PRIME
 
+/** Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 #define TC_AES_EAX_PRIME_TAG_LEN 4
 
 #if TC_ENABLE_AES
@@ -418,13 +451,25 @@ TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 /** ANSI C12.22 EAX'. Follows the one-shot AEAD contract above. The protocol
  * fixes the tag at four bytes, so EAX' is exempt from TC_MIN_TAG_LEN and has
  * no _short_tag form. The cleartext header is authenticated and serves as
- * the nonce. Each direction accepts its configured key widths. A NULL tag returns TC_ERROR. */
+ * the nonce. The tag is the last four bytes of the CMAC' sum, and an empty message is
+ * tagged by the header MAC alone. Each direction accepts its configured key widths. A NULL
+ * tag returns TC_ERROR.
+ *
+ * The cleartext must be longer than TC_AES_BLOCKLEN bytes. Shorter cleartexts admit forgeries
+ * without the key, and EAX' is proven secure when every cleartext is longer than one block
+ * (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of EAX-Prime", FSE 2013).
+ * Both directions return TC_ERROR for 16 bytes or fewer and write no output.
+ * Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 TC_status TC_AES_EAX_PRIME_encrypt(TC_bytes key, TC_bytes cleartext, TC_bytes plaintext,
                                    TC_buffer ciphertext, TC_buffer tag);
 #endif
 #if TC_AES_EAX_PRIME_OPEN_MASK
-/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. Consume
- * plaintext only on TC_OK. */
+/** Verify the four-byte EAX prime tag with the original cleartext and ciphertext. The
+ * cleartext length rule of TC_AES_EAX_PRIME_encrypt applies. Consume plaintext only on
+ * TC_OK.
+ * Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ciphertext,
                                    TC_bytes tag, TC_buffer plaintext);
 #endif
@@ -461,16 +506,24 @@ TC_status TC_AES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
 
 #if TC_AES_CMAC_GENERATE_ONESHOT_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Short-tag AES-CMAC and verify. tag_len must be in 1..TC_MIN_TAG_LEN - 1.
  * Use them only when the protocol fixes the short tag and limits failed
  * verifications for the key (SP 800-38B Appendix A.2). Status values follow
- * TC_AES_CMAC and TC_AES_CMAC_verify. */
+ * TC_AES_CMAC and TC_AES_CMAC_verify.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
 #endif
+#endif
 #if TC_AES_CMAC_VERIFY_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 /** Compare a truncated CMAC using the short-tag policy. Fix the expected length in the
- * protocol. */
+ * protocol.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
+#endif
 #endif
 #endif
 

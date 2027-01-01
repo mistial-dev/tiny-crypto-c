@@ -87,11 +87,10 @@ enum {
   TC_PIV_LINK_PIN_VERIFIED = 1u << 3
 };
 
-enum {
-  TC_PIV_SW_SUCCESS_VALUE = 0x9000,
-  TC_PIV_SW_END_OF_OBJECT_VALUE = 0x6282,
-  TC_PIV_PLAIN_CLA = 0x00
-};
+/* Status words exceed a 16-bit int, so they are unsigned macros. */
+#define TC_PIV_SW_SUCCESS_VALUE 0x9000u
+#define TC_PIV_SW_END_OF_OBJECT_VALUE 0x6282u
+#define TC_PIV_PLAIN_CLA 0x00u
 
 /* Instructions that secure messaging protects (SP 800-73-5 Part 2 4.2).
  * CHANGE REFERENCE DATA (24) is outside this library. */
@@ -111,7 +110,9 @@ typedef struct {
 #define TC_PIV_GET_DATA_COMMAND_BYTES 5u
 #define TC_PIV_GET_DATA_TAG_BYTES (TC_PIV_GET_DATA_COMMAND_BYTES - 2u)
 
-#if TC_APDU_ENABLE_CHANNEL
+/* Each declaration carries the guard of its definition, so bindings generated
+ * from this header name only functions the library holds. */
+#if TC_APDU_ENABLE_CHANNEL && TC_ENABLE_PIV_COMMAND && TC_PIV_NEEDS_GET_DATA
 /* GET DATA retains its command scratch and the wire descriptor until finish. */
 TC_PIV_result tc_piv_get_data_begin(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                                     TC_PIV_data_object* out, tc_piv_wire_command* wire,
@@ -132,6 +133,9 @@ TC_PIV_result tc_piv_verify_exchange_begin(TC_PIV_link* link, uint8_t reference,
 TC_PIV_result tc_piv_verify_exchange_finish(TC_PIV_link* link, TC_buffer response,
                                             const tc_piv_wire_command* wire, TC_APDU_result result,
                                             const TC_APDU_response* answer, uint16_t* sw);
+#endif
+
+#if TC_APDU_ENABLE_CHANNEL && TC_ENABLE_PIV_COMMAND && TC_PIV_NEEDS_VERIFY_QUERY
 TC_PIV_result tc_piv_verify_begin(TC_PIV_link* link, uint8_t reference, TC_bytes data,
                                   TC_buffer response, TC_PIV_reference_status* out,
                                   tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
@@ -142,11 +146,15 @@ TC_PIV_result tc_piv_verify_finish(TC_PIV_link* link, uint8_t reference, TC_buff
                                    int submitted);
 #endif
 
+#if TC_ENABLE_PIV_COMMAND && TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
 TC_PIV_result tc_piv_pin_check(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                unsigned minimum_retries, TC_PIV_reference_status* out);
 TC_PIV_result tc_piv_pin_retry_check(const TC_PIV_reference_status* status, unsigned minimum);
+#endif
+#if TC_ENABLE_PIV_COMMAND && TC_PIV_NEEDS_VERIFY_SUBMIT
 /* The caller checked the digits and provides TC_PIV_VERIFY_PIN_BYTES. */
 void tc_piv_pin_pad(TC_bytes digits, uint8_t* padded);
+#endif
 
 /* Installed by piv_sm_apdu.c so plain links carry no secure messaging code. */
 struct tc_piv_link_security {

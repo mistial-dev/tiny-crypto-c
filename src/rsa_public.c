@@ -80,12 +80,12 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
   if (result != TC_RSA_OK)
     return result;
-  const size_t length = key->modulus.length;
-  if (!(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
-    return TC_RSA_UNSUPPORTED;
   result = tc_rsa_public_key_check(key);
   if (result != TC_RSA_OK)
     return result;
+  const size_t length = key->modulus.length;
+  if (!(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
   if (input.length != length)
     return TC_RSA_INVALID;
   if (output.capacity < length ||
@@ -99,7 +99,7 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
 #endif
 
 #if TC_RSA_PREPARE_PUBLIC_MASK
-enum { TC_RSA_PUBLIC_SETUP_MARKER = 0x52533250u };
+#define TC_RSA_PUBLIC_SETUP_MARKER UINT32_C(0x52533250)
 
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
                                         const TC_RSA_public_key* key, const TC_RSA_workspace* cache,
@@ -211,6 +211,32 @@ static const tc_mp_word* tc_rsa_verify_r2(const tc_rsa_verify_call* call)
   return call->setup ? call->setup->r2.words : NULL;
 }
 
+#if TC_RSA_VERIFY_V15_MASK || TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_ENABLE_USE ||              \
+    TC_RSA_PSS_VERIFICATION_MASK
+/* Shared step after key and scheme cost checks: enforce signature length,
+ * workspace and work limits, charge any encoding cost, and run RSAVP1 into
+ * the trailing modulus-width workspace buffer. */
+static TC_RSA_result tc_rsa_verify_recover(const tc_rsa_verify_call* call, uint32_t cost,
+                                           uint32_t encoding_cost, uint8_t** encoded_out)
+{
+  const TC_RSA_public_key* key = call->key;
+  const size_t length = key->modulus.length;
+  /* Step 1: the signature has the modulus length. */
+  if (call->signature.length != length)
+    return TC_RSA_INVALID;
+  const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
+  uint32_t* work = &call->work->remaining;
+  if (call->workspace->capacity < TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8) || *work < cost)
+    return TC_RSA_LIMIT;
+  *work -= encoding_cost;
+  uint8_t* encoded = (uint8_t*)(call->workspace->words + arithmetic_words);
+  *encoded_out = encoded;
+  return tc_rsa_public_operation(key, call->signature.data, encoded,
+                                 (tc_mp_scratch){call->workspace->words, arithmetic_words}, work,
+                                 tc_rsa_verify_r2(call));
+}
+#endif
+
 #if TC_RSA_VERIFY_V15_MASK || TC_RSA_VERIFY_V15_PREPARED_MASK
 static TC_RSA_result tc_rsa_verify_v15_cost(const TC_RSA_public_key* key, TC_hash_algorithm hash,
                                             int prepared, tc_hash_info* info, uint32_t* cost)
@@ -252,18 +278,8 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
   result = tc_rsa_verify_v15_cost(key, call->hash, call->setup != NULL, &info, &cost);
   if (result != TC_RSA_OK)
     return result;
-  /* Step 1: the signature has the modulus length. */
-  if (call->signature.length != length)
-    return TC_RSA_INVALID;
-  const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
-  uint32_t* work = &call->work->remaining;
-  if (call->workspace->capacity < TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8) || *work < cost)
-    return TC_RSA_LIMIT;
-  *work -= (uint32_t)length;
-  uint8_t* encoded = (uint8_t*)(call->workspace->words + arithmetic_words);
-  result = tc_rsa_public_operation(key, call->signature.data, encoded,
-                                   (tc_mp_scratch){call->workspace->words, arithmetic_words}, work,
-                                   tc_rsa_verify_r2(call));
+  uint8_t* encoded = NULL;
+  result = tc_rsa_verify_recover(call, cost, (uint32_t)length, &encoded);
   if (result != TC_RSA_OK)
     return result;
   const TC_status checked =
@@ -324,21 +340,15 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
   result = tc_rsa_verify_pss_cost(key, options, call->setup != NULL, &cost);
   if (result != TC_RSA_OK)
     return result;
-  /* Step 1: the signature has the modulus length. */
-  if (call->signature.length != length)
-    return TC_RSA_INVALID;
   const size_t words = TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8);
-  const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
   uint32_t* work = &call->work->remaining;
-  if (call->workspace->capacity < words || *work < cost)
-    return TC_RSA_LIMIT;
-  uint8_t* encoded = (uint8_t*)(call->workspace->words + arithmetic_words);
-  result = tc_rsa_public_operation(key, call->signature.data, encoded,
-                                   (tc_mp_scratch){call->workspace->words, arithmetic_words}, work,
-                                   tc_rsa_verify_r2(call));
-  if (result == TC_RSA_OK)
-    result = tc_rsa_pss_check(options, (TC_buffer){encoded, length}, length * 8 - 1, call->digest,
-                              (tc_rsa_hash_scratch){block, &hash_workspace}, work);
+  uint8_t* encoded = NULL;
+  /* A rejected call may come with a workspace shorter than words. */
+  result = tc_rsa_verify_recover(call, cost, 0, &encoded);
+  if (result != TC_RSA_OK)
+    return result;
+  result = tc_rsa_pss_check(options, (TC_buffer){encoded, length}, length * 8 - 1, call->digest,
+                            (tc_rsa_hash_scratch){block, &hash_workspace}, work);
   TC_secure_zero(call->workspace->words, words * sizeof(TC_RSA_word));
   TC_secure_zero(block, sizeof block);
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);

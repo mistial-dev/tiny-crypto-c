@@ -77,19 +77,6 @@ static TC_status tc_kmac_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes
 }
 
 #if TC_KMAC256_CAN_GENERATE
-/* One-shot generation reuses these routines. Give them file scope when
- * streaming is disabled. */
-#if TC_KMAC256_CAN_GENERATE_STREAM
-#define TC_KMAC_STREAM_SCOPE
-#else
-#define TC_KMAC_STREAM_SCOPE static
-#endif
-TC_KMAC_STREAM_SCOPE TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key,
-                                               TC_bytes custom)
-{
-  return tc_kmac_init(ctx, key, custom);
-}
-
 static int tc_kmac_live(const struct TC_KMAC256_ctx* ctx)
 {
   return ctx->active == 1 && ctx->position < TC_KMAC_RATE;
@@ -112,7 +99,7 @@ static void tc_kmac_squeeze(struct TC_KMAC256_ctx* ctx, uint8_t* out, size_t len
 }
 
 #if TC_KMAC256_CAN_GENERATE
-TC_KMAC_STREAM_SCOPE TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
+static TC_status tc_kmac_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
 {
   if (!ctx || !tc_kmac_live(ctx) || !tc_internal_span_valid(data.data, data.length) ||
       !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), data.data, data.length))
@@ -138,23 +125,33 @@ static TC_status tc_kmac_final(struct TC_KMAC256_ctx* ctx, TC_buffer out, int sh
 }
 
 #if TC_KMAC256_CAN_GENERATE_STREAM
+TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
+{
+  return tc_kmac_init(ctx, key, custom);
+}
+
+TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
+{
+  return tc_kmac_update(ctx, data);
+}
+
 TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out)
 {
   return tc_kmac_final(ctx, out, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out)
 {
   return tc_kmac_final(ctx, out, 1);
 }
-
 #endif
 
-TC_KMAC_STREAM_SCOPE void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx)
+void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx)
 {
   tc_kmac_clear(ctx);
 }
-#undef TC_KMAC_STREAM_SCOPE
+#endif
 
 #if TC_KMAC256_CAN_GENERATE_ONESHOT
 static TC_status tc_kmac_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out,
@@ -167,12 +164,12 @@ static TC_status tc_kmac_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC
       !tc_kmac_tag_length_allowed(out.capacity, short_tag))
     return TC_ERROR;
   /* The local context holds the keyed sponge. It is wiped on every path. */
-  status = TC_KMAC256_init(&ctx, key, custom);
+  status = tc_kmac_init(&ctx, key, custom);
   if (status == TC_OK)
-    status = TC_KMAC256_update(&ctx, data);
+    status = tc_kmac_update(&ctx, data);
   if (status == TC_OK)
     status = tc_kmac_final(&ctx, out, short_tag);
-  TC_KMAC256_ctx_clear(&ctx);
+  tc_kmac_clear(&ctx);
   return status;
 }
 
@@ -181,10 +178,12 @@ TC_status TC_KMAC256_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buf
   return tc_kmac_digest(key, data, custom, out, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out)
 {
   return tc_kmac_digest(key, data, custom, out, 1);
 }
+#endif
 #endif
 #endif /* TC_KMAC256_CAN_GENERATE */
 
@@ -227,9 +226,11 @@ TC_status TC_KMAC256_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_byt
   return tc_kmac_verify(key, data, custom, tag, 0);
 }
 
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_KMAC256_verify_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag)
 {
   return tc_kmac_verify(key, data, custom, tag, 1);
 }
+#endif
 #endif
 #endif

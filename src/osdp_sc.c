@@ -131,8 +131,10 @@ TC_OSDP_SC_result TC_OSDP_SC_acu_start(TC_OSDP_SC_session* session, const TC_OSD
   const TC_bytes input[] = {bytes(key, sizeof *key), key->scbk, acu_random};
   if (!crypto_buffers(session, (TC_buffer){NULL, 0}, input, sizeof input / sizeof input[0]))
     return TC_OSDP_SC_ARGUMENT;
-  if (session->storage[PHASE] != EMPTY || !initialize_keys(session, key, acu_random.data))
+  if (session->storage[PHASE] != EMPTY)
     return TC_OSDP_SC_STATE;
+  if (!initialize_keys(session, key, acu_random.data))
+    return TC_OSDP_SC_ERROR;
   memcpy(session->storage + CHAIN, acu_random.data, acu_random.length);
   session->storage[PHASE] = ACU_WAIT_CCRYPT;
   return TC_OSDP_SC_OK;
@@ -151,7 +153,7 @@ TC_OSDP_SC_result TC_OSDP_SC_pd_start(TC_OSDP_SC_session* session, const TC_OSDP
   if (pd_proof.capacity < BLOCK)
     return TC_OSDP_SC_LIMIT;
   if (!initialize_keys(session, key, acu_random.data))
-    return TC_OSDP_SC_STATE;
+    return TC_OSDP_SC_ERROR;
   cryptogram(session, acu_random.data, pd_random.data, pd_proof.data);
   cryptogram(session, pd_random.data, acu_random.data, session->storage + CHAIN);
   session->storage[PHASE] = PD_WAIT_SCRYPT;

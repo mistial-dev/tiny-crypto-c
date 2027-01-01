@@ -56,8 +56,12 @@ TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data);
  * capacity, or output that overlaps ctx. On error, neither ctx nor out
  * changes. */
 TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out);
-/** Finish with an explicitly short authentication tag. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Finish with an explicitly short authentication tag.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out);
+#endif
 /** Wipe the context, including its key-dependent state. NULL is accepted. */
 void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
 #endif
@@ -68,9 +72,13 @@ void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
  * because all input is read before any output is written. The internal
  * context lives on the stack and is wiped before return. */
 TC_status TC_KMAC256_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
+#if TC_FOOTGUN_SHORT_TAGS
 /** Generate a KMAC256 tag using the short-tag policy. Output length is part of the
- * computation. */
+ * computation.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
+#endif
 #endif
 #if TC_KMAC256_CAN_VERIFY
 /** Compute KMAC with tag.length as L and compare in constant time with
@@ -78,8 +86,12 @@ TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes cust
  * tag length. The output is squeezed in 32-byte chunks, so any tag length
  * uses fixed stack storage. Key-dependent state is wiped before return. */
 TC_status TC_KMAC256_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
-/** Check a KMAC256 tag under the short-tag policy using the original customization string. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Check a KMAC256 tag under the short-tag policy using the original customization string.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing. See docs/footguns-c.md. */
 TC_status TC_KMAC256_verify_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
+#endif
 #endif
 
 #ifdef __cplusplus

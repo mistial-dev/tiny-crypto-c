@@ -162,19 +162,16 @@ static TC_TLV_result check_key(unsigned format, TC_X509_public_key* key)
 {
   switch (format) {
 #if TC_X509_KEY_NEEDED(RSA)
-  case TC_X509_KEY_TYPE_RSA:
-    if (tc_der_null(key->algorithm.parameters) != TC_TLV_OK)
-      return TC_TLV_INVALID;
-    return rsa(key);
+  case TC_X509_KEY_TYPE_RSA: {
+    const TC_TLV_result result = tc_pki_rsa_key_parameters(0, key->algorithm.parameters);
+    return result == TC_TLV_OK ? rsa(key) : result;
+  }
 #endif
 #if TC_X509_KEY_NEEDED(RSA_PSS)
-  case TC_X509_KEY_TYPE_RSA_PSS:
-    if (key->algorithm.parameters.length) {
-      TC_TLV_result result = tc_x509_pss_parameters(key->algorithm.parameters);
-      if (result != TC_TLV_OK)
-        return result;
-    }
-    return rsa(key);
+  case TC_X509_KEY_TYPE_RSA_PSS: {
+    const TC_TLV_result result = tc_pki_rsa_key_parameters(1, key->algorithm.parameters);
+    return result == TC_TLV_OK ? rsa(key) : result;
+  }
 #endif
 #if TC_X509_KEY_NEEDED(EC)
   case TC_X509_KEY_TYPE_EC:

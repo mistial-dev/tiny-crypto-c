@@ -98,7 +98,9 @@ typedef enum {
  * RESTRICTED     the access rule was unmet, so nothing was read or sent,
  *                or the link was not secured for an SM_CVC check.
  * DENIED         the card refused the read.
- * NO_EVIDENCE    no current OCSP or CRL evidence covers a path member.
+ * NO_EVIDENCE    no current OCSP or CRL evidence covers a path member, or the
+ *                authenticated Security Object has no digest for an unsigned
+ *                object.
  * UNSUPPORTED    an algorithm, format or object this build cannot check.
  * DEPENDENCY     a prerequisite check did not pass.
  * NOT_REQUESTED  the input was not supplied or the inventory skipped it.
@@ -125,8 +127,9 @@ typedef enum {
 /** One report entry.
  * status         the validator status behind the outcome: VALID for PASSED,
  *                INVALID or REVOKED for FAILED, and UNAVAILABLE,
- *                UNSUPPORTED or LIMIT for NOT_CHECKABLE. Checks that run no
- *                validator record VALID, INVALID or UNAVAILABLE.
+ *                REVOCATION_UNKNOWN, UNSUPPORTED or LIMIT for NOT_CHECKABLE.
+ *                Checks that run no validator record VALID, INVALID or
+ *                UNAVAILABLE.
  * container      the container ID of the object checked (Part 1 Table 8),
  *                0 when the entry names none.
  * card_status    the card status word for ABSENT, DENIED and CARD_STATUS,
@@ -141,12 +144,15 @@ typedef struct {
   uint8_t kind, outcome, reason, key_reference;
 } TC_PIV_check;
 
-/* Report capacity. A full card currently needs 40 entries. */
+/* Report capacity. A full card needs up to 52 entries: 7 mandatory objects,
+ * 10 certificate, 2 CHUID, 2 Security Object, 18 digest, 5 biometric, 1
+ * printed, 1 Discovery, 3 secure messaging and 3 key proof entries. Each
+ * plain copy adds one. */
 #ifndef TC_PIV_CARD_CHECKS_MAX
 #define TC_PIV_CARD_CHECKS_MAX TC_PROFILE_VALUE(96u, 56u, 64u, 96u)
 #endif
-#if TC_PIV_CARD_CHECKS_MAX < 40u
-#error "TC_PIV_CARD_CHECKS_MAX must hold at least 40 entries for a full PIV card"
+#if TC_PIV_CARD_CHECKS_MAX < 52u
+#error "TC_PIV_CARD_CHECKS_MAX must hold at least 52 entries for a full PIV card"
 #endif
 
 /* Certificate slots of TC_PIV_card_report and TC_PIV_card_check_ocsp. */
@@ -315,15 +321,21 @@ typedef struct {
  * - CHUID with TC_PIV_CHUID_validate under the content context and
  *   REVOCATION 3000 from its revocation_checked.
  * - SECURITY_SIGNATURE with TC_PIV_security_authenticate, REVOCATION 9000,
- *   and SECURITY_DIGEST for every mapped container. The map proves the
- *   object exists, so ABSENT, DENIED and EMPTY fail. The digest covers the
+ *   and SECURITY_DIGEST for every mapped container. A returned CCC or
+ *   Printed Information object that the map omits is
+ *   NOT_CHECKABLE/NO_EVIDENCE. The check requires no container to be mapped,
+ *   so a requirement that needs one digest names its container. The map
+ *   proves a mapped object exists, so ABSENT, DENIED and EMPTY fail. The digest covers the
  *   value of the 53 container, or of 7E for the Discovery Object. On the
  *   TWIC application the 3001 digest covers the plaintext printed
  *   information (TWIC Part 2 v5 4.6.5 note 1), which the card stores TPK
  *   encrypted, so it is NOT_CHECKABLE/UNSUPPORTED.
  * - BIOMETRIC for fingerprints and the facial image with
- *   TC_PIV_biometric_validate, and NOT_CHECKABLE/UNSUPPORTED for iris and
- *   the TWIC Privacy Key encrypted objects of the TWIC application.
+ *   TC_PIV_biometric_validate and REVOCATION 6010 and 6030 from its
+ *   revocation_checked. Iris and the TWIC Privacy Key encrypted objects of
+ *   the TWIC application are NOT_CHECKABLE/UNSUPPORTED and add no
+ *   REVOCATION entry. An absent or empty optional object, such as iris, adds
+ *   no entry.
  * - PRINTED_EXPIRATION after a passed digest of 3001.
  * - DISCOVERY_CONSISTENCY when the catalog holds the Discovery Object and
  *   the BIT group. Both get their integrity from the Security Object, so
@@ -352,11 +364,15 @@ typedef struct {
  *                  info or a count above capacity, contexts without options
  *                  or workspace, different evaluation times, an unknown
  *                  profile or one that does not fit the inventory
- *                  application, plain copies NULL with a count or without
- *                  info, workspace buffers NULL with a capacity, or out or
- *                  *work overlapping the request, the inventory, its objects
- *                  or pool, the link, the plain copies and their bytes, the
- *                  OCSP responses, the card CVC or the workspace.
+ *                  application, plain copies NULL with a count, an inventory
+ *                  object or plain copy without info, with an invalid span,
+ *                  PRESENT with value other than the value of the one
+ *                  definite TLV in encoded, or EMPTY with value bytes, an
+ *                  invalid OCSP response or card CVC span, workspace buffers
+ *                  NULL with a capacity, out or *work overlapping the
+ *                  request, the inventory, its objects or pool, the link, the
+ *                  plain copies, any object, response or CVC bytes, or the
+ *                  workspace, or those bytes overlapping the workspace.
  * TC_PIV_LIMIT     more than TC_PIV_CARD_CHECKS_MAX entries.
  * TC_PIV_ERROR     a validator reported a broken contract.
  * An argument error leaves out, *work and the workspace unchanged. LIMIT and
@@ -391,6 +407,9 @@ typedef struct {
  * section 5.3.3). Prepare a source-backed CRL for these targets with
  * TC_X509_crl_prepare_begin, so that a large CRL is scanned once and only
  * their entries are kept.
+ * - The targets omit the intermediate CA certificates of the validation
+ *   paths, which the card does not hold. Add their issuer and serial pairs
+ *   before preparing a CRL that covers them.
  * - The certificates are those of the present certificate containers,
  *   including the secure messaging signer, and every certificate embedded in
  *   the CMS of the CHUID, the Security Object and the biometric objects.
@@ -474,8 +493,10 @@ typedef struct {
  * certificate, another key reference, 9A on a TWIC profile, a
  * twic_reader_policy other than 0 or 1 or with 9E, a card_guid without 16
  * bytes for 9A, a context purpose other than card authentication, or an
- * incomplete context. INVALID for a malformed certificate, no or several
- * card authentication EKUs on 9E, a failed path or bad identifiers.
+ * incomplete context. INVALID for a malformed certificate, a 9E certificate
+ * without a card authentication EKU or with a repeated one, a failed path or
+ * bad identifiers. A TWIC profile accepts id-PIV-cardAuth, id-TWIC-cardAuth
+ * or both (TWIC Part 2 v5 section 6).
  * REVOKED, UNAVAILABLE, UNSUPPORTED and LIMIT follow TC_X509_validate and
  * the identifier readers. out changes only on VALID. */
 TC_credential_status
@@ -543,7 +564,8 @@ typedef struct {
  *                  with a report of the TWIC application, a policy profile
  *                  other than the report's, or the report, request or work
  *                  overlapping each other or the workspace. Nothing changes.
- * TC_PIV_LIMIT     the report is full. The report is wiped.
+ * TC_PIV_LIMIT     the report has no room for one entry per requested key.
+ *                  Nothing is sent and the report is unchanged.
  * TC_PIV_ERROR     a proof returned ERROR, or ARGUMENT for inputs that
  *                  TC_PIV_key_prove rejects, such as report certificates
  *                  inside the link storage. The report is wiped.

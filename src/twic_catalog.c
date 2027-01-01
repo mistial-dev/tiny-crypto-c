@@ -4,6 +4,7 @@
 #include <tiny_crypto/piv_catalog.h>
 #if TC_PIV_HAS_TWIC_CATALOG
 #include "piv_catalog_internal.h"
+#include "progmem_internal.h"
 
 /* TWIC card application, TWIC Part 2 v5 4.5 table order. The capacities
  * are the 4.6 and 4.7 maximum values plus their structure bytes. */
@@ -19,7 +20,7 @@
   {TAG3(0xdf, 0xc1, 0x0f), TC_PIV_KIND_SECURITY, ALWAYS, ALWAYS, M, 0, 0, 0x9000, 920}
 
 #if TC_PIV_HAS_TWIC_LEGACY_CATALOG
-static const TC_PIV_object_info legacy_catalog[] = {
+static const TC_PIV_object_info legacy_catalog[] TC_FLASH_STORAGE = {
     TWIC_CHUID, TWIC_UNSIGNED_CHUID, TWIC_PRIVACY_KEY, TWIC_FINGERPRINTS, TWIC_SECURITY,
 };
 #endif
@@ -27,7 +28,7 @@ static const TC_PIV_object_info legacy_catalog[] = {
 #if TC_PIV_HAS_TWIC_NEXGEN_CATALOG
 /* NEXGEN adds the card authentication certificate, the Discovery Object
  * (4.7.5, ISO form) and the TPK-encrypted objects of 4.7. */
-static const TC_PIV_object_info nexgen_catalog[] = {
+static const TC_PIV_object_info nexgen_catalog[] TC_FLASH_STORAGE = {
     {PIV_TAG(0x01), TC_PIV_KIND_CERTIFICATE, ALWAYS, ALWAYS, M, 0x9e, 0, 0x0500, 1863},
     TWIC_CHUID,
     TWIC_UNSIGNED_CHUID,

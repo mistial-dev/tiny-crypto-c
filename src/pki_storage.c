@@ -19,7 +19,7 @@
     TC_ENABLE_CMS_SIGNER_PATH || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_ENABLE_X509_PATH_VALIDATE || \
     TC_ENABLE_X509_REVOCATION || TC_ENABLE_X509_SIGNATURE || TC_RSA_PUBLIC_EXP_MASK ||             \
     TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK || TC_RSA_PSS_ENCODE_MASK ||                 \
-    TC_RSA_KEY_INSPECTION_MASK
+    TC_RSA_KEY_INSPECTION_MASK || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 #include "pki_storage_internal.h"
 
 void tc_pki_storage_plan_begin(tc_pki_storage_plan* plan, TC_bytes* writes, size_t capacity,

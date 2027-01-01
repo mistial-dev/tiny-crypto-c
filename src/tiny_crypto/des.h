@@ -38,10 +38,16 @@
 #endif
 
 #define TC_DES_BLOCKLEN 8 /**< Block length in bytes - DES is a 64-bit (8 bytes) block cipher */
-#define TC_DES_KEYLEN 8   /**< Single DES key length in bytes (64 bits total, 56 bits effective) */
-/** Two-key TDEA bundle K1 || K2 in bytes. K3 is K1 (112 bits effective). */
+/** Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search
+ * recovers. See docs/footguns-c.md. */
+#define TC_DES_KEYLEN 8 /**< Single DES key length in bytes (64 bits total, 56 bits effective) */
+/** Two-key TDEA bundle K1 || K2 in bytes. K3 is K1 (112 bits effective).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #define TC_DES_KEYLEN_2KEY 16
-/** Three-key TDEA bundle K1 || K2 || K3 in bytes (168 bits effective). */
+/** Three-key TDEA bundle K1 || K2 || K3 in bytes (168 bits effective).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #define TC_DES_KEYLEN_3KEY 24
 
 #if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
@@ -63,12 +69,15 @@ typedef struct TC_DES_key_bundle {
 /**
  * @brief DES and TDEA context.
  *
- * TC_DES_init selects the cipher from the key length: 8 bytes for single
- * DES, or 16 and 24 bytes for two- and three-key TDEA when allowed by
- * TC_DES_ENABLE_TDES and TC_DES_CONTEXT_MAX_KEYS. TDEA encrypts as
+ * TC_DES_init selects the cipher from the key length: 16 and 24 bytes for
+ * two- and three-key TDEA when allowed by TC_DES_ENABLE_TDES and
+ * TC_DES_CONTEXT_MAX_KEYS, and 8 bytes for single DES under
+ * TC_FOOTGUN_SINGLE_DES. TDEA encrypts as
  * E(K1), D(K2), E(K3) (SP 800-67 Rev. 2 section
  * 3). A two-key bundle uses K3 = K1. The context is caller-owned.
  * Fields are private. Clear it with TC_DES_ctx_clear when its lifetime ends.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 struct TC_DES_ctx {
   TC_DES_round_key schedule[TC_DES_CTX_SUBKEYS];
@@ -96,7 +105,9 @@ extern "C" {
 #endif
 
 #if TC_DES_PUBLIC
-/** Wipe a DES context (subkeys and IV when present). NULL is a no-op. */
+/** Wipe a DES context (subkeys and IV when present). NULL is a no-op.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
 #endif
 
@@ -121,18 +132,23 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  *
  * @param ctx Caller-owned context.
  * @param key Key bytes. They must not overlap ctx.
- * @param keylen TC_DES_KEYLEN, or TC_DES_KEYLEN_2KEY or TC_DES_KEYLEN_3KEY
- *        when permitted by TC_DES_ENABLE_TDES and TC_DES_CONTEXT_MAX_KEYS.
+ * @param keylen TC_DES_KEYLEN_2KEY or TC_DES_KEYLEN_3KEY when permitted by
+ *        TC_DES_ENABLE_TDES and TC_DES_CONTEXT_MAX_KEYS, or TC_DES_KEYLEN under
+ *        TC_FOOTGUN_SINGLE_DES.
  * @return TC_OK, or TC_ERROR for a NULL argument, another key length, a key
  *         that overlaps ctx, or a key refused under TC_DES_REJECT_WEAK_KEYS.
  *         A NULL ctx, or a key inside ctx, leaves ctx unchanged. Every other
  *         failure wipes ctx, so a
  *         previous key is unusable after a failed re-init.
- * @note Key parity is ignored. With TC_DES_REJECT_WEAK_KEYS=1 (default 0 for
- *       published vectors) weak and semi-weak component keys and TDEA bundles
- *       with K1 = K2 or K2 = K3 are rejected, because those collapse to single
- *       DES. K1 = K3 remains valid two-key TDEA.
- */
+ * @note Key parity is ignored. TC_DES_REJECT_WEAK_KEYS=1, the default, rejects
+ *       weak and semi-weak component keys and TDEA bundles with K1 = K2 or
+ *       K2 = K3, which collapse to single DES. K1 = K3 remains valid two-key
+ *       TDEA. TC_FOOTGUN_DES_WEAK_KEYS=1 turns the check off.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Footgun (TC_FOOTGUN_DES_WEAK_KEYS): weak and degenerate DES keys collapse the cipher's
+ * strength.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key);
 #endif
 
@@ -156,6 +172,8 @@ TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key);
  *        disjoint from ctx.
  * @return TC_OK, or TC_ERROR for a NULL argument, an inactive context or an
  *         IV that overlaps ctx. The context is unchanged on error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
 #endif
@@ -167,6 +185,8 @@ TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
  * @param ctx Initialized context.
  * @param buf 8-byte block, encrypted in place.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -176,6 +196,8 @@ TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param ctx Initialized context.
  * @param buf 8-byte block, decrypted in place.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -189,6 +211,8 @@ TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param length Data length in bytes, a multiple of 8.
  * @return TC_OK, or TC_ERROR for an argument error or a length that is not
  *         block-aligned (context and buffer unchanged).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -201,6 +225,8 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param length Data length in bytes, a multiple of 8.
  * @return TC_OK, or TC_ERROR for an argument error or a length that is not
  *         block-aligned (context and buffer unchanged).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -213,6 +239,8 @@ TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param buf Data transformed in place.
  * @return TC_OK, or TC_ERROR for an argument error or a length that is not
  *         block-aligned (context and buffer unchanged).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -224,6 +252,8 @@ TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param buf Data transformed in place.
  * @return TC_OK, or TC_ERROR for an argument error or a length that is not
  *         block-aligned (context and buffer unchanged).
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -239,6 +269,8 @@ TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         need a block beyond the 2^64-block space of one IV (buffer and
  *         context unchanged). After the counter wraps, calls fail until a
  *         new IV is set.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -260,6 +292,8 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param length Data length in bytes.
  * @return TC_OK, or TC_ERROR for an argument error or a finished message.
  *         The context and buffer are unchanged on error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -271,6 +305,8 @@ TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param length Data length in bytes.
  * @return TC_OK, or TC_ERROR for an argument error or a finished message.
  *         The context and buffer are unchanged on error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -282,6 +318,8 @@ TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param buf Data of any length, encrypted in place.
  * @param length Data length in bytes.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -292,6 +330,8 @@ TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @param buf Data of any length, decrypted in place.
  * @param length Data length in bytes.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -308,6 +348,8 @@ TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *        disjoint from ctx.
  * @param bit_length Data length in bits.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length);
 #endif
@@ -318,6 +360,8 @@ TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_
  * @param buf Packed bit buffer of at least ceil(bit_length / 8) bytes.
  * @param bit_length Data length in bits.
  * @return TC_OK, or TC_ERROR for an argument error.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_CFB1_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length);
 #endif
@@ -331,6 +375,8 @@ TC_status TC_DES_CFB1_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_
  * @param length Data length in bytes.
  * @return TC_OK, or TC_ERROR for an argument error or a corrupted stream
  *         position.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
  */
 TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
@@ -344,7 +390,8 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #if TC_DES_CMAC_GENERATE_ONESHOT_MASK
 /**
  * DES/3DES-CMAC (NIST SP 800-38B). One-shot.
- * Enabled key lengths are 8 (DES), 16 (two-key TDEA), and 24 (three-key TDEA).
+ * Enabled key lengths are 16 (two-key TDEA), 24 (three-key TDEA) and, under
+ * TC_FOOTGUN_SINGLE_DES, 8 (single DES).
  * The build selects key lengths separately for generation and verification.
  * tag_len must be in TC_MIN_TAG_LEN..TC_DES_CMAC_TAG_MAX. Truncation keeps
  * the most significant octets of the full T (SP 800-38B section 6.2).
@@ -355,12 +402,22 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         refused under TC_DES_REJECT_WEAK_KEYS, a NULL msg with a nonzero
  *         length or a tag length outside the range. Every failure leaves tag
  *         unchanged.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2).
+ * See docs/footguns-c.md.
  */
 TC_status TC_DES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
 
+#if TC_FOOTGUN_SHORT_TAGS
 /** A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its
- * length and limit failed verifications per key (SP 800-38B Appendix A.2). */
+ * length and limit failed verifications per key (SP 800-38B Appendix A.2).
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+#endif
 #endif
 
 #if TC_DES_CMAC_VERIFY_MASK
@@ -368,11 +425,20 @@ TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
 /** Recompute the CMAC and compare tag_len bytes in constant time
  * (SP 800-38B section 6.3), with the same length range as TC_DES_CMAC.
  * @return TC_OK when the tag matches, TC_MISMATCH when it differs, or
- *         TC_ERROR as for TC_DES_CMAC. */
+ *         TC_ERROR as for TC_DES_CMAC.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 
-/** Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
+#endif
 #endif
 
 #if TC_DES_CMAC_STREAM_MASK
@@ -396,7 +462,9 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * (P, E_K(P)) pair turn set_iv(E_K(P)) into a tag over P || M, so the caller
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
-/** Key and partial block for one DES or TDEA CMAC message. */
+/** Key and partial block for one DES or TDEA CMAC message.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 struct TC_DES_CMAC_ctx {
 #if (TC_DES_CMAC_STREAM_MASK & 6)
   TC_DES_key_bundle keys;
@@ -414,9 +482,9 @@ struct TC_DES_CMAC_ctx {
 #endif
 
 #if TC_DES_CMAC_GENERATE_STREAM_MASK
-/** init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
- * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
- * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
+/** init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN_2KEY
+ * (K1, K2, K1), TC_DES_KEYLEN_3KEY or, under TC_FOOTGUN_SINGLE_DES,
+ * TC_DES_KEYLEN, and key must be disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
  * another key length, an overlap or a key refused under
  * TC_DES_REJECT_WEAK_KEYS. A NULL ctx, or a key inside ctx, leaves ctx
  * unchanged, and every other failure leaves ctx wiped.
@@ -431,16 +499,27 @@ struct TC_DES_CMAC_ctx {
  * final writes the 8-byte tag, which must be disjoint from ctx. It returns
  * TC_OK, or TC_ERROR with ctx unchanged for a NULL argument, an overlap or an
  * unkeyed ctx. Otherwise final wipes ctx.
- * ctx_clear wipes ctx and ignores NULL. */
+ * ctx_clear wipes ctx and ignores NULL.
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_CMAC_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key);
 /** Set the chaining value after initialization and before the first nonempty update. Supply
- * one full cipher block. */
+ * one full cipher block.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_CMAC_set_iv(struct TC_DES_CMAC_ctx* ctx, TC_bytes iv);
-/** Append another message fragment to the current CMAC. Keep input disjoint from the context. */
+/** Append another message fragment to the current CMAC. Keep input disjoint from the context.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_CMAC_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data);
-/** Finish the message and write the CMAC tag to a separate output buffer. */
+/** Finish the message and write the CMAC tag to a separate output buffer.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_CMAC_final(struct TC_DES_CMAC_ctx* ctx, TC_buffer tag);
-/** Wipe the DES CMAC state before releasing or reusing its storage. */
+/** Wipe the DES CMAC state before releasing or reusing its storage.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
 #endif
 
@@ -475,19 +554,33 @@ void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
  * unchanged. Any other failure wipes it.
  */
 typedef enum TC_DES_ISO9797_algorithm {
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_ALG1 = 1,
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_ALG3 = 3,
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_ALG3_3KEY_EXTENSION = 0x103
 } TC_DES_ISO9797_algorithm;
 
 /** Selects how the last message block is padded before ISO 9797 MAC calculation. */
 typedef enum TC_DES_ISO9797_padding {
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_PAD_NONE = 0,
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_PAD1 = 1,
+  /** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+   * 800-131A Rev. 2 section 2). */
   TC_DES_ISO9797_PAD2 = 2
 } TC_DES_ISO9797_padding;
 
-/** Key, chaining state and padding selection for an incremental ISO 9797 MAC. */
+/** Key, chaining state and padding selection for an incremental ISO 9797 MAC.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 struct TC_DES_ISO9797_ctx {
 #if TC_DES_ISO9797_WIDE_SCHEDULE
   TC_DES_key_bundle keys;
@@ -509,45 +602,69 @@ struct TC_DES_ISO9797_ctx {
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
  * padding, another key length, a key that overlaps ctx or a key refused
  * under TC_DES_REJECT_WEAK_KEYS. A NULL ctx, or a key inside ctx, leaves ctx
- * unchanged. Every other failure wipes ctx. */
+ * unchanged. Every other failure wipes ctx.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
                               TC_DES_ISO9797_padding padding, TC_bytes key);
 /** Absorb msg, which may be NULL when msg_len is 0. Returns TC_OK, or
  * TC_ERROR with ctx unchanged for a NULL ctx, a NULL msg with a nonzero
- * length, msg that overlaps ctx, or an inactive or corrupted ctx. */
+ * length, msg that overlaps ctx, or an inactive or corrupted ctx.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg);
 /** Pad, apply the output transformation and write the full 8-byte MAC.
  * Callers truncate it to leading bytes (clause 6.8). Returns TC_OK, or
  * TC_ERROR with ctx unchanged for a NULL argument, a tag that overlaps ctx,
  * or an inactive or corrupted ctx. A NONE-padded message that is empty or
- * unaligned returns TC_ERROR and wipes ctx. Every other return wipes ctx. */
+ * unaligned returns TC_ERROR and wipes ctx. Every other return wipes ctx.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag);
-/** Wipe the context. NULL is ignored. */
+/** Wipe the context. NULL is ignored.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx);
 #endif
 
 #if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
 /** One-shot MAC. The default form writes eight bytes and the short form
  * writes 4..7 bytes. Output is written last and may overlap key or msg.
- * Returns TC_ERROR with output untouched on invalid input. */
+ * Returns TC_ERROR with output untouched on invalid input.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                              TC_bytes key, TC_bytes msg, TC_buffer tag);
-/** Generate an ISO 9797 MAC under the short-tag policy using the selected padding rule. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Generate an ISO 9797 MAC under the short-tag policy using the selected padding rule.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag);
+#endif
 #endif
 
 #if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
 /** Compare the full tag or its leading 4..7 bytes in constant time.
  * Return TC_OK on a match, TC_MISMATCH for a different tag, or TC_ERROR
- * for invalid input. */
+ * for invalid input.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                                 TC_bytes key, TC_bytes msg, TC_bytes tag);
-/** Check a truncated ISO 9797 MAC with the same algorithm and padding used by the sender. */
+#if TC_FOOTGUN_SHORT_TAGS
+/** Check a truncated ISO 9797 MAC with the same algorithm and padding used by the sender.
+ * Footgun (TC_FOOTGUN_SHORT_TAGS): MAC and AEAD tags below 8 bytes can be forged by online
+ * guessing.
+ * Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). See docs/footguns-c.md. */
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag);
+#endif
 #endif
 #endif /* TC_DES_ISO9797_MASK */
 

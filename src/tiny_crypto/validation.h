@@ -47,11 +47,68 @@ typedef union {
   uint32_t scalar;
 } TC_validation_storage;
 
+/** Measures the alignment of TC_validation_storage in a constant expression. */
+typedef struct {
+  char byte;
+  TC_validation_storage storage;
+} TC_validation_storage_alignment;
+
 /** Caller-owned scratch buffers for a single validation workflow. */
 typedef struct {
   TC_CMS_path_workspace path;
   TC_CMS_credential_workspace credential;
 } TC_validation_workspace;
+
+/** The preset counts in TC_validation_capacity member order, for an
+ * initializer or TC_VALIDATION_ARENA_BYTES_OF. */
+#define TC_VALIDATION_MICRO_CAPACITY 16, 16, 64, 8, 32, 64, 64, 16, 16, 4, 8, 384, 4, 8
+#define TC_VALIDATION_MINI_CAPACITY 24, 32, 128, 16, 64, 128, 128, 32, 32, 8, 16, 384, 16, 32
+#define TC_VALIDATION_DESKTOP_CAPACITY                                                             \
+  32, 64, 512, 64, 256, 512, 512, 128, 128, 16, 128, 512, 128, 256
+
+/* One arena array of count elements of a workspace member, rounded up to the
+ * arena alignment. */
+#define TC_VALIDATION_ARRAY_BYTES_(count, type, member)                                            \
+  (((size_t)(count) * sizeof(*((type*)0)->member) +                                                \
+    offsetof(TC_validation_storage_alignment, storage) - 1u) /                                     \
+   offsetof(TC_validation_storage_alignment, storage) *                                            \
+   offsetof(TC_validation_storage_alignment, storage))
+
+/** A compile-time arena size for TC_validation_workspace_init, at least the
+ * value TC_validation_workspace_size reports for the same counts. The counts
+ * are in TC_validation_capacity member order, must be small enough for the
+ * total to fit size_t, and are evaluated once each. */
+#define TC_VALIDATION_ARENA_BYTES(frames_, oids_, name_scalars_, name_attributes_, policy_nodes_,  \
+                                  policy_edges_, policy_expected_, policy_mappings_, policies_,    \
+                                  path_, certificates_, signature_bytes_, crls_,                   \
+                                  revocation_nodes_)                                               \
+  (TC_VALIDATION_ARRAY_BYTES_(frames_, TC_X509_path_workspace, frames.data) +                      \
+   TC_VALIDATION_ARRAY_BYTES_(oids_, TC_X509_path_workspace, oids) +                               \
+   TC_VALIDATION_ARRAY_BYTES_(name_scalars_, TC_X509_path_workspace, names.left) +                 \
+   TC_VALIDATION_ARRAY_BYTES_(name_scalars_, TC_X509_path_workspace, names.right) +                \
+   TC_VALIDATION_ARRAY_BYTES_(name_attributes_, TC_X509_path_workspace, names.matched) +           \
+   TC_VALIDATION_ARRAY_BYTES_(policy_nodes_, TC_X509_path_workspace, nodes) +                      \
+   TC_VALIDATION_ARRAY_BYTES_(policy_edges_, TC_X509_path_workspace, edges) +                      \
+   TC_VALIDATION_ARRAY_BYTES_(policy_expected_, TC_X509_path_workspace, expected) +                \
+   TC_VALIDATION_ARRAY_BYTES_(policy_mappings_, TC_X509_path_workspace, mappings) +                \
+   TC_VALIDATION_ARRAY_BYTES_(policies_, TC_X509_path_workspace, policies) +                       \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_X509_path_workspace, certificates) +                       \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_X509_path_workspace, summaries) +                          \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_CMS_path_workspace, search.path) +                         \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_CMS_path_workspace, search.frames) +                       \
+   TC_VALIDATION_ARRAY_BYTES_(certificates_, TC_CMS_path_workspace, certificates) +                \
+   TC_VALIDATION_ARRAY_BYTES_(signature_bytes_, TC_CMS_path_workspace, signature) +                \
+   TC_VALIDATION_ARRAY_BYTES_(TC_CMS_SIGNED_DIGEST_BYTES, TC_CMS_path_workspace, signed_digest) +  \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_CMS_credential_workspace, held_path) +                     \
+   TC_VALIDATION_ARRAY_BYTES_(crls_, TC_CMS_credential_workspace, crl_states) +                    \
+   TC_VALIDATION_ARRAY_BYTES_(revocation_nodes_, TC_CMS_credential_workspace, nodes) +             \
+   TC_VALIDATION_ARRAY_BYTES_(crls_, TC_CMS_credential_workspace, scopes) +                        \
+   TC_VALIDATION_ARRAY_BYTES_(path_, TC_CMS_credential_workspace, signer_path) +                   \
+   TC_VALIDATION_ARRAY_BYTES_(policies_, TC_CMS_credential_workspace, signer_policies) +           \
+   TC_VALIDATION_ARRAY_BYTES_(TC_X509_REVOCATION_VIEWS, TC_CMS_credential_workspace, views))
+/** TC_VALIDATION_ARENA_BYTES of a preset count list such as
+ * TC_VALIDATION_MICRO_CAPACITY. */
+#define TC_VALIDATION_ARENA_BYTES_OF(...) TC_VALIDATION_ARENA_BYTES(__VA_ARGS__)
 
 #if TC_VALIDATION_NEEDS_WORKSPACE
 /** Write the capacity preset of profile to out. Presets select storage

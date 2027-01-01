@@ -74,7 +74,7 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
       tc_piv_check_object(run->request->inventory, TC_PIV_KIND_SM_SIGNER, 0);
   if (!object)
     return;
-  const uint16_t container = object->info->container;
+  const uint16_t container = object->info.container;
   TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_SM_SIGNER, container, 0);
   TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, container, 0);
   TC_PIV_check cvc = tc_piv_check_make(TC_PIV_CHECK_SM_CVC, container, 0);
@@ -95,18 +95,12 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
     } else {
       const TC_credential_status status = TC_PIV_content_signer_validate(
           fields.certificate, run->report->profile, run->request->content, run->work, &validated);
-      if (!tc_piv_check_status(run, &check, status))
+      if (!tc_piv_check_signer(run, status,
+                               status == TC_CREDENTIAL_VALID && validated.revocation_checked,
+                               &check, &revocation))
         return;
-      if (status == TC_CREDENTIAL_VALID) {
+      if (status == TC_CREDENTIAL_VALID)
         signer = &validated.certificate;
-        tc_piv_check_status(run, &revocation,
-                            validated.revocation_checked ? TC_CREDENTIAL_VALID
-                                                         : TC_CREDENTIAL_UNAVAILABLE);
-      } else if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
-                 status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
-        tc_piv_check_status(run, &revocation, status);
-      else
-        tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
     }
   }
   card_cvc_check(run, &fields, signer, &cvc);
@@ -117,18 +111,13 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
 
 #if TC_ENABLE_PIV_KEY_PROOF
 static const struct {
-  unsigned bit;
-  size_t slot;
-  uint8_t key;
-  uint16_t container;
+  uint8_t bit;
+  uint8_t slot;
 } proofs[] = {
     /* 9C first: PIN Always needs it right after the PIN (Part 1 Table 5). */
-    {TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE, TC_PIV_CARD_SLOT_DIGITAL_SIGNATURE,
-     TC_PIV_KEY_DIGITAL_SIGNATURE, 0x0100},
-    {TC_PIV_CARD_PROVE_PIV_AUTHENTICATION, TC_PIV_CARD_SLOT_PIV_AUTHENTICATION,
-     TC_PIV_KEY_PIV_AUTHENTICATION, 0x0101},
-    {TC_PIV_CARD_PROVE_CARD_AUTHENTICATION, TC_PIV_CARD_SLOT_CARD_AUTHENTICATION,
-     TC_PIV_KEY_CARD_AUTHENTICATION, 0x0500},
+    {TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE, TC_PIV_CARD_SLOT_DIGITAL_SIGNATURE},
+    {TC_PIV_CARD_PROVE_PIV_AUTHENTICATION, TC_PIV_CARD_SLOT_PIV_AUTHENTICATION},
+    {TC_PIV_CARD_PROVE_CARD_AUTHENTICATION, TC_PIV_CARD_SLOT_CARD_AUTHENTICATION},
 };
 
 enum {
@@ -203,16 +192,25 @@ TC_PIV_result TC_PIV_card_prove_keys(TC_PIV_link* link, const TC_PIV_card_proof_
   memset(&run, 0, sizeof run);
   run.report = report;
   run.result = TC_PIV_OK;
+  /* A proof spends card authorization, so every entry needs room before the
+   * first command. */
+  size_t entries = 0;
+  for (size_t i = 0; i < sizeof proofs / sizeof *proofs; ++i)
+    entries += (request->keys & proofs[i].bit) != 0;
+  if (entries > TC_PIV_CARD_CHECKS_MAX - report->count) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return TC_PIV_LIMIT;
+  }
   for (size_t i = 0; i < sizeof proofs / sizeof *proofs && run.result == TC_PIV_OK; ++i) {
     if (!(request->keys & proofs[i].bit))
       continue;
-    TC_PIV_check check =
-        tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, proofs[i].container, proofs[i].key);
+    const tc_piv_card_slot slot = tc_piv_card_slot_load(proofs[i].slot);
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_KEY_PROOF, slot.container, slot.key);
     if (!report->certificate_valid[proofs[i].slot])
       tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
     else {
       const TC_PIV_key_proof_request proof = {&report->certificates[proofs[i].slot],
-                                              request->policy, proofs[i].key};
+                                              request->policy, slot.key};
       if (!proof_result(
               link,
               TC_PIV_key_prove(link, &proof, request->random, request->provider, workspace, work),

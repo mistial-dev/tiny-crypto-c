@@ -16,9 +16,13 @@
 #ifndef TC_AN10922_ENABLE_AES128
 #define TC_AN10922_ENABLE_AES128 TC_AES_ENABLE_CMAC
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_AN10922_ENABLE_TDEA2
 #define TC_AN10922_ENABLE_TDEA2 TC_DES_ENABLE_CMAC
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_AN10922_ENABLE_TDEA3
 #define TC_AN10922_ENABLE_TDEA3 TC_DES_ENABLE_CMAC
 #endif
