@@ -161,9 +161,9 @@ def material(lang, stem):
     if stem == "piv-card":
         code = example_code(lang, text)
         calls = {
-            "c": ("TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find",
+            "c": ("TC_PIV_catalog_count", "TC_PIV_catalog_get", "TC_PIV_catalog_lookup",
                   "TC_PIV_CCC_read", "TC_PIV_key_history_read", "TC_PIV_bit_group_read"),
-            "cpp": ("piv_catalog_count", "piv_catalog_at", "piv_catalog_find", "read_ccc",
+            "cpp": ("piv_catalog_count", "piv_catalog_get", "piv_catalog_lookup", "read_ccc",
                     "read_key_history", "read_bit_group"),
             "rust": (".entries", ".get", ".find", "CardCapabilityContainer::read",
                      "KeyHistory::read", "BitGroup::read"),

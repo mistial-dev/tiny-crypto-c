@@ -39,19 +39,19 @@ cc -std=c99 -I"$prefix/include" metadata.c "$prefix/lib/libtiny-crypto-c.a" -o m
 static size_t check_catalog(TC_PIV_application_id app, TC_PIV_card_profile profile)
 {
     const uint8_t tag[] = {0x5f, 0xc1, 0x02};
-    const TC_PIV_object_info *chuid =
-        TC_PIV_catalog_find(app, profile, (TC_bytes){tag, sizeof tag});
-    if (!chuid || chuid->kind != TC_PIV_KIND_CHUID || chuid->container != 0x3000)
+    TC_PIV_object_info chuid;
+    if (TC_PIV_catalog_lookup(app, profile, (TC_bytes){tag, sizeof tag}, &chuid) != TC_OK ||
+        chuid.kind != TC_PIV_KIND_CHUID || chuid.container != 0x3000)
         return 0;
 
     const size_t count = TC_PIV_catalog_count(app, profile);
     size_t capacity = 0;
     for (size_t i = 0; i < count; ++i) {
-        const TC_PIV_object_info *entry = TC_PIV_catalog_at(app, profile, i);
-        if (!entry) return 0;
-        if (entry->minimum_capacity > capacity) capacity = entry->minimum_capacity;
+        TC_PIV_object_info entry;
+        if (TC_PIV_catalog_get(app, profile, i, &entry) != TC_OK) return 0;
+        if (entry.minimum_capacity > capacity) capacity = entry.minimum_capacity;
     }
-    return capacity >= chuid->minimum_capacity ? count : 0;
+    return capacity >= chuid.minimum_capacity ? count : 0;
 }
 
 int main(void)
@@ -63,11 +63,14 @@ int main(void)
 
     const uint8_t tag[] = {0xdf, 0xc0, 0x01};
     const TC_bytes personal = {tag, sizeof tag};
-    if (TC_PIV_catalog_find(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, personal))
+    TC_PIV_object_info entry;
+    if (TC_PIV_catalog_lookup(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, personal,
+                              &entry) != TC_RESULT_END)
         return 1;
-    const TC_PIV_object_info *entry =
-        TC_PIV_catalog_find(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, personal);
-    if (!entry || entry->requirement != TC_PIV_OPTIONAL) return 1;
+    if (TC_PIV_catalog_lookup(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, personal,
+                              &entry) != TC_OK ||
+        entry.requirement != TC_PIV_OPTIONAL)
+        return 1;
 
     const uint8_t contents[] = {
         0xf0, 0, 0xf1, 0, 0xf2, 0, 0xf3, 0, 0xf4, 0, 0xf5, 1, 0x10,
@@ -103,9 +106,13 @@ int main(void)
 
 Expect `36 PIV, 5 Legacy, 12 NEXGEN, 2 on card`. The final count is
 the number of retired key management keys with certificates on the
-card. A disabled catalog has zero entries. An unknown tag or an index
-past the last entry returns `NULL`. Catalog entries are read-only
-and remain valid for the life of the program.
+card.
+
+`TC_PIV_catalog_get` and `TC_PIV_catalog_lookup` copy an entry into your
+`TC_PIV_object_info` and return a status. The copy stays valid for as long
+as your variable does. `TC_RESULT_END` reports a tag the catalog lacks or
+an index past the last entry. `TC_RESULT_UNSUPPORTED` reports an
+application and profile pair without a catalog, whose count is zero.
 
 ### Decide where each object starts
 
