@@ -135,6 +135,15 @@ def example_functions(code, names):
     return calls, callbacks
 
 
+# These calls exist only with TC_FOOTGUN_SHORT_TAGS, which the example build
+# leaves off. The footgun pages document them. Every other call needs an example.
+GATED_WITHOUT_EXAMPLES = frozenset({
+    "TC_AES_CCM_encrypt_short_tag", "TC_AES_CMAC_short_tag", "TC_AES_CMAC_verify_short_tag",
+    "TC_AES_EAX_decrypt_short_tag", "TC_AES_EAX_encrypt_short_tag", "TC_AES_GCM_decrypt_short_tag",
+    "TC_AES_GCM_encrypt_short_tag", "TC_AES_GCM_init_short_tag",
+})
+
+
 def link_examples(directory):
     """Link indexed C names to the first example that calls each function."""
     index = directory / "operations.md"
@@ -171,6 +180,10 @@ def link_examples(directory):
         url = targets.get(match[1]) or references.get(match[1])
         return f"[{match[0]}]({url})" if url else match[0]
 
+    # Drop a name from the list once it is gone or an example reaches it.
+    stale = GATED_WITHOUT_EXAMPLES - (names - references.keys())
+    if stale:
+        raise ValueError(f"Remove from GATED_WITHOUT_EXAMPLES: {sorted(stale)}")
     # Keep every completed header covered when operations move or are added.
     for header in (
         "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
@@ -180,10 +193,7 @@ def link_examples(directory):
         "x509_store.h", "x509_trust_anchor.h",
     ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
-        # The _short_tag calls exist only with a footgun switch. The examples
-        # use the ordinary calls, and the footgun pages document the rest.
-        missing = {name for name in set(re.findall(r"`(TC_\w+)`", section)) - references.keys()
-                   if not name.endswith("_short_tag")}
+        missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys() - GATED_WITHOUT_EXAMPLES
         if missing:
             raise ValueError(f"{header} needs C examples for {sorted(missing)}")
     intro, title, functions = text.partition("## Functions by header")
