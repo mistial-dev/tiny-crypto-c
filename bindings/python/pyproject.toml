@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiny-crypto-python"
-version = "4.0.0"
+version = "5.0.0"
 readme = "README.md"
 description = "Tiny-Crypto-Python for hashing, signature verification and smart card protocols with Tiny-Crypto-C"
 requires-python = ">=3.9"
@@ -18,12 +18,14 @@ Documentation = "https://tiny-crypto.mistial.dev/python/"
 Repository = "https://github.com/mistial-dev/tiny-crypto-c"
 
 [tool.setuptools]
+packages = ["tiny_crypto"]
 py-modules = [
-    "_tiny_crypto_session",
-    "tiny_crypto",
     "tiny_crypto_constants",
     "tiny_crypto_osdp",
     "tiny_crypto_scp03",
     "tiny_crypto_scp11",
     "tiny_crypto_scp_tdea",
 ]
+
+[tool.setuptools.package-data]
+tiny_crypto = ["py.typed"]

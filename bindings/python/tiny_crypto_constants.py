@@ -162,7 +162,7 @@ class Native:
     CMS_SIGNING_CERTIFICATE_CHECK = 0
     """Compare signing-certificate attributes with the certificate that verified the signature."""
     CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
-    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
+    """Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -453,6 +453,8 @@ class Native:
     """An argument violates the operation's input contract."""
     OSDP_SC_AUTH = -8
     """Peer authentication failed. Discard the session."""
+    OSDP_SC_ERROR = -6
+    """The operation failed. Check the function's input and state requirements."""
     OSDP_SC_INSTALLATION = 2
     """Use the default installation key SCBK-D with an empty key span."""
     OSDP_SC_LIMIT = -2
@@ -813,7 +815,7 @@ class Native:
     """Allow a different TWIC sub-version in the application selection response."""
     PIV_SM_AUTHENTICATED_SPANS_MAX = 8
     """Maximum number of spans authenticated together in PIV secure messaging."""
-    PIV_SM_CARD_CVC_MAX_BYTES = 275
+    PIV_SM_CARD_CVC_MAX_BYTES = 276
     """Maximum card-verifiable certificate length in bytes during secure messaging setup."""
     PIV_SM_CS2 = 39
     """Select PIV secure messaging suite CS2 with P-256 and AES-128."""
@@ -823,7 +825,7 @@ class Native:
     """Key establishment has started and awaits completion."""
     PIV_SM_IDLE = 0
     """No secure messaging session is established."""
-    PIV_SM_KEY_RESPONSE_BYTES = 326
+    PIV_SM_KEY_RESPONSE_BYTES = 327
     """Response buffer size in bytes for PIV secure messaging key establishment."""
     PIV_SM_MAX_PLAIN_NC = 65503
     """Maximum plaintext command bytes before secure messaging overhead."""
@@ -1199,7 +1201,7 @@ class Native:
     """Require evidence for every member, including one with noRevAvail."""
     VALIDATION_REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
-    VERSION_MAJOR = 4
+    VERSION_MAJOR = 5
     """The major component of the native library version."""
     VERSION_MINOR = 0
     """The minor component of the native library version."""
@@ -1243,7 +1245,7 @@ class Native:
     """Number of extension bits tracked per certificate in each path summary mask."""
     X509_EXTENSION_SUMMARY_VALUES = 5
     """Number of borrowed extension values per certificate in the path workspace."""
-    X509_NATIVE_DEFAULT_SIGNATURE_WORK = 32768
+    X509_NATIVE_DEFAULT_SIGNATURE_WORK = 33792
     """Default work budget in units for native signature verification."""
     X509_OCSP_INTERNAL_ERROR = 2
     """The OCSP responder reported an internal error."""
@@ -1315,6 +1317,8 @@ class Native:
     """Available evidence cannot establish revocation status."""
     X509_REVOCATION_UNKNOWN = 4
     """An authenticated OCSP responder does not know the certificate. It is never good."""
+    X509_REVOCATION_VIEWS = 2
+    """Number of certificate views in a revocation workspace."""
     X509_SIGNATURE_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     X509_SIGNATURE_INVALID = -1
@@ -1330,7 +1334,7 @@ class Native:
 class Host:
     """Host constants from the installed interface."""
 
-    ABI_VERSION = 4
+    ABI_VERSION = 5
     """Expected host ABI major version. Check it before sharing records."""
     AEAD_DEFAULT = 0
     """Use the standard tag length range for the selected authenticated cipher."""
@@ -1481,7 +1485,7 @@ class Host:
     CMS_SIGNING_CERTIFICATE_CHECK = 0
     """Compare signing-certificate attributes with the certificate that verified the signature."""
     CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
-    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
+    """Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -1586,6 +1590,22 @@ class Host:
     """Byte count for FASC-N."""
     FASCN_FIELDS = 9
     """Number of fields in FASC-N."""
+    FOOTGUN_CITE_TEST_OIDS = 32
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_CITE_TEST_OIDS."""
+    FOOTGUN_DES_WEAK_KEYS = 4
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_DES_WEAK_KEYS."""
+    FOOTGUN_EAX_PRIME = 16
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_EAX_PRIME."""
+    FOOTGUN_RSA_RAW = 8
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_RSA_RAW."""
+    FOOTGUN_SHORT_TAGS = 1
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_SHORT_TAGS."""
+    FOOTGUN_SINGLE_DES = 2
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_SINGLE_DES."""
+    FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE = 128
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE."""
+    FOOTGUN_UNSIGNED_CHUID = 64
+    """Bit of TC_FFI_footguns() for TC_FOOTGUN_UNSIGNED_CHUID."""
     GZIP_CODE_BITS = 15
     """Maximum DEFLATE Huffman code length in bits."""
     GZIP_DISTANCE_CODES = 32
@@ -1642,6 +1662,8 @@ class Host:
     """Use double-pipeline iteration with an empty first input."""
     KDF_MAX_PARTS = 128
     """Maximum number of ordered input segments in one derivation."""
+    LAYOUT_BUFFER = 20
+    """Identify the buffer record when checking the host ABI layout."""
     LAYOUT_BYTES = 1
     """Identify the bytes record when checking the host ABI layout."""
     LAYOUT_CARD_CERTIFICATE_REQUEST = 16
@@ -1652,6 +1674,8 @@ class Host:
     """Identify the entropy record when checking the host ABI layout."""
     LAYOUT_LIMITS = 13
     """Identify the limits record when checking the host ABI layout."""
+    LAYOUT_PIV_CARD_EVIDENCE = 19
+    """Identify the PIV card evidence record when checking the host ABI layout."""
     LAYOUT_SCP03_CHALLENGES = 8
     """Identify the SCP03 challenges record when checking the host ABI layout."""
     LAYOUT_SCP03_CONFIGURATION = 7
@@ -1716,6 +1740,8 @@ class Host:
     """Number of output entries in the PIV application layout."""
     PIV_BIT_GROUP_ENTRIES = 5
     """Number of output entries in the PIV BIT group layout."""
+    PIV_CARD_SLOTS = 4
+    """Number of certificate slots a card check reports OCSP evidence for."""
     PIV_CATALOG_ENTRIES = 12
     """Number of output entries in the PIV catalog layout."""
     PIV_CBEFF_ENTRIES = 8
@@ -1734,6 +1760,8 @@ class Host:
     """Byte length of the CIV content-signing policy OID contents."""
     PIV_CMS_ENTRIES = 71
     """Number of output entries in the PIV CMS layout."""
+    PIV_CVC_LAYOUT_ENTRIES = 22
+    """Number of output entries in the PIV CVC layout."""
     PIV_DISCOVERY_ENTRIES = 5
     """Number of output entries in the PIV discovery layout."""
     PIV_FACE_ENTRIES = 1
@@ -1750,7 +1778,7 @@ class Host:
     """Number of output entries in the PIV key history layout."""
     PIV_OBJECT_FIELDS = 8
     """Number of output fields per object in the card inventory."""
-    PIV_PEER_BYTES = 316
+    PIV_PEER_BYTES = 317
     """Output capacity in bytes for the peer response during secure messaging setup."""
     PIV_POLICY_BYTES = 14
     """Output capacity in bytes for the application identifier and discovery policy."""
@@ -1890,6 +1918,8 @@ class Host:
     """Number of output entries in the TLV layout."""
     TLV_VALUE = 1
     """Visitor event carrying bytes of a primitive value."""
+    TRUST_ANCHOR_LISTS = 131072
+    """Read the anchor records of a host trust record as TrustAnchorList encodings."""
     TWIC_CCL_RECORD_BYTES = 29
     """Packed record length in bytes for the FASC-N, big-endian year, month and day."""
     TWIC_TPK_BARCODE_HEX = 1
@@ -1914,6 +1944,8 @@ class Host:
     """Maximum number of CRLs in a validation request."""
     VALIDATION_MAX_PARTS = 128
     """Maximum number of parts in a validation request."""
+    VALIDATION_WORK_DEFAULT = 200000000
+    """Default work allowance of a validation, card check or inventory call."""
     X509_AKI_ENTRIES = 8
     """Number of output entries in the X.509 AKI layout."""
     X509_BASIC_ENTRIES = 3
@@ -1974,8 +2006,28 @@ class Host:
     """GeneralName choice for X.400 address."""
     X509_OCSP_RESPONSE_ENTRIES = 25
     """Number of output entries in the X.509 OCSP response layout."""
+    X509_PATH_BASELINE_REQUIREMENTS = 16384
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate."""
+    X509_PATH_INHIBIT_ANY_POLICY = 4
+    """Inhibit use of anyPolicy during certificate policy processing."""
+    X509_PATH_INHIBIT_ANY_PURPOSE = 32
+    """Require an explicit purpose match when extended key usage is present."""
+    X509_PATH_INHIBIT_MAPPING = 2
+    """Inhibit certificate policy mapping during path validation."""
+    X509_PATH_PURPOSE_TARGET_ONLY = 64
+    """Apply the requested extended key purpose only to the target certificate."""
+    X509_PATH_REQUIRE_EXPLICIT_POLICY = 1
+    """Require an acceptable explicit certificate policy on the path."""
+    X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16
+    """Require the extendedKeyUsage extension for the target certificate."""
+    X509_PATH_REQUIRE_KEY_USAGE = 8
+    """Require the keyUsage extension for the target certificate."""
     X509_PATH_REVOCATION_FOLLOWS = 65536
     """Accept a critical CRL distribution points extension because revocation of the path is checked next."""
+    X509_PATH_SCP11_OCE = 128
+    """Validate the SCP11 path for an off-card entity and inspect the decoded restrictions."""
+    X509_PATH_SCP11_SD = 256
+    """Validate the SCP11 path for a security domain and inspect the decoded restrictions."""
     X509_POLICY_ENTRIES = 4
     """Number of output entries in the X.509 policy layout."""
     X509_ROW_ENTRIES = 8
