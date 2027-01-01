@@ -77,7 +77,7 @@ Use [FASC-N decoding](/rust/fascn/) for the 25-byte card identifier. `matches_fa
 | Find object tags | `twic-catalog-legacy`, `twic-catalog-nexgen` | Choose the catalog for the selected profile. |
 | Read an inventory | `twic-inventory-legacy`, `twic-inventory-nexgen` | Use `Link::read_inventory` after selection. Keep the original bytes for signed digest checks. |
 | Interpret card data | `twic-object-discovery`, `twic-object-printed`, `twic-object-face` | Parse discovery, printed fields and face records with the selected TWIC profile. Authenticate signed records before using them. |
-| Read a CHUID | `twic-object-chuid-signed`, `twic-object-chuid-unsigned` | `Chuid::read` retains the signed spans in wire order. Bind the unsigned object through authenticated inventory evidence. |
+| Read a CHUID | `twic-object-chuid-signed`, `twic-object-chuid-unsigned` | `Chuid::read` retains the signed spans in wire order. The unsigned selector also needs [`footgun-unsigned-chuid`](/footguns-rust/#unsigned-twic-chuid), off by default because nothing authenticates that object on its own. Bind it through authenticated inventory evidence. |
 | Read or decompress a certificate | `twic-object-certificate-read`, `twic-object-certificate-decode` | Keep the original DER or the decoded buffer alive through validation. |
 
 For PIV objects on a TWIC card, use the PIV readers. When preparing CRLs, add `piv-card-crl-targets` and call `Inventory::crl_targets` with one slot per distinct issuer and serial, decode scratch and a budget. These candidates help prepare lookups. Check that each required certificate has authenticated revocation evidence.

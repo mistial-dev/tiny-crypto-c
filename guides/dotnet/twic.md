@@ -63,16 +63,13 @@ if (parsed.Cms.IsEmpty || PivSecurity.FindGroup(security, 0x3000) != 2 ||
     PivSecurity.FindGroup(security, 0x3002) != 9)
     throw new InvalidOperationException("Unexpected fixture group mapping.");
 
-var unsigned = Chuid.Read(Read("unsigned-chuid.bin"), ChuidProfile.TwicUnsigned);
-if (!unsigned.Signature.IsEmpty)
-    throw new InvalidOperationException("Unexpected signature.");
 Console.WriteLine("Signed identity matched. Checked both CHUID mappings.");
 ```
 
 The example verifies a detached signature and a certificate before comparing
-the identifiers. The last two checks locate the signed and unsigned CHUID
-entries in the test Security Object and confirm the unsigned record has no
-signature. Group numbers 2 and 9 refer to this test card. Read the mapping
+the identifiers. The last check locates the signed and unsigned CHUID
+entries in the test Security Object. Group numbers 2 and 9 refer to this test
+card. Read the mapping
 on each card before choosing a hash. To authenticate
 a mapped object, [validate the attached CMS](/dotnet/cms/), then [check the
 corresponding data-group hash](/dotnet/lds/) over the required original bytes.
@@ -91,9 +88,15 @@ input. See [NEXGEN UUIDs](/ffi/#twic-nexgen-uuids) and
 
 ## Select the reader policy
 
-- Choose `ChuidProfile.TwicSigned` or `TwicUnsigned` according to the object
-  being read. Pass `wrapped: false` for the contents of tag `53`.
-  Only the signed profile supplies the [detached ranges](/dotnet/validation/).
+- Read the signed CHUID with `ChuidProfile.TwicSigned`. Pass `wrapped: false`
+  for the contents of tag `53`. Only the signed profile supplies the
+  [detached ranges](/dotnet/validation/).
+- `ChuidProfile.TwicUnsigned` reads an unsigned CHUID on its own. It needs the
+  `TCFG007` suppression and a library built with the
+  [`TC_FOOTGUN_UNSIGNED_CHUID` switch](/footguns-dotnet/#unsigned-twic-chuid).
+  Leave both off unless your reader needs those fields, because anyone can
+  write a card with any FASC-N and GUID. Check the record's digest against the
+  authenticated Security Object before relying on it.
 - Choose `CardProfile.TwicLegacy` or `CardProfile.TwicNexgen` from the card
   profile. Apply the NEXGEN UUID rule only to a NEXGEN identifier.
   `CmsAttributeOids.PivTwic` selects the PIV and TWIC attribute identifiers.

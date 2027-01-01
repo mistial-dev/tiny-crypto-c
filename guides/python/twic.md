@@ -19,9 +19,15 @@ evaluation date belong to the tests.
 | Reader task                    | Python selection                                                              | What it establishes                                                  |
 | ------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Inspect a signed TWIC CHUID    | `ChuidProfile.TWIC_SIGNED`                                                    | The signed fields and signature are available for verification.      |
-| Inspect an unsigned TWIC CHUID | `ChuidProfile.TWIC_UNSIGNED`                                                  | The fields can be compared with an authenticated source.             |
+| Inspect an unsigned TWIC CHUID | `footguns.unsigned_chuid`                                                     | Fields that nothing authenticates until you check their digest.      |
 | Check slot 9E                  | `CardProfile.TWIC_LEGACY` or `TWIC_NEXGEN` with `CardKey.CARD_AUTHENTICATION` | The certificate meets the selected card authentication policy.       |
 | Check slot 9A in a TWIC reader | `CardProfile.PIV`, `CardKey.PIV_AUTHENTICATION`, `twic_reader_policy=True`    | The PIV authentication certificate binds to the supplied CHUID GUID. |
+
+Reading an unsigned CHUID on its own needs a library built with the
+[`TC_FOOTGUN_UNSIGNED_CHUID` switch](/footguns-python/#unsigned-twic-chuid).
+Leave it off unless your reader needs those fields, because anyone can write a
+card with any FASC-N and GUID. The examples below use only the signed CHUID
+and the authenticated Security Object.
 
 The slot 9E TWIC profiles accept the PIV and TWIC identifier pairs specified
 in TWIC Part 2 v5 section 6. For CMS signed attributes, choose
@@ -115,16 +121,13 @@ def check_card(directory, profile):
         if not crypto.twic_uuid_match(chuid.card_uuid, card.fascn):
             raise ValueError("NEXGEN UUID mismatch")
 
-    unsigned = crypto.chuid(read("unsigned-chuid.bin"), ChuidProfile.TWIC_UNSIGNED)
-    if unsigned.fascn != card.fascn:
-        raise ValueError("Unsigned identifier differs")
-
     security = read("security.bin")
     cms = bytes(crypto.piv_security(security).cms)
     crypto.validate_cms(cms, bytes.fromhex("2b1b010101"), signer=signer, **policy)
     group = crypto.piv_security_group(security, 0x3000)
     content = crypto.cms_signed_data(cms, limits).content
-    if group != 2 or content is None:
+    unsigned_group = crypto.piv_security_group(security, 0x3002)
+    if group != 2 or unsigned_group is None or content is None:
         raise ValueError("Missing CHUID digest group")
     lds = crypto.lds_read(bytes(content), limits, content=True)
 
@@ -133,6 +136,13 @@ def check_card(directory, profile):
         raise ValueError("Unexpected fixture wrapper")
     if crypto.lds_hash_check(bytes(lds.encoded), group, [encoded[4:]], limits) is not True:
         raise ValueError("CHUID hash absent or mismatched")
+
+    # The Security Object authenticates the unsigned CHUID bytes.
+    unsigned = read("unsigned-chuid.bin")
+    if unsigned[:2] != bytes((0x53, len(unsigned) - 2)):
+        raise ValueError("Unexpected fixture wrapper")
+    if crypto.lds_hash_check(bytes(lds.encoded), unsigned_group, [unsigned[2:]], limits) is not True:
+        raise ValueError("Unsigned CHUID hash absent or mismatched")
 
 
 check_card(fixtures / "legacy", CardProfile.TWIC_LEGACY)
@@ -143,7 +153,9 @@ print("Both profiles passed the CHUID and certificate checks")
 The CHUID signature covers the ordered `signed_content` parts. The Security
 Object digest covers the complete CHUID value inside the `53` wrapper. These
 are different byte sequences. The two fixtures both use group 2 for container
-`0x3000`. Resolve the mapping from each card's Security Object and parse the
+`0x3000`. The program also checks the unsigned CHUID in container `0x3002`
+against its group, which authenticates those bytes through the signed
+Security Object. Resolve the mapping from each card's Security Object and parse the
 actual TLV length when processing another card.
 
 `piv_security_group` returns `None` for a missing mapping. Require an
