@@ -111,6 +111,12 @@ ec_limbs = "byte"
 | `des_context_max_keys` | `single`, `d40`, `full`                                       |
 | `gcm_ghash`            | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
 | `ec_limbs`             | `auto`, `byte`, `wide`                                        |
+| `ec_verify`            | `sequential`, `shamir`                                        |
+| `rsa_limbs`            | `auto`, `wide`                                                |
+| `rsa_power`            | `binary`, `window`                                            |
+| `montgomery`           | `separated`, `integrated`                                     |
+| `keccak`               | `compact`, `table`                                            |
+| `resource_profile`     | `micro`, `mini`, `desktop`                                    |
 
 An omitted entry uses the native default. AES and DES/TDEA default to
 `constant-time`. The `des_sbox` setting applies to all selected DES and TDEA
@@ -140,6 +146,58 @@ discard any copies before returning. Return the complete product synchronously
 and keep the provider panic-free. See the [host reference probe](../tests/rust/aes_tuning_probe.rs)
 for the provider wiring and the same vector through one-shot and streaming GCM.
 
+### Platform hooks
+
+Add `[hardware]` to replace software operations with platform functions. Each
+key requires the matching native family in the selection, and the application
+supplies the function with the provider macro beside it.
+
+```toml
+[hardware]
+aes_block = true
+sha256 = true
+```
+
+| Key                              | Provider macro                                                     |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `aes_block`, `aes_decrypt_block` | `define_aes_block_provider!`, `define_aes_decrypt_block_provider!` |
+| `aes_cbc_encrypt`, `aes_cbc_mac` | `define_aes_cbc_encrypt_provider!`, `define_aes_cbc_mac_provider!` |
+| `aes_ccm`                        | `define_aes_ccm_provider!`                                         |
+| `sha256`, `sha512`               | `define_sha256_provider!`, `define_sha512_provider!`               |
+| `hmac_sha256`, `hmac_sha512`     | `define_hmac_sha256_provider!`, `define_hmac_sha512_provider!`     |
+| `ecdh`, `ecdsa_verify`           | `define_ecdh_provider!`, `define_ecdsa_verify_provider!`           |
+
+Both `tiny_crypto_rust` and `tiny_crypto_c_sys` export the macros. The function
+signatures are in their reference documentation, and the
+[adapter contract](hardware-acceleration.md#adapter-contract) applies to each.
+Return `hardware::Declined::Unsupported` only when every buffer is unchanged.
+
+## Footguns, deprecated and transitional algorithms
+
+Each footgun algorithm has its own Cargo feature. No default or shortcut such as `full` turns one
+on, and a selection that names a footgun algorithm without its feature fails the build with the
+feature's name.
+
+| Feature                                 | What it adds                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------- |
+| `footgun-short-tags`                    | `*_short_tag` methods and MAC or AEAD `TagLength` values below 8 bytes  |
+| `footgun-single-des`                    | `des::Des`, `mac::des_cmac::Des` and one-key DES key derivation         |
+| `footgun-des-weak-keys`                 | DES and TDEA setup accepts weak and degenerate keys                     |
+| `footgun-rsa-raw`                       | Raw RSA public and private operations                                   |
+| `footgun-eax-prime`                     | `aead::eax_prime`                                                       |
+| `footgun-cite-test-oids`                | CITE test object identifiers                                            |
+| `footgun-unsigned-chuid`                | `ChuidProfile::TwicUnsigned` for a CHUID that no Security Object covers |
+| `footgun-unchecked-signing-certificate` | `VerificationPolicy::with_unchecked_signing_certificate`                |
+
+TWIC security object validation reads the unsigned CHUID without `footgun-unsigned-chuid`, because
+the signed object covers those bytes.
+
+Deprecated and transitional algorithms need no feature. Their documentation starts a line with
+`Deprecated:` or `Transitional:`, and the
+[class table](configuration.md#footgun-switches-and-algorithm-classes) lists them with their
+sources. The crate uses doc labels instead of `#[deprecated]`, because TWIC and MRTD protocols
+require some of these algorithms and the attribute would warn those builds on every required use.
+
 ## Cryptography reference
 
 | Module                         | Example selectors                                                                                                                 |
@@ -167,6 +225,14 @@ for the provider wiring and the same vector through one-shot and streaming GCM.
 | `ec`                           | `p256-ecdsa-verify-prehashed`, `p384-keygen`                                                                                      |
 | `rsa`                          | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-raw-private`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256` |
 
+### Security answers
+
+A yes-or-no security check returns `Verdict` inside its `Result`, and an LDS group check returns
+`Option<Verdict>`. `?` reports only that the check ran, so call `passed()` or match on `Pass` and
+`Fail`. TWIC canceled card list lookups return `twic_ccl::Listing`, where `Listed` means the card is
+canceled and `Absent` means the list lacks the FASC-N. The compiler warns when either answer is
+dropped.
+
 ### Hashes and checksums
 
 Hash a whole message with `digest` or update the hash as bytes arrive. The
@@ -181,7 +247,7 @@ Use each mode's `TagLength::FULL` for a 16-byte tag, or
 `TagLength::try_from(bytes)` to validate a protocol's configured length.
 GCM, CCM, and EAX tag equality scans tag contents in constant time for
 public lengths. For raw bytes, use `constant_time_eq` when comparing an
-authentication value directly. Use the operation's verifier or open method
+authentication value directly. It returns a `Verdict`. Use the operation's verifier or open method
 when checking an incoming tag against a message.
 
 **GCM.** Choose each operation by AES key width. In a selector manifest,
@@ -197,11 +263,14 @@ For a 4- or 8-byte tag, enforce the [per-key decryption limit](api.md#gcm-short-
 detached tag when opening. `Nonce::maximum_payload_bytes` gives the payload
 limit for that nonce length. A tag mismatch clears the output.
 
-**EAX and EAX-prime.** Seal or open a whole message in place or into another
-slice. For EAX, pass the nonce and associated data separately.
-`TagLength::FULL` gives a 16-byte tag. EAX-prime uses the cleartext header as
-its nonce and returns a four-byte tag in wire order. The ANSI C12.22 worked
-vectors use AES-128.
+**EAX and EAX-prime.** Seal or open a whole message in place or into another slice. For EAX, pass
+the nonce and associated data separately. `TagLength::FULL` gives a 16-byte tag. EAX, like CCM and
+GCM, takes no tag shorter than 4 bytes. `TagLength::try_from` returns `Error::Argument` for one, and
+`Error::Unsupported` for 4 to 7 bytes without `footgun-short-tags`. EAX-prime needs
+`footgun-eax-prime`, uses the cleartext header as its nonce and returns a four-byte tag in wire
+order. The header must be longer than 16 bytes, since shorter headers admit forgeries ([EAX' header
+length](api.md#tag-lengths)). A shorter header returns `Error::Argument` and writes no output. The
+published C12.22 EAX' test vectors use AES-128.
 
 **SIV.** Put the CMAC key first and the CTR key second. The selector names
 each key's width. For instance, `aes128-siv-seal` takes 32 key bytes and returns
@@ -260,8 +329,8 @@ HMAC takes borrowed key and message bytes. The Cargo feature
 `Sha256::authenticator`. To select one, use `hmac-sha256-generate-oneshot`
 or `hmac-sha256-generate-stream` in the application manifest. Select
 `hmac-sha256-verify` for constant-time tag verification. The standalone
-SHA-256 digest has its own selector. Use the short-tag methods only when
-the protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
+SHA-256 digest has its own selector. Methods accept tags of at least `MIN_TAG_BYTES`. The
+short-tag methods exist only with `footgun-short-tags`.
 
 KMAC256 authenticates the tag length along with the message and customization
 string. The `kmac256-generate` Cargo feature enables both generation forms.
@@ -276,8 +345,7 @@ Choose AES-CMAC operations by key width. In a selector manifest,
 variants. `aes128-cmac-generate-stream` enables `authenticator` for messages
 that arrive in chunks. `aes128-cmac-generate` enables both forms. Select
 `aes128-cmac-verify` to compare the supplied tag in constant time. A mismatch
-returns `Error::Invalid`. Use short tags only when the protocol specifies
-them and limits failed verification attempts.
+returns `Error::Invalid`. Tags below 8 bytes need `footgun-short-tags`.
 
 Select DES or TDEA CMAC with a `des`, `tdea2`, or
 `tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
@@ -346,7 +414,7 @@ use tiny_crypto_rust::{keywrap::Aes128, Error};
 
 fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
     let mut wrapped = [0; 24];
-    Aes128::new(kek).wrap_into(key, &mut wrapped)?;
+    Aes128::new(&kek).wrap_into(key, &mut wrapped)?;
     Ok(wrapped)
 }
 ```
@@ -372,6 +440,26 @@ consume the hasher with `finalize_into`. Both stream ciphers and hashers
 clear their native state on drop.
 
 ## Keys and signatures
+
+### Work budgets
+
+Bounded operations take `&mut WorkBudget`: parsers, name comparison, CRL and
+OCSP processing, card and link workflows, elliptic curves, RSA, signature
+verification, LDS and gzip. Create one with `WorkBudget::new(units)`, pass it to
+successive operations and read `remaining()`. A failed operation keeps the
+charges for the work it performed, and exhaustion returns `Error::Limit`.
+Work queries such as `verify_work` return `usize` units. `SignatureBudget` is
+another name for the same type. Public-key operations need a target with a
+`usize` of at least 32 bits.
+
+```rust
+use tiny_crypto_rust::WorkBudget;
+
+let mut budget = WorkBudget::new(4096);
+budget.charge(96)?; // work done by the caller, such as a verifier callback
+assert_eq!(budget.remaining(), 4000);
+# Ok::<(), tiny_crypto_rust::Error>(())
+```
 
 ### Key derivation
 
@@ -516,7 +604,7 @@ at a given width while omitting raw public exponentiation at that width.
 #### Raw public and private operations
 
 A hardware integration that needs only RSA public exponentiation can select
-`rsa2048-raw-public` and use `rsa::rsa2048::PublicKey`. The key borrows
+`rsa2048-raw-public` with `footgun-rsa-raw` and use `rsa::rsa2048::PublicKey`. The key borrows
 big-endian modulus and exponent bytes. Use `raw_workspace_words` and
 `raw_work` to size scratch and work, then pass one modulus-sized
 representative and output buffer to `apply_raw`. The scratch size is
@@ -524,10 +612,10 @@ available at compile time for fixed arrays. The protocol supplies the
 encoding and handles validation of the result.
 
 ```sh
-cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
+cargo run -p tiny-crypto-rust --features rsa2048-raw-public,footgun-rsa-raw --example rsa-public-link
 ```
 
-Select `rsa2048-raw-private` for full-width private exponentiation through
+Select `rsa2048-raw-private` (with `footgun-rsa-raw`) for full-width private exponentiation through
 `rsa::rsa2048::RawPrivateKey`. The key borrows the private exponent so its
 storage stays under the application's control. Supply cryptographic entropy
 and a nonzero limit for blinding attempts. `raw_workspace_words` sizes a
@@ -542,7 +630,7 @@ The work budget covers the supplied RNG-attempt limit for each factor.
 Use `validation_work` and `validate_workspace_words` to size it.
 The same selector exposes `rsa::exponent_in_fips_range` for a separate check of
 the big-endian public exponent. It ignores leading zeros and accepts odd values
-strictly between 2^16 and 2^256. Full key validation still requires the
+strictly between 2^16 and 2^256, and returns a `Verdict`. Full key validation still requires the
 component and primality checks.
 
 Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
@@ -663,14 +751,22 @@ cleared storage. `SessionStorage::clear` wipes storage outside a session.
 For explicit authentication, start `CardAuthentication` to obtain the card
 cryptogram and pass it to `HostAuthentication::begin`. The host sends the
 command from `external_authenticate`. The card verifies it with `accept`,
-and the host calls `finish` with the received status. Implicit SCP02 starts
+and the host calls `finish` with the received response. Implicit SCP02 starts
 directly in `Host::implicit` or `Card::implicit` with a sequence counter and AID.
 
-`Host::protect` and `Card::unprotect` exchange short APDUs through their data
-fields. Append Le through the transport. A 260-byte destination can hold any
-supported protected command. The SCP02 roles also support protected responses
-and R-MAC. The host checks the status word and MAC from END R-MAC before
-applying the final transition. [Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
+Commands and responses use `apdu::Command` and `apdu::Response`, and the
+level is a `SecurityLevel`. The SCP01 and SCP02 selectors include the APDU
+types. `HostAuthentication::activate_over` and `Host::exchange` run over an
+`apdu::Channel`. Both check the channel's remaining exchanges and its command
+limit before protecting the command, and `Host::exchange` also checks the
+buffers. A refusal keeps the session. `activate_over` and
+`external_authenticate` report it as `TransitionError::Rejected` with the
+handshake, for SCP01, SCP02 and SCP03. When the application owns the transport, `Host::protect`
+returns the protected command and `Card::unprotect` takes its encoded bytes.
+A 260-byte destination can hold any supported protected command. The SCP02
+roles also support protected responses and R-MAC. The host checks the status
+word and MAC from END R-MAC before applying the final transition.
+[Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
 
 For standalone explicit initiation, choose `scp_tdea::scp01` or `scp_tdea::scp02`.
 Use `check_implementation` to check the provisioned option byte. Create a
@@ -709,6 +805,10 @@ the transcript themselves, see [SCP03 primitives and key storage](rust-scp03.md)
 Use `scp11::HostHandshake` or `scp11::CardHandshake` for peer authentication.
 Keep the credential, command, scratch and session storage separate. Use the
 negotiated curve and the exact identifiers covered by the command.
+`ConfirmedHost::activate`, `CardReply::activate` and the `SessionKeys` activation
+methods clear the handshake keys when the session starts. A refusal, such as
+session storage too small for the key width, returns
+`TransitionError::Rejected` with the unchanged stage and its keys.
 
 Use `scp11::certificates::GpCertificate::parse` to borrow fields from one
 encoded GlobalPlatform certificate. Its `verify_signature` method checks the
@@ -773,15 +873,14 @@ delivery uncertain. Dropping the link wipes command scratch.
 Use `piv-catalog`, `twic-catalog-legacy`, or `twic-catalog-nexgen` to
 look up object tags without opening a card session.
 
-The readers under `piv::objects` handle card data you already fetched.
-Use `piv-object-discovery` or `twic-object-discovery` to read the AID and
-PIN policy with `Discovery::read`. Add `piv-object-discovery-pin-reference`
-to choose the preferred PIN reference from authenticated card data.
-`Chuid::read` takes an explicit profile. Select `piv-object-chuid` or
-`piv-object-chuid-legacy` for the PIV application, including on TWIC cards.
-Use `twic-object-chuid-signed` or `twic-object-chuid-unsigned` for the TWIC
-application. The signed profiles retain the original segments for CMS
-verification. [PIV and TWIC object reference](piv-card.md)
+The readers under `piv::objects` handle card data you already fetched. Use `piv-object-discovery`
+or `twic-object-discovery` to read the AID and PIN policy with `Discovery::read`. Add
+`piv-object-discovery-pin-reference` to choose the preferred PIN reference from authenticated card
+data. `Chuid::read` takes an explicit profile. Select `piv-object-chuid` or
+`piv-object-chuid-legacy` for the PIV application, including on TWIC cards. Use
+`twic-object-chuid-signed` or `twic-object-chuid-unsigned` (with `footgun-unsigned-chuid`) for the
+TWIC application. The signed profiles retain the original segments for CMS verification.
+[PIV and TWIC object reference](piv-card.md)
 
 Use `piv-object-security` to read the Security Object map and its encoded CMS
 value. Choose `piv-object-cbeff` for the biometric envelope,
@@ -821,10 +920,9 @@ slots. Scratch is reusable immediately. Pass the slice directly to CRL preparati
 that operation is enabled. These are unauthenticated candidates. Objects that fail to decode
 can leave gaps in coverage. Authenticate the certificates and CRLs before using the results.
 
-Select `piv-card-report` to inspect a completed PIV or TWIC report from a trusted native
-producer with the same layout and capacities. `piv::card_report::Report::from_native`
-borrows the report and validates its count and scalar codes. Keep the report and its
-backing storage unchanged. `iter` and `find` return scalar checks without reading retained
+Select `piv-card-report` to inspect a completed PIV or TWIC report. `Inventory::check` and
+`Checked::report` produce one. The report borrows native scratch.
+`iter` and `find` return scalar checks without reading retained
 certificate or object pointers. `Requirement::new(kind)` matches all containers and keys
 of that kind. Narrow it with `for_container` or `for_key` using nonzero identifiers.
 `find` returns the first match. `accepts` requires a nonempty list, at least one match
@@ -1074,7 +1172,7 @@ Use `cms-attributes-der` or `cms-attributes-ber-definite` to check a signer's
 `signedAttrs` with `cms::read_signed_attributes`. Select the CMS, PIV, or
 PIV and TWIC OID policy explicitly. Use `SignedAttributes::check_content_digest`
 to compare the envelope's content type and the computed digest. Require
-`Ok(true)` before accepting the match. Verify both
+`Verdict::Pass` before accepting the match. Verify both
 slices in `signature_input` in order, and establish signer trust separately.
 
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or
@@ -1171,7 +1269,8 @@ applicable revocation policy before relying on the certificate.
 
 With `x509-certificate-read`, add only the checks you use.
 
-- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive.
+- `x509-time-valid-at` enables `Certificate::valid_at`. Both endpoints are inclusive and the answer
+  is a `Verdict`.
 - `x509-name-equal` and `x509-signature-certificate` enable `x509::check_issuer`.
   Pass the issuer's complete DER Name, public key and a verifier closure. The
   name comparison and signature share a `SignatureBudget`. A name mismatch
@@ -1290,13 +1389,12 @@ PIV and TWIC FASC-N OIDs. `Profile::identify_oid` classifies OID contents
 under the selected profile. Preserve the original bytes for signature and
 certificate policy checks.
 
-For an isolated CITE build, set `piv_cite_test_oids = true` at the top level of the
-`TINY_CRYPTO_CONFIG` manifest. This replaces the Federal PIV and PIV-I certificate
-policy identifiers with their CITE Appendix A equivalents. Each build accepts one
-set. Extended key usages, CMS content types and TWIC and CIV identifiers are
-unchanged. Omitting the setting or using `false` selects production policies,
-including with Cargo `--all-features`. The setting appears in `BUILD_REPORT` and
-contributes to the build fingerprint.
+For an isolated CITE build, enable `footgun-cite-test-oids` and set `piv_cite_test_oids = true` at
+the top level of the `TINY_CRYPTO_CONFIG` manifest. This replaces the Federal PIV and PIV-I
+certificate policy identifiers with their CITE Appendix A equivalents. Each build accepts one set.
+Extended key usages, CMS content types and TWIC and CIV identifiers are unchanged. Omitting the
+setting or using `false` selects production policies, including with Cargo `--all-features`. The
+setting appears in `BUILD_REPORT` and contributes to the build fingerprint.
 
 Use a `CertificateWorkspace` for the DER read. The returned fields borrow
 the original certificate, so you can reuse the workspace. Check trust,

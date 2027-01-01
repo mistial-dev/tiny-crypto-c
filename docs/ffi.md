@@ -12,11 +12,34 @@ For a first call, [install the shared library](#build-and-install) and compare
 `TC_FFI_abi_version()` with the version in your client before passing any records.
 See [calling conventions](#call-the-abi) for layout checks and ownership.
 
+## Footgun switches
+
+Operations that are actively dangerous are compiled out of the library unless its build turns on the
+matching switch. The exports stay present. Without the switch they return `TC_FFI_UNSUPPORTED`, and
+size queries return zero. `TC_FFI_footguns()` returns the enabled switches as
+`TC_FFI_FOOTGUN_*` bits.
+
+| Switch                                     | Host operations                                                   |
+| ------------------------------------------ | ----------------------------------------------------------------- |
+| `TC_FOOTGUN_SHORT_TAGS`                    | `TC_FFI_AEAD_SHORT` and `TC_FFI_MAC_SHORT` policies below 8 bytes |
+| `TC_FOOTGUN_SINGLE_DES`                    | one-key DES ciphers, CMAC and KDF PRF                             |
+| `TC_FOOTGUN_DES_WEAK_KEYS`                 | acceptance of weak and degenerate DES and TDEA keys               |
+| `TC_FOOTGUN_RSA_RAW`                       | `TC_FFI_rsa_raw_public` and `TC_FFI_RSA_PRIVATE`                  |
+| `TC_FOOTGUN_EAX_PRIME`                     | `TC_FFI_AES_EAX_PRIME`                                            |
+| `TC_FOOTGUN_CITE_TEST_OIDS`                | CITE test identifiers in place of the production PIV identifiers  |
+| `TC_FOOTGUN_UNSIGNED_CHUID`                | `TC_FFI_CHUID_TWIC_UNSIGNED`                                      |
+| `TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE` | `TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED`                        |
+
+The [standalone Rust host client](#rust-host-abi) declares one Cargo feature per switch, such as
+`footgun-rsa-raw`. Its footgun items exist only under their feature, and `parse::footguns()` reports
+what the loaded library accepts. [Footguns in the host ABI](footguns-ffi.md) and [in the Rust
+host crate](footguns-rust-host.md) show each one.
+
 ## Scope
 
 | Library | Host ABI | Python distribution      | .NET package and assembly        |
 | ------- | -------- | ------------------------ | -------------------------------- |
-| 4.0.0   | 4        | tiny-crypto-python 4.0.0 | OpenPhysical.TinyCryptoNet 4.0.0 |
+| 5.0.0   | 5        | tiny-crypto-python 5.0.0 | OpenPhysical.TinyCryptoNet 5.0.0 |
 
 The shared library exposes the operations in the [host header](../ffi/tiny_crypto/ffi.h).
 The native build selects available operations. The [C API](api.md) and
@@ -24,7 +47,7 @@ The native build selects available operations. The [C API](api.md) and
 
 Choose the interface by the operation you need.
 
-| Task         | Host ABI 4                                                                                                                                            | Direct native API                                                                                     |
+| Task         | Host ABI 5                                                                                                                                            | Direct native API                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | EC and RSA   | [Signature verification](#digests-and-signature-verification), EC key generation, ECDSA signing, point arithmetic, RSA encoding and public operations | [EC](ec.md) and [RSA](rsa.md)                                                                         |
 | Data formats | [TLV readers](#tlv-readers), [encoding](#definite-length-tlv-encoding), [DER readers](#der-readers)                                                   | [TLV parsing and encoding](tlv.md)                                                                    |
@@ -34,7 +57,7 @@ Choose the interface by the operation you need.
 The [Rust host module](#rust-host-abi) declares the ABI directly. Its convenience wrappers
 cover selected operations. The safe crate builds from source with its own Cargo features.
 
-ABI version 4 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
+ABI version 5 exposes one-shot and streaming SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests.
 
 For [elliptic curves](ec.md#keys-and-ecdh), call `TC_FFI_ec_point_work` with the curve and
 operation first. A zero cost means the selection is unavailable. A build can enable ECDH
@@ -187,13 +210,13 @@ The install adds `tiny_crypto/ffi.h` and the native shared library. Look for
 `libtiny-crypto-c-ffi.so` on Linux, `libtiny-crypto-c-ffi.dylib` on macOS, or
 `tiny-crypto-c-ffi.dll` and its linker import library on Windows. Load a library built for the
 process architecture. The Linux and macOS linker names resolve to the installed library
-with ABI major 3 (`libtiny-crypto-c-ffi.so.3` or `libtiny-crypto-c-ffi.3.dylib`).
+named for the host ABI (`libtiny-crypto-c-ffi.so.5` or `libtiny-crypto-c-ffi.5.dylib`).
 The host shared library is opt-in. Firmware builds use the native C API.
 
 ## Call the ABI
 
-The host ABI uses the release major as a 32-bit unsigned integer. A breaking ABI
-change requires a new major release. Check that `TC_FFI_abi_version` returns 3
+The host ABI version is a 32-bit unsigned integer that changes with every
+incompatible ABI change. Check that `TC_FFI_abi_version` returns 5
 before making other calls. Use the C calling
 convention, signed 32-bit results, unsigned 32-bit identifiers, and native-width `size_t`
 lengths. Before passing a record, call `TC_FFI_layout_matches` with its
@@ -203,9 +226,36 @@ including spans, workspaces, entropy sources, parse limits and validation reques
 
 Python checks the common records when loading the library. .NET caches the common
 checks on first use. Both check protocol records when opening the corresponding
-session. In standalone Rust, call `ffi::layouts_match()` once after loading the
-library to check the version and every record. Rebuild clients and the shared
-library from the same ABI 4 source revision.
+session. The standalone Rust client checks the version and every record on the
+first safe call that reaches the library, caches the answer and returns `TC_FFI_ERROR` after a
+mismatch. Rebuild clients and the shared library from the same ABI 5 source revision.
+
+Byte spans pass by value. `TC_FFI_bytes` holds readable data and its length.
+`TC_FFI_buffer` holds writable data and its capacity, including data transformed
+in place and tags written by the library. A null pointer is valid with a zero
+count where the operation accepts empty data. Callbacks receive a pointer and a
+length as separate arguments.
+
+Every call that takes a caller-owned object reports its status the same way.
+
+| Status               | Meaning                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `TC_FFI_ARGUMENT`    | A null, misaligned, wrong-size or overlapping argument or workspace, an unknown selector or a wrong fixed size |
+| `TC_FFI_STATE`       | A well-formed workspace with no live object for the call                                                       |
+| `TC_FFI_INVALID`     | Rejected data                                                                                                  |
+| `TC_FFI_LIMIT`       | An exhausted limit or short output or workspace                                                                |
+| `TC_FFI_UNSUPPORTED` | A selection outside this build                                                                                 |
+| `TC_FFI_ENTROPY`     | A failed entropy source                                                                                        |
+
+A workspace holds no live object when it was never initialized, was cleared,
+finished or aborted, or holds an object of another kind or in another role or
+phase. A `TC_FFI_STATE` refusal writes nothing, charges no work, advances no
+counter and leaves a live object usable. Queries and refusals with their own
+documented status, such as `TC_FFI_END` before the first publication of a store
+or `TC_FFI_REFUSED` from a PIV link, keep it.
+
+Python raises `RuntimeError` for `TC_FFI_STATE`, .NET `InvalidOperationException`
+and the Rust host module returns `Error(TC_FFI_STATE)`.
 
 For standalone operations, Python and .NET translate `TC_FFI_ARGUMENT` to
 `ValueError` and `ArgumentException`. Resource limits raise `OverflowError` or
@@ -346,6 +396,8 @@ returns one complete reply. The channel handles command fragments, GET
 RESPONSE and length correction. Each transmission consumes one unit of the
 budget. A proprietary command returns the first reply, including a 61xx or
 6Cxx status. Check the final status word before using the payload.
+In Rust the function writes the reply into the slice it receives and returns
+the length, or `None` on failure. `piv_link::Link` takes the same function.
 
 For asynchronous transport, call `begin` and send its command once. Pass
 the reply to `resume`. For example, a reply of `AA 61 01` asks for one more
@@ -409,8 +461,7 @@ In Python, call `Crypto.gzip_decode_into(encoded, output, work)` with a
 `bytearray` and a `GzipBudget`. In .NET, use
 `Gzip.Decode(encoded, output, ref remaining)` with a `Span<byte>` and a
 `nuint`. Both return byte counts.
-The [Rust host adapter](../bindings/rust/gzip.rs) uses the generated
-`ffi` and shared `parse` modules and returns the decoded slice.
+The [Rust host adapter](../bindings/rust/gzip.rs) returns the decoded slice.
 
 ### AN10922 key diversification
 
@@ -511,7 +562,7 @@ In Python, use `with crypto.stream_cipher(algorithm, key, nonce, counter) as cip
 and call `cipher.update(data)` or `cipher.update_in_place(buffer)`.
 In .NET, use `using var cipher = new StreamCipher(algorithm, key, nonce, counter);`
 and `cipher.Update(buffer)`. Both clients select a `StreamCipherAlgorithm`.
-In Rust, declare `bindings/rust/stream_cipher.rs` beside `ffi.rs` and use
+In Rust, use
 `stream_cipher::StreamCipher::new` with a `stream_cipher::Algorithm`, then
 `apply_keystream(&mut data)`. Dropping the stream clears its storage.
 
@@ -568,8 +619,10 @@ return the complete response, including the two status bytes.
    an intermediate CVC for a two-link chain and the expected 16-byte card
    UUID when binding the exchange to a known identity. The call verifies
    the retained CVC and confirms the session key.
-1. Call `TC_FFI_piv_link_secure`. To check a particular card CVC against
-   this session, use `TC_FFI_piv_link_sm_peer_matches`.
+1. Call `TC_FFI_piv_link_secure`. It returns `TC_FFI_STATE` until the session is
+   established, and on a link that is already secured. To check a
+   particular card CVC against this session, use
+   `TC_FFI_piv_link_sm_peer_matches`.
 1. For a virtual contact interface, call `TC_FFI_piv_discovery_get` on the
    secured contactless link. Check the AID and policy. The link retains the
    authenticated policy for `TC_FFI_piv_vci_establish`. Supply the eight
@@ -702,10 +755,11 @@ Invalid arguments raise `ArgumentException`. Profile and output capacity limits 
 
 ### LDS Security Objects
 
-Pass an explicit `ParseLimits` budget for input bytes, value bytes, elements,
-constructed depth and work. The host supplies 32 nesting frames. The raw ABI
-decrements the caller's work counter. Managed clients and Rust start each call
-with the specified budget. Treat exhausted work or storage as an incomplete check.
+Pass an explicit `ParseLimits` budget for input bytes, value bytes, elements, constructed depth and
+work. The host supplies 32 nesting frames. The raw ABI decrements the caller's work counter. The
+Rust calls that take `&mut ParseLimits` charge its `work`, so one value bounds a series of calls.
+Python and .NET calls start with the specified budget. Treat exhausted work or storage as an
+incomplete check.
 
 `TC_FFI_lds_read` accepts a DER LDSSecurityObject or the complete CMS eContent
 OCTET STRING. A fragmented BER wrapper requires scratch storage to join the
@@ -725,7 +779,7 @@ and application mapping separately.
   `bytes(lds.encoded)` for digest operations. Missing groups yield `None`.
 - .NET provides `LdsSecurityObject.Read` and `ReadContent`. `FindHash` returns
   an empty span for an absent group. `CheckHash` returns a nullable Boolean.
-- Rust uses `parse.rs` and `lds.rs` beside `ffi.rs`. Use `lds::read` or
+- Rust uses the `lds` module. Use `lds::read` or
   `lds::read_content`, then `hash` or `check`. Both digest queries return
   `Ok(None)` for an absent group.
 
@@ -750,8 +804,8 @@ Invalid framing returns `TC_FFI_INVALID`. Version 00 and disabled operations
 return `TC_FFI_UNSUPPORTED`.
 
 Python exposes `Crypto.aamva_find_subfile` and `Crypto.aamva_find_field`.
-.NET uses `Aamva.TryFindSubfile` and `Aamva.TryFindField`. In Rust declare
-[aamva.rs](../bindings/rust/aamva.rs) beside `ffi.rs` and `parse.rs` and use
+.NET uses `Aamva.TryFindSubfile` and `Aamva.TryFindField`. In Rust use
+[aamva.rs](../bindings/rust/aamva.rs) through
 `aamva::find_subfile` and `aamva::find_field`. Keep the source bytes unchanged
 while using a borrowed result.
 
@@ -788,8 +842,8 @@ using any identifier or key map for access decisions.
 Python exposes `crypto.fascn_read`, `crypto.fascn_write` and
 `crypto.chuid(data, ChuidProfile.PIV)`. In .NET use `Fascn.Read`, `Fascn.Write`
 and `Chuid.Read(data, ChuidProfile.Piv)`. Both clients default to wrapped input.
-In Rust place [identity.rs](../bindings/rust/identity.rs) beside `ffi.rs`
-and `parse.rs`. Declare all three modules. Use `Fascn::read`, `Fascn::encode` and
+In Rust, the
+[identity module](../bindings/rust/identity.rs) provides `Fascn::read`, `Fascn::encode` and
 `ChuidProfile::Piv.read(data, Encoding::Container)`.
 
 ### TWIC privacy keys and objects
@@ -891,6 +945,11 @@ Set capacity to the maximum number of records you accept multiplied by
 reader has 32 nesting frames and scratch for 128 extension OIDs. Process
 records only after the entire list succeeds. A malformed final entry
 invalidates the batch.
+
+The key field holds the BIT STRING contents of the public key. To enforce a
+record's name, path length, policy and name controls, pass the original
+TrustAnchorList with `TC_FFI_TRUST_ANCHOR_LISTS`. An anchor rebuilt from the
+parsed fields carries none of them.
 
 Slot 38 marks a key that lacks the name needed for X.509 path validation.
 For an eligible anchor, keep its path controls with the public key.
@@ -1184,8 +1243,8 @@ number for a 16-bit container ID. An absent ID yields `TC_FFI_END`.
 
 Python offers `crypto.piv_security(data)` and `crypto.piv_security_group(data, 0x3000)`.
 .NET exposes `PivSecurity.Read(data)` and `PivSecurity.FindGroup(data, 0x3000)`.
-Both accept a `wrapped` flag that defaults to true. In Rust, declare
-`piv_security.rs` beside `ffi.rs` and call `read` or `find_group` on
+Both accept a `wrapped` flag that defaults to true. In Rust, use
+the `piv_security` module and call `read` or `find_group` on
 `Encoding::Container` or `Encoding::Contents`. The clients represent an
 absent container by Python or Rust `None` and .NET `null`.
 
@@ -1258,13 +1317,22 @@ including any constructed BER chunks. A detached message has no content field.
 An attached empty value still has a tag and length. Keep the original bytes
 stable while using the views. Parsing alone establishes no authenticity.
 
+`TC_FFI_cms_digest_algorithms_check_envelope` checks a signer's digest against
+the digestAlgorithms SET. Pass the `TC_FFI_TLV_DER` or `TC_FFI_TLV_BER` profile
+that read the SignedData. `TC_FFI_cms_digest_algorithms_check` accepts BER
+wherever the build has it, for a SET held on its own. Python calls it through
+`crypto.cms_digest_algorithm_set_check`, .NET through
+`CmsSignedData.CheckDigestAlgorithmSet` and Rust through
+`cms::check_digest_algorithm_set`.
+
 `TC_FFI_cms_signer_info_read` reads one SignerInfo.
 `TC_FFI_cms_signers_read` walks the complete signerInfos SET once, in encoded
 order. Reserve 24 `size_t` entries per signer. A short array returns
 `TC_FFI_LIMIT`. Use the count and rows only on success. The C header lists
 the offset and length pairs. Absent fields have offset `SIZE_MAX` and length
 zero. The native readers charge the supplied work counter and use up to
-32 frames. Each managed call starts with its own `ParseLimits` budget.
+32 frames. Each Python and .NET call starts with its own `ParseLimits` budget.
+The Rust calls charge the `&mut ParseLimits` you pass.
 
 - Python returns views of immutable `bytes`. Call
   `cms = crypto.cms_signed_data(bytes(security.cms), limits)`, then
@@ -1276,7 +1344,7 @@ zero. The native readers charge the supplied work counter and use up to
   `CmsSigners.Read(cms.Signers, limits, maxSigners: 4)`. The collection
   supports indexing and `foreach`. Check `HasContent` before passing
   `Content` to `LdsSecurityObject.ReadContent`.
-- In Rust, declare `cms.rs` and `parse.rs` beside `ffi.rs`. Use
+- In Rust, use the `cms` module. Use
   `cms::Encoding::Der` or `Ber` with `read_signed_data`, `read_signer_info`
   and `read_signers`. Supply a mutable slice of `cms::SignerSlot::EMPTY`
   values for the iterator. Each item checks the returned offsets. For an
@@ -1289,11 +1357,11 @@ identifier with `TC_FFI_cms_digest_algorithms_check`. A successful lookup
 identifies the algorithm. The hashing step checks build availability.
 
 `TC_FFI_cms_signed_attributes_read` takes the complete signedAttrs field and
-24 `size_t` entries. Select encoding, recognized identifiers and handling of
-other attributes independently. Start with DER. Select `BER_DEFINITE_ORDER`
-only for a caller-approved profile that preserves unsorted members. For
-signature verification use the returned SET tag followed by the original
-length and contents, in order. Treat signing time as a signer assertion.
+`TC_FFI_CMS_ATTRIBUTE_ENTRIES` (30) `size_t` entries. Select encoding, recognized identifiers and
+handling of other attributes independently. Start with DER. Select `BER_DEFINITE_ORDER` only for a
+caller-approved profile that preserves unsorted members. For signature verification use the returned
+SET tag followed by the original length and contents, in order. Treat signing time as a signer
+assertion.
 
 For attached content, pass the entire encoded OCTET STRING to
 `TC_FFI_cms_content_digest`. It hashes the joined value bytes. Reserve
@@ -1487,12 +1555,23 @@ acceptance flag, then use the matching entries to explain the decision.
 The first match helps locate a check. Acceptance covers every match. A
 captured inventory alone cannot establish that a card holds a private key.
 
+`TC_FFI_piv_card_check_evidence` and `TC_FFI_piv_inventory_prove_evidence` also
+take a `TC_FFI_piv_card_evidence` record. It supplies a separate trust for the
+content signers, the objects read before secure messaging and up to
+`TC_FFI_PIV_CARD_SLOTS` OCSP responses. A null record matches the shorter calls.
+
+Python takes a `PivCardEvidence` as the `evidence` argument of
+`check_piv_card` and `link.prove_keys`. .NET takes a `PivCardEvidence` as the
+same argument of `Validation.CheckPivCard` and `link.ProveKeys`. Rust takes a
+`piv_objects::report::Evidence` in `Inventory::check_with_evidence` and
+`link.prove_keys_with_evidence`.
+
 ### Read a catalog and check key possession
 
 Select the application on your transport before reading its catalog. In
 Python, use `with link.inventory() as inventory`. In .NET, use
 `using var inventory = link.ReadInventory();`. In Rust, call
-`link.inventory(Plan::default())` and keep the returned capture alive
+`link.inventory(&mut Plan::default())` and keep the returned capture alive
 while you borrow entries. The default plan skips the pairing code.
 
 Look up container `0x3000` to inspect the CHUID. Check the entry state
@@ -1541,10 +1620,8 @@ that additional check and include the contents of container `3002` in the
 complete inventory. All inventory values exclude their outer tag and length.
 
 The credential check, the card check and the key proof compare each signing-certificate attribute
-with the signer certificate. Pass `TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED`,
-`allow_unchecked_signing_certificate` (Rust and Python) or `allowUncheckedSigningCertificate` (.NET)
-to skip the comparison. Another certificate for the same key is then accepted, so compare the
-attribute in your application when you select it.
+with the signer certificate. Skipping the comparison is the
+[unchecked signing certificate footgun](footguns-ffi.md#unchecked-signing-certificate).
 
 Use the full target for the installed validation clients. The shared library
 needs CMS validation, array-backed certificate paths, CRL indexing, certificate
@@ -1571,6 +1648,20 @@ Trust decisions retain their native validation status.
 - Rust uses [validation.rs](../bindings/rust/validation.rs) alongside `ffi`,
   `cms` and `parse`. Set `Trust::new` with anchor slices and a `UtcTime`, then
   pass the encoded bytes to `validate_certificate` or `validate_cms`.
+
+The validation, card check and inventory calls take `size_t* work`, and the
+two proof calls also take `uint32_t* proof_work`. Each counter holds the
+remaining budget after success and after failure. A call that returns before
+any work, such as on an invalid argument, leaves it unchanged. In Rust,
+`Trust`, `Policy`, `OcspPolicy`, `Plan` and `ProofPlan` hold these budgets.
+Their calls take `&mut` and charge them, so one value bounds a series of calls.
+Python and .NET calls start with the `work` argument of each call.
+
+A TrustAnchorList is counted as it loads. `TC_FFI_x509_path_check_revocation`
+with an anchor index outside the loaded records, and `TC_FFI_x509_path_check`
+with `build` 0 and a list of other than one record, return `TC_FFI_ARGUMENT`
+after loading has charged the counter. With DER anchors both are rejected before
+any work.
 
 The default requires complete revocation evidence. Missing coverage returns
 `TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`, and one
@@ -1601,6 +1692,12 @@ For a TLS server certificate, add `TC_X509_PATH_BASELINE_REQUIREMENTS` to
 [TLS server profile](x509-path.md#tls-server-profile) to the target path. Other operations on the
 trust return `TC_FFI_ARGUMENT` for it, and a build without the profile returns
 `TC_FFI_UNSUPPORTED`.
+
+Operations that build a target path also accept the
+`TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY`, `TC_FFI_X509_PATH_INHIBIT_MAPPING`
+and `TC_FFI_X509_PATH_INHIBIT_ANY_POLICY` bits for that path. Add
+`TC_FFI_TRUST_ANCHOR_LISTS` when the anchor records are TrustAnchorList
+encodings, which keeps each anchor's name, path and policy controls.
 
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for
@@ -1743,15 +1840,19 @@ See the [TWIC list guide](twic-ccl.md) for row format and credential policy.
 
 ### Authenticated encryption
 
-For C12.22 EAX-prime, use `TC_FFI_AES_EAX_PRIME` (`AeadMode.EaxPrime` in .NET).
-Pass the complete cleartext header as the nonce and an empty AAD span. Both
-directions require a four-byte tag and `TC_FFI_AEAD_SHORT` (`shortTag: true`).
+For C12.22 EAX-prime, use `TC_FFI_AES_EAX_PRIME` (`AeadMode.EaxPrime` in .NET). Pass the complete
+cleartext header as the nonce and an empty AAD span. Both directions require a four-byte tag and
+`TC_FFI_AEAD_SHORT`. EAX-prime needs `TC_FOOTGUN_EAX_PRIME`. `AeadMode.EaxPrime` in .NET selects the
+short policy itself. The header must be longer than 16 bytes, since shorter headers admit forgeries
+([EAX' header length](api.md#tag-lengths)). A shorter header returns `TC_FFI_ARGUMENT`
+(`ArgumentException` in .NET) and writes no output.
 
 For AES-GCM, CCM and EAX, check `TC_FFI_aead_can_seal` and
 `TC_FFI_aead_can_open` for each key length in bytes. Use a unique nonce for
 each message under a key and fix the tag length per key. The default policy
-uses the native [AEAD tag limits](api.md). Short tags require explicit
-`TC_FFI_AEAD_SHORT` selection. Enforce the packet and invocation limits
+uses the native [AEAD tag limits](api.md), with tags of at least 8 bytes. Shorter tags are a
+[footgun](#footgun-switches) that requires explicit `TC_FFI_AEAD_SHORT` selection. CCM, EAX and GCM
+short tags are at least 4 bytes. Enforce the packet and invocation limits
 in SP 800-38D Appendix C when using short GCM tags. Exact in-place text
 operation is supported. A mismatch clears the affected plaintext bytes
 and returns `TC_FFI_INVALID`. Check status before consuming any output.
@@ -1769,7 +1870,7 @@ consumes the stream. Call `TC_FFI_gcm_clear` on every exit.
 
 Use Python's `with crypto.gcm_sealer(key, nonce) as sealer:`, a .NET
 `using` declaration for `GcmSealer`, or the Rust
-[`GcmSealer`](../bindings/rust/gcm.rs) beside `mod ffi;`. For decryption,
+[`GcmSealer`](../bindings/rust/gcm.rs). For decryption,
 use `TC_FFI_aead_open` to authenticate the complete message.
 
 ### AES-SIV
@@ -1894,15 +1995,14 @@ For SCP02 implementations that use a pseudorandom card challenge, derive it
 before initializing the session with `TC_FFI_scp02_derive_card_challenge`.
 Supply the command MAC key and the selected security domain's AID.
 
-After initialization, the card writes its INITIALIZE UPDATE cryptogram.
-The host verifies it before building EXTERNAL AUTHENTICATE. The card accepts
-that command and the host finishes with the returned status word. The command
-protection operations exchange a complete short APDU through its data field.
-Supply and interpret Le through the transport. SCP02 also protects responses
-and exposes the BEGIN and END R-MAC transitions. The card writes the current
-MAC using `TC_FFI_scp02_card_end_rmac`. Pass the MAC and status word to
-`TC_FFI_scp02_host_end_rmac`. It verifies the response before applying the
-transition and wipes the session if verification fails.
+After initialization, the card writes its INITIALIZE UPDATE cryptogram. The host verifies it before
+building EXTERNAL AUTHENTICATE. The card accepts that command and the host finishes with the
+returned status word. The command protection operations exchange a complete short APDU through its
+data field. Supply and interpret Le through the transport. SCP02 also protects responses and exposes
+the BEGIN and END R-MAC transitions. BEGIN R-MAC succeeds with `9000` alone, so call
+`TC_FFI_scp02_begin_rmac` on both ends after that exchange. The card writes the current MAC using
+`TC_FFI_scp02_card_end_rmac`. Pass the MAC and status word to `TC_FFI_scp02_host_end_rmac`. It
+verifies the response before applying the transition and wipes the session if verification fails.
 
 For SCP03, query `TC_FFI_scp03_session_size` and
 `TC_FFI_scp03_session_alignment` with the AES key length in bytes. A zero
@@ -1935,7 +2035,15 @@ the original clear limit separately.
 
 Use `TC_FFI_scp_tdea_session_abort`, `TC_FFI_scp03_session_abort`, or
 `TC_FFI_scp11_session_abort` to wipe keys and invalidate a session before
-cleanup.
+cleanup. A rejected peer message or card status can also abort a session. The
+rejecting call reports the failure, and later operations on that session return
+`TC_FFI_STATE`.
+
+A SCP01, SCP02, SCP03 or SCP11 session call in the wrong role or phase also
+returns `TC_FFI_STATE`. Examples include a command before authentication
+finishes, a card operation on a host session and a second command while a
+response is due. The session stays usable and its outputs stay unchanged.
+`TC_FFI_INVALID` reports rejected data.
 
 For SCP11 session storage, query the size and alignment by AES key length.
 Query the EC workspace size and alignment by the SCP11 key-agreement curve.
@@ -2040,29 +2148,10 @@ Use the handshake calls above to establish protected messaging.
 
 ## .NET
 
-Build the managed assembly from the repository root with the .NET 8 SDK or newer.
+The [.NET package guide](../bindings/dotnet/README.md#quick-start) builds the native library and
+the managed assembly and runs a first program.
 The project targets .NET 8, 9, 10 and 11. Each SDK builds the versions up to its own, so use the
 .NET 11 SDK to build all four.
-
-```sh
-dotnet build bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release
-```
-
-Reference the project from a console application for one of these versions and deploy the matching
-native library beside the executable. This example prints the SHA-256 digest of
-`abc`. An unavailable digest returns a size of zero.
-
-```csharp
-using System;
-using OpenPhysical.TinyCryptoNet;
-
-int size = Digest.GetSize(DigestAlgorithm.Sha256);
-if (size == 0)
-    throw new NotSupportedException("Enable SHA-256 in the native build.");
-byte[] digest = new byte[size];
-int written = Digest.Compute(DigestAlgorithm.Sha256, "abc"u8, digest);
-Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
-```
 
 The full-profile CI artifact for your OS and process architecture includes
 the native shared library and one folder for each .NET version, such as `net10.0`. Each folder holds
@@ -2077,6 +2166,8 @@ This host profile enables 128-, 192- and 256-bit keys for AES-CMAC generation
 and verification and for each half of the AES-SIV key. The native defaults
 use the configured AES key width.
 Omit `--dotnet-output` to test the full profile without staging the artifact.
+The full-mode clients exercise every footgun, so this test build turns on each switch. A shipped
+library sets only the switches its protocols require.
 
 ```sh
 cmake -S . -B build-ffi-full -DCMAKE_BUILD_TYPE=Release \
@@ -2086,7 +2177,12 @@ cmake -S . -B build-ffi-full -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_AES_SIV_SEAL_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_AES_SIV_OPEN_WIDTHS=128-192-256 \
-  -DTINY_CRYPTO_AES_SBOX_MODE=constant-time
+  -DTINY_CRYPTO_AES_SBOX_MODE=constant-time \
+  -DTINY_CRYPTO_FOOTGUN_SHORT_TAGS=ON -DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON \
+  -DTINY_CRYPTO_FOOTGUN_DES_WEAK_KEYS=ON -DTINY_CRYPTO_FOOTGUN_RSA_RAW=ON \
+  -DTINY_CRYPTO_FOOTGUN_EAX_PRIME=ON -DTINY_CRYPTO_FOOTGUN_CITE_TEST_OIDS=ON \
+  -DTINY_CRYPTO_FOOTGUN_UNSIGNED_CHUID=ON \
+  -DTINY_CRYPTO_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE=ON
 cmake --build build-ffi-full --config Release
 cmake --install build-ffi-full --config Release --prefix build-ffi-full/install
 python3 tests/ffi/smoke.py --prefix build-ffi-full/install --mode full \
@@ -2223,25 +2319,35 @@ exercises the handshake, short-buffer retry, and authentication failure using sa
 ## Rust host ABI
 
 [Raw Rust declarations](../bindings/rust/ffi.rs) cover every function and constant in
-the standalone C header. Copy the module beside your Rust source, declare `mod ffi;`,
-and link the installed shared library with `-L native=<library-directory>` and
-`-l dylib=tiny-crypto-c-ffi`. The [Rust smoke client](../tests/ffi/smoke.rs) shows
-the version and workspace checks. Calls are unsafe. Keep buffers and callback
-contexts alive for the documented lifetime, and prevent unwinding across the ABI.
-For a safe API that builds its own native archive, use [tiny-crypto-rust](rust.md).
+the standalone C header. The `tiny-crypto-host` crate packages them with safe wrappers.
+Add it from your source checkout and name the directory holding the installed shared
+library in `TINY_CRYPTO_LIB_DIR`. The crate links `tiny-crypto-c-ffi` from there.
 
-To load all the wrappers, keep the Rust files in one directory. From
-the source root, build the [host module](../bindings/rust/host.rs) with
-the directory containing the installed shared library in `LIBDIR`.
-
-```sh
-rustc --edition=2021 --crate-name tiny_crypto_host --crate-type rlib \
-  -L "native=$LIBDIR" -l dylib=tiny-crypto-c-ffi bindings/rust/host.rs
+```toml
+[dependencies]
+tiny-crypto-host = { path = "../tiny-crypto-c/bindings/rust/host" }
 ```
 
-Pass `--extern tiny_crypto_host=libtiny_crypto_host.rlib` and
-`-L "native=$LIBDIR"` when compiling your application.
-Use [the module reference](https://tiny-crypto.mistial.dev/rustdoc/tiny_crypto_host/)
+```sh
+TINY_CRYPTO_LIB_DIR="$LIBDIR" cargo build
+```
+
+The safe wrappers check the ABI version and record layouts themselves. Raw calls are unsafe,
+so call `ffi::layouts_match` before making one. Keep buffers
+and callback contexts alive for the documented lifetime, and prevent unwinding across
+the ABI. For a safe API that builds its own native archive, use
+[tiny-crypto-rust](rust.md).
+
+The examples handle errors and clear their key:
+[seal_message.rs](../bindings/rust/host/examples/seal_message.rs) hashes, seals and
+opens a message, and
+[verify_certificate.rs](../bindings/rust/host/examples/verify_certificate.rs)
+validates a certificate under an anchor and CRL.
+
+To copy single modules into an application instead, take the files named in the
+"Host modules" paragraph of each module header and declare them as sibling modules.
+`python3 tests/rust/check_host_modules.py` compiles each of those sets and the
+examples. Use [the module reference](https://tiny-crypto.mistial.dev/rustdoc/tiny_crypto_host/)
 to choose a wrapper. The [installed-client tests](../tests/ffi/smoke.rs)
 show the imports and run against all four library profiles.
 
@@ -2259,14 +2365,13 @@ show the imports and run against all four library profiles.
 - Use `osdp` for the controller and peripheral handshake. The result
   of each step owns the state needed for the next step.
 
-For [SCP11 transcripts](../bindings/rust/scp11.rs), include `scp11` and
-`scp_aes` alongside `ffi` and `parse`.
-Use `scp11::Transcript::new(curve, key_version, command)` to borrow the sent bytes.
+For [SCP11 transcripts](../bindings/rust/scp11.rs),
+use `scp11::Transcript::new(curve, key_version, command)` to borrow the sent bytes.
 `curve.parse_response(body)` returns borrowed fields.
 `scp11::x963_sha256` writes directly to a mutable slice. Transcript verification
 returns `Ok(false)` for invalid framing or a mismatch.
 
-Include `scp11_certificates` for `Implementation::parse` and
+Use `scp11_certificates` for `Implementation::parse` and
 `CertificateStore::parse`. Call `chain()` to inspect the encoded certificates.
 For a GP chain, pass the trusted `GpAnchor`, expected subject, current date
 and work budget to `authorize_gp`. `GpCertificate::verify_signature` checks
@@ -2277,23 +2382,21 @@ authenticated certificate. Apply `check_aid`, `check_privileges`,
 `check_memory` and `check_store_data` as required by the command.
 Use `None` for a missing grant and `Some(0)` for an explicit zero-byte grant.
 
-For [AES-SIV](../bindings/rust/siv.rs), declare `mod siv;` beside `mod ffi;` and `mod parse;`.
-Pass the combined key and an ordered `&[&[u8]]` to `siv::seal` and `siv::open`.
+For [AES-SIV](../bindings/rust/siv.rs),
+pass the combined key and an ordered `&[&[u8]]` to `siv::seal` and `siv::open`.
 Sealing returns a 16-byte `siv::Tag`. Opening returns only the authenticated
 output slice. Use `seal_in_place` or `open_in_place` for a single text buffer.
 
-For [TLV encoding](../bindings/rust/tlv.rs), declare `mod tlv;` beside `mod ffi;`.
-Choose a profile such as `tlv::Profile::Iso7816` and call
+For [TLV encoding](../bindings/rust/tlv.rs),
+choose a profile such as `tlv::Profile::Iso7816` and call
 `profile.encoded_size(tag, value.len())` followed by
 `profile.encode(tag, value, &mut output)`. Success returns a slice of the written
 prefix. Errors preserve the ABI status in `tlv::Error`.
 
-For [TWIC list checks](../bindings/rust/twic_ccl.rs), copy `parse.rs` and `twic_ccl.rs` beside
-`ffi.rs` and declare all three modules, or import `host.rs`. After verifying the ABI
-version, call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
-and a `&[u8; 25]` identifier. Use `FreshnessPolicy::is_fresh` with trusted
-`Metadata`. Both return `Result<bool, twic_ccl::Error>` and preserve native
-error codes. A stale publication returns `Ok(false)`.
+For [TWIC list checks](../bindings/rust/twic_ccl.rs), call `twic_ccl::contains(csv, fascn, max_records)` with a byte slice
+and a `&[u8; 25]` identifier. It returns a `twic_ccl::Listing`, where `Listed` means the card is
+canceled. Use `FreshnessPolicy::is_fresh` with trusted `Metadata`, which returns
+`parse::Verdict::Fail` for a stale publication. Errors preserve native error codes.
 
 Run `python3 tests/bindings/generate_rust_ffi.py` with Clang to regenerate the module
 and the link probe. `python3 tests/test_binding_parity.py` checks both files.
@@ -2307,6 +2410,10 @@ The card profile checks NEXGEN validation with CRL-only revocation checking.
 Each client checks version, layout, and rejected calls. The enabled and full profiles
 also hash a known message and verify a P-256 signature. The full profile exercises
 managed SCP01, SCP02, and OSDP exchanges.
+
+On Linux with GCC, `python3 tests/ffi/matrix.py --sanitize` builds each profile
+with AddressSanitizer and UndefinedBehaviorSanitizer and runs the Python client
+against it, so every host source runs instrumented.
 
 Run `python3 tests/ffi/matrix.py --full` for pre-release replay through the
 installed Python client. The matrix enables all three AES key widths for KW,

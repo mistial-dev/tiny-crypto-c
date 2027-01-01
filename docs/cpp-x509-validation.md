@@ -17,7 +17,7 @@ store anchor. Enable `TC_ENABLE_X509_PATH` and supply a signature provider,
 evaluation time, parsing and work bounds, and application policy in `options`.
 Order the DER spans from the anchor's child to the target, excluding the anchor.
 Allocate the arena once in caller-owned storage. The example consumes the
-report locally so its borrowed key and policy spans cannot escape.
+report locally, which keeps its borrowed key and policy spans inside the function.
 
 ```cpp
 #include <tiny_crypto/x509_validation.hpp>
@@ -58,8 +58,8 @@ identity, revocation, the leaf key and application authorization.
 [crypto scratch](x509-crypto.md). Keep both alive and serialize calls sharing
 the scratch. `verify_signature`, `verify_message` and `verify_digest` check a
 certificate, ordered segments or a supplied digest under a key. `check_issuer`
-also compares the issuer name. Signature success alone establishes neither
-local trust nor revocation status.
+also compares the issuer name. Signature success alone leaves local trust
+and revocation status open.
 
 For `name_equal`, `name_within`, `general_name_within`, `check_name_constraints`
 and `check_certificate_names`, inspect the match or permission flag only
@@ -119,7 +119,7 @@ extension. See [OCSP](x509-ocsp.md).
 
 Pass the validated chain outside search scratch to `check_revocation` with
 the same anchor, evaluation time and pinned source. Use a separate signer
-policy for CRL signers. **Require both `TC_OK` and
-`report.status == TC_X509_REVOCATION_GOOD`** to establish good status.
+policy for CRL signers. Require both `TC_OK` and
+`report.status == TC_X509_REVOCATION_GOOD` to establish good status.
 An authenticated revocation also returns `TC_OK`. See
 [path revocation](x509-revocation.md) for workspace sizing and freshness.
