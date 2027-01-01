@@ -6,9 +6,8 @@ use super::{
     Command, Curve, Error, HandshakeWorkspace, Identifiers, KeyUsage, KeyWidth, MessagingStorage,
     Mode, NativePolicy, SessionKeys, Variant,
 };
-use crate::apdu::Response;
 use crate::borrowed_span;
-use crate::scp::Session as _;
+use crate::scp::{CardStore, Storage};
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
 
 /// The card's keys and the public key authorized by its host certificate policy.
@@ -297,7 +296,6 @@ fn activate_card<'storage>(
     Ok(ProvisionalCard(CardState {
         storage,
         policy: policy.map(|policy| CardPolicy(&mut *policy.0)),
-        mac_bytes: mode as usize,
     }))
 }
 
@@ -356,39 +354,33 @@ impl Drop for CommandOutput<'_> {
 struct CardState<'a> {
     storage: MessagingStorage<'a>,
     policy: Option<CardPolicy<'a>>,
-    mac_bytes: usize,
 }
 
-impl<'a> CardState<'a> {
-    fn unprotect<'out>(
+impl<'a> CardStore<'a> for CardState<'a> {
+    type Protocol = super::Scp11;
+
+    fn storage(&self) -> &Storage<'a, super::Scp11> {
+        &self.storage
+    }
+
+    fn storage_mut(&mut self) -> &mut Storage<'a, super::Scp11> {
+        &mut self.storage
+    }
+
+    fn open<'out>(
         mut self,
         command: &Command<'_>,
         output: &'out mut [u8],
-        offline: bool,
     ) -> Result<(Self, Command<'out>), Error> {
-        if self.storage.offline != offline {
-            return Err(Error::Invalid);
-        }
         let (command, expected) = scp_command_parts(command);
         let protected_length = command.data.length;
-        let mut clear = MaybeUninit::uninit();
-        // SAFETY: The session, command and output are disjoint. The native
-        // acknowledgment is stateless and calls no application code.
-        status(unsafe {
-            sys::TC_SCP11_session_command_unprotect(
-                self.storage.native(),
-                command,
-                buffer(output),
-                clear.as_mut_ptr(),
-            )
-        })?;
-        // SAFETY: Success initialized the clear command descriptor.
-        let clear = unsafe { clear.assume_init() };
+        // The native acknowledgment is stateless and calls no application code.
+        let clear = self.storage.open_command(command, output)?;
         if let Some(policy) = &mut self.policy {
             // All SCP11 command modes authenticate with a MAC. The native core
             // writes the rest of the payload, including any encryption padding.
             let written = protected_length
-                .checked_sub(self.mac_bytes)
+                .checked_sub(self.storage.mac_bytes)
                 .ok_or(Error::NativeFailure)?;
             let bytes = output.get_mut(..written).ok_or(Error::NativeFailure)?;
             let mut plaintext = CommandOutput { bytes, wipe: true };
@@ -417,149 +409,51 @@ pub struct ProvisionalCard<'a>(CardState<'a>);
 
 crate::opaque_debug!(['a] ProvisionalCard<'a>, ProvisionalCard);
 
-impl<'a> ProvisionalCard<'a> {
-    /// Return the bytes needed to authenticate and decrypt this command.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn unprotect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
-        crate::scp::message_capacity(
-            &self.0.storage,
-            sys::TC_SCP_message_operation_TC_SCP_COMMAND_UNPROTECT,
-            0,
-            command.data().len(),
-        )
-    }
-
-    /// Verify and decrypt the first command before allowing a response.
-    pub fn unprotect_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        if self.0.storage.offline {
-            return Err(crate::TransitionError::Rejected {
-                state: self,
-                error: Error::Invalid,
-            });
-        }
-        let (ready, required) =
-            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
-        self = crate::scp::check_output(ready, required, output.len())?;
-        let (state, command) = self.0.unprotect(command, output, false)?;
-        Ok((PendingCardResponse(state), command))
-    }
-
-    /// Verify and decrypt a command in an SCP11c command-only session.
-    /// A short output returns the current stage. Other errors clear the session.
-    pub fn unprotect_offline_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveCard<'a>, Command<'out>), crate::TransitionError<Self>> {
-        if !self.0.storage.offline {
-            return Err(crate::TransitionError::Rejected {
-                state: self,
-                error: Error::Invalid,
-            });
-        }
-        let (ready, required) =
-            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
-        self = crate::scp::check_output(ready, required, output.len())?;
-        let (state, command) = self.0.unprotect(command, output, true)?;
-        Ok((ActiveCard(state), command))
-    }
-}
-
 /// A card ready to authenticate another command.
 pub struct ActiveCard<'a>(CardState<'a>);
 
 crate::opaque_debug!(['a] ActiveCard<'a>, ActiveCard);
-
-impl<'a> ActiveCard<'a> {
-    /// Return the bytes needed to authenticate and decrypt this command.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn unprotect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
-        crate::scp::message_capacity(
-            &self.0.storage,
-            sys::TC_SCP_message_operation_TC_SCP_COMMAND_UNPROTECT,
-            0,
-            command.data().len(),
-        )
-    }
-
-    /// Wipe the session keys and end the session.
-    pub fn abort(mut self) {
-        // SAFETY: The session exclusively borrows this storage.
-        unsafe { sys::TC_SCP11_session_abort(self.0.storage.native()) };
-    }
-
-    /// Verify and decrypt one command. A short output returns the current stage. Other errors clear the session.
-    pub fn unprotect_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        if self.0.storage.offline {
-            return Err(crate::TransitionError::Rejected {
-                state: self,
-                error: Error::Invalid,
-            });
-        }
-        let (ready, required) =
-            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
-        self = crate::scp::check_output(ready, required, output.len())?;
-        let (state, command) = self.0.unprotect(command, output, false)?;
-        Ok((PendingCardResponse(state), command))
-    }
-
-    /// Verify and decrypt a command in an SCP11c command-only session.
-    /// A short output returns the current stage. Other errors clear the session.
-    pub fn unprotect_offline_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveCard<'a>, Command<'out>), crate::TransitionError<Self>> {
-        if !self.0.storage.offline {
-            return Err(crate::TransitionError::Rejected {
-                state: self,
-                error: Error::Invalid,
-            });
-        }
-        let (ready, required) =
-            crate::scp::preflight(self, |card| card.unprotect_command_capacity(command))?;
-        self = crate::scp::check_output(ready, required, output.len())?;
-        let (state, command) = self.0.unprotect(command, output, true)?;
-        Ok((ActiveCard(state), command))
-    }
-}
 
 /// A card that authenticated a command and owes a response.
 pub struct PendingCardResponse<'a>(CardState<'a>);
 
 crate::opaque_debug!(['a] PendingCardResponse<'a>, PendingCardResponse);
 
-impl<'a> PendingCardResponse<'a> {
-    /// Return the bytes needed to protect this response.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn protect_response_capacity(&self, response: Response<'_>) -> Result<usize, Error> {
-        crate::scp::message_capacity(
-            &self.0.storage,
-            sys::TC_SCP_message_operation_TC_SCP_RESPONSE_PROTECT,
-            u16::from_be_bytes(response.status().to_bytes()),
-            response.data().len(),
-        )
-    }
+crate::scp::card_command_stage!(ProvisionalCard, PendingCardResponse);
+crate::scp::card_command_stage!(ActiveCard, PendingCardResponse);
+crate::scp::card_response_stage!(PendingCardResponse, ActiveCard);
 
-    /// Protect the response data and retain its status word for transport.
-    /// A short output returns the current stage. Other errors clear the session.
-    pub fn protect_response<'out>(
-        mut self,
-        response: Response<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveCard<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let (ready, required) =
-            crate::scp::preflight(self, |card| card.protect_response_capacity(response))?;
-        self = crate::scp::check_output(ready, required, output.len())?;
-        let response = crate::scp::response_protect(&mut self.0.storage, response, output)?;
-        Ok((ActiveCard(self.0), response))
+/// The command-only operation of one card stage.
+macro_rules! offline_command_stage {
+    ($stage:ident) => {
+        impl<'a> $stage<'a> {
+            /// Verify and decrypt a command in an SCP11c command-only session.
+            /// A short output returns the current stage. Other errors clear the session.
+            pub fn unprotect_offline_command<'out>(
+                self,
+                command: &Command<'_>,
+                output: &'out mut [u8],
+            ) -> Result<(ActiveCard<'a>, Command<'out>), crate::TransitionError<Self>> {
+                let (state, command) = crate::scp::open_command(
+                    self,
+                    |stage| &stage.0,
+                    |stage| stage.0,
+                    true,
+                    command,
+                    output,
+                )?;
+                Ok((ActiveCard(state), command))
+            }
+        }
+    };
+}
+
+offline_command_stage!(ProvisionalCard);
+offline_command_stage!(ActiveCard);
+
+impl ActiveCard<'_> {
+    /// Wipe the session keys and end the session.
+    pub fn abort(self) {
+        self.0.storage.abort();
     }
 }
