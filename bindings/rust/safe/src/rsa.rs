@@ -215,7 +215,6 @@ mod public_key;
 #[cfg(tc_rsa_raw_private)]
 mod raw_private;
 
-pub use crate::execution::WorkBudget;
 #[cfg(any(
     tc_rsa_keygen,
     tc_rsa_raw_private,
@@ -226,6 +225,7 @@ pub use crate::execution::WorkBudget;
     tc_rsa_decrypt_oaep
 ))]
 pub use crate::execution::{Entropy, EntropyError};
+pub use crate::WorkBudget;
 #[cfg(tc_rsa_keygen)]
 pub use keygen::{GenerationLimits, Generator, KeyParts, Progress};
 
@@ -260,9 +260,10 @@ pub fn modulus_supported(bits: usize) -> bool {
 /// Leading zeros are ignored. The exponent must be odd and strictly between
 /// 2^16 and 2^256. This checks only the exponent, leaving key validation to
 /// `PrivateKeyComponents::validate`.
-pub fn exponent_in_fips_range(exponent: &[u8]) -> bool {
+pub fn exponent_in_fips_range(exponent: &[u8]) -> crate::Verdict {
     // SAFETY: The native query reads the borrowed bytes only during the call.
-    unsafe { sys::TC_RSA_exponent_in_fips_range(crate::span(exponent)) != 0 }
+    let holds = unsafe { sys::TC_RSA_exponent_in_fips_range(crate::span(exponent)) };
+    crate::Verdict::from_bool(holds != 0)
 }
 
 #[cfg(any(
@@ -293,13 +294,19 @@ macro_rules! raw_public {
             }
 
             /// Work units charged by one raw public operation.
-            pub fn raw_work(&self) -> u32 {
+            ///
+            /// Footgun (`footgun-rsa-raw`): an RSA primitive gives no security apart from a padding scheme.
+            /// See docs/footguns-rust.md.
+            pub fn raw_work(&self) -> usize {
                 self.public_work()
             }
 
             /// Apply the RSA public exponent to one modulus-width big-endian integer.
             /// The integer must be less than the modulus. The caller is responsible
             /// for encoding or checking the result according to the protocol.
+            ///
+            /// Footgun (`footgun-rsa-raw`): an RSA primitive gives no security apart from a padding scheme.
+            /// See docs/footguns-rust.md.
             pub fn apply_raw(
                 &self,
                 representative: &[u8; $modulus],
@@ -314,7 +321,7 @@ macro_rules! raw_public {
                         crate::span(representative),
                         crate::buffer(output),
                         &workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -331,6 +338,9 @@ macro_rules! pkcs1v15_digest {
         pub struct $name;
 
         #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt))]
+        crate::opaque_debug!([] $name, $name);
+
+        #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt))]
         impl $name {
             fn options() -> sys::TC_RSA_v15_options {
                 sys::TC_RSA_v15_options { hash: sys::$hash }
@@ -338,9 +348,9 @@ macro_rules! pkcs1v15_digest {
 
             /// Work units for encoding one representative.
             #[cfg(tc_capability = $encode)]
-            pub fn encode_work() -> u32 {
+            pub fn encode_work() -> usize {
                 // SAFETY: The module pairs its digest options with the configured modulus width.
-                unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) }
+                unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) as usize }
             }
 
             /// Encode a precomputed digest into a modulus-width representative.
@@ -356,7 +366,7 @@ macro_rules! pkcs1v15_digest {
                         &Self::options(),
                         crate::span(digest),
                         crate::buffer(output),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -369,9 +379,9 @@ macro_rules! pkcs1v15_digest {
 
             /// Work budget for verification using an unprepared key.
             #[cfg(tc_capability = $verify)]
-            pub fn verify_work(key: &super::PublicKey<'_>) -> u32 {
+            pub fn verify_work(key: &super::PublicKey<'_>) -> usize {
                 // SAFETY: The temporary key descriptor borrows live public components during sizing.
-                unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) }
+                unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) as usize }
             }
 
             /// Verify a signature over a precomputed digest.
@@ -391,16 +401,16 @@ macro_rules! pkcs1v15_digest {
                         crate::span(digest),
                         crate::span(signature),
                         &crate::rsa::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
 
             /// Work budget for verification using a prepared key.
             #[cfg(tc_capability = $prepared)]
-            pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> u32 {
+            pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> usize {
                 // SAFETY: The prepared key keeps its cache live throughout the work query.
-                unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) }
+                unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) as usize }
             }
 
             /// Verify a signature over a precomputed digest using the cached public key.
@@ -420,7 +430,7 @@ macro_rules! pkcs1v15_digest {
                         crate::span(digest),
                         crate::span(signature),
                         &crate::rsa::workspace(scratch),
-                        &mut work.0,
+                        &mut *work.steps(),
                     )
                 })
             }
@@ -436,7 +446,7 @@ macro_rules! pkcs1v15_digest {
             pub fn signing_work(
                 key: &super::PrivateKeyComponents<'_>,
                 attempts: core::num::NonZeroUsize,
-            ) -> Result<u32, Error> {
+            ) -> Result<usize, Error> {
                 crate::rsa::signing::v15_work(&key.native(), &Self::options(), attempts)
             }
 
@@ -459,7 +469,7 @@ macro_rules! pkcs1v15_digest {
                 key: &super::PrivateKeyComponents<'_>,
                 crt: crate::rsa::CrtValues<'_>,
                 attempts: core::num::NonZeroUsize,
-            ) -> Result<u32, Error> {
+            ) -> Result<usize, Error> {
                 key.with_crt(crt, |key| crate::rsa::signing::v15_work(key, &Self::options(), attempts))
             }
 
@@ -482,12 +492,31 @@ macro_rules! pkcs1v15_digest {
     };
 }
 
+/// The class label of a modulus width, empty for an ordinary one.
+// A selection without a modulus module leaves this unexpanded.
+#[allow(unused_macros)]
+macro_rules! class_doc {
+    (rsa1024) => {
+        "Deprecated: 1024-bit RSA is legacy, for verification only (NIST SP 800-131A Rev. 2 section 3)."
+    };
+    (rsa3072) => {
+        "Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA PP-26-4956 Appendix)."
+    };
+    (rsa4096) => {
+        "Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA PP-26-4956 Appendix)."
+    };
+    ($other:ident) => {
+        ""
+    };
+}
+
 macro_rules! modulus {
     ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $bits_name:literal, $modulus:literal, $prime:literal,
        $raw_words:ident, $raw_private_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
         #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
         /// RSA operations specialized for this modulus width.
+        #[doc = class_doc!($module)]
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
@@ -558,9 +587,9 @@ macro_rules! modulus {
 
             #[cfg(tc_capability = $keygen)]
             /// Return the minimum work grant needed to make progress on a generation step.
-            pub fn minimum_step_work() -> u32 {
+            pub fn minimum_step_work() -> usize {
                 // SAFETY: The width is the one selected by this module.
-                unsafe { sys::TC_RSA_keygen_step_work($bits) }
+                unsafe { sys::TC_RSA_keygen_step_work($bits) as usize }
             }
 
             #[cfg(tc_capability = $keygen)]
@@ -577,344 +606,7 @@ macro_rules! modulus {
     };
 }
 
-modulus!(
-    "rsa1024-keygen",
-    "rsa1024-raw-public",
-    "rsa1024-raw-private",
-    "rsa1024-validate-key",
-    "rsa1024-validate-crt",
-    "rsa1024-derive-crt",
-    rsa1024,
-    1024,
-    "1024",
-    128,
-    64,
-    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_1024_WORDS,
-    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_1024_WORDS,
-    tc_rust_rsa_verify_words_TC_RSA_VERIFY_1024_WORDS,
-    tc_rust_rsa_sign_words_TC_RSA_SIGN_1024_WORDS,
-    (
-        "rsa1024-pkcs1v15-encode-sha1",
-        "rsa1024-pkcs1v15-verify-sha1",
-        "rsa1024-pkcs1v15-verify-prepared-sha1",
-        "rsa1024-pkcs1v15-sign-sha1",
-        "rsa1024-pkcs1v15-sign-crt-sha1",
-        Sha1,
-        TC_hash_algorithm_TC_HASH_SHA1,
-        20
-    ),
-    (
-        "rsa1024-pkcs1v15-encode-sha224",
-        "rsa1024-pkcs1v15-verify-sha224",
-        "rsa1024-pkcs1v15-verify-prepared-sha224",
-        "rsa1024-pkcs1v15-sign-sha224",
-        "rsa1024-pkcs1v15-sign-crt-sha224",
-        Sha224,
-        TC_hash_algorithm_TC_HASH_SHA224,
-        28
-    ),
-    (
-        "rsa1024-pkcs1v15-encode-sha256",
-        "rsa1024-pkcs1v15-verify-sha256",
-        "rsa1024-pkcs1v15-verify-prepared-sha256",
-        "rsa1024-pkcs1v15-sign-sha256",
-        "rsa1024-pkcs1v15-sign-crt-sha256",
-        Sha256,
-        TC_hash_algorithm_TC_HASH_SHA256,
-        32
-    ),
-    (
-        "rsa1024-pkcs1v15-encode-sha384",
-        "rsa1024-pkcs1v15-verify-sha384",
-        "rsa1024-pkcs1v15-verify-prepared-sha384",
-        "rsa1024-pkcs1v15-sign-sha384",
-        "rsa1024-pkcs1v15-sign-crt-sha384",
-        Sha384,
-        TC_hash_algorithm_TC_HASH_SHA384,
-        48
-    ),
-    (
-        "rsa1024-pkcs1v15-encode-sha512",
-        "rsa1024-pkcs1v15-verify-sha512",
-        "rsa1024-pkcs1v15-verify-prepared-sha512",
-        "rsa1024-pkcs1v15-sign-sha512",
-        "rsa1024-pkcs1v15-sign-crt-sha512",
-        Sha512,
-        TC_hash_algorithm_TC_HASH_SHA512,
-        64
-    )
-);
-
-modulus!(
-    "rsa2048-keygen",
-    "rsa2048-raw-public",
-    "rsa2048-raw-private",
-    "rsa2048-validate-key",
-    "rsa2048-validate-crt",
-    "rsa2048-derive-crt",
-    rsa2048,
-    2048,
-    "2048",
-    256,
-    128,
-    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_2048_WORDS,
-    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_2048_WORDS,
-    tc_rust_rsa_verify_words_TC_RSA_VERIFY_2048_WORDS,
-    tc_rust_rsa_sign_words_TC_RSA_SIGN_2048_WORDS,
-    (
-        "rsa2048-pkcs1v15-encode-sha1",
-        "rsa2048-pkcs1v15-verify-sha1",
-        "rsa2048-pkcs1v15-verify-prepared-sha1",
-        "rsa2048-pkcs1v15-sign-sha1",
-        "rsa2048-pkcs1v15-sign-crt-sha1",
-        Sha1,
-        TC_hash_algorithm_TC_HASH_SHA1,
-        20
-    ),
-    (
-        "rsa2048-pkcs1v15-encode-sha224",
-        "rsa2048-pkcs1v15-verify-sha224",
-        "rsa2048-pkcs1v15-verify-prepared-sha224",
-        "rsa2048-pkcs1v15-sign-sha224",
-        "rsa2048-pkcs1v15-sign-crt-sha224",
-        Sha224,
-        TC_hash_algorithm_TC_HASH_SHA224,
-        28
-    ),
-    (
-        "rsa2048-pkcs1v15-encode-sha256",
-        "rsa2048-pkcs1v15-verify-sha256",
-        "rsa2048-pkcs1v15-verify-prepared-sha256",
-        "rsa2048-pkcs1v15-sign-sha256",
-        "rsa2048-pkcs1v15-sign-crt-sha256",
-        Sha256,
-        TC_hash_algorithm_TC_HASH_SHA256,
-        32
-    ),
-    (
-        "rsa2048-pkcs1v15-encode-sha384",
-        "rsa2048-pkcs1v15-verify-sha384",
-        "rsa2048-pkcs1v15-verify-prepared-sha384",
-        "rsa2048-pkcs1v15-sign-sha384",
-        "rsa2048-pkcs1v15-sign-crt-sha384",
-        Sha384,
-        TC_hash_algorithm_TC_HASH_SHA384,
-        48
-    ),
-    (
-        "rsa2048-pkcs1v15-encode-sha512",
-        "rsa2048-pkcs1v15-verify-sha512",
-        "rsa2048-pkcs1v15-verify-prepared-sha512",
-        "rsa2048-pkcs1v15-sign-sha512",
-        "rsa2048-pkcs1v15-sign-crt-sha512",
-        Sha512,
-        TC_hash_algorithm_TC_HASH_SHA512,
-        64
-    )
-);
-
-modulus!(
-    "rsa3072-keygen",
-    "rsa3072-raw-public",
-    "rsa3072-raw-private",
-    "rsa3072-validate-key",
-    "rsa3072-validate-crt",
-    "rsa3072-derive-crt",
-    rsa3072,
-    3072,
-    "3072",
-    384,
-    192,
-    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_3072_WORDS,
-    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_3072_WORDS,
-    tc_rust_rsa_verify_words_TC_RSA_VERIFY_3072_WORDS,
-    tc_rust_rsa_sign_words_TC_RSA_SIGN_3072_WORDS,
-    (
-        "rsa3072-pkcs1v15-encode-sha1",
-        "rsa3072-pkcs1v15-verify-sha1",
-        "rsa3072-pkcs1v15-verify-prepared-sha1",
-        "rsa3072-pkcs1v15-sign-sha1",
-        "rsa3072-pkcs1v15-sign-crt-sha1",
-        Sha1,
-        TC_hash_algorithm_TC_HASH_SHA1,
-        20
-    ),
-    (
-        "rsa3072-pkcs1v15-encode-sha224",
-        "rsa3072-pkcs1v15-verify-sha224",
-        "rsa3072-pkcs1v15-verify-prepared-sha224",
-        "rsa3072-pkcs1v15-sign-sha224",
-        "rsa3072-pkcs1v15-sign-crt-sha224",
-        Sha224,
-        TC_hash_algorithm_TC_HASH_SHA224,
-        28
-    ),
-    (
-        "rsa3072-pkcs1v15-encode-sha256",
-        "rsa3072-pkcs1v15-verify-sha256",
-        "rsa3072-pkcs1v15-verify-prepared-sha256",
-        "rsa3072-pkcs1v15-sign-sha256",
-        "rsa3072-pkcs1v15-sign-crt-sha256",
-        Sha256,
-        TC_hash_algorithm_TC_HASH_SHA256,
-        32
-    ),
-    (
-        "rsa3072-pkcs1v15-encode-sha384",
-        "rsa3072-pkcs1v15-verify-sha384",
-        "rsa3072-pkcs1v15-verify-prepared-sha384",
-        "rsa3072-pkcs1v15-sign-sha384",
-        "rsa3072-pkcs1v15-sign-crt-sha384",
-        Sha384,
-        TC_hash_algorithm_TC_HASH_SHA384,
-        48
-    ),
-    (
-        "rsa3072-pkcs1v15-encode-sha512",
-        "rsa3072-pkcs1v15-verify-sha512",
-        "rsa3072-pkcs1v15-verify-prepared-sha512",
-        "rsa3072-pkcs1v15-sign-sha512",
-        "rsa3072-pkcs1v15-sign-crt-sha512",
-        Sha512,
-        TC_hash_algorithm_TC_HASH_SHA512,
-        64
-    )
-);
-
-modulus!(
-    "rsa4096-keygen",
-    "rsa4096-raw-public",
-    "rsa4096-raw-private",
-    "rsa4096-validate-key",
-    "rsa4096-validate-crt",
-    "rsa4096-derive-crt",
-    rsa4096,
-    4096,
-    "4096",
-    512,
-    256,
-    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_4096_WORDS,
-    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_4096_WORDS,
-    tc_rust_rsa_verify_words_TC_RSA_VERIFY_4096_WORDS,
-    tc_rust_rsa_sign_words_TC_RSA_SIGN_4096_WORDS,
-    (
-        "rsa4096-pkcs1v15-encode-sha1",
-        "rsa4096-pkcs1v15-verify-sha1",
-        "rsa4096-pkcs1v15-verify-prepared-sha1",
-        "rsa4096-pkcs1v15-sign-sha1",
-        "rsa4096-pkcs1v15-sign-crt-sha1",
-        Sha1,
-        TC_hash_algorithm_TC_HASH_SHA1,
-        20
-    ),
-    (
-        "rsa4096-pkcs1v15-encode-sha224",
-        "rsa4096-pkcs1v15-verify-sha224",
-        "rsa4096-pkcs1v15-verify-prepared-sha224",
-        "rsa4096-pkcs1v15-sign-sha224",
-        "rsa4096-pkcs1v15-sign-crt-sha224",
-        Sha224,
-        TC_hash_algorithm_TC_HASH_SHA224,
-        28
-    ),
-    (
-        "rsa4096-pkcs1v15-encode-sha256",
-        "rsa4096-pkcs1v15-verify-sha256",
-        "rsa4096-pkcs1v15-verify-prepared-sha256",
-        "rsa4096-pkcs1v15-sign-sha256",
-        "rsa4096-pkcs1v15-sign-crt-sha256",
-        Sha256,
-        TC_hash_algorithm_TC_HASH_SHA256,
-        32
-    ),
-    (
-        "rsa4096-pkcs1v15-encode-sha384",
-        "rsa4096-pkcs1v15-verify-sha384",
-        "rsa4096-pkcs1v15-verify-prepared-sha384",
-        "rsa4096-pkcs1v15-sign-sha384",
-        "rsa4096-pkcs1v15-sign-crt-sha384",
-        Sha384,
-        TC_hash_algorithm_TC_HASH_SHA384,
-        48
-    ),
-    (
-        "rsa4096-pkcs1v15-encode-sha512",
-        "rsa4096-pkcs1v15-verify-sha512",
-        "rsa4096-pkcs1v15-verify-prepared-sha512",
-        "rsa4096-pkcs1v15-sign-sha512",
-        "rsa4096-pkcs1v15-sign-crt-sha512",
-        Sha512,
-        TC_hash_algorithm_TC_HASH_SHA512,
-        64
-    )
-);
-
-// Verification only (TC_RSA_ENABLE_VERIFY_8192). The registry has no key
-// generation, private-key, raw or encoding selector at this width.
-modulus!(
-    "rsa8192-keygen",
-    "rsa8192-raw-public",
-    "rsa8192-raw-private",
-    "rsa8192-validate-key",
-    "rsa8192-validate-crt",
-    "rsa8192-derive-crt",
-    rsa8192,
-    8192,
-    "8192",
-    1024,
-    512,
-    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_8192_WORDS,
-    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_8192_WORDS,
-    tc_rust_rsa_verify_words_TC_RSA_VERIFY_8192_WORDS,
-    tc_rust_rsa_sign_words_TC_RSA_SIGN_8192_WORDS,
-    (
-        "rsa8192-pkcs1v15-encode-sha1",
-        "rsa8192-pkcs1v15-verify-sha1",
-        "rsa8192-pkcs1v15-verify-prepared-sha1",
-        "rsa8192-pkcs1v15-sign-sha1",
-        "rsa8192-pkcs1v15-sign-crt-sha1",
-        Sha1,
-        TC_hash_algorithm_TC_HASH_SHA1,
-        20
-    ),
-    (
-        "rsa8192-pkcs1v15-encode-sha224",
-        "rsa8192-pkcs1v15-verify-sha224",
-        "rsa8192-pkcs1v15-verify-prepared-sha224",
-        "rsa8192-pkcs1v15-sign-sha224",
-        "rsa8192-pkcs1v15-sign-crt-sha224",
-        Sha224,
-        TC_hash_algorithm_TC_HASH_SHA224,
-        28
-    ),
-    (
-        "rsa8192-pkcs1v15-encode-sha256",
-        "rsa8192-pkcs1v15-verify-sha256",
-        "rsa8192-pkcs1v15-verify-prepared-sha256",
-        "rsa8192-pkcs1v15-sign-sha256",
-        "rsa8192-pkcs1v15-sign-crt-sha256",
-        Sha256,
-        TC_hash_algorithm_TC_HASH_SHA256,
-        32
-    ),
-    (
-        "rsa8192-pkcs1v15-encode-sha384",
-        "rsa8192-pkcs1v15-verify-sha384",
-        "rsa8192-pkcs1v15-verify-prepared-sha384",
-        "rsa8192-pkcs1v15-sign-sha384",
-        "rsa8192-pkcs1v15-sign-crt-sha384",
-        Sha384,
-        TC_hash_algorithm_TC_HASH_SHA384,
-        48
-    ),
-    (
-        "rsa8192-pkcs1v15-encode-sha512",
-        "rsa8192-pkcs1v15-verify-sha512",
-        "rsa8192-pkcs1v15-verify-prepared-sha512",
-        "rsa8192-pkcs1v15-sign-sha512",
-        "rsa8192-pkcs1v15-sign-crt-sha512",
-        Sha512,
-        TC_hash_algorithm_TC_HASH_SHA512,
-        64
-    )
-);
+// One `modulus!` entry per width, written by the build script. RSA-8192 is
+// verification only (TC_RSA_ENABLE_VERIFY_8192): the registry has no key
+// generation, private-key, raw or encoding selector at that width.
+include!(concat!(env!("OUT_DIR"), "/rsa_moduli.rs"));

@@ -35,6 +35,9 @@ macro_rules! algorithm {
         pub struct $hash(());
 
         #[cfg(tc_capability = $selector)]
+        crate::opaque_debug!([] $hash, $hash);
+
+        #[cfg(tc_capability = $selector)]
         impl $hash {
             /// Maximum output length in bytes, from the 32-bit block counter.
             pub const MAX_OUTPUT_BYTES: u64 = u32::MAX as u64 * $digest;

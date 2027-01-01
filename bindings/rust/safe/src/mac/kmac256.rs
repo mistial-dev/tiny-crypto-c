@@ -132,9 +132,13 @@ pub fn authenticate_into(
     })
 }
 
+#[cfg(tc_footgun_short_tags)]
 #[cfg(tc_capability = "kmac256-generate-oneshot")]
 /// Compute a tag shorter than the regular minimum for a protocol that
 /// specifies short tags.
+///
+/// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+/// See docs/footguns-rust.md.
 pub fn authenticate_short_tag(
     key: &[u8],
     message: &[u8],
@@ -158,8 +162,12 @@ pub fn verify(key: &[u8], message: &[u8], customization: &[u8], tag: &[u8]) -> R
     })
 }
 
+#[cfg(tc_footgun_short_tags)]
 #[cfg(tc_capability = "kmac256-verify")]
 /// Verify a tag shorter than the regular minimum in constant time.
+///
+/// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+/// See docs/footguns-rust.md.
 pub fn verify_short_tag(
     key: &[u8],
     message: &[u8],
@@ -178,6 +186,9 @@ pub fn verify_short_tag(
 pub struct Authenticator(sys::TC_KMAC256_ctx);
 
 #[cfg(tc_capability = "kmac256-generate-stream")]
+crate::opaque_debug!([] Authenticator, Authenticator);
+
+#[cfg(tc_capability = "kmac256-generate-stream")]
 impl Authenticator {
     /// Storage occupied by the streaming state.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -190,7 +201,7 @@ impl Authenticator {
             sys::TC_KMAC256_init(state.as_mut_ptr(), span(key), span(customization))
         })?;
         // SAFETY: The initialized sponge now owns all state needed for streaming.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb a chunk of message bytes.
@@ -206,12 +217,31 @@ impl Authenticator {
         status(unsafe { sys::TC_KMAC256_final(&mut self.0, buffer(tag)) })
     }
 
+    #[cfg(tc_footgun_short_tags)]
     /// Consume the state and write a tag shorter than the regular minimum.
+    ///
+    /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+    /// See docs/footguns-rust.md.
     pub fn finalize_short_tag(mut self, tag: &mut [u8]) -> Result<(), Error> {
         check_tag_length(tag.len(), true)?;
         // SAFETY: The output slice is separate from the exclusive context.
         status(unsafe { sys::TC_KMAC256_final_short_tag(&mut self.0, buffer(tag)) })
     }
+
+    /// Finish the stream and compare a tag of `tag.len()` bytes in constant time.
+    ///
+    /// Returns [Error::Invalid] for a mismatch, [Error::Argument] for a tag below
+    /// `MIN_TAG_BYTES` and [Error::Limit] above [Self::MAX_VERIFY_BYTES].
+    pub fn finalize_verify(self, tag: &[u8]) -> Result<(), Error> {
+        let mut computed = [0; Self::MAX_VERIFY_BYTES];
+        let output = computed.get_mut(..tag.len()).ok_or(Error::Limit)?;
+        check_tag_length(tag.len(), false)?;
+        self.finalize_into(output)?;
+        super::finish_verify(output, tag, MIN_TAG_BYTES..=Self::MAX_VERIFY_BYTES)
+    }
+
+    /// Longest tag that [Self::finalize_verify] accepts.
+    pub const MAX_VERIFY_BYTES: usize = 64;
 }
 
 #[cfg(tc_capability = "kmac256-generate-stream")]

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! ISO/IEC 9797-1 Algorithm 1, Algorithm 3, and the three-key retail extension.
 //!
+//! Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP 800-131A Rev. 2 section 2).
+//!
 //! Select the algorithm, key bundle, padding, and operation used by the
 //! protocol. For no padding or Method 1, authenticate a fixed or separately
 //! authenticated message length. Use short tags only when the protocol fixes
@@ -69,6 +71,9 @@ pub type Tag = [u8; 8];
 /// algorithm modules.
 pub struct Mac<const KEY_BYTES: usize, const ALGORITHM: u16, const PADDING: u8>;
 
+crate::opaque_debug!([const KEY_BYTES: usize, const ALGORITHM: u16, const PADDING: u8] Mac<KEY_BYTES, ALGORITHM, PADDING>, Mac);
+
+#[cfg(tc_footgun_short_tags)]
 #[cfg(any(tc_iso9797_generate_oneshot, tc_iso9797_verify))]
 fn check_short_tag(length: usize) -> Result<(), Error> {
     if (4..8).contains(&length) {
@@ -81,6 +86,9 @@ fn check_short_tag(length: usize) -> Result<(), Error> {
 /// A streaming ISO 9797 generation context that owns and clears its schedule.
 #[cfg(tc_iso9797_generate_stream)]
 pub struct Authenticator(sys::TC_DES_ISO9797_ctx);
+
+#[cfg(tc_iso9797_generate_stream)]
+crate::opaque_debug!([] Authenticator, Authenticator);
 
 #[cfg(tc_iso9797_generate_stream)]
 impl Authenticator {
@@ -98,7 +106,7 @@ impl Authenticator {
             sys::TC_DES_ISO9797_init(state.as_mut_ptr(), algorithm, padding, span(key))
         })?;
         // SAFETY: The selected mode initialized its context over zeroed storage.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb the next chunk of a message.
@@ -113,6 +121,23 @@ impl Authenticator {
         // SAFETY: The tag buffer is disjoint from the state.
         status(unsafe { sys::TC_DES_ISO9797_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
+    }
+
+    /// Finish the stream and compare the full tag in constant time. A mismatch
+    /// returns `Error::Invalid`.
+    pub fn finalize_verify(self, tag: &Tag) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, 8..=8)
+    }
+
+    #[cfg(tc_footgun_short_tags)]
+    /// Finish the stream and compare the protocol's four- to seven-byte tag.
+    ///
+    /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+    /// See docs/footguns-rust.md.
+    pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        super::finish_verify(&mut computed, tag, 4..=7)
     }
 }
 
@@ -145,9 +170,13 @@ macro_rules! operations {
                 Ok(tag)
             }
 
+            #[cfg(tc_footgun_short_tags)]
             #[cfg(tc_capability = $oneshot)]
             /// Write the leading four to seven bytes of the tag, as specified by the protocol.
-            pub fn authenticate_short_into(
+            ///
+            /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+            /// See docs/footguns-rust.md.
+            pub fn authenticate_short_tag(
                 key: &[u8; $key_bytes],
                 message: &[u8],
                 tag: &mut [u8],
@@ -186,9 +215,13 @@ macro_rules! operations {
                 })
             }
 
+            #[cfg(tc_footgun_short_tags)]
             #[cfg(tc_capability = $verify)]
             /// Verify the protocol's four- to seven-byte tag in constant time.
-            pub fn verify_short(
+            ///
+            /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+            /// See docs/footguns-rust.md.
+            pub fn verify_short_tag(
                 key: &[u8; $key_bytes],
                 message: &[u8],
                 tag: &[u8],

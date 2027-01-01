@@ -34,6 +34,9 @@ macro_rules! algorithm {
         pub struct $name(());
 
         #[cfg(tc_capability = $selector)]
+        crate::opaque_debug!([] $name, $name);
+
+        #[cfg(tc_capability = $selector)]
         impl $name {
             /// Length of the master and derived keys, in bytes.
             pub const KEY_BYTES: usize = $bytes;

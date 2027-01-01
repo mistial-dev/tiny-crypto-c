@@ -10,35 +10,37 @@ pub struct PreparedPublicKey<'a, const N: usize> {
     borrowed: PhantomData<(&'a [u8], &'a mut [WorkspaceWord])>,
 }
 
+crate::opaque_debug!(['a, const N: usize] PreparedPublicKey<'a, N>, PreparedPublicKey);
+
 impl<'a, const N: usize> PreparedPublicKey<'a, N> {
     // C enum signedness depends on the target ABI.
     #[allow(clippy::unnecessary_cast)]
-    const fn prepare_requirements() -> (usize, usize, u32) {
+    const fn prepare_requirements() -> (usize, usize, usize) {
         match N {
             128 => (
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_CACHE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_WORKSPACE_WORDS as usize,
-                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_WORK as u32,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_WORK as usize,
             ),
             256 => (
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_CACHE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_WORKSPACE_WORDS as usize,
-                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_WORK as u32,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_WORK as usize,
             ),
             384 => (
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_CACHE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_WORKSPACE_WORDS as usize,
-                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_WORK as u32,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_WORK as usize,
             ),
             512 => (
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_CACHE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORKSPACE_WORDS as usize,
-                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORK as u32,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORK as usize,
             ),
             1024 => (
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_CACHE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_WORKSPACE_WORDS as usize,
-                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_WORK as u32,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_WORK as usize,
             ),
             _ => panic!("unsupported RSA modulus size"),
         }
@@ -55,15 +57,15 @@ impl<'a, const N: usize> PreparedPublicKey<'a, N> {
     }
 
     /// Work units charged to populate the cache.
-    pub const fn prepare_work() -> u32 {
+    pub const fn prepare_work() -> usize {
         Self::prepare_requirements().2
     }
 
     /// Work for one public exponentiation using the populated cache.
     /// Use the verifier's `verify_prepared_work` to include padding checks.
-    pub fn public_work(&self) -> u32 {
+    pub fn public_work(&self) -> usize {
         // SAFETY: The prepared setup retains its borrowed key and cache for this query.
-        unsafe { sys::TC_RSA_prepared_public_work(self.native()) }
+        unsafe { sys::TC_RSA_prepared_public_work(self.native()) as usize }
     }
 
     /// Cache the key's public Montgomery value. The cache and key bytes remain
@@ -82,7 +84,7 @@ impl<'a, const N: usize> PreparedPublicKey<'a, N> {
                 &key.native(),
                 &workspace(cache),
                 &workspace(scratch),
-                &mut work.0,
+                &mut *work.steps(),
             )
         })?;
         // C copies the descriptors, which point to the borrowed buffers.

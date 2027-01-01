@@ -13,6 +13,8 @@ pub struct KeyParts<const MODULUS: usize, const PRIME: usize> {
     q: [u8; PRIME],
 }
 
+crate::opaque_debug!([const MODULUS: usize, const PRIME: usize] KeyParts<MODULUS, PRIME>, KeyParts);
+
 impl<const M: usize, const P: usize> KeyParts<M, P> {
     /// Create empty component buffers for key generation.
     pub const fn new() -> Self {
@@ -50,12 +52,15 @@ impl<const M: usize, const P: usize> Drop for KeyParts<M, P> {
 }
 
 /// Operation-wide ceilings on candidate selection and entropy requests.
+#[derive(Clone)]
 pub struct GenerationLimits {
     /// Upper bound on candidate prime attempts.
     pub candidate_attempts: u32,
     /// Upper bound on requests to the entropy source.
     pub random_requests: u32,
 }
+
+crate::opaque_debug!([] GenerationLimits, GenerationLimits);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Whether the operation has finished or can be resumed with more work.
@@ -82,6 +87,8 @@ pub struct Generator<'a, const M: usize, const P: usize> {
     phase: Phase,
     borrowed: PhantomData<(&'a mut [WorkspaceWord], &'a mut KeyParts<M, P>)>,
 }
+
+crate::opaque_debug!(['a, const M: usize, const P: usize] Generator<'a, M, P>, Generator);
 
 unsafe extern "C" fn cancelled<F: FnMut() -> bool>(
     context: *mut core::ffi::c_void,
@@ -171,7 +178,7 @@ impl<'a, const M: usize, const P: usize> Generator<'a, M, P> {
                 random,
                 Some(cancelled::<F>),
                 (&mut cancel as *mut F).cast(),
-                &mut budget.0,
+                &mut *budget.steps(),
             )
         });
         match result {
