@@ -117,7 +117,7 @@ def python_calls(sources):
                     names.add(item.value.value)
 
     # Session constructors bind short local names to protocol-specific exports.
-    for protocol in ("scp03", "scp11", "scp_tdea", "osdp"):
+    for protocol in PYTHON_SESSIONS:
         module = modules.get("tiny_crypto_" + protocol)
         if not module:
             continue
@@ -147,9 +147,23 @@ def python_calls(sources):
     return {"TC_FFI_" + n for n in names}
 
 
+PYTHON_SESSIONS = ("scp03", "scp11", "scp_tdea", "osdp")
+
+
+def python_sources(root):
+    """Group the package sources into the core module, the session base and the protocols."""
+    package = root / "tiny_crypto"
+    sources = {"_tiny_crypto_session": (package / "_session.py").read_text()}
+    sources.update({"tiny_crypto_" + name: (package / f"{name}.py").read_text() for name in PYTHON_SESSIONS})
+    apart = {"_session", *PYTHON_SESSIONS}
+    sources["tiny_crypto"] = "\n".join(path.read_text() for path in sorted(package.glob("*.py"))
+                                       if path.stem not in apart)
+    return sources
+
+
 def host_calls(bindings):
     return {
-        "Python": python_calls({path.stem: path.read_text() for path in (bindings / "python").glob("*.py")}),
+        "Python": python_calls(python_sources(bindings / "python")),
         ".NET": dotnet_calls("\n".join(path.read_text() for path in (bindings / "dotnet").glob("*.cs"))),
         "Rust host": rust_calls("\n".join(path.read_text() for path in (bindings / "rust").glob("*.rs"))),
     }

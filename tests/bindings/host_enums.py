@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Compare host selectors by member name, including implicit C# increments."""
 from enum import IntEnum, IntFlag
+import importlib
+import pkgutil
 import re
+from types import SimpleNamespace
 
 from bindings.generate_rust_ffi import enum_items, enum_members
 from null_guard import generate
@@ -10,11 +13,10 @@ from null_guard import generate
 
 def dotnet_enums(source):
     source = re.sub(r"//[^\n]*", "", source)
+    # Footgun and deprecation attributes sit on their own line above a member.
+    source = re.sub(r"(?m)^\s*\[(?:Experimental|Obsolete)\(.*\)\]\s*$", "", source)
     enums = {}
-    constants = {}
-    for group, body in re.findall(r"class (NativeConstants|HostConstants)\s*{([^}]*)}", source):
-        for key, value in re.findall(r"public const int (\w+) = (\d+);", body):
-            constants[group + "." + key] = int(value)
+    constants = generated_constants(source)
     for name, body in re.findall(r"(?:public|internal)\s+enum\s+(\w+)\s*:\s*(?:uint|byte|ushort)\s*{([^}]*)}", source):
         entries = {}
         value = -1
@@ -32,6 +34,18 @@ def dotnet_enums(source):
     return enums
 
 
+def dotnet_sizes(source, constants):
+    """Return integer constants of a .NET source, following generated constant references."""
+    return {key: constants[value] if value in constants else int(value)
+            for key, value in re.findall(r"const u?int (\w+) = ([\w.]+);", source)}
+
+
+def generated_constants(source):
+    return {f"{group}.{key}": int(value)
+            for group, body in re.findall(r"class (NativeConstants|HostConstants)\s*{([^}]*)}", source)
+            for key, value in re.findall(r"public const int (\w+) = (\d+);", body)}
+
+
 def normalized(name):
     return name.replace("_", "").lower()
 
@@ -45,14 +59,19 @@ def path_exception_enum():
 
 
 def check_values(test, bindings):
-    import _tiny_crypto_session as session
-    import tiny_crypto as crypto
-    import tiny_crypto_osdp as osdp
-    import tiny_crypto_scp11 as scp11
-    import tiny_crypto_scp_tdea as tdea
+    import tiny_crypto
+    from tiny_crypto import _session as session
+    from tiny_crypto import osdp, scp03, scp11, scp_tdea as tdea
+
+    protocols = (osdp, scp03, scp11, tdea, session)
+    core = [importlib.import_module("tiny_crypto." + info.name)
+            for info in pkgutil.iter_modules(tiny_crypto.__path__)]
+    core = [module for module in core if module not in protocols]
+    # One view of the names the core modules define, private selectors included.
+    crypto = SimpleNamespace(**{name: value for module in core for name, value in vars(module).items()})
 
     managed = dotnet_enums("\n".join(p.read_text() for p in (bindings / "dotnet").glob("*.cs")))
-    selectors = {cls for module in (crypto, osdp, scp11, tdea, session) for cls in vars(module).values()
+    selectors = {cls for module in (*core, *protocols) for cls in vars(module).values()
                  if isinstance(cls, type) and issubclass(cls, (IntEnum, IntFlag)) and cls.__module__ == module.__name__}
     ast = generate.translation_unit("clang", "#include <tiny_crypto/ffi.h>\n"
                                     "enum { TC_FFI_EXPECTED_ABI = TC_FFI_ABI_VERSION };\n")
@@ -130,19 +149,25 @@ def check_values(test, bindings):
 
     # Status is an int32_t result, separate from unsigned selector parameters.
     status_source = (bindings / "dotnet/FfiStatus.cs").read_text()
-    managed["FfiStatus"] = {key: int(value) for key, value in
-                            re.findall(r"internal const int (\w+) = (\d+);", status_source)}
+    generated = generated_constants((bindings / "dotnet/Constants.cs").read_text())
+    managed["FfiStatus"] = dotnet_sizes(status_source, generated)
     compare(crypto.DrbgMechanism, "DrbgMechanism", "DRBG_HASH", "DRBG_")
     compare(crypto.Status, "FfiStatus", "OK")
     version = groups["EXPECTED_ABI"]["EXPECTED_ABI"]
     test.assertEqual(session.ABI_VERSION, version)
     channel = (bindings / "dotnet/SecureChannel.cs").read_text()
-    test.assertEqual(int(re.search(r"const uint AbiVersion = (\d+);", channel).group(1)), version)
+    test.assertEqual(dotnet_sizes(channel, generated)["AbiVersion"], version)
 
     compare(crypto.PathExceptions, "PathExceptions", "PATH_NONE", "PATH_",
             aliases={name: f"ALLOW_{name}" for name in
                      ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS",
                       "NONCRITICAL_CONSTRAINTS")})
+    groups["PATH_FLAGS_NONE"] = {"X509_PATH_NONE": 0}
+    compare(crypto.PathFlags, "PathFlags",
+            "PATH_FLAGS_NONE X509_PATH_REQUIRE_EXPLICIT_POLICY X509_PATH_REVOCATION_FOLLOWS",
+            "X509_PATH_", omit=("X509_PATH_BASELINE_REQUIREMENTS",))
+    groups["FOOTGUN_NONE"] = {"FOOTGUN_NONE": 0}
+    compare(crypto.Switch, "FootgunSwitches", "FOOTGUN_NONE FOOTGUN_SHORT_TAGS", "FOOTGUN_")
     compare(crypto.ApduFormat, "ApduFormat", "APDU_SHORT", "APDU_")
     compare(crypto.ApduKind, "ApduKind", "APDU_STANDARD", "APDU_")
     compare(crypto.ApduStatusClass, "ApduStatusClass", "APDU_SW_SUCCESS", "APDU_SW_")
@@ -218,6 +243,8 @@ def check_values(test, bindings):
     compare(crypto.CmsOtherAttributes, "CmsOtherAttributes", "CMS_OTHER_SKIP_LISTED", "CMS_OTHER_")
     compare(crypto.ChuidProfile, "ChuidProfile", "CHUID_PIV", "CHUID_",
             omit=("CHUID_LAYOUT_ENTRIES",))
+    # Python reaches the unchecked rule through tiny_crypto.footguns functions.
+    test.assertEqual(managed.pop("SigningCertificateRule"), {"Check": 0, "Unchecked": 1})
     sizes = groups["FASCN_BYTES"]
     test.assertEqual(crypto.FASCN_BYTES, sizes["FASCN_BYTES"])
     test.assertEqual(len(crypto.Fascn._fields), sizes["FASCN_FIELDS"])
@@ -227,8 +254,10 @@ def check_values(test, bindings):
     test.assertEqual(crypto.LDS_MAX_PARTS, lds["LDS_MAX_PARTS"])
     def managed_sizes(filename):
         source = (bindings / "dotnet" / filename).read_text()
-        return {key: int(value) for key, value in
-                re.findall(r"const int (\w+) = (\d+);", source)}
+        if filename == "Constants.cs":
+            return {key.split(".")[1]: value for key, value in generated.items()
+                    if key.startswith("HostConstants.")}
+        return dotnet_sizes(source, generated)
 
     kdf_limit = groups["KDF_MAX_PARTS"]["KDF_MAX_PARTS"]
     test.assertEqual(crypto.KDF_MAX_PARTS, kdf_limit)
@@ -237,6 +266,10 @@ def check_values(test, bindings):
     test.assertEqual({key: getattr(crypto, key) for key in gzip}, gzip)
     test.assertEqual({normalized(key.removeprefix("GZIP_")): value for key, value in gzip.items()},
                      {normalized(key): value for key, value in managed_sizes("Gzip.cs").items()})
+    test.assertEqual(managed_sizes("PivCvc.cs")["LayoutEntries"],
+                     groups["PIV_CVC_LAYOUT_ENTRIES"]["PIV_CVC_LAYOUT_ENTRIES"])
+    test.assertEqual(managed_sizes("ParseLimits.cs")["Work"],
+                     groups["VALIDATION_WORK_DEFAULT"]["VALIDATION_WORK_DEFAULT"])
     bounds = groups["VALIDATION_MAX_ANCHORS"]
     validation = managed_sizes("Validation.cs")
     for field in ("Anchors", "Candidates", "Crls", "Parts"):
@@ -247,18 +280,18 @@ def check_values(test, bindings):
     width = groups["DER_LAYOUT_ENTRIES"]["DER_LAYOUT_ENTRIES"]
     test.assertEqual(crypto._DER_LAYOUT_ENTRIES, width)
     test.assertEqual(managed_sizes("Der.cs")["LayoutEntries"], width)
-    constants = managed_sizes("LdsSecurityObject.cs")
-    test.assertEqual(constants["LayoutEntries"], lds["LDS_LAYOUT"])
-    test.assertEqual(constants["MaxParts"], lds["LDS_MAX_PARTS"])
+    declared = managed_sizes("LdsSecurityObject.cs")
+    test.assertEqual(declared["LayoutEntries"], lds["LDS_LAYOUT"])
+    test.assertEqual(declared["MaxParts"], lds["LDS_MAX_PARTS"])
     cms = groups["CMS_SIGNED_DATA_ENTRIES"]
-    constants = managed_sizes("Cms.cs")
+    declared = managed_sizes("Cms.cs")
     test.assertEqual(crypto._CMS_SIGNED_DATA_ENTRIES, cms["CMS_SIGNED_DATA_ENTRIES"])
     test.assertEqual(crypto._CMS_SIGNER_ENTRIES, cms["CMS_SIGNER_ENTRIES"])
-    test.assertEqual(constants["SignedDataEntries"], cms["CMS_SIGNED_DATA_ENTRIES"])
-    test.assertEqual(constants["SignerEntries"], cms["CMS_SIGNER_ENTRIES"])
+    test.assertEqual(declared["SignedDataEntries"], cms["CMS_SIGNED_DATA_ENTRIES"])
+    test.assertEqual(declared["SignerEntries"], cms["CMS_SIGNER_ENTRIES"])
     attributes = groups["CMS_ATTRIBUTE_ENTRIES"]
     test.assertEqual(crypto._CMS_MAX_DIGEST, attributes["CMS_MAX_DIGEST"])
-    test.assertEqual(constants["MaxDigest"], attributes["CMS_MAX_DIGEST"])
+    test.assertEqual(declared["MaxDigest"], attributes["CMS_MAX_DIGEST"])
     compare(crypto.TwicTpkEncoding, "TwicKeyEncoding", "TWIC_TPK_CARD", "TWIC_TPK_",
             omit=("TWIC_TPK_BYTES",))
     tpk_size = groups["TWIC_TPK_CARD"]["TWIC_TPK_BYTES"]
@@ -266,10 +299,10 @@ def check_values(test, bindings):
     test.assertEqual(managed_sizes("TwicPrivacy.cs")["KeySize"], tpk_size)
     test.assertEqual(crypto.TWIC_UUID_BYTES, sizes["TWIC_UUID_BYTES"])
     test.assertEqual(managed_sizes("TwicUuid.cs")["EncodedSize"], sizes["TWIC_UUID_BYTES"])
-    constants = managed_sizes("Identity.cs")
-    test.assertEqual(constants["EncodedSize"], sizes["FASCN_BYTES"])
-    test.assertEqual(constants["FieldCount"], sizes["FASCN_FIELDS"])
-    test.assertEqual(constants["LayoutEntries"], groups["CHUID_PIV"]["CHUID_LAYOUT_ENTRIES"])
+    declared = managed_sizes("Identity.cs")
+    test.assertEqual(declared["EncodedSize"], sizes["FASCN_BYTES"])
+    test.assertEqual(declared["FieldCount"], sizes["FASCN_FIELDS"])
+    test.assertEqual(declared["LayoutEntries"], groups["CHUID_PIV"]["CHUID_LAYOUT_ENTRIES"])
     compare(crypto.KeyWrap, "KeyWrapMode", "AES_KW", "AES_")
     compare(crypto.HkdfOperation, "HkdfOperation", "HKDF_EXTRACT", "HKDF_")
     compare(crypto.Aead, "AeadMode", "AES_GCM", "AES_")

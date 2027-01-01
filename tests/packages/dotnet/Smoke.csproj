@@ -1,0 +1,13 @@
+<!-- SPDX-FileCopyrightText: Mistial Dev -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- Consumes the packed NuGet package. Pass -p:SmokeVersion and restore from the folder that holds it. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType> <!-- Run through dotnet, so the restore needs only the packed library. --> <UseAppHost>false</UseAppHost>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenPhysical.TinyCryptoNet" Version="$(SmokeVersion)" />
+  </ItemGroup>
+</Project>
