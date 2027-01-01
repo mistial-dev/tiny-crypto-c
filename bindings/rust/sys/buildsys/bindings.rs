@@ -2,7 +2,36 @@
 //! Raw declarations generated from the installed headers.
 
 use crate::tuning::NativeTuning;
+use std::collections::BTreeSet;
 use std::path::Path;
+
+/// Public macros that the wrapper also declares as a typed constant. Bindgen
+/// would take the type of the macro from its value, and whether it can evaluate
+/// a macro such as `UINT16_C(1)` depends on the platform's `stdint.h`.
+#[derive(Debug)]
+struct TypedConstants(BTreeSet<String>);
+
+impl TypedConstants {
+    fn new(wrapper: &str) -> Self {
+        Self(
+            wrapper
+                .split_whitespace()
+                .filter_map(|word| word.strip_prefix("TC_RUST_CONST_"))
+                .map(|name| format!("TC_{name}"))
+                .collect(),
+        )
+    }
+}
+
+impl bindgen::callbacks::ParseCallbacks for TypedConstants {
+    fn will_parse_macro(&self, name: &str) -> bindgen::callbacks::MacroParsingBehavior {
+        if self.0.contains(name) {
+            bindgen::callbacks::MacroParsingBehavior::Ignore
+        } else {
+            bindgen::callbacks::MacroParsingBehavior::Default
+        }
+    }
+}
 
 /// The header both bindgen and the layout check read.
 pub fn wrapper(rsa_widths: &[u16]) -> String {
@@ -30,6 +59,7 @@ pub fn generate(
     std::fs::write(&header, wrapper).expect("cannot write the binding header");
     bindgen::Builder::default()
         .parse_callbacks(Box::new(tuning))
+        .parse_callbacks(Box::new(TypedConstants::new(wrapper)))
         // cexpr cannot evaluate casts or function-like macros.
         .clang_macro_fallback()
         .clang_macro_fallback_build_dir(out)
