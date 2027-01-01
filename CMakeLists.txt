@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 cmake_minimum_required(VERSION 3.24)
-project(tiny-crypto-c VERSION 4.0.0 LANGUAGES C)
+project(tiny-crypto-c VERSION 5.0.0 LANGUAGES C)
 include(GNUInstallDirs)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND
@@ -149,9 +149,17 @@ if(TINY_CRYPTO_BUILD_FFI)
     ffi/twic_ccl_index.c ffi/twic_ccl_store.c ffi/validation.c ffi/x509_store.c
     ${tc_sources})
   add_library(tiny-crypto-c::ffi ALIAS tiny-crypto-c-ffi)
+  # The shared library name carries the host ABI version, so a client linked against an
+  # earlier ABI fails to load in place of calling exports with changed signatures.
+  file(STRINGS ffi/tiny_crypto/ffi.h tc_ffi_abi_line
+    REGEX "^#define TC_FFI_ABI_VERSION UINT32_C\\([0-9]+\\)$")
+  string(REGEX REPLACE "[^0-9]*UINT32_C\\(([0-9]+)\\)" "\\1" tc_ffi_abi "${tc_ffi_abi_line}")
+  if(NOT tc_ffi_abi MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "ffi/tiny_crypto/ffi.h must define TC_FFI_ABI_VERSION")
+  endif()
   set_target_properties(tiny-crypto-c-ffi PROPERTIES
     C_VISIBILITY_PRESET hidden EXPORT_NAME ffi
-    VERSION "${PROJECT_VERSION}" SOVERSION "${PROJECT_VERSION_MAJOR}")
+    VERSION "${PROJECT_VERSION}" SOVERSION "${tc_ffi_abi}")
   target_include_directories(tiny-crypto-c-ffi PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ffi>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -159,11 +167,18 @@ if(TINY_CRYPTO_BUILD_FFI)
   target_compile_definitions(tiny-crypto-c-ffi PRIVATE TC_FFI_BUILD ${TC_PUBLIC_DEFINITIONS})
   tc_warnings(tiny-crypto-c-ffi)
   tc_use_test_sanitizers(tiny-crypto-c-ffi)
+  # Defined with the tests, which are configured before this library.
+  if(COMMAND tc_add_null_guard_ffi_probe)
+    tc_add_null_guard_ffi_probe()
+  endif()
   install(TARGETS tiny-crypto-c-ffi EXPORT tiny-crypto-cTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES ffi/tiny_crypto/ffi.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tiny_crypto)
+  if(TINY_CRYPTO_BUILD_TESTS)
+    include(cmake/FfiTests.cmake)
+  endif()
 endif()
 install(DIRECTORY src/tiny_crypto DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   PATTERN build_config.h EXCLUDE)
