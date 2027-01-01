@@ -53,7 +53,10 @@ fn main() {
     command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
 
     def run(cite=None):
-        settings = 'schema = 1\nselect = ["piv-certificate-profile"]\n'
+        select = ["piv-certificate-profile"]
+        if cite:
+            select.append("footgun-cite-test-oids")
+        settings = f"schema = 1\nselect = {json.dumps(select)}\n"
         if cite is not None:
             settings += f"piv_cite_test_oids = {json.dumps(cite)}\n"
         profile.write_text(settings)
@@ -87,7 +90,9 @@ fn main() {
     profile = root / "tuning.toml"
     environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(profile))
     command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
-    operations = ["aes128-gcm-seal-stream", "des-block-encrypt", "p256-ecdsa-verify-prehashed"]
+    # The probe uses a one-key DES key, which is a footgun.
+    operations = ["aes128-gcm-seal-stream", "des-block-encrypt", "footgun-single-des",
+                  "p256-ecdsa-verify-prehashed"]
     default = f"schema = 1\nselect = {json.dumps(operations)}\nallow = {json.dumps(operations)}\n"
 
     def run(configuration):
@@ -133,7 +138,8 @@ fn main() {
     invalid = [
         ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
         ('[tuning]\ndes_sbox = "fast"\n', "tuning.des_sbox requires DES"),
-        ('[tuning]\ndes_sbox = "packed"\n', "unknown variant `packed`"),
+        ('select = ["des-block-encrypt", "footgun-single-des"]\n[tuning]\ndes_sbox = "packed"\n',
+         "unknown variant `packed`"),
         ('[tuning]\ndes_context_max_keys = "d40"\n', "tuning.des_context_max_keys requires DES"),
         ('select = ["tdea3-block-encrypt"]\n[tuning]\ndes_context_max_keys = "d40"\n',
          "tuning.des_context_max_keys is smaller than a selected TDEA key"),
@@ -143,6 +149,14 @@ fn main() {
         ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
         ('[tuning]\ngcm_ghash = "hardware"\n', "tuning.gcm_ghash requires AES-GCM"),
         ('[tuning]\naes_sbox = "runtime"\n', "tuning.aes_sbox requires AES"),
+        ('[tuning]\nec_verify = "shamir"\n', "tuning.ec_verify requires elliptic curves"),
+        ('[tuning]\nrsa_power = "window"\n', "tuning.rsa_power requires RSA"),
+        ('[tuning]\nresource_profile = "tiny"\n', "unknown variant `tiny`"),
+        ('[tuning]\nturbo = "on"\n', "unknown tuning setting `turbo`"),
+        ('[hardware]\naes_block = true\n', "hardware.aes_block requires TC_ENABLE_AES"),
+        ('[hardware]\nwarp = true\n', "unknown hardware hook `warp`"),
+        ('select = ["scp02-host", "apdu-command", "apdu-response", "apdu-channel"]\n[tuning]\ndes_context_max_keys = "single"\n',
+         "tuning.des_context_max_keys is smaller than a selected TDEA key"),
     ]
     for tuning, diagnostic in invalid:
         profile.write_text(f"schema = 1\n{tuning}")
@@ -261,7 +275,7 @@ def main():
             features = [f"aes{width}-block-decrypt"]
             if width == 128:
                 features.extend(["aes128-block-encrypt", "aes128-eax-seal", "aes128-gcm-seal", "aes128-cmac-generate",
-                                 "des-block-encrypt", "des-ctr",
+                                 "des-block-encrypt", "des-ctr", "footgun-single-des",
                                  "drbg-ctr-aes128-no-df", "rsa2048-pss-encode-sha256-mgf1-sha256"])
             source = (
                 f"pub fn cipher() -> tiny_crypto_rust::block::Aes{width} {{\n"
@@ -295,17 +309,17 @@ def main():
             '    tiny_crypto_rust::block::Aes256::new(&[0; 32]).unwrap().encrypt_block(&mut block).unwrap();\n'
             '    tiny_crypto_rust::hash::Sha224::digest(&block).unwrap();\n'
             '    use tiny_crypto_rust::aead::{eax, eax_prime, siv};\n'
-            '    eax::Aes128::new([0; 16]).seal_in_place(b"nonce", b"header", &mut block, eax::TagLength::FULL).unwrap();\n'
-            '    eax_prime::Aes256::new([0; 32]).seal_in_place(b"header", &mut block).unwrap();\n'
-            '    siv::Aes192::new([0; 48]).seal_in_place(&[siv::AssociatedData::new(b"header")], &mut block).unwrap();\n'
+            '    eax::Aes128::new(&[0; 16]).seal_in_place(b"nonce", b"header", &mut block, eax::TagLength::FULL).unwrap();\n'
+            '    eax_prime::Aes256::new(&[0; 32]).seal_in_place(b"header longer than one block", &mut block).unwrap();\n'
+            '    siv::Aes192::new(&[0; 48]).seal_in_place(&[siv::AssociatedData::new(b"header")], &mut block).unwrap();\n'
             '    tiny_crypto_rust::mac::hmac::Sha384::authenticate(&[0; 48], &block).unwrap();\n'
             '    tiny_crypto_rust::kdf::hkdf::Sha512::derive_into(b"salt", b"secret", b"key", &mut block).unwrap();\n'
             '    use tiny_crypto_rust::mac::cmac::{Aes128 as Cmac128, Aes192 as Cmac192};\n'
-            '    let key = Cmac128::new([0; 16]);\n'
+            '    let key = Cmac128::new(&[0; 16]);\n'
             '    let mut auth = key.authenticator().unwrap();\n'
             '    auth.update(&block).unwrap();\n'
             '    assert_eq!(auth.finalize().unwrap(), key.authenticate(&block).unwrap());\n'
-            '    Cmac192::new([0; 24]).authenticate(&block).unwrap();\n'
+            '    Cmac192::new(&[0; 24]).authenticate(&block).unwrap();\n'
             '    let mut des_block = *b"message!";\n'
             '    consumer128::des().encrypt_block(&mut des_block).unwrap();\n'
             '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut des_block).unwrap();\n'
@@ -332,7 +346,7 @@ def main():
         )
         config = root / "tiny-crypto.toml"
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
-                     '"aes256-eax-prime-seal", "aes192-gcm-seal-oneshot", "aes192-cmac-generate-oneshot", '
+                     '"aes256-eax-prime-seal", "footgun-eax-prime", "aes192-gcm-seal-oneshot", "aes192-cmac-generate-oneshot", '
                      '"aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
                      '"iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate", '
@@ -343,6 +357,7 @@ def main():
             "aes256-block-encrypt", "sha224-oneshot", "sha224-stream", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes192-gcm-seal-oneshot",
             "aes128-cmac-generate-oneshot", "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
+            "footgun-eax-prime", "footgun-single-des",
             "aes192-siv-seal", "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream",
             "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",

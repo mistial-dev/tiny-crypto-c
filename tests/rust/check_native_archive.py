@@ -12,6 +12,33 @@ import tomllib
 from tempfile import TemporaryDirectory
 
 
+# Footgun features, and the public exports that exist only with each one. The
+# other switches change which inputs the same exports accept.
+SHORT_TAGS = "footgun-short-tags"
+SINGLE_DES = "footgun-single-des"
+RSA_RAW = "footgun-rsa-raw"
+EAX_PRIME = "footgun-eax-prime"
+GATED_EXPORTS = {
+    SHORT_TAGS: r"TC_\w+_short_tag",
+    RSA_RAW: r"TC_RSA_raw_(public|private)",
+    EAX_PRIME: r"TC_AES_EAX_PRIME_(encrypt|decrypt)",
+}
+
+
+def join(*features):
+    return ",".join(filter(None, features))
+
+
+def gated(switch, names):
+    return {name for name in names if re.fullmatch(GATED_EXPORTS[switch], name)}
+
+
+def short_tag_cases(features, exports):
+    """The default selection, then the same one with its short-tag footgun."""
+    yield features, exports - gated(SHORT_TAGS, exports)
+    yield join(features, SHORT_TAGS), exports
+
+
 def archive_symbols(features, profile=None):
     environment = dict(os.environ)
     if profile is not None:
@@ -154,13 +181,14 @@ def check_hmac_generation_archives():
             }
             selected = [f"hmac-{digest}-generate-{mode}" for digest, mode in operations.items()]
             profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
-            symbols = tested_archive_symbols("", "known_answers", "hmac_", profile=profile)
-            expected = {
+            exports = {
                 f"TC_HMAC_{digest.upper()}_{name}"
                 for digest, mode in operations.items() for name in suffixes[mode]
             }
-            assert_symbols(selected, public_symbols(symbols),
-                           expected | {"TC_ct_equal", "TC_secure_zero"})
+            for features, expected in short_tag_cases("", exports):
+                symbols = tested_archive_symbols(features, "known_answers", "hmac_", profile=profile)
+                assert_symbols(join(features, *selected), public_symbols(symbols),
+                               expected | {"TC_ct_equal", "TC_secure_zero"})
 
         selected = ["hmac-sha256-generate-stream"]
         profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
@@ -184,18 +212,21 @@ def check_kmac_generation_archives():
         profile = Path(directory) / "profile.toml"
         for mode, entries in operations.items():
             selector = f"{generate}-{mode}"
-            profile.write_text(f'schema = 1\nselect = ["{selector}"]\nallow = ["{selector}"]\n')
-            symbols = tested_archive_symbols("", "known_answers", "kmac256_fixed_output", profile=profile)
-            assert_symbols(selector, public_symbols(symbols),
-                           {f"TC_KMAC256_{entry}" for entry in entries} | common)
+            exports = {f"TC_KMAC256_{entry}" for entry in entries}
+            for features, expected in short_tag_cases("", exports):
+                allowed = json.dumps([selector, *filter(None, [features])])
+                profile.write_text(f'schema = 1\nselect = ["{selector}"]\nallow = {allowed}\n')
+                symbols = tested_archive_symbols(
+                    features, "known_answers", "kmac256_fixed_output", profile=profile)
+                assert_symbols(join(selector, features), public_symbols(symbols), expected | common)
 
     for feature, entries in [
         (generate, operations["oneshot"] | operations["stream"]),
         ("kmac256-verify", {"verify", "verify_short_tag"}),
     ]:
-        symbols = archive_symbols(feature)
-        assert_symbols(feature, public_symbols(symbols),
-                       {f"TC_KMAC256_{entry}" for entry in entries} | common)
+        exports = {f"TC_KMAC256_{entry}" for entry in entries}
+        for features, expected in short_tag_cases(feature, exports):
+            assert_symbols(features, public_symbols(archive_symbols(features)), expected | common)
 
 
 def check_des_mac_generation_archives():
@@ -216,25 +247,28 @@ def check_des_mac_generation_archives():
     common = {"TC_ct_equal", "TC_secure_zero"}
     with TemporaryDirectory(prefix="tc-des-mac-archive-") as directory:
         profile = Path(directory) / "profile.toml"
-        for family, selector, prefix, operations in [
-            ("des_cmac", "des-cmac", "TC_DES_CMAC", {
+        for family, selector, required, prefix, operations in [
+            ("des_cmac", "des-cmac", SINGLE_DES, "TC_DES_CMAC", {
                 "oneshot": {"", "_short_tag"},
                 "stream": {"_init", "_set_iv", "_update", "_ctx_clear", "_final"},
             }),
-            ("iso9797_alg3_tdea2_method2", "iso9797-alg3-tdea2-method2", "TC_DES_ISO9797", {
+            ("iso9797_alg3_tdea2_method2", "iso9797-alg3-tdea2-method2", "", "TC_DES_ISO9797", {
                 "oneshot": {"_MAC", "_MAC_short_tag"},
                 "stream": {"_init", "_update", "_ctx_clear", "_final"},
             }),
         ]:
             for mode, entries in operations.items():
                 selected = f"{selector}-generate-{mode}"
-                profile.write_text(f'schema = 1\nselect = ["{selected}"]\nallow = ["{selected}"]\n')
-                symbols = tested_archive_symbols(
-                    "", "known_answers", f"{family}_generate_{mode}", "--", "--exact",
-                    profile=profile,
-                )
-                assert_symbols(selected, public_symbols(symbols),
-                               {f"{prefix}{entry}" for entry in entries} | common)
+                exports = {f"{prefix}{entry}" for entry in entries}
+                for features, expected in short_tag_cases(required, exports):
+                    allowed = json.dumps([selected, *filter(None, features.split(","))])
+                    profile.write_text(f'schema = 1\nselect = ["{selected}"]\nallow = {allowed}\n')
+                    symbols = tested_archive_symbols(
+                        features, "known_answers", f"{family}_generate_{mode}", "--", "--exact",
+                        profile=profile,
+                    )
+                    assert_symbols(join(selected, features), public_symbols(symbols),
+                                   expected | common)
 
 
 RSA_SUPPORT = {"TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words"}
@@ -282,7 +316,8 @@ def check_apdu_archives():
         profile = Path(directory) / "tiny-crypto.toml"
         for mode, entries in [
             ("command", {"TC_APDU_command_size", "TC_APDU_command_encode",
-                         "TC_APDU_proprietary_command_encode"}),
+                         "TC_APDU_proprietary_command_encode",
+                         "TC_APDU_proprietary_command_size"}),
             ("response", {"TC_APDU_response_read"}),
             ("status", {"TC_APDU_status_classify"}),
             ("channel", APDU_CHANNEL),
@@ -294,7 +329,7 @@ def check_apdu_archives():
 
 
 def check_rsa_operation_archives():
-    features = "rsa2048-raw-public"
+    features = join("rsa2048-raw-public", RSA_RAW)
     symbols = archive_symbols(features)
     assert_symbols(features, public_symbols(symbols),
                    RSA_SUPPORT | {"TC_RSA_public_work", "TC_RSA_raw_public"})
@@ -305,7 +340,7 @@ def check_rsa_operation_archives():
     if private_arithmetic & symbols:
         raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
 
-    features = "rsa2048-raw-private"
+    features = join("rsa2048-raw-private", RSA_RAW)
     symbols = archive_symbols(features)
     assert_symbols(features, public_symbols(symbols),
                    RSA_SUPPORT | {"TC_RSA_private_work", "TC_RSA_raw_private"})
@@ -396,7 +431,12 @@ def check_raw_archives():
     with TemporaryDirectory(prefix="tc-sys-exports-") as directory:
         profile = Path(directory) / "crypto.toml"
         profile.write_text('schema = 1\n[tuning]\naes_sbox = "runtime"\n')
-        assert_symbols("full runtime", public_symbols(archive_symbols("full", profile)), public)
+        every = tuple(GATED_EXPORTS)
+        for switches in [(), *((switch,) for switch in every), every]:
+            features = join("full", *switches)
+            absent = set().union(*(gated(switch, public) for switch in every if switch not in switches))
+            assert_symbols(f"{features} runtime", public_symbols(archive_symbols(features, profile)),
+                           public - absent)
 
     support = {"TC_secure_zero", "TC_ct_equal"}
     setup = {"TC_AES_init", "TC_AES_ctx_clear", "TC_AES_key_init", "TC_AES_key_ctx_clear"}
@@ -408,13 +448,39 @@ def check_raw_archives():
         expected = support | modes
         if family == "AES":
             expected |= setup
-        assert_symbols(selector, public_symbols(configured_archive_symbols(selector)), expected)
+        # The raw DES selection includes single DES, which is a footgun.
+        switch = SINGLE_DES if family == "DES" else ""
+        assert_symbols(selector, public_symbols(configured_archive_symbols(selector, switch)),
+                       expected)
 
     # Safe CBC streams use separate key and IV storage. Keep the public C
     # context operations out of archives selected through those adapters.
     narrow = "aes128-cbc-encrypt,des-cbc-decrypt"
-    assert_symbols(narrow, public_symbols(configured_archive_symbols(narrow)), support | setup)
+    assert_symbols(narrow, public_symbols(configured_archive_symbols(narrow, SINGLE_DES)),
+                   support | setup)
     print(f"Checked {len(public)} raw operations, two context builds and narrow CBC")
+
+
+def check_footgun_refusals():
+    """A footgun selector stops the build until its feature is selected too."""
+    with TemporaryDirectory(prefix="tc-footgun-refusal-") as directory:
+        profile = Path(directory) / "crypto.toml"
+        for selector, switch in [
+            ("des-block-encrypt", SINGLE_DES),
+            ("des-cmac-verify", SINGLE_DES),
+            ("rsa2048-raw-public", RSA_RAW),
+            ("aes128-eax-prime-open", EAX_PRIME),
+            ("twic-object-chuid-unsigned", "footgun-unsigned-chuid"),
+        ]:
+            profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
+            denied = subprocess.run(
+                ["cargo", "check", "--offline", "--locked", "-p", "tiny-crypto-rust"],
+                env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True)
+            message = (f"capability {selector} is a footgun algorithm: "
+                       f"also enable the {switch} feature")
+            if not denied.returncode or message not in denied.stderr:
+                raise SystemExit(f"{selector}: expected a refusal naming {switch}\n{denied.stderr}")
 
 
 def main():
@@ -426,6 +492,7 @@ def main():
         check_rsa_operation_archives()
         return
     if args.family != "apdu":
+        check_footgun_refusals()
         check_raw_archives()
         if args.family == "raw":
             return
@@ -474,31 +541,27 @@ def main():
         "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",
         "TC_AES_key_ctx_clear", "TC_AES_key_init",
     }
-    assert_symbols(
-        features,
-        public_symbols(archive_symbols(features)) - support,
-        {"TC_AES_GCM_decrypt", "TC_AES_GCM_decrypt_short_tag"},
-    )
+    for selected, expected in short_tag_cases(
+            features, {"TC_AES_GCM_decrypt", "TC_AES_GCM_decrypt_short_tag"}):
+        assert_symbols(selected, public_symbols(archive_symbols(selected)) - support, expected)
     for features, operation in [
         ("aes192-ccm-seal", "encrypt"),
         ("aes256-ccm-open", "decrypt"),
     ]:
         entry = f"TC_AES_CCM_{operation}"
-        assert_symbols(
-            features,
-            public_symbols(archive_symbols(features)) - support,
-            {entry, f"{entry}_short_tag"},
-        )
+        for selected, expected in short_tag_cases(features, {entry, f"{entry}_short_tag"}):
+            assert_symbols(selected, public_symbols(archive_symbols(selected)) - support, expected)
     for features, exports in [
         ("aes128-eax-seal", {"TC_AES_EAX_encrypt", "TC_AES_EAX_encrypt_short_tag"}),
         ("aes256-eax-open", {"TC_AES_EAX_decrypt", "TC_AES_EAX_decrypt_short_tag"}),
-        ("aes192-eax-prime-seal", {"TC_AES_EAX_PRIME_encrypt"}),
-        ("aes128-eax-prime-open", {"TC_AES_EAX_PRIME_decrypt"}),
+        (join("aes192-eax-prime-seal", EAX_PRIME), {"TC_AES_EAX_PRIME_encrypt"}),
+        (join("aes128-eax-prime-open", EAX_PRIME), {"TC_AES_EAX_PRIME_decrypt"}),
         ("aes192-siv-seal", {"TC_AES_SIV_encrypt"}),
         ("aes256-siv-open", {"TC_AES_SIV_decrypt"}),
         ("aes128-siv-seal,aes256-siv-open", {"TC_AES_SIV_encrypt", "TC_AES_SIV_decrypt"}),
     ]:
-        assert_symbols(features, public_symbols(archive_symbols(features)) - support, exports)
+        for selected, expected in short_tag_cases(features, exports):
+            assert_symbols(selected, public_symbols(archive_symbols(selected)) - support, expected)
     for features, exports, missing in [
         ("aes128-kw-wrap", {"TC_AES_KW_wrap"}, "tc_aes_inverse_rounds"),
         ("aes256-kwp-unwrap", {"TC_AES_KWP_unwrap"}, "tc_aes_cipher_rounds"),
@@ -509,11 +572,9 @@ def main():
         if missing in symbols:
             raise SystemExit(f"{features}: archive contains unselected cipher {missing}")
     features = "aes256-cmac-verify"
-    assert_symbols(
-        features,
-        public_symbols(archive_symbols(features)) - support,
-        {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"},
-    )
+    for selected, expected in short_tag_cases(
+            features, {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"}):
+        assert_symbols(selected, public_symbols(archive_symbols(selected)) - support, expected)
     for algorithm in ("des", "tdea2", "tdea3"):
         for direction in ("generate", "verify"):
             features = f"{algorithm}-cmac-{direction}"
@@ -524,8 +585,10 @@ def main():
                 }
             else:
                 exports = {"TC_DES_CMAC_verify", "TC_DES_CMAC_verify_short_tag"}
-            assert_symbols(features, public_symbols(archive_symbols(features)),
-                           exports | {"TC_ct_equal", "TC_secure_zero"})
+            required = SINGLE_DES if algorithm == "des" else ""
+            for selected, expected in short_tag_cases(join(features, required), exports):
+                assert_symbols(selected, public_symbols(archive_symbols(selected)),
+                               expected | {"TC_ct_equal", "TC_secure_zero"})
     for features, exports in [
         ("hmac-sha384-verify", {"TC_HMAC_SHA384_verify", "TC_HMAC_SHA384_verify_short_tag"}),
         (
@@ -534,18 +597,19 @@ def main():
                                                       "digest", "digest_short_tag")},
         ),
     ]:
-        symbols = archive_symbols(features)
-        assert_symbols(
-            features, public_symbols(symbols),
-            exports | {"TC_ct_equal", "TC_secure_zero"},
-        )
         excluded = {"tc_hmac_core_parts", "tc_hmac_core_save", "tc_hmac_core_restore",
                     "tc_hmac_core_resume_parts"}
         excluded.add(
             "tc_hmac_core_digest" if features.endswith("-verify") else "tc_hmac_core_verify"
         )
-        if extra := symbols & excluded:
-            raise SystemExit(f"{features}: archive contains unselected HMAC operations {extra}")
+        for selected, expected in short_tag_cases(features, exports):
+            symbols = archive_symbols(selected)
+            assert_symbols(
+                selected, public_symbols(symbols),
+                expected | {"TC_ct_equal", "TC_secure_zero"},
+            )
+            if extra := symbols & excluded:
+                raise SystemExit(f"{selected}: archive contains unselected HMAC operations {extra}")
     check_digest_archives()
     check_hmac_generation_archives()
     iso9797_generate = {
@@ -559,11 +623,12 @@ def main():
         ("iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,"
          "iso9797-alg1-tdea3-aligned-verify", iso9797_generate | iso9797_verify),
     ]:
-        symbols = configured_archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols),
-                       operations | {"TC_ct_equal", "TC_secure_zero"})
-        if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
-            raise SystemExit(f"{features}: archive contains an unselected cipher")
+        for switch, expected in short_tag_cases("", operations):
+            symbols = configured_archive_symbols(features, switch)
+            assert_symbols(join(features, switch), public_symbols(symbols),
+                           expected | {"TC_ct_equal", "TC_secure_zero"})
+            if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
+                raise SystemExit(f"{features}: archive contains an unselected cipher")
     check_kmac_generation_archives()
     check_des_mac_generation_archives()
     for features, exports, omitted in [
@@ -605,17 +670,18 @@ def main():
           "TC_KBKDF_DES_CMAC_counter", "TC_KBKDF_DES_CMAC_feedback"}, support,
          {"tc_aes_inverse_rounds"}),
     ]:
+        if "kbkdf-cmac-des-" in config:
+            features = join(features, SINGLE_DES)
         symbols = configured_archive_symbols(config, features) if config else archive_symbols(features)
-        selectors = ",".join(filter(None, (features, config)))
+        selectors = join(features, config)
         assert_symbols(selectors, public_symbols(symbols), operations | base)
         if found := symbols & excluded:
             raise SystemExit(f"{selectors}: archive contains unselected ciphers {found}")
     features = "kbkdf-hmac-sha256-counter,aes128-cmac-verify"
-    assert_symbols(
-        features, public_symbols(archive_symbols(features)),
-        support | {"TC_KBKDF_HMAC_SHA256_counter", "TC_AES_CMAC_verify",
-                   "TC_AES_CMAC_verify_short_tag"},
-    )
+    for selected, expected in short_tag_cases(
+            features, {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"}):
+        assert_symbols(selected, public_symbols(archive_symbols(selected)),
+                       support | expected | {"TC_KBKDF_HMAC_SHA256_counter"})
     features = "sskdf-sha224,sha384"
     assert_symbols(
         features, public_symbols(archive_symbols(features)),
@@ -639,7 +705,13 @@ def main():
         ("des-cbc-decrypt-inverse", {"tc_des_binding_cbc_decrypt_inverse"},
          {"tc_des_decrypt_scheduled", "tc_block_cbc_encrypt"}),
     ]:
-        symbols = configured_archive_symbols(features) if features.endswith("-inverse") else archive_symbols(features)
+        if features.startswith("des-"):
+            features = join(features, SINGLE_DES)
+        if "-inverse" in features:
+            selector, *switches = features.split(",")
+            symbols = configured_archive_symbols(selector, join(*switches))
+        else:
+            symbols = archive_symbols(features)
         assert_symbols(features, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
         assert_symbols(features, {name for name in symbols if name.startswith("tc_des_binding_")},
                        operations | {"tc_des_binding_key_init"})
@@ -652,7 +724,9 @@ def main():
         ("des-cfb8-encrypt", "cfb8_encrypt", "tc_des_cfb8_apply", True),
         ("tdea2-cfb64-decrypt", "cfb64_decrypt", "tc_des_cfb64_apply", True),
     ]:
-        symbols = configured_archive_symbols(selector) if config else archive_symbols(selector)
+        switch = SINGLE_DES if selector.startswith("des-") else ""
+        symbols = (configured_archive_symbols(selector, switch) if config
+                   else archive_symbols(join(selector, switch)))
         assert_symbols(selector, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
         assert_symbols(selector, {name for name in symbols if name.startswith("tc_des_binding_")},
                        {"tc_des_binding_key_init", f"tc_des_binding_{operation}"})
