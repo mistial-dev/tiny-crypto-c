@@ -41,7 +41,7 @@ TC_DRBG_result tc_drbg_ctr_parameters(uint8_t key_bytes, int derivation_function
 
 static uint8_t rounds(const TC_DRBG* drbg)
 {
-  return (uint8_t)(drbg->key_bytes / 4u + 6u);
+  return tc_aes_round_count(drbg->key_bytes);
 }
 
 static int encrypt(const TC_DRBG* drbg, const uint8_t* key, uint8_t block[BLOCK])
@@ -78,7 +78,7 @@ static TC_DRBG_result update(TC_DRBG* drbg, const uint8_t* provided)
 static int bcc(const tc_block_cipher* cipher, uint32_t index, const uint8_t header[8],
                const TC_bytes* parts, size_t count, uint8_t chain[BLOCK])
 {
-  static const uint8_t marker = 0x80;
+  const uint8_t marker = 0x80;
   uint8_t iv[BLOCK] = {0};
   uint8_t block[BLOCK];
   uint8_t used = 0;
@@ -102,9 +102,7 @@ static int bcc(const tc_block_cipher* cipher, uint32_t index, const uint8_t head
 static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size_t count,
                                       uint8_t* out)
 {
-  static const uint8_t df_key[32] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10,
-                                     11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-                                     22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+  uint8_t df_key[32];
   const size_t seed_bytes = drbg->seed_bytes, key_bytes = drbg->key_bytes;
   const size_t input_length = tc_drbg_parts_length(parts, count);
   uint8_t header[8], temp[MAX_SEED];
@@ -114,7 +112,10 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
   uint32_t index;
   /* The envelope bounds every input by TC_DRBG_MAX_INPUT_BYTES, so L fits
    * its 32-bit field. */
-  /* Step 8: K = leftmost keylen bits of 0x00 0x01 ... 0x1F. */
+  /* Step 8: K = leftmost keylen bits of 0x00 0x01 ... 0x1F. The key is built
+   * here so AVR keeps no table of it in SRAM. */
+  for (index = 0; index < sizeof df_key; ++index)
+    df_key[index] = (uint8_t)index;
   int ok = tc_aes_expand_variable(drbg->scratch.df_key, (TC_bytes){df_key, key_bytes}) == TC_OK;
   tc_internal_store_be32(header, (uint32_t)input_length);
   tc_internal_store_be32(header + 4, (uint32_t)seed_bytes);
@@ -171,7 +172,7 @@ static TC_DRBG_result seed_material(TC_DRBG* drbg, const TC_bytes* parts, size_t
  * keeps the state. Both then run Update(seed_material). */
 TC_DRBG_result tc_drbg_ctr_seed(TC_DRBG* drbg, const TC_bytes* parts, size_t count, int reseed)
 {
-  static const uint8_t zero_key[32] = {0};
+  const uint8_t zero_key[32] = {0};
   uint8_t seed[MAX_SEED];
   TC_DRBG_result result = seed_material(drbg, parts, count, seed);
   if (result == TC_DRBG_OK && !reseed) {

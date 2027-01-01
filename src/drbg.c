@@ -12,13 +12,6 @@
 #include "drbg_internal.h"
 #include "internal.h"
 
-#define TC_DRBG_MARKER UINT32_C(0x44524247) /* "DRBG": instantiated */
-
-static int live(const TC_DRBG* drbg)
-{
-  return drbg != NULL && drbg->marker == TC_DRBG_MARKER && !drbg->failed;
-}
-
 static int outside(const TC_DRBG* drbg, const void* data, size_t length)
 {
   return tc_internal_ranges_disjoint(drbg, sizeof *drbg, data, length);
@@ -227,7 +220,7 @@ static TC_DRBG_result reseed(TC_DRBG* drbg, TC_bytes additional)
 
 TC_DRBG_result TC_DRBG_reseed(TC_DRBG* drbg, TC_bytes additional)
 {
-  if (!live(drbg) || !tc_internal_span_valid(additional.data, additional.length) ||
+  if (!tc_drbg_instantiated(drbg) || !tc_internal_span_valid(additional.data, additional.length) ||
       !outside(drbg, additional.data, additional.length) ||
       !input_length_valid(drbg, additional.length))
     return TC_DRBG_ARGUMENT;
@@ -242,7 +235,7 @@ TC_DRBG_result TC_DRBG_generate(TC_DRBG* drbg, TC_buffer output, int prediction_
   TC_DRBG_result result;
   const size_t length = output.capacity;
 
-  if ((output.data == NULL && length != 0) || !live(drbg) ||
+  if ((output.data == NULL && length != 0) || !tc_drbg_instantiated(drbg) ||
       !tc_internal_span_valid(additional.data, additional.length) ||
       !outside(drbg, output.data, length) || !outside(drbg, additional.data, additional.length) ||
       !tc_internal_ranges_disjoint(output.data, length, additional.data, additional.length) ||

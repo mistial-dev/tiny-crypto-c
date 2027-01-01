@@ -500,11 +500,38 @@ TC_TEST(test_sticky_primitive_error)
   return MUNIT_OK;
 }
 
+TC_TEST(test_ctr_key_widths)
+{
+  static const uint8_t key_widths[] = {16, 24, 32};
+  static TC_DRBG drbg;
+  uint8_t first[32], replay[32];
+  for (size_t width_idx = 0; width_idx < sizeof key_widths / sizeof key_widths[0]; ++width_idx) {
+    counter_source source = {0, 0, 0};
+    TC_random_source entropy = {counter_fill, &source};
+    TC_DRBG_config config = config_for(TC_DRBG_CTR);
+    config.aes_key_bytes = key_widths[width_idx];
+    const TC_DRBG_result status = TC_DRBG_instantiate(&drbg, &config, entropy, empty, empty);
+    if (status == TC_DRBG_UNSUPPORTED)
+      continue;
+    munit_assert_int(status, ==, TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_generate(&drbg, (TC_buffer){first, sizeof first}, 0, empty), ==,
+                     TC_DRBG_OK);
+    source.calls = 0;
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, empty, empty), ==, TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_generate(&drbg, (TC_buffer){replay, sizeof replay}, 0, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_memory_equal(sizeof first, first, replay);
+    TC_DRBG_uninstantiate(&drbg);
+  }
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
     {"/input-limits", test_input_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/lifecycle", test_lifecycle, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/arguments", test_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/ctr-without-df", test_ctr_without_df, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/ctr-key-widths", test_ctr_key_widths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/entropy-failures", test_entropy_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/reseed-interval", test_reseed_interval, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/random-source", test_random_source, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
