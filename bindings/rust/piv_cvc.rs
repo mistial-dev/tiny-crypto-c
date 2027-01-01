@@ -3,7 +3,8 @@
 //! PIV card verifiable certificates (CVCs) for secure messaging.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
 //!
 //! [Certificate::read] inspects the fields of a 7F21 container.
 //! [Chain::validate] authenticates the card key under a trusted signer.

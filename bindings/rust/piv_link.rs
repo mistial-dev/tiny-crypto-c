@@ -3,7 +3,7 @@
 //! One serial PIV or TWIC application link over a caller-owned transport.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
 use super::parse::abi;
 use super::{
     apdu::LengthFormat,

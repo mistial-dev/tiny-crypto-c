@@ -3,7 +3,8 @@
 //! Borrow CMS fields from an unchanged input. Verify signatures and trust separately.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
 
 use super::parse::abi;
 use super::{

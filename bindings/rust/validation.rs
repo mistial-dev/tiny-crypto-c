@@ -3,7 +3,7 @@
 //! Host X.509 and CMS validation with an explicit UTC evaluation time.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `piv_proof`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_link`, `piv_objects`, `piv_proof`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
 use super::parse::abi;
 use super::{
     cms, ffi,

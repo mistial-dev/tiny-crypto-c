@@ -3,8 +3,8 @@
 //! Key confirmation and protected PIV discovery on an application-selected link.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `piv_proof`, `piv_sm`, `validation`, `x509_crl_prepare`,
-//! `x509_extensions`.
+//! `piv_link`, `piv_objects`, `piv_proof`, `piv_sm`, `validation`, `asymmetric`,
+//! `x509_crl_prepare`, `x509_extensions`.
 use super::parse::abi;
 use super::{
     drbg::entropy_source,

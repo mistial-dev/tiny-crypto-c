@@ -3,7 +3,8 @@
 //! Compare X.509 names and check a certificate's validity interval.
 //!
 //! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
-//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `x509_crl_prepare`, `x509_extensions`.
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
 //!
 //! Each check returns [`Verdict::Fail`] for a completed comparison that failed.
 //! Propagate errors separately, including malformed DER and exhausted work.
