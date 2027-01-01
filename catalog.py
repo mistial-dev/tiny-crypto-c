@@ -202,7 +202,10 @@ FAMILY_TOPICS = frozenset({
 # Guides of the next release. The build accepts a library with or without them,
 # so master and the pull request that adds them both pass. Move each name to
 # FAMILY_TOPICS once master has it.
-UPCOMING_TOPICS = frozenset({"migration-5.0"})
+UPCOMING_TOPICS = frozenset({
+    "migration-5.0", "footguns", "footguns-c", "footguns-rust", "footguns-rust-host",
+    "footguns-python", "footguns-dotnet", "footguns-ffi",
+})
 
 # These are the binding-specific guides linked from shared articles.
 LANGUAGE_TOPICS = frozenset({
