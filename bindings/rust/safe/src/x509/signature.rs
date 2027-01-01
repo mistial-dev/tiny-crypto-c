@@ -18,6 +18,17 @@ use crate::span;
 use crate::status;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use crate::tlv::Limits;
+// Native message verification alone reports through its own types.
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message",
+    tc_capability = "x509-signature-digest",
+    tc_key_challenge,
+    tc_x509_callback,
+    tc_x509_path,
+    tc_x509_signed_callback,
+    tc_x509_resolved_digest_callback
+))]
 use crate::Error;
 #[cfg(any(
     tc_x509_callback,
