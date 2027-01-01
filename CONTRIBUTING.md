@@ -22,7 +22,7 @@ later pull requests under the same agreement version.
   the agreement for that organization.
 - Identify third-party material and its license in the pull request.
 - Disclose every AI tool and model used in the pull request and commit body, each on a
-  separate `AI assistance: ...` line. Do not use AI `Co-authored-by` trailers.
+  separate `AI assistance: ...` line. Reserve `Co-authored-by` trailers for people.
 - To contribute outside GitHub, email [opensource@mistial.dev](mailto:opensource@mistial.dev)
   before sending the change.
 

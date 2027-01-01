@@ -7,7 +7,7 @@
 ## Supported versions
 
 Security fixes go into the latest release. Upgrade to it before reporting a problem, and check
-whether the problem is still there. Fixes for older releases are not planned.
+whether the problem is still there. No fixes are planned for older releases.
 
 ## Report a vulnerability
 

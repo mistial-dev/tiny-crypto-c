@@ -1,5 +1,7 @@
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
 
+<!-- SPDX-FileCopyrightText: The CORE Group -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
 # Tiny-Crypto library guide
@@ -22,10 +24,23 @@ All four use the same native code. The [build instructions](building.md) and
   and [SCP03](cpp-scp03.md).
 - [Safe Rust](rust.md) includes the [operation reference](rust-reference.md)
   and [SCP03](rust-scp03.md).
-- The [host ABI](ffi.md) serves [Python](python.md), [.NET](ffi.md#net)
+- The [host ABI](ffi.md) serves [Python](python.md), [.NET](../bindings/dotnet/README.md)
   and [Rust FFI](ffi.md#rust-host-abi).
 - [Flipper](flipper.md), [Flipper resources](flipper-resources.md) and
-  [ESP-IDF](esp32-p4.md) cover firmware integration.
+  [ESP-IDF](esp32-p4.md) cover firmware integration. [RP2350](rp2350.md),
+  [nRF52840](nrf52840.md) and [hardware acceleration](hardware-acceleration.md) cover adapter selection,
+  fallback and consumer responsibilities.
+
+## Footguns
+
+[Footgun switches](footguns.md) covers the dangerous operations, with a page for
+[C and C++](footguns-c.md), [safe Rust](footguns-rust.md), the
+[Rust host crate](footguns-rust-host.md), [Python](footguns-python.md), [.NET](footguns-dotnet.md) and
+the [C host ABI](footguns-ffi.md).
+
+## Checksums
+
+[MD5 download checksums](md5.md) cover legacy published digests such as the TWIC CCL one.
 
 ## Selecting code
 
@@ -46,7 +61,8 @@ Check [config.h](../src/tiny_crypto/config.h) for defaults and dependencies.
 
 ## Examples and automated checks
 
-[Build an example](examples.md), check [program sizes on RP2350 and STM32WB55](embedded-sizes.md) or
+[Build an example](examples.md), [compare host benchmarks](host-benchmarks.md),
+check [program sizes on RP2350 and STM32WB55](embedded-sizes.md) or
 [reproduce the embedded measurements](benchmarking.md).
 
 | Example                                                                                                                              | How it is checked                                                                                                |
