@@ -104,7 +104,7 @@ public static unsafe partial class X509
         fixed (byte* input = subject)
         fixed (byte* condition = rule)
         {
-            var workspace = new NativeWorkspace { Data = storage, Capacity = (nuint)bytes };
+            var workspace = new NativeWorkspace(storage, bytes);
             int status = NativeCrypto.TC_FFI_x509_name_match(operation, new NativeBytes(input, subject.Length),
                 new NativeBytes(condition, rule.Length), limits.Native, &work, &workspace,
                 (nuint)scalarCapacity, &matched);

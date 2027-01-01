@@ -44,7 +44,7 @@ public sealed unsafe partial class PivLink
     public PivSmPeer SmKeyRequest(PivSmSuite suite, ReadOnlySpan<byte> hostId, DrbgEntropy? entropy = null)
     {
         var peer = new byte[HostConstants.PivPeerBytes];
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
@@ -53,9 +53,9 @@ public sealed unsafe partial class PivLink
                 Entropy descriptor = source.Descriptor;
                 nuint written = 0;
                 fixed (byte* host = hostId, data = peer)
-                    FfiStatus.Check(NativeCrypto.TC_FFI_piv_sm_key_request(&job, suite,
+                    FfiStatus.Check(CardOutcome(&job, descriptor.Returned(NativeCrypto.TC_FFI_piv_sm_key_request(&job, suite,
                         new(host, hostId.Length), &descriptor,
-                        new() { Data = data, Capacity = (nuint)peer.Length }, &written), "PIV key request");
+                        new(data, peer.Length), &written)), "PIV key request"), "PIV key request");
                 int tag = suite == PivSmSuite.Cs2 ? 17 : 25;
                 return new(peer.AsMemory(tag + 16, checked((int)written) - tag - 16),
                     peer.AsMemory(1, tag - 1), peer.AsMemory(tag, 16), peer[0]);
@@ -73,16 +73,16 @@ public sealed unsafe partial class PivLink
     public nuint SmAuthenticateResponse(ReadOnlySpan<byte> signer, ParseLimits limits,
         ReadOnlySpan<byte> intermediate = default, ReadOnlySpan<byte> expectedUuid = default)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 nuint work = limits.Work;
                 fixed (byte* issuer = signer, middle = intermediate, uuid = expectedUuid)
-                    FfiStatus.Check(NativeCrypto.TC_FFI_piv_sm_authenticate_response(&job,
+                    FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_sm_authenticate_response(&job,
                         new(issuer, signer.Length), new(middle, intermediate.Length),
-                        new(uuid, expectedUuid.Length), limits.Native, &work), "PIV peer authentication");
+                        new(uuid, expectedUuid.Length), limits.Native, &work), "PIV peer authentication"), "PIV peer authentication");
                 return work;
             }
             finally { Exit(); }
@@ -97,13 +97,14 @@ public sealed unsafe partial class PivLink
 
     private void SetProtection(bool enable)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
-                FfiStatus.Check(enable ? NativeCrypto.TC_FFI_piv_link_secure(&job)
-                    : NativeCrypto.TC_FFI_piv_link_unsecure(&job), "PIV link protection");
+                FfiStatus.Check(CardOutcome(&job, enable ? NativeCrypto.TC_FFI_piv_link_secure(&job)
+                    : NativeCrypto.TC_FFI_piv_link_unsecure(&job), "PIV link protection"),
+                    "PIV link protection");
             }
             finally { Exit(); }
         }
@@ -114,14 +115,18 @@ public sealed unsafe partial class PivLink
     /// <returns>True if the CVC matches the peer authenticated in this session.</returns>
     public bool SmPeerMatches(ReadOnlySpan<byte> certificate)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 fixed (byte* data = certificate)
-                    return FfiStatus.TryResult(NativeCrypto.TC_FFI_piv_link_sm_peer_matches(
+                {
+                    int status = CardOutcome(&job, NativeCrypto.TC_FFI_piv_link_sm_peer_matches(
                         &job, new(data, certificate.Length)), "PIV peer comparison");
+                    // A link without secure messaging has no peer to match.
+                    return status != FfiStatus.State && FfiStatus.TryResult(status, "PIV peer comparison");
+                }
             }
             finally { Exit(); }
         }
@@ -133,14 +138,14 @@ public sealed unsafe partial class PivLink
     public PivLinkDiscovery DiscoveryGet(PivObjectProfile profile)
     {
         var row = new byte[HostConstants.PivPolicyBytes];
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 fixed (byte* data = row)
-                    FfiStatus.Check(NativeCrypto.TC_FFI_piv_discovery_get(&job, profile,
-                        new() { Data = data, Capacity = (nuint)row.Length }), "PIV discovery");
+                    FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_discovery_get(&job, profile,
+                        new(data, row.Length)), "PIV discovery"), "PIV discovery");
                 return new(row.AsMemory(0, 11), (PivPinPolicy)row[11], (PivPinPreference)row[12], row[13] != 0);
             }
             finally { Exit(); }
@@ -154,15 +159,15 @@ public sealed unsafe partial class PivLink
     /// <returns>Virtual contact interface mode established on this link.</returns>
     public PivVciMode VciEstablish(ReadOnlySpan<byte> pairingCode = default)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 uint mode = 0;
                 fixed (byte* code = pairingCode)
-                    FfiStatus.Check(NativeCrypto.TC_FFI_piv_vci_establish(&job,
-                        new(code, pairingCode.Length), &mode), "PIV VCI establishment");
+                    FfiStatus.Check(CardOutcome(&job, NativeCrypto.TC_FFI_piv_vci_establish(&job,
+                        new(code, pairingCode.Length), &mode), "PIV VCI establishment"), "PIV VCI establishment");
                 return (PivVciMode)mode;
             }
             finally { Exit(); }

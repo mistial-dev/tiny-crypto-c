@@ -19,7 +19,7 @@ public enum PivCvcRole : byte
 /// Keep the encoded certificate unchanged while reading these fields.</summary>
 public readonly unsafe ref struct PivCvc
 {
-    internal const int LayoutEntries = 22;
+    internal const int LayoutEntries = HostConstants.PivCvcLayoutEntries;
 
     /// <summary>Original bytes covered by the signature.</summary>
     public ReadOnlySpan<byte> SignedData { get; }
@@ -128,5 +128,5 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_content_signer_validate(NativeBytes signer, CardProfile profile,
-        NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        NativeTrust* trust, nuint* work, NativeWorkspace* workspace, NativeValidationReport* report);
 }

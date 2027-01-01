@@ -316,11 +316,7 @@ public static unsafe partial class X509
         fixed (NativeBytes* entries = scratch)
         fixed (nuint* output = layout)
         {
-            var workspace = new NativeWorkspace
-            {
-                Data = entries,
-                Capacity = checked((nuint)scratch.Length * (nuint)sizeof(NativeBytes))
-            };
+            var workspace = new NativeWorkspace(entries, checked((nuint)scratch.Length * (nuint)sizeof(NativeBytes)));
             var input = new NativeBytes(data, encoded.Length);
             int status = NativeCrypto.TC_FFI_x509_list_read(kind, input, limits.Native,
                 needsScratch ? &workspace : null, output, (nuint)layout.Length);

@@ -27,20 +27,20 @@ public sealed record CmsPath(byte[][] Certificates, nuint AnchorIndex, nuint Rem
 public enum CmsAttributeEncoding : uint
 {
     /// <summary>Require canonical DER lengths and SET OF order.</summary>
-    Der = 0,
+    Der = HostConstants.CmsAttributesDer,
     /// <summary>Accept definite BER lengths and preserve the recorded member order.</summary>
-    BerDefiniteOrder = 1
+    BerDefiniteOrder = HostConstants.CmsAttributesBerDefiniteOrder,
 }
 
 /// <summary>Attribute identifiers interpreted by the parser.</summary>
 public enum CmsAttributeOids : uint
 {
     /// <summary>Recognize content type, message digest, signing time, S/MIME capabilities and entryUUID.</summary>
-    Cms = 0,
+    Cms = HostConstants.CmsOidsCms,
     /// <summary>Include PIV signer name and FASC-N. Builds recognizing TWIC FASC-N reject it here.</summary>
-    Piv = 1,
+    Piv = HostConstants.CmsOidsPiv,
     /// <summary>Also recognize the TWIC FASC-N identifier.</summary>
-    PivTwic = 2
+    PivTwic = HostConstants.CmsOidsPivTwic,
 }
 
 /// <summary>Handling of attributes outside the selected identifiers.</summary>
@@ -48,11 +48,11 @@ public enum CmsOtherAttributes : uint
 {
     /// <summary>Accept cmsAlgorithmProtection, signingCertificate and signingCertificateV2.
     /// Signature verification compares them.</summary>
-    SkipListed = 0,
+    SkipListed = HostConstants.CmsOtherSkipListed,
     /// <summary>Reject every other attribute.</summary>
-    Reject = 1,
+    Reject = HostConstants.CmsOtherReject,
     /// <summary>Skip other well-formed attributes while preserving their signed encoding.</summary>
-    SkipAll = 2
+    SkipAll = HostConstants.CmsOtherSkipAll,
 }
 
 /// <summary>Borrowed CMS SignedData. Keep the input unchanged while using the views.</summary>
@@ -75,8 +75,12 @@ public readonly unsafe ref struct CmsSignedData
     /// <summary>Complete signerInfos SET for CmsSigners.Read.</summary>
     public ReadOnlySpan<byte> Signers { get; }
 
-    internal CmsSignedData(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
+    /// <summary>Framing rules that read this structure.</summary>
+    public TlvProfile Profile { get; }
+
+    internal CmsSignedData(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row, TlvProfile profile)
     {
+        Profile = profile;
         Version = checked((uint)row[0]);
         HasContent = row[1] != 0;
         DigestAlgorithms = ParsedFields.Field(input, row, 2);
@@ -101,8 +105,8 @@ public readonly unsafe ref struct CmsSignedData
         fixed (byte* data = input)
         fixed (nuint* row = layout)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_signed_data_read(
-                data, (nuint)input.Length, (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
-        return new CmsSignedData(input, layout);
+                new NativeBytes(data, input.Length), (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
+        return new CmsSignedData(input, layout, profile);
     }
 
     /// <summary>Check a signer's digest identifier and parameters against this digestAlgorithms SET.</summary>
@@ -118,8 +122,30 @@ public readonly unsafe ref struct CmsSignedData
         fixed (byte* members = DigestAlgorithms)
         fixed (byte* oid = selected.Oid)
         fixed (byte* parameters = selected.Parameters)
+            CmsLayout.Check(NativeCrypto.TC_FFI_cms_digest_algorithms_check_envelope(
+                new NativeBytes(members, DigestAlgorithms.Length), Profile, new NativeBytes(oid, selected.Oid.Length),
+                new NativeBytes(parameters, selected.Parameters.Length), limits.Native, &work, &algorithm));
+        return (DigestAlgorithm)algorithm;
+    }
+
+    /// <summary>Check a digest identifier against a digestAlgorithms SET held on its own.</summary>
+    /// <param name="digestAlgorithms">Complete SET in any framing the build reads, BER included.</param>
+    /// <param name="selected">Digest AlgorithmIdentifier from the signer being checked.</param>
+    /// <param name="limits">Bounds on input, decoded values, nesting and parser work.</param>
+    /// <returns>Digest selected by the signer and listed in the set.</returns>
+    /// <remarks>For a set read with <see cref="Read"/>, call <see cref="CheckDigestAlgorithm"/>,
+    /// which keeps the framing of that read.</remarks>
+    public static DigestAlgorithm CheckDigestAlgorithmSet(ReadOnlySpan<byte> digestAlgorithms,
+        DerAlgorithmIdentifier selected, ParseLimits limits)
+    {
+        NativeAbi.CheckAbi();
+        nuint work = limits.Work;
+        uint algorithm;
+        fixed (byte* members = digestAlgorithms)
+        fixed (byte* oid = selected.Oid)
+        fixed (byte* parameters = selected.Parameters)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_digest_algorithms_check(
-                new NativeBytes(members, DigestAlgorithms.Length), new NativeBytes(oid, selected.Oid.Length),
+                new NativeBytes(members, digestAlgorithms.Length), new NativeBytes(oid, selected.Oid.Length),
                 new NativeBytes(parameters, selected.Parameters.Length), limits.Native, &work, &algorithm));
         return (DigestAlgorithm)algorithm;
     }
@@ -183,22 +209,19 @@ public readonly unsafe ref struct CmsSignerInfo
     /// DER certificate holding spki, or empty. A signingCertificate or signingCertificateV2 attribute
     /// must match it, and without it such a signer is unsupported.
     /// </param>
-    /// <param name="allowUncheckedSigningCertificate">
-    /// Skip the signing-certificate comparison, so another certificate for the same key is accepted.
-    /// A cmsAlgorithmProtection attribute is always compared.
+    /// <param name="signingCertificate">
+    /// Signing-certificate comparison. The default compares. The Unchecked value is a footgun.
     /// </param>
     /// <returns>True when the signature verifies for this content and public key.</returns>
     public bool Verify(ReadOnlySpan<byte> contentType, ReadOnlySpan<byte> spki, ReadOnlySpan<byte> input,
         CmsInput kind, ParseLimits limits, CmsAttributeOids oids = CmsAttributeOids.Cms,
         CmsOtherAttributes other = CmsOtherAttributes.SkipListed,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
-        ReadOnlySpan<byte> signerCertificate = default, bool allowUncheckedSigningCertificate = false)
+        ReadOnlySpan<byte> signerCertificate = default, SigningCertificateRule signingCertificate = SigningCertificateRule.Check)
     {
         NativeAbi.CheckAbi();
         nuint work = limits.Work;
-        uint certificateRule = (uint)(allowUncheckedSigningCertificate
-            ? HostConstants.CmsSigningCertificateUnchecked
-            : HostConstants.CmsSigningCertificateCheck);
+        uint certificateRule = (uint)signingCertificate;
         fixed (byte* signer = Encoded, oid = contentType, key = spki, data = input,
             certificate = signerCertificate)
             return FfiStatus.TryResult(NativeCrypto.TC_FFI_cms_signer_verify(
@@ -224,7 +247,7 @@ public readonly unsafe ref struct CmsSignerInfo
         fixed (byte* data = input)
         fixed (nuint* row = layout)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_signer_info_read(
-                data, (nuint)input.Length, (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
+                new NativeBytes(data, input.Length), (uint)profile, limits.Native, &work, row, (nuint)layout.Length));
         return new CmsSignerInfo(input, layout);
     }
 }
@@ -264,7 +287,7 @@ public readonly unsafe ref struct CmsSigners
         nuint work = limits.Work, count;
         fixed (byte* data = input)
         fixed (nuint* rows = layout)
-            CmsLayout.Check(NativeCrypto.TC_FFI_cms_signers_read(data, (nuint)input.Length,
+            CmsLayout.Check(NativeCrypto.TC_FFI_cms_signers_read(new NativeBytes(data, input.Length),
                 (uint)profile, limits.Native, &work, rows, (nuint)layout.Length, &count));
         return new CmsSigners(input, layout.AsSpan(0, checked((int)count * CmsLayout.SignerEntries)));
     }
@@ -397,7 +420,7 @@ public readonly unsafe ref struct CmsSignedAttributes
 public static unsafe class CmsContent
 {
     /// <summary>Output capacity in bytes sufficient for every supported SHA digest.</summary>
-    public const int MaxDigest = 64;
+    public const int MaxDigest = HostConstants.CmsMaxDigest;
 
     /// <summary>Hash the value bytes of the complete encoded OCTET STRING, excluding BER framing.</summary>
     /// <param name="encoded">Complete OCTET STRING, including the tag and length.</param>
@@ -409,13 +432,14 @@ public static unsafe class CmsContent
     public static int ComputeDigest(ReadOnlySpan<byte> encoded, DigestAlgorithm algorithm,
                                     ParseLimits limits, Span<byte> destination)
     {
+        FfiStatus.RequireRoom(destination.Length, Digest.GetSize(algorithm), nameof(destination));
         NativeAbi.CheckAbi();
         nuint work = limits.Work, written;
         fixed (byte* data = encoded)
         fixed (byte* output = destination)
             CmsLayout.Check(NativeCrypto.TC_FFI_cms_content_digest(
                 new NativeBytes(data, encoded.Length), (uint)algorithm, limits.Native, &work,
-                output, (nuint)destination.Length, &written));
+                new NativeBuffer(output, destination.Length), &written));
         return checked((int)written);
     }
 }
@@ -450,9 +474,9 @@ public readonly unsafe ref struct PivCms
     /// <summary>Whether the signed identifiers agree, or null when omitted.</summary>
     public bool? IdentifiersMatch { get; }
 
-    private PivCms(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
+    private PivCms(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row, TlvProfile profile)
     {
-        Envelope = new CmsSignedData(input, row);
+        Envelope = new CmsSignedData(input, row, profile);
         row = row[CmsLayout.SignedDataEntries..];
         Signer = new CmsSignerInfo(input, row);
         row = row[CmsLayout.SignerEntries..];
@@ -488,14 +512,14 @@ public readonly unsafe ref struct PivCms
                 new NativeBytes(data, input.Length), kind, profile, encoding, oids, other,
                 new NativeBytes(id, fascn.Length), new NativeBytes(uuid, guid.Length),
                 limits.Native, &work, output, (nuint)row.Length));
-        return new PivCms(input, row);
+        return new PivCms(input, row, profile);
     }
 }
 
 internal static class CmsLayout
 {
-    internal const int SignedDataEntries = 14;
-    internal const int SignerEntries = 24;
+    internal const int SignedDataEntries = HostConstants.CmsSignedDataEntries;
+    internal const int SignerEntries = HostConstants.CmsSignerEntries;
 
     internal static void Check(int status) =>
         FfiStatus.CheckEncoding(status, "CMS");
@@ -513,28 +537,34 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_path_build(NativeBytes encoded, CmsRequest* request,
-        NativeBytes digest, NativeBytes certificates, NativeTrust* trust, nuint work,
+        NativeBytes digest, NativeBytes certificates, NativeTrust* trust, nuint* work,
         NativeWorkspace* workspace, NativeValidationReport* report, NativeBytes* path, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signed_data_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signed_data_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signer_info_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signer_info_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_cms_signers_read(byte* input, nuint length, uint profile,
+    internal static partial int TC_FFI_cms_signers_read(NativeBytes input, uint profile,
         Limits limits, nuint* work, nuint* layout, nuint capacity, nuint* count);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_digest_algorithms_check(NativeBytes algorithms,
         NativeBytes oid, NativeBytes parameters, Limits limits, nuint* work, uint* algorithm);
+
+    [LibraryImport(NativeAbi.Library)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial int TC_FFI_cms_digest_algorithms_check_envelope(NativeBytes algorithms,
+        TlvProfile profile, NativeBytes oid, NativeBytes parameters, Limits limits, nuint* work,
+        uint* algorithm);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -550,7 +580,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_content_digest(NativeBytes encoded, uint algorithm,
-        Limits limits, nuint* work, byte* digest, nuint capacity, nuint* written);
+        Limits limits, nuint* work, NativeBuffer digest, nuint* written);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

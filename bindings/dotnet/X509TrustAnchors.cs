@@ -19,8 +19,8 @@ public readonly ref struct X509PublicKey
     public ReadOnlySpan<byte> Exponent { get; }
     /// <summary>Named curve identifier contents, or empty if absent.</summary>
     public ReadOnlySpan<byte> CurveOid { get; }
-    /// <summary>Native key type, such as NativeConstants.KeyRsa or NativeConstants.KeyUnknown.</summary>
-    public uint Type { get; }
+    /// <summary>Native key type, Unknown for an unrecognised key.</summary>
+    public PublicKeyType Type { get; }
     /// <summary>Native curve identifier, such as NativeConstants.EcP256. Values differ from EcCurve.</summary>
     public uint Curve { get; }
     /// <summary>Key size in bits, or zero when unknown.</summary>
@@ -34,7 +34,7 @@ public readonly ref struct X509PublicKey
         Modulus = ParsedFields.Field(input, row, 6);
         Exponent = ParsedFields.Field(input, row, 8);
         CurveOid = ParsedFields.Field(input, row, 10);
-        Type = checked((uint)metadata[0]);
+        Type = (PublicKeyType)checked((int)metadata[0]);
         Curve = checked((uint)metadata[1]);
         Bits = checked((int)metadata[2]);
     }
@@ -63,10 +63,10 @@ public readonly ref struct X509TrustAnchor
     public ReadOnlySpan<byte> CertificateExtensions { get; }
     /// <summary>Explicit policy, policy mapping and anyPolicy controls.</summary>
     public uint PolicyFlags { get; }
-    /// <summary>Anchor usage bits, including NativeConstants.X509AnchorUsageCrlSign.</summary>
-    public uint Usage { get; }
+    /// <summary>Anchor usage bits, including CrlSign.</summary>
+    public AnchorUsage Usage { get; }
     /// <summary>Certificate controls replaced by TrustAnchorInfo, using NativeConstants.X509AnchorReplaced masks.</summary>
-    public uint ReplacedControls { get; }
+    public AnchorReplacedControls ReplacedControls { get; }
     /// <summary>Maximum non-self-issued intermediates below the anchor, or null when omitted.</summary>
     public nuint? PathLength { get; }
     /// <summary>True when a missing certPath prevents using this record for X.509 path validation.</summary>
@@ -94,8 +94,8 @@ public readonly ref struct X509TrustAnchor
         Extensions = ParsedFields.Field(input, row, 26);
         CertificateExtensions = ParsedFields.Field(input, row, 28);
         PolicyFlags = checked((uint)row[33]);
-        Usage = checked((uint)row[34]);
-        ReplacedControls = checked((uint)row[35]);
+        Usage = (AnchorUsage)checked((int)row[34]);
+        ReplacedControls = (AnchorReplacedControls)checked((int)row[35]);
         PathLength = row[37] == 0 ? null : row[36];
         X509Unusable = row[38] != 0;
         CertificateSerial = ParsedFields.Field(input, row, 52);

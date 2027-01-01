@@ -10,7 +10,7 @@ namespace OpenPhysical.TinyCryptoNet;
 public static unsafe class TwicUuid
 {
     /// <summary>Size of the complete UUID in bytes.</summary>
-    public const int EncodedSize = 16;
+    public const int EncodedSize = HostConstants.TwicUuidBytes;
 
     /// <summary>Read the 14-digit agency, system and credential number from a NEXGEN UUID.</summary>
     /// <param name="encoded">16-byte NEXGEN UUID.</param>
@@ -34,7 +34,7 @@ public static unsafe class TwicUuid
         NativeAbi.CheckAbi();
         fixed (byte* output = destination)
         {
-            NativeWorkspace buffer = new() { Data = output, Capacity = (nuint)destination.Length };
+            NativeWorkspace buffer = new(output, destination.Length);
             NativeCrypto.CheckIdentity(NativeCrypto.TC_FFI_twic_uuid_write(number, buffer));
         }
     }
