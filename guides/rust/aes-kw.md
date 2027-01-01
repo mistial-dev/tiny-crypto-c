@@ -41,7 +41,7 @@ fn recover<'a>(
 }
 
 fn main() -> Result<(), Error> {
-    let kek = Aes128::new(core::array::from_fn(|i| i as u8));
+    let kek = Aes128::new(&core::array::from_fn(|i| i as u8));
     let content_key = core::array::from_fn(|i| 0x80 + i as u8);
     let mut record = store(&kek, &content_key)?;
     let mut recovered = [0; 32];
@@ -100,13 +100,13 @@ The KEK type fixes the size of the key that protects the record. Rust checks its
 
 | KEK type | Constructor input | Feature prefix |
 | --- | --- | --- |
-| `Aes128` | `[u8; 16]` | `aes128-` |
-| `Aes192` | `[u8; 24]` | `aes192-` |
-| `Aes256` | `[u8; 32]` | `aes256-` |
+| `Aes128` | `&[u8; 16]` | `aes128-` |
+| `Aes192` | `&[u8; 24]` | `aes192-` |
+| `Aes256` | `&[u8; 32]` | `aes256-` |
 
 Append `kw-wrap`, `kw-unwrap`, `kwp-wrap` or `kwp-unwrap` for each required method pair. For example, a device that only receives AES-256 KWP records can select `aes256-kwp-unwrap`.
 
-Keep the KEK secret and separate from the stored record. Dropping the key object wipes its owned bytes. An array passed to `new` can leave a copy in the caller. Clear caller-owned copies and recovered key material after use.
+Keep the KEK secret and separate from the stored record. `new` borrows the array and copies it into the key object, which wipes its copy on drop. Clear your own array and any recovered key material after use.
 
 ## Size the buffers
 

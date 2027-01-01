@@ -99,7 +99,7 @@ The message is exactly one full AES block. Passing those 16 bytes to
 use tiny_crypto_rust::{mac::cmac::Aes128, Error};
 
 fn main() -> Result<(), Error> {
-    let key = Aes128::new([
+    let key = Aes128::new(&[
         0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
         0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c,
     ]);
@@ -137,7 +137,7 @@ whole tag after reading the input in two pieces.
 use tiny_crypto_rust::{mac::des_cmac::Tdea3Key, Error};
 
 fn main() -> Result<(), Error> {
-    let key = Tdea3Key::new([
+    let key = Tdea3Key::new(&[
         0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
         0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
         0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
@@ -441,7 +441,7 @@ fn main() -> Result<(), Error> {
         0x2d, 0x98, 0x10, 0xa3, 0x09, 0x14, 0xdf, 0xf4,
     ];
 
-    let fixed = Aes128::new(k128);
+    let fixed = Aes128::new(&k128);
     let mut stream = fixed.authenticator()?;
     stream.set_chaining_value(&[0; 16])?;
     stream.update(&message[..7])?;
@@ -451,8 +451,8 @@ fn main() -> Result<(), Error> {
     fixed.verify(&message, &full)?;
     assert_eq!(fixed.verify(&message, &changed(full)), Err(Error::Invalid));
     let mut short = [0; 4];
-    fixed.authenticate_short_into(&message, &mut short)?;
-    check_short(&full, short, |tag| fixed.verify_short(&message, tag))?;
+    fixed.authenticate_short_tag(&message, &mut short)?;
+    check_short(&full, short, |tag| fixed.verify_short_tag(&message, tag))?;
 
     for (name, bytes) in [
         ("aes128", k128.as_slice()),
@@ -472,7 +472,7 @@ fn main() -> Result<(), Error> {
         show(name, &tag);
     }
 
-    let tdea = Tdea3Key::new([
+    let tdea = Tdea3Key::new(&[
         0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
         0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
         0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
@@ -483,8 +483,8 @@ fn main() -> Result<(), Error> {
     let tag = stream.finalize()?;
     tdea.verify(b"payload", &tag)?;
     assert_eq!(tdea.verify(b"payload", &changed(tag)), Err(Error::Invalid));
-    tdea.authenticate_short_into(b"payload", &mut short)?;
-    check_short(&tag, short, |s| tdea.verify_short(b"payload", s))?;
+    tdea.authenticate_short_tag(b"payload", &mut short)?;
+    check_short(&tag, short, |s| tdea.verify_short_tag(b"payload", s))?;
     show("tdea", &tag);
 
     let retail = 0x0123456789abcdeffedcba9876543210_u128.to_be_bytes();
@@ -498,8 +498,8 @@ fn main() -> Result<(), Error> {
         Method2::verify(&retail, b"payload", &changed(tag)),
         Err(Error::Invalid)
     );
-    Method2::authenticate_short_into(&retail, b"payload", &mut short)?;
-    check_short(&tag, short, |s| Method2::verify_short(&retail, b"payload", s))?;
+    Method2::authenticate_short_tag(&retail, b"payload", &mut short)?;
+    check_short(&tag, short, |s| Method2::verify_short_tag(&retail, b"payload", s))?;
     show("retail", &tag);
     Ok(())
 }
@@ -512,8 +512,8 @@ protocol that needs a chaining value or a short tag.
 
 The four-byte tags here are the leading bytes of the full results.
 The prefix assertions check local test values. For a received tag use
-`verify_short`, which checks the tag in constant time. Both CMAC types
-reserve their short methods for lengths below `MIN_TAG_BYTES`, eight
+`verify_short_tag`, which checks the tag in constant time. Both CMAC types
+reserve their `_short_tag` methods for lengths below `MIN_TAG_BYTES`, eight
 in this build. The retail MAC short methods accept four through seven
 bytes.
 

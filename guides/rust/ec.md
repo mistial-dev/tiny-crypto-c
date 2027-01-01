@@ -125,7 +125,7 @@ const TWO_G: [u8; 65] = [
 fn scalar(value: u8) -> p256::PrivateKey {
     let mut bytes = [0; 32];
     bytes[31] = value;
-    p256::PrivateKey::from_bytes(bytes)
+    p256::PrivateKey::from_bytes(&bytes)
 }
 
 fn main() -> Result<(), Error> {
@@ -138,7 +138,7 @@ fn main() -> Result<(), Error> {
         Operation::Agree,
         Operation::Agree,
     ];
-    let mut total = 0u32;
+    let mut total = 0usize;
     for op in operations {
         let cost = p256::work_units(op).ok_or(Error::Unsupported)?;
         total = total.checked_add(cost).ok_or(Error::Limit)?;

@@ -9,8 +9,10 @@ The version must stay visible, and changing it must invalidate the packet.
 Authenticated encryption with associated data (AEAD) lets the sender
 protect that header and encrypt the payload in a single operation.
 
-A `seal` call returns a separate authentication tag. An `open` call checks
-the tag and recovers the plaintext. Use the plaintext only after `Ok(())`.
+A `seal` call returns a separate authentication tag. An `open` call takes
+the tag length your protocol requires, checks the tag and recovers the
+plaintext. Tags shorter than the mode's usual minimum go through the
+`open_short_tag` methods. Use the plaintext only after `Ok(())`.
 The examples below change a tag or an authenticated field and check that
 the receiver rejects the packet.
 
@@ -47,7 +49,7 @@ use tiny_crypto_rust::Error;
 fn main() -> Result<(), Error> {
     let mut secret = [0; 16];
     secret[0] = 0x41;
-    let key = Aes128::new(secret);
+    let key = Aes128::new(&secret);
     let mut number = [0; 12];
     number[0] = 0x22;
     let nonce = Nonce::new(&number)?;
@@ -55,11 +57,12 @@ fn main() -> Result<(), Error> {
     let tag = key.seal_in_place(nonce, b"v1", &mut packet, TagLength::FULL)?;
     let ciphertext = packet;
 
-    key.open_in_place(nonce, b"v1", &mut packet, &tag)?;
+    key.open_in_place(nonce, b"v1", &mut packet, &tag, TagLength::FULL)?;
     assert_eq!(&packet, b"payload");
 
     let mut copy = ciphertext;
-    assert_eq!(key.open_in_place(nonce, b"v2", &mut copy, &tag), Err(Error::Invalid));
+    let result = key.open_in_place(nonce, b"v2", &mut copy, &tag, TagLength::FULL);
+    assert_eq!(result, Err(Error::Invalid));
     assert_eq!(copy, [0; 7]);
 
     let mut bytes = [0; 16];
@@ -67,7 +70,8 @@ fn main() -> Result<(), Error> {
     bytes[0] ^= 1;
     let damaged = Tag::from_bytes(&bytes)?;
     copy = ciphertext;
-    assert_eq!(key.open_in_place(nonce, b"v1", &mut copy, &damaged), Err(Error::Invalid));
+    let result = key.open_in_place(nonce, b"v1", &mut copy, &damaged, TagLength::FULL);
+    assert_eq!(result, Err(Error::Invalid));
     println!("Changed version and changed tag rejected");
     Ok(())
 }
@@ -102,7 +106,7 @@ use tiny_crypto_rust::Error;
 fn main() -> Result<(), Error> {
     let mut secret = [0; 16];
     secret[0] = 0x42;
-    let key = Aes128::new(secret);
+    let key = Aes128::new(&secret);
     let mut number = [0; 12];
     number[0] = 0x22;
     let nonce = Nonce::new(&number)?;
@@ -112,14 +116,14 @@ fn main() -> Result<(), Error> {
     let mut ciphertext = [0; 7];
     let tag = key.seal_into(nonce, b"v1", b"payload", &mut ciphertext, TagLength::FULL)?;
     let mut output = [0; 7];
-    key.open_into(nonce, b"v1", &ciphertext, &mut output, &tag)?;
+    key.open_into(nonce, b"v1", &ciphertext, &mut output, &tag, TagLength::FULL)?;
     assert_eq!(&output, b"payload");
 
     let mut bytes = [0; 16];
     bytes.copy_from_slice(tag.as_bytes());
     bytes[0] ^= 1;
     let damaged = Tag::from_bytes(&bytes)?;
-    let result = key.open_into(nonce, b"v1", &ciphertext, &mut output, &damaged);
+    let result = key.open_into(nonce, b"v1", &ciphertext, &mut output, &damaged, TagLength::FULL);
     assert_eq!(result, Err(Error::Invalid));
     assert_eq!(output, [0; 7]);
     println!("CCM cleared the rejected output");
@@ -128,7 +132,7 @@ fn main() -> Result<(), Error> {
     let second = Nonce::new(&number)?;
     let length = TagLength::try_from(6)?;
     let short = key.seal_into(second, b"v1", b"payload", &mut ciphertext, length)?;
-    key.open_into(second, b"v1", &ciphertext, &mut output, &short)?;
+    key.open_short_tag_into(second, b"v1", &ciphertext, &mut output, &short, length)?;
     assert_eq!(&output, b"payload");
 
     let mut altered = [0; 6];
@@ -136,7 +140,7 @@ fn main() -> Result<(), Error> {
     altered[0] ^= 1;
     let damaged = Tag::from_bytes(&altered)?;
     assert_eq!(
-        key.open_into(second, b"v1", &ciphertext, &mut output, &damaged),
+        key.open_short_tag_into(second, b"v1", &ciphertext, &mut output, &damaged, length),
         Err(Error::Invalid)
     );
     assert_eq!(output, [0; 7]);
@@ -176,20 +180,20 @@ use tiny_crypto_rust::Error;
 fn main() -> Result<(), Error> {
     let mut secret = [0; 16];
     secret[0] = 0x43;
-    let key = Aes128::new(secret);
+    let key = Aes128::new(&secret);
     let mut nonce = [0; 12];
     nonce[0] = 0x22;
     let mut data = *b"payload";
     let tag = key.seal_in_place(&nonce, b"v1", &mut data, TagLength::FULL)?;
     let mut copy = data;
-    key.open_in_place(&nonce, b"v1", &mut data, &tag)?;
+    key.open_in_place(&nonce, b"v1", &mut data, &tag, TagLength::FULL)?;
     assert_eq!(&data, b"payload");
 
     let mut bytes = [0; 16];
     bytes.copy_from_slice(tag.as_bytes());
     bytes[0] ^= 1;
     let damaged = Tag::from_bytes(&bytes)?;
-    let result = key.open_in_place(&nonce, b"v1", &mut copy, &damaged);
+    let result = key.open_in_place(&nonce, b"v1", &mut copy, &damaged, TagLength::FULL);
     assert_eq!(result, Err(Error::Invalid));
     assert_eq!(copy, [0; 7]);
     println!("EAX rejected the altered tag");
@@ -199,7 +203,7 @@ fn main() -> Result<(), Error> {
     let mut second = *b"payload";
     let short = key.seal_in_place(&nonce, b"v1", &mut second, length)?;
     let ciphertext = second;
-    key.open_in_place(&nonce, b"v1", &mut second, &short)?;
+    key.open_short_tag_in_place(&nonce, b"v1", &mut second, &short, length)?;
     assert_eq!(&second, b"payload");
 
     let mut altered = [0; 4];
@@ -208,7 +212,7 @@ fn main() -> Result<(), Error> {
     let damaged = Tag::from_bytes(&altered)?;
     second = ciphertext;
     assert_eq!(
-        key.open_in_place(&nonce, b"v1", &mut second, &damaged),
+        key.open_short_tag_in_place(&nonce, b"v1", &mut second, &damaged, length),
         Err(Error::Invalid)
     );
     assert_eq!(second, [0; 7]);
@@ -224,7 +228,8 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-EAX accepts a nonce slice and a tag length of 1 to 16 bytes. Use the full
+EAX accepts a nonce slice and a tag length of 4 to 16 bytes. Open a tag
+shorter than 8 bytes with `open_short_tag_in_place` or `open_short_tag_into`. Use the full
 16 bytes when the protocol permits it. The size of the nonce and the
 length of the tag are independent. The second packet keeps the 12-byte
 nonce size, changes its value and selects a four-byte tag for a legacy
@@ -236,9 +241,15 @@ must end processing for that packet.
 
 In EAX-prime the cleartext header also serves as the nonce. The library
 returns a four-byte tag in wire order. Use the dedicated `eax_prime`
-module because C12.22 also changes how the tag is calculated. Here `v1` stands in for a single test
-header. For actual packets, construct the complete unique header according
-to C12.22 and follow the protocol's key usage limits.
+module because C12.22 also changes how the tag is calculated. The header
+must be longer than 16 bytes, and a shorter one returns `Error::Argument`.
+The header here is made-up test data. For actual packets, construct the
+complete unique header according to C12.22 and follow the protocol's key
+usage limits.
+
+Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
+rules, and records sealed by 4.0 fail to verify. Upgrade both ends
+together.
 
 ```rust
 use tiny_crypto_rust::{aead::eax_prime::Aes128, Error};
@@ -246,16 +257,19 @@ use tiny_crypto_rust::{aead::eax_prime::Aes128, Error};
 fn main() -> Result<(), Error> {
     let mut secret = [0; 16];
     secret[0] = 0x44;
-    let key = Aes128::new(secret);
+    let key = Aes128::new(&secret);
+    let header = b"meter=0001 message=0042";
     let mut data = *b"payload";
-    let mut tag = key.seal_in_place(b"v1", &mut data)?;
+    let short = key.seal_in_place(&header[..16], &mut data);
+    assert_eq!(short, Err(Error::Argument));
+    let mut tag = key.seal_in_place(header, &mut data)?;
     assert_eq!(tag.len(), 4);
     let mut copy = data;
-    key.open_in_place(b"v1", &mut data, &tag)?;
+    key.open_in_place(header, &mut data, &tag)?;
     assert_eq!(&data, b"payload");
 
     tag[0] ^= 1;
-    assert_eq!(key.open_in_place(b"v1", &mut copy, &tag), Err(Error::Invalid));
+    assert_eq!(key.open_in_place(header, &mut copy, &tag), Err(Error::Invalid));
     assert_eq!(copy, [0; 7]);
     println!("EAX-prime rejected the altered tag");
     Ok(())
@@ -274,7 +288,7 @@ use tiny_crypto_rust::aead::siv::{Aes128, AssociatedData};
 use tiny_crypto_rust::Error;
 
 fn main() -> Result<(), Error> {
-    let key = Aes128::new(core::array::from_fn(|i| i as u8));
+    let key = Aes128::new(&core::array::from_fn(|i| i as u8));
     let fields = [AssociatedData::new(b"v1"), AssociatedData::new(b"42")];
     let mut data = *b"payload";
     let mut tag = key.seal_in_place(&fields, &mut data)?;
@@ -352,7 +366,7 @@ fn show(name: &str, bytes: &[u8]) {
 }
 
 fn main() -> Result<(), Error> {
-    let key = Aes128::new([
+    let key = Aes128::new(&[
         0xfe, 0xff, 0xe9, 0x92, 0x86, 0x65, 0x73, 0x1c,
         0x6d, 0x6a, 0x8f, 0x94, 0x67, 0x30, 0x83, 0x08,
     ]);
@@ -401,16 +415,22 @@ fn main() -> Result<(), Error> {
         assert_eq!(tag.as_bytes(), &expected_tag[..length.bytes()]);
 
         let mut recovered = [0; 64];
-        key.open_into(nonce, &header, &ciphertext, &mut recovered, &tag)?;
+        if length.is_short() {
+            key.open_short_tag_into(nonce, &header, &ciphertext, &mut recovered, &tag, length)?;
+        } else {
+            key.open_into(nonce, &header, &ciphertext, &mut recovered, &tag, length)?;
+        }
         assert_eq!(recovered, plaintext);
 
         let mut damaged = expected_tag;
         damaged[0] ^= 1;
         let altered = Tag::from_bytes(&damaged[..length.bytes()])?;
-        assert_eq!(
-            key.open_into(nonce, &header, &ciphertext, &mut recovered, &altered),
-            Err(Error::Invalid)
-        );
+        let result = if length.is_short() {
+            key.open_short_tag_into(nonce, &header, &ciphertext, &mut recovered, &altered, length)
+        } else {
+            key.open_into(nonce, &header, &ciphertext, &mut recovered, &altered, length)
+        };
+        assert_eq!(result, Err(Error::Invalid));
         assert_eq!(recovered, [0; 64]);
 
         if length == TagLength::FULL {
