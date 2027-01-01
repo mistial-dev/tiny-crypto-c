@@ -28,7 +28,8 @@ class ConstantTests(unittest.TestCase):
     def test_profile_boundaries(self):
         values = constants.native()
         self.assertEqual(values["TC_PIV_DISCOVERY_RESPONSE_BYTES"], 53)
-        self.assertEqual(values["TC_PIV_SM_KEY_RESPONSE_BYTES"], 326)
+        # Framing, nonce and cryptogram around the largest CS7 card CVC (276 bytes).
+        self.assertEqual(values["TC_PIV_SM_KEY_RESPONSE_BYTES"], 327)
         for name in ("TC_KEY_CHALLENGE_MAX_INPUT_BYTES", "TC_AES_KEYLEN",
                      "TC_PIV_KEY_PROOF_REQUEST_BYTES", "TC_TLV_HEADER_BYTES"):
             self.assertNotIn(name, values)

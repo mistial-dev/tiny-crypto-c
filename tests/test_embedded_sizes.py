@@ -54,6 +54,27 @@ class AccountingTests(unittest.TestCase):
             "| p       | 1,234 |                 5 |          - |     - |"])
 
 
+class ComparisonTests(unittest.TestCase):
+    DOCUMENT = ("<!-- sizes:x -->\n"
+                "| Program | Flash | Program constants | Static RAM | Stack |\n"
+                "| ------- | ----: | ----------------: | ---------: | ----: |\n"
+                "| p       | 10,000 |                5 |        100 | 1,000 |\n"
+                "<!-- /sizes:x -->\n")
+
+    def differences(self, **figures):
+        row = {"label": "p", "flash": 10000, "input_data": 5, "static_ram": 100,
+               "stack": 1000, "linked_only": False} | figures
+        return sizes.differences(self.DOCUMENT, "x", {"rows": [row]})
+
+    def test_small_differences_pass_and_large_ones_are_named(self):
+        self.assertEqual(self.differences(flash=10200, stack=1064), [])
+        self.assertEqual(self.differences(stack=None), [])
+        self.assertEqual(len(self.differences(flash=10201, stack=1680)), 2)
+
+    def test_added_and_removed_programs_are_reported(self):
+        self.assertEqual(len(self.differences(label="q")), 2)
+
+
 class FixtureTests(unittest.TestCase):
     def test_rsa_fixture_is_a_2048_bit_key_and_signature(self):
         tbs, modulus, exponent, signature = cases.rsa_certificate(

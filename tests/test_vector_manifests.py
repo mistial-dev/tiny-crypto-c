@@ -36,6 +36,16 @@ def manifest_entries(manifest):
 
 
 class ReplayChecks(unittest.TestCase):
+    def test_secret_flow_inventory(self):
+        names = [f"test_ct_{case.format(level)}" for level in ("o1", "o2", "o3", "os")
+                 for case in ("ec_secret_{}", "rsa_secret_{}_binary", "rsa_secret_{}_window")]
+        full_replay.require_secret_flow([*names, "test_hash"])
+        for missing in names:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, missing):
+                full_replay.require_secret_flow(set(names) - {missing})
+        with self.assertRaisesRegex(ValueError, "test_ct_ec_secret_o0"):
+            full_replay.require_secret_flow([*names, "test_ct_ec_secret_o0"])
+
     def test_shard_arguments_must_match_registration(self):
         commands = {f"{name}_{index}": ["reader", flag, str(index), str(total)]
                     for name, (flag, total) in full_replay.SHARDS.items()
@@ -111,12 +121,16 @@ class ReplayChecks(unittest.TestCase):
         workflow = (PROJECT / ".github/workflows/ci.yml").read_text()
         manual = "github.event_name == 'workflow_dispatch' && inputs.pre_release"
         self.assertIn("TC_PRE_RELEASE: ${{ (" + manual + ") && 'true' || 'false' }}", workflow)
-        for name in ("full-native", "rust-archives"):
+        # A release tag also runs the archive checks, because the release gate
+        # requires them. Ordinary pushes and pull requests run neither suite.
+        release = "startsWith(github.ref, 'refs/tags/v') || (" + manual + ")"
+        for name, condition in (("full-native", manual), ("rust-archives", release)):
             job = workflow.split(f"\n  {name}:\n", 1)[1].split("\n\n", 1)[0]
-            self.assertIn("    if: " + manual + "\n", job)
+            self.assertIn("    if: " + condition + "\n", job)
         gate = workflow.split("\n  release-gate:\n", 1)[1].split("\n  full-gate:", 1)[0]
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", gate)
         self.assertIn('.value.result != "success"', gate)
+        self.assertIn("      - rust-archives\n", gate)
         self.assertIn("needs: [release-gate, full-native, rust-archives]", workflow)
 
     def test_memory_shards_include_every_test_without_guard_fixtures(self):
@@ -217,7 +231,7 @@ class Manifests(unittest.TestCase):
         total = sum(path.stat().st_size for path in covered)
         folders = {path.relative_to(VECTORS).parts[0] for path in covered}
         self.assertEqual(folders, set(full_replay.REPLAYS))
-        self.assertEqual((len(covered), total), (6198, 205547241))
+        self.assertEqual((len(covered), total), (6200, 205545841))
 
     def test_manifest_directories_have_readmes(self):
         missing = [str(manifest.parent.relative_to(VECTORS))

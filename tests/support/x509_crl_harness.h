@@ -67,4 +67,19 @@ TC_TLV_result tc_x509_crl_extensions_check(const TC_X509_crl* crl, const TC_TLV_
                                            const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                            size_t capacity);
 
+/* Verify a selected CRL pair's signatures under signer. INVALID for a pair that
+ * cannot be combined, including a delta without cRLNumber. */
+TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* selected,
+                                                const TC_X509_certificate* signer,
+                                                const TC_X509_signature_provider* provider,
+                                                const tc_x509_crl_decode* decode);
+
+/* Validate, preflight and run one scope through a prepared candidate adapter.
+ * On OK for a single scope, out->validation.work_used covers the whole call. */
+TC_TLV_result tc_x509_crl_scope_execute(const tc_x509_crl_operation_source* candidates,
+                                        const tc_x509_crl_scope_processing* processing,
+                                        const tc_x509_crl_trust* trust,
+                                        const tc_x509_crl_scope_selection* selection,
+                                        TC_X509_search_report* out);
+
 #endif

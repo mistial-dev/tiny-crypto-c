@@ -67,6 +67,7 @@ class SourceSelectionTests(unittest.TestCase):
                             "--define", "TC_MIN_TAG_LEN=12", "--define", "TC_HMAC_MIN_TAG_LEN=18",
                             "--define", "TC_ECDSA_SIGN_VERIFY=OFF",
                             "--define", "TC_ENABLE_PIV_OIDS=ON",
+                            "--define", "TC_FOOTGUN_CITE_TEST_OIDS=ON",
                             "--define", "TC_PIV_CITE_TEST_OIDS=ON"],
                            check=True, stdout=subprocess.PIPE)
             data = json.loads(manifest.read_text())
@@ -91,6 +92,21 @@ class SourceSelectionTests(unittest.TestCase):
             result = self.compile_config(folder, original)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("fingerprint", result.stderr.lower())
+
+    def test_des_presets_and_footguns(self):
+        # Only the desfire preset accepts one-key DES and weak keys.
+        with tempfile.TemporaryDirectory() as folder:
+            for preset, footgun in (("desfire", 1), ("3des-cbc", 0)):
+                with self.subTest(preset=preset):
+                    subprocess.run([sys.executable, TOOL, "--output-dir", folder,
+                                    "--preset", preset], check=True, stdout=subprocess.PIPE)
+                    data = json.loads((Path(folder) / "manifest.json").read_text())
+                    defines = data["defines"]
+                    self.assertEqual(defines["TC_FOOTGUN_SINGLE_DES"], footgun)
+                    self.assertEqual(defines["TC_FOOTGUN_DES_WEAK_KEYS"], footgun)
+                    self.assertEqual(defines["TC_DES_REJECT_WEAK_KEYS"], 1 - footgun)
+                    result = self.compile_config(folder, data)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unknown_and_inconsistent_requests_fail(self):
         with tempfile.TemporaryDirectory() as folder:

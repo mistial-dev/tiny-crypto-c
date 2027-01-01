@@ -21,7 +21,9 @@ set(scanned_headers
   src/rsa_internal.h src/rsa_padding_internal.h src/rsa_prime_internal.h
   src/rsa_private_internal.h)
 set(definitions -DTC_ENABLE_RSA=1 -DTC_ENABLE_EC=1 -DTC_ENABLE_KEY_CHALLENGE=1
-  -DTC_EC_ENABLE_POINT_OPS=1 -DTC_ENABLE_X509=1 -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1)
+  -DTC_EC_ENABLE_POINT_OPS=1 -DTC_ENABLE_X509=1 -DTC_ENABLE_TLV=1 -DTC_ENABLE_DER=1
+  # The guarded signatures include the raw RSA entry points.
+  -DTC_FOOTGUN_RSA_RAW=1)
 
 # A parameter list holds no parentheses, braces or semicolons, so this
 # matches each declaration or call and its complete parameter list.

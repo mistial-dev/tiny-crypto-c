@@ -20,8 +20,8 @@ set(catalog_options -DTC_PIV_ENABLE_CATALOG_TABLE=1 -DTC_ENABLE_PIV_CATALOG=0
   -DTC_ENABLE_PIV_INVENTORY=0 -DTC_ENABLE_PIV_COMMAND=0)
 foreach(header piv_catalog tiny_crypto)
   check_cpp(${header} "auto count = &tiny_crypto::piv_catalog_count;
-auto at = &tiny_crypto::piv_catalog_at;
-auto find = &tiny_crypto::piv_catalog_find;" piv_catalog_count TRUE ${catalog_options})
+auto get = &tiny_crypto::piv_catalog_get;
+auto lookup = &tiny_crypto::piv_catalog_lookup;" piv_catalog_count TRUE ${catalog_options})
   check_cpp(${header} "tiny_crypto::PIVInventory* inventory;" PIVInventory FALSE ${catalog_options})
 endforeach()
 

@@ -315,7 +315,7 @@ def key_operation_builds(macros, directory):
          ("TC_EC_public_key", "TC_EC_validate_public_key", "TC_ECDH", "TC_ECDSA_verify_digest",
           "TC_ECDSA_sign_digest", "TC_ECDSA_sign_digest_external_random")),
         ("RSA", "2048", ("TC_RSA_keygen_init", "TC_RSA_keygen_step", "TC_RSA_keygen_clear"),
-         ("TC_RSA_raw_public", "TC_RSA_raw_private", "TC_RSA_verify_v15_digest",
+         ("TC_RSA_verify_v15_digest",
           "TC_RSA_verify_pss_digest", "TC_RSA_sign_v15_digest", "TC_RSA_sign_pss_digest",
           "TC_RSA_encrypt_oaep", "TC_RSA_decrypt_oaep", "TC_RSA_validate_private_key")),
     ):
@@ -325,6 +325,14 @@ def key_operation_builds(macros, directory):
             for enabled in (f"TC_ENABLE_{family}", f"TC_{family}_ENABLE_{size}", macro):
                 values[enabled] = 1
             yield macro, values, directory / macro, required, excluded
+    # Raw RSA is a footgun. USE alone leaves it out, and the switch adds it.
+    raw = ("TC_RSA_raw_public", "TC_RSA_raw_private")
+    values = dict.fromkeys(macros, 0)
+    for enabled in ("TC_ENABLE_RSA", "TC_RSA_ENABLE_2048", "TC_RSA_ENABLE_USE"):
+        values[enabled] = 1
+    yield "TC_RSA_without_footgun", values, directory / "TC_RSA_without_footgun", (), raw
+    values = dict(values, TC_FOOTGUN_RSA_RAW=1)
+    yield "TC_RSA_with_footgun", values, directory / "TC_RSA_with_footgun", raw, ()
 
 
 def private_der_builds(macros, directory, targets):

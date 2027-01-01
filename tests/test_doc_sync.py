@@ -22,6 +22,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import feature_classes  # noqa: E402
 import feature_registry  # noqa: E402
 READMES = [ROOT / name for name in ("README.md", "bindings/rust/README.md",
                                     "bindings/dotnet/README.md", "docs/README-C.md")]
@@ -44,6 +45,8 @@ MAX_PROSE_COLUMNS = 100
 # Definitions for compiling code blocks: the desktop profile plus the options
 # it leaves off.
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
+FOOTGUN_NAMES = ("SHORT_TAGS", "SINGLE_DES", "DES_WEAK_KEYS", "RSA_RAW", "EAX_PRIME",
+                 "CITE_TEST_OIDS", "UNSIGNED_CHUID", "UNCHECKED_SIGNING_CERTIFICATE")
 # README.md cell text for an AUTO value that follows another feature.
 FOLLOWED_LABELS = {
     "TC_ENABLE_ML_DSA": "ML-DSA","TC_ENABLE_SCP": "SCP",
@@ -285,11 +288,24 @@ def profile_options():
               for m in re.finditer(r"#define (TC_\w+) TC_PROFILE_VALUE\((\d+), (\d+), (\d+), (\d+)\)",
                                    config)}
     follows = dict(re.findall(r"^#define (TC_\w+) (TC_\w+)$", config, re.M))
+    # A gated feature takes its default only with its footgun switch on. The
+    # table marks those cells "switch". A protection under TC_UNLESS is ON.
+    gated = {}
+    for macro, default in re.findall(r"^#define (TC_\w+) (TC_(?:GATED|UNLESS)\(.+)$", config, re.M):
+        if feature_registry.UNLESS_DEFAULT.match(default):
+            values[macro] = ("ON",) * 4
+            continue
+        inner = feature_registry.GATED_DEFAULT.match(default)[2]
+        profile = re.match(r"TC_PROFILE_VALUE\((\d+), (\d+), (\d+), (\d+)\)$", inner)
+        gated[macro] = tuple("switch" if v == "1" else "OFF" for v in profile.groups()) \
+            if profile else ("switch",) * 4
     options = {}
     for macro, feature in feature_registry.features().items():
         if not feature_registry.is_switch(feature):
             continue
-        if macro in values:
+        if macro in gated:
+            options[feature_registry.option_name(macro)] = gated[macro]
+        elif macro in values:
             options[feature_registry.option_name(macro)] = values[macro]
         else:
             parent = follows.get(macro)
@@ -320,6 +336,7 @@ def configuration_option_rows():
 # Only the relevant migration guide can name each retired identifier.
 RETIRED_IDENTIFIERS = {
     "migration-2.0.md": {"TC_PIV_CMS_BIOMETRIC_LEGACY", "TC_CHUID_PROFILE_LEGACY_KEY_MAP"},
+    "migration-5.0.md": {"TC_PIV_catalog_at", "TC_PIV_catalog_find"},
 }
 
 
@@ -501,6 +518,23 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue(name in profile_options() or name in value_options() or
                             name in declared, "docs/configuration.md documents unknown option " + name)
 
+    def test_feature_class_table_is_current(self):
+        text = (ROOT / "docs" / "configuration.md").read_text()
+        self.assertEqual(text, feature_classes.updated(text),
+                         "run tools/feature_classes.py to rewrite docs/configuration.md")
+
+    def test_footgun_switches_are_listed(self):
+        matrix = (ROOT / "tests" / "ffi" / "matrix.py").read_text()
+        command = (ROOT / "docs" / "ffi.md").read_text()
+        switches = re.findall(r'"(FOOTGUN_\w+)=ON"', matrix)
+        self.assertTrue(switches)
+        for switch in switches:
+            self.assertIn("-DTINY_CRYPTO_%s=ON" % switch, command, "docs/ffi.md full build")
+        manifest = (ROOT / "Cargo.toml").read_text()
+        reference = (ROOT / "docs" / "rust-reference.md").read_text()
+        for feature in re.findall(r"^(footgun-[\w-]+) =", manifest, re.M):
+            self.assertIn("| `%s`" % feature, reference, "docs/rust-reference.md feature table")
+
     def test_code_blocks_compile(self):
         compilers = {"c": os.environ.get("TC_DOC_SYNC_CC"), "cpp": os.environ.get("TC_DOC_SYNC_CXX")}
         if not any(compilers.values()):
@@ -509,6 +543,11 @@ class DocumentationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for document in DOCUMENTS:
                 text = document.read_text()
+                # The footgun pages call gated operations and host ABI functions.
+                extra = ()
+                if document.name.startswith("footguns"):
+                    extra = (*("-DTC_FOOTGUN_%s=1" % name for name in FOOTGUN_NAMES),
+                             "-DTC_PIV_CITE_TEST_OIDS=1", "-I" + str(ROOT / "ffi"))
                 for index, block in enumerate(pattern.finditer(text)):
                     language, code = block.groups()
                     compiler = compilers[language]
@@ -518,7 +557,7 @@ class DocumentationTests(unittest.TestCase):
                     source.write_text(code)
                     standard = "-std=c99" if language == "c" else "-std=c++11"
                     result = subprocess.run(
-                        [compiler, "-fsyntax-only", standard, *SNIPPET_WARNINGS, *SNIPPET_DEFINITIONS,
+                        [compiler, "-fsyntax-only", standard, *SNIPPET_WARNINGS, *SNIPPET_DEFINITIONS, *extra,
                          "-I" + str(ROOT / "src"), "-I" + str(ROOT / "examples"), str(source)],
                         capture_output=True, text=True)
                     line = text[:block.start()].count("\n") + 1

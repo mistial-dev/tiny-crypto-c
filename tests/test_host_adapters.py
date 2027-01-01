@@ -18,6 +18,10 @@ class HostAdapterTests(unittest.TestCase):
         for public, required in (
                 ("DRBG_random", "drbg_random"),
                 ("APDU_command_size", "apdu_command_size"),
+                ("CMS_credential_validate", "cms_validate"),
+                ("X509_path_build", "x509_path_check"),
+                ("X509_path_validate", "x509_path_check"),
+                ("X509_path_validate_with_anchor", "x509_path_check"),
                 ("APDU_channel_init", "apdu_channel_init"),
                 ("APDU_channel_init", "apdu_channel_restrict"),
                 ("APDU_transceive", "apdu_exchange_begin"),
@@ -42,7 +46,14 @@ class HostAdapterTests(unittest.TestCase):
         for public, function, fragment in (
                 ("DRBG_random", "TC_DRBG_random_source", "TC_DRBG_random, drbg"),
                 ("DRBG_random", "TC_FFI_drbg_random", "random.fill(random.context, output.data"),
-                ("APDU_command_size", "TC_FFI_apdu_command_size", "*size = form.size"),
+                ("DRBG_random", "TC_FFI_drbg_random", "return finish(drbg, &source"),
+                # The public size call owns the output write.
+                ("APDU_command_size", "command_size", "*size = form.size"),
+                ("CMS_credential_validate", "check_cms", "TC_CMS_validate(request"),
+                ("X509_path_build", "checked_path", "&search, work, report"),
+                ("X509_path_validate", "checked_path", "&bare, options"),
+                ("X509_path_validate_with_anchor", "checked_path", "state->anchors, options"),
+                ("X509_path_validate", "TC_FFI_x509_path_check", "options.max_work = *work"),
                 ("APDU_command_size", "TC_FFI_apdu_command_size", "ne, cla"),
                 ("APDU_channel_init", "TC_FFI_apdu_channel_init", "&options, scratch"),
                 ("APDU_channel_init", "TC_FFI_apdu_channel_restrict", "max_command, max_response"),

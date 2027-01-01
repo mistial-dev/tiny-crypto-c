@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import feature_labels  # noqa: E402
 import feature_registry  # noqa: E402
 import feature_builds  # noqa: E402
 
@@ -32,8 +33,10 @@ NON_FEATURE_OPTION = re.compile(
 INTERNAL_NAMES = {"TINY_CRYPTO_PUBLIC_DEFINITIONS", "TINY_CRYPTO_PUBLIC_MACROS",
                   "TINY_CRYPTO_VARIABLES", "TINY_CRYPTO_CACHE_ARGS"}
 # Runtime inputs used by the Rust build and test runners.
-# Downstream builds use TINY_CRYPTO_DIR to locate the checkout.
-RUNTIME_ENVIRONMENT = {"TINY_CRYPTO_CONFIG", "TINY_CRYPTO_DIR", "TINY_CRYPTO_VECTOR_ROOT"}
+# Downstream builds use TINY_CRYPTO_DIR to locate the checkout, and the Rust
+# host crate reads TINY_CRYPTO_LIB_DIR to find the installed library.
+RUNTIME_ENVIRONMENT = {"TINY_CRYPTO_CONFIG", "TINY_CRYPTO_DIR", "TINY_CRYPTO_LIB_DIR",
+                       "TINY_CRYPTO_VECTOR_ROOT"}
 # An option name, also directly after -D. A trailing underscore names a family.
 OPTION_TOKEN = re.compile(r"(?:(?<=-D)|(?<![A-Za-z0-9_]))(TINY_CRYPTO_[A-Za-z0-9_]*)")
 HEADER_GUARD = re.compile(r"_(H|HPP)_?$")
@@ -209,6 +212,67 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(guards, registered | test_only | {"TC_CONFIG_FINGERPRINT"})
         self.assertEqual(set(defaults), registered | test_only)
 
+    def test_classes_carry_a_reason_and_a_source(self):
+        for feature in self.features:
+            macro = feature["macro"]
+            if "class" not in feature:
+                self.assertTrue({"reason", "source", "footgun", "symbols"}.isdisjoint(feature),
+                                macro + " has label data and no class")
+                continue
+            self.assertIn(feature["class"], feature_registry.CLASSES, macro)
+            self.assertTrue(feature.get("reason"), macro + " lacks a reason")
+            self.assertTrue(feature.get("source"), macro + " lacks a source")
+            self.assertEqual("footgun" in feature, feature["class"] == "footgun",
+                             macro + ": a footgun class names its switch and no other class does")
+
+    def test_footgun_switches_default_off_and_gate_their_features(self):
+        features = {feature["macro"]: feature for feature in self.features}
+        defaults = config_defaults()
+        switches = {m for m in features if m.startswith("TC_FOOTGUN_")}
+        self.assertTrue(switches)
+        for switch in switches:
+            self.assertEqual(defaults[switch], "TC_PROFILE_VALUE(0, 0, 0, 0)", switch)
+            self.assertEqual(features[switch].get("footgun"), switch)
+        gated = {}
+        for macro, feature in features.items():
+            switch = feature.get("footgun")
+            if not switch or macro == switch:
+                continue
+            self.assertIn(switch, switches, macro)
+            gated.setdefault(switch, []).append(macro)
+            default = defaults[macro]
+            if macro == "TC_PIV_CITE_TEST_OIDS":
+                # CITE identifiers replace the production ones, so the switch
+                # permits the choice and the default stays production.
+                self.assertEqual(default, "0")
+                continue
+            # A derived switch follows its gated parent.
+            while default in defaults:
+                default = defaults[default]
+            match = feature_registry.GATED_DEFAULT.match(default) or \
+                feature_registry.UNLESS_DEFAULT.match(default)
+            self.assertTrue(match and match[1] == switch,
+                            macro + " default must follow " + switch)
+        for macro, default in defaults.items():
+            match = feature_registry.GATED_DEFAULT.match(default)
+            if match:
+                self.assertEqual(features[macro].get("footgun"), match[1], macro)
+
+    def test_public_declarations_carry_their_class_label(self):
+        missing, seen = feature_labels.process(write=False)
+        self.assertEqual(missing, [], "run python3 tools/feature_labels.py --write")
+        unlabelled = {f["macro"] for f in self.features if "class" in f} - seen
+        self.assertEqual(unlabelled, set(), "classed features without a declaration")
+
+    def test_label_check_reports_a_removed_label(self):
+        lines = ["/** Wipe. */", "void TC_MD5_ctx_clear(struct TC_MD5_ctx* ctx);"]
+        feature = {"macro": "TC_ENABLE_MD5", "symbols": [r"TC_MD5_\w+"]}
+        found = list(feature_labels.declarations(Path("md5.h"), lines, feature))
+        self.assertEqual([index for index, _ in found], [1])
+        span, _ = feature_labels.attached(lines, feature_labels.comment_lines(lines), 1,
+                                          found[0][1])
+        self.assertEqual(feature_labels.normalized(lines, span), "Wipe.")
+
     def test_cite_oids_require_an_explicit_policy_choice(self):
         # All-features builds enable primitive switches, including Rust's full profile.
         name = "TC_PIV_CITE_TEST_OIDS"
@@ -239,6 +303,10 @@ class RegistryTests(unittest.TestCase):
             self.assertIn(feature["default"], names, macro)
             chosen = [e for e in feature["values"] if e["name"] == feature["default"]][0]
             default = defaults[macro]
+            gated = feature_registry.GATED_DEFAULT.match(default)
+            if gated:
+                default = gated[2]
+                defines[macro] = default
             if "value" not in chosen:
                 self.assertTrue(default.startswith("TC_PROFILE_VALUE"), macro)
                 continue

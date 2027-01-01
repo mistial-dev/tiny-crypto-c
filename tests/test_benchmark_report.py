@@ -33,6 +33,22 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sbox_benchmark.rows(counts)
 
+    def test_wide_comparison_is_read_only(self):
+        import sbox_benchmark as sbox
+        with patch.object(sys, "argv", ["sbox_benchmark.py", "--compare-wide"]), \
+                patch.object(sbox, "plugin", return_value=Path("count.so")), \
+                patch.object(sbox, "measure", return_value=1) as measure, \
+                patch.object(sbox, "RESULTS") as results, patch("builtins.print"):
+            sbox.main()
+            self.assertEqual([call.kwargs for call in measure.call_args_list],
+                             [dict(wide=wide, decrypt=decrypt)
+                              for decrypt in (False, True) for wide in (False, True)])
+            results.write_text.assert_not_called()
+        with patch.object(sys, "argv", ["sbox_benchmark.py", "--compare-wide", "--write"]), \
+                patch.object(sys, "stderr"), self.assertRaises(SystemExit) as error:
+            sbox.main()
+        self.assertEqual(error.exception.code, 2)
+
     def test_stack_frame_bounds(self):
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t32\tstatic"), 32)
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t48\tdynamic,bounded"), 48)

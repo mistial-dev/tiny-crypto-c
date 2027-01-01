@@ -148,6 +148,11 @@ TC_TEST(des_key_lengths)
   struct TC_DES_ctx ctx;
   for (size_t length = 8; length <= 24; length += 8) {
     memcpy(block, plain, sizeof block);
+    if (length == 8 ? !TC_FOOTGUN_SINGLE_DES : !TC_FOOTGUN_DES_WEAK_KEYS) {
+      /* One-key DES and degenerate bundles are footguns that only the desfire target turns on. */
+      munit_assert_int(TC_DES_init(&ctx, (TC_bytes){keys, length}), ==, TC_RESULT_ERROR);
+      continue;
+    }
     munit_assert_int(TC_DES_init(&ctx, (TC_bytes){keys, length}), ==, TC_OK);
     munit_assert_int(TC_DES_ECB_encrypt(&ctx, (TC_buffer){block, sizeof block}), ==, TC_OK);
     munit_assert_memory_equal(sizeof block, block, expected);

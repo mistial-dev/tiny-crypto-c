@@ -27,6 +27,8 @@ def main():
     parser.add_argument("--uncovered", type=Path, required=True)
     args = parser.parse_args()
     inventory = entries(args.inventory)
+    if not inventory:
+        sys.exit(f"{args.inventory} is missing or empty: build the null-guard wrappers first")
     reached = entries(args.report)
     if not reached:
         sys.exit(f"{args.report} is empty: run the C tests first")

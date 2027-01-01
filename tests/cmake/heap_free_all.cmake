@@ -142,6 +142,8 @@ foreach(index IN LISTS value_features)
         list(APPEND case_options "-D${option}=${other_default}")
       endif()
     endforeach()
+    # Some values are footguns, such as a single-key DES context.
+    list(APPEND case_options -DTINY_CRYPTO_FOOTGUN_SINGLE_DES=ON)
     set(label "${macro}=${name}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -S "${SOURCE_DIR}" -B "${BINARY_DIR}-values"
       -DCMAKE_C_COMPILER=${C_COMPILER} -DCMAKE_BUILD_TYPE=Release
