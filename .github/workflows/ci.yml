@@ -64,6 +64,28 @@ jobs:
           python3 tests/test_host_adapters.py
           python3 tests/test_binding_parity.py --report
 
+  python-floor:
+    name: Python 3.9 imports and types
+    # setup-python has no Python 3.9 build for the ubuntu-latest image.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.9'
+      - name: Install the package and import every module
+        run: |
+          python -m pip install ./bindings/python
+          cd "$RUNNER_TEMP"
+          python -I -c "import tiny_crypto, tiny_crypto_osdp, tiny_crypto_scp03, tiny_crypto_scp11, tiny_crypto_scp_tdea"
+      - name: Type-check the package
+        working-directory: bindings/python
+        run: |
+          python -m pip install mypy==1.16.1
+          python -m mypy --python-version 3.9 -p tiny_crypto
+
   esp32p4:
     name: ESP32-P4 ${{ matrix.target }} ${{ matrix.config }}
     runs-on: ubuntu-latest
@@ -106,7 +128,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install OpenSSL development files
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev libpcsclite-dev
       - name: Configure
         shell: bash
         run: >-
@@ -115,13 +137,13 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
+        run: ctest --test-dir build -C Release --no-tests=error --output-on-failure --label-exclude '^extended$'
       - name: Replay TWIC captures and PMO scenarios against the installed library
         if: runner.os == 'Linux' && matrix.compiler == 'gcc'
         run: ctest --test-dir build --no-tests=error --output-on-failure -R '^test_twic_scqtl_replay$'
       - name: Run extended host tests
         if: env.TC_PRE_RELEASE == 'true' && runner.os != 'Linux'
-        run: ctest --test-dir build -C Release --output-on-failure --label-regex '^extended$'
+        run: ctest --test-dir build -C Release --no-tests=error --output-on-failure --label-regex '^extended$'
 
   full-native:
     name: Full native tests
@@ -147,6 +169,11 @@ jobs:
             9.0.x
             10.0.x
             11.0.x
+      - name: Run the host profiles under AddressSanitizer and UndefinedBehaviorSanitizer
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc
+        run: python tests/ffi/matrix.py --sanitize
       - name: Test installed host profiles and stage the full .NET package
         run: >-
           python tests/ffi/matrix.py --dotnet-frameworks net8.0 net9.0 net10.0 net11.0
@@ -234,6 +261,9 @@ jobs:
         run: |
           rustup component add clippy --toolchain stable
           cargo +stable clippy --locked --workspace --all-features --all-targets -- -D warnings
+      - name: Compile the documented Rust host module sets and examples
+        if: runner.os == 'Linux'
+        run: python3 tests/rust/check_host_modules.py
       - name: Verify both crate packages offline
         if: runner.os == 'Linux'
         run: |
@@ -270,7 +300,7 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-block-encrypt --test known_answers
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --test known_answers
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cmac-generate,aes256-cmac-verify --doc
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen,footgun-rsa-raw --test rsa_public
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features sha256,p256-ecdsa-verify-prehashed --example p256-verify-link
           # Require the feature-gated agreement test to run even on fast builds.
           set -o pipefail
@@ -290,8 +320,10 @@ jobs:
           if [[ "$TC_PRE_RELEASE" == true ]]; then
             targets+=(thumbv8m.main-none-eabihf thumbv7em-none-eabihf)
           fi
+          # The profile reads unsigned TWIC CHUIDs, which takes a footgun feature.
           for target in "${targets[@]}"; do
-            cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
+            cargo +1.85.0 check --locked -p tiny-crypto-rust --features footgun-unsigned-chuid \
+              --target "$target"
           done
       - name: Test the exhaustive host selection matrix
         if: env.TC_PRE_RELEASE == 'true'
@@ -336,7 +368,7 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes256-gcm-open
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-ccm-seal,aes256-ccm-open
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-eax-seal,aes256-eax-open,aes192-eax-prime-seal,aes128-eax-prime-open
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-eax-seal,aes256-eax-open,aes192-eax-prime-seal,aes128-eax-prime-open,footgun-eax-prime
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-siv-seal,aes256-siv-open
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_feature_union.py
@@ -362,9 +394,11 @@ jobs:
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hkdf-$hash-$operation" --test known_answers
             done
           done
+          # One-key DES selections need their footgun feature.
+          footgun_for() { if [ "$1" = des ]; then echo ,footgun-single-des; fi; }
           for algorithm in des tdea2 tdea3; do
             for operation in generate verify; do
-              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-cmac-$operation" --test known_answers
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-cmac-$operation$(footgun_for "$algorithm")" --test known_answers
             done
           done
           des_tdea_profile="$RUNNER_TEMP/tiny-crypto-des-tdea.toml"
@@ -376,25 +410,25 @@ jobs:
           }
           for algorithm in des tdea2 tdea3; do
             for operation in block-encrypt block-decrypt cbc-encrypt cbc-decrypt ctr ofb; do
-              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-$operation" --test known_answers
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-$operation$(footgun_for "$algorithm")" --test known_answers
             done
             for operation in cbc-encrypt-inverse cbc-decrypt-inverse cfb1-encrypt cfb1-decrypt cfb8-encrypt cfb8-decrypt cfb64-encrypt cfb64-decrypt; do
-              test_des_tdea_profile "$algorithm-$operation" --test known_answers
+              test_des_tdea_profile "$algorithm-$operation" --features "footgun-single-des" --test known_answers
             done
           done
-          test_des_tdea_profile tdea2-cbc-encrypt-inverse --features des-block-encrypt,tdea3-block-decrypt,tdea3-cbc-decrypt
-          test_des_tdea_profile tdea3-cfb1-decrypt,des-cfb8-encrypt,tdea2-cfb64-decrypt --features des-ctr,tdea2-ofb
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
+          test_des_tdea_profile tdea2-cbc-encrypt-inverse --features footgun-single-des,des-block-encrypt,tdea3-block-decrypt,tdea3-cbc-decrypt
+          test_des_tdea_profile tdea3-cfb1-decrypt,des-cfb8-encrypt,tdea2-cfb64-decrypt --features footgun-single-des,des-ctr,tdea2-ofb
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify,footgun-single-des
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
           for mode in counter feedback pipeline; do
             for algorithm in aes128 aes192 aes256; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "kbkdf-cmac-$algorithm-$mode" --test known_answers
             done
             for algorithm in des tdea2 tdea3; do
-              test_des_tdea_profile "kbkdf-cmac-$algorithm-$mode" --test known_answers
+              test_des_tdea_profile "kbkdf-cmac-$algorithm-$mode" --features footgun-single-des --test known_answers
             done
           done
-          test_des_tdea_profile kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback --features kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline
+          test_des_tdea_profile kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback --features footgun-single-des,kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-fixed-input --test known_answers
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
           for variant in alg1-tdea2 alg1-tdea3 alg3-tdea2 alg3-tdea3; do
@@ -418,14 +452,14 @@ jobs:
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df,drbg-ctr-aes256-df --test drbg
           for width in 1024 2048 3072 4096; do
-            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-public" --test rsa_public
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-public,footgun-rsa-raw" --test rsa_public
           done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen,footgun-rsa-raw --test rsa_public
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --doc
           for width in 1024 2048 3072 4096; do
-            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-private" --test rsa_raw_private
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-private,footgun-rsa-raw" --test rsa_raw_private
           done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-private,rsa3072-raw-public
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-private,rsa3072-raw-public,footgun-rsa-raw
           rsa_profile="$RUNNER_TEMP/tiny-crypto-rsa.toml"
           for width in 1024 2048 3072 4096; do
             for operation in validate-key validate-crt derive-crt; do
@@ -438,7 +472,7 @@ jobs:
           printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-encode-sha384"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --test rsa_v15
           printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-verify-prepared-sha384"]\n' > "$rsa_profile"
-          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa4096-raw-public
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa4096-raw-public,footgun-rsa-raw
           printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-sign-crt-sha384"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-sign-sha256 --test rsa_v15_sign
           printf 'schema = 1\nselect = ["rsa2048-pss-encode-sha384-mgf1-sha256", "rsa3072-pss-encode-sha224-mgf1-sha1"]\n' > "$rsa_profile"
@@ -500,8 +534,8 @@ jobs:
             case "$probe" in
               hmac-drbg) feature=drbg-hmac-sha256 ;;
               ctr-drbg) feature=drbg-ctr-aes128-no-df ;;
-              rsa-public) feature=rsa2048-raw-public ;;
-              rsa-private) feature=rsa2048-raw-private ;;
+              rsa-public) feature=rsa2048-raw-public,footgun-rsa-raw ;;
+              rsa-private) feature=rsa2048-raw-private,footgun-rsa-raw ;;
               rsa-v15) feature=rsa2048-pkcs1v15-encode-sha256 ;;
               rsa-pss) feature=rsa2048-pss-encode-sha256-mgf1-sha256 ;;
               rsa-v15-prepared) feature=rsa2048-pkcs1v15-verify-prepared-sha256 ;;
@@ -566,7 +600,7 @@ jobs:
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_ctr_drbg_probe
           python3 tests/rust/check_probe_link.py --profile ctr-drbg --tool-prefix "$prefix" "target/$target/release/examples/ctr-drbg-link"
           cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
-            --features rsa2048-raw-public --example rsa-public-link -- \
+            --features rsa2048-raw-public,footgun-rsa-raw --example rsa-public-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_public_probe
           python3 tests/rust/check_probe_link.py --profile rsa-public --tool-prefix "$prefix" "target/$target/release/examples/rsa-public-link"
           cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
@@ -582,7 +616,7 @@ jobs:
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_prepared_probe
           python3 tests/rust/check_probe_link.py --profile rsa-v15-prepared --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-prepared-link"
           cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
-            --features rsa2048-raw-private --example rsa-private-link -- \
+            --features rsa2048-raw-private,footgun-rsa-raw --example rsa-private-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_private_probe
           python3 tests/rust/check_probe_link.py --profile rsa-private --tool-prefix "$prefix" "target/$target/release/examples/rsa-private-link"
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
@@ -593,7 +627,8 @@ jobs:
             --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
           format_profile="$GITHUB_WORKSPACE/tests/rust/embedded-formats.toml"
-          TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
+          TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust \
+            --features footgun-unsigned-chuid --target "$target"
 
       - name: Checkout Pico SDK for the Rust firmware example
         if: env.TC_PRE_RELEASE == 'true'
@@ -647,7 +682,7 @@ jobs:
         run: |
           riscv_gcc=$(find "$RUNNER_TEMP/pico-riscv" -name riscv32-pico-elf-gcc -type f -print -quit)
           test -x "$riscv_gcc"
-          python3 tools/measure_embedded_sizes.py --run --riscv-cc "$riscv_gcc" \
+          python3 tools/measure_embedded_sizes.py --run --check --riscv-cc "$riscv_gcc" \
             --target rp2350-arm --target stm32wb55 --target rp2350-riscv
           cmake -S examples/pico -B build/pico2-arm -DPICO_NO_PICOTOOL=1
           cmake --build build/pico2-arm
@@ -656,14 +691,15 @@ jobs:
           cmake --build build/pico2-riscv
 
   rust-archives:
-    if: github.event_name == 'workflow_dispatch' && inputs.pre_release
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        check: [native_archive, aes_archive, format_selectors]
+        check: [native_archive, aes_archive, format_selectors, selector_warnings]
     env:
       RUSTUP_TOOLCHAIN: '1.85.0'
+      RUSTFLAGS: -D warnings
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -777,7 +813,7 @@ jobs:
           ctest --test-dir build-full --no-tests=error --output-on-failure -R '^test_unicode'
       - name: AVR C++ header gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
-        run: ctest --test-dir build-full --output-on-failure -R test_cpp_headers_avr
+        run: ctest --test-dir build-full --no-tests=error --output-on-failure -R test_cpp_headers_avr
       - name: AVR 32-bit work budget gate
         if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: >-
@@ -817,8 +853,8 @@ jobs:
           pip install platformio==6.1.19
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             pio pkg install --global --tool "platformio/toolchain-atmelavr@1.70300.191015"
-            pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
           fi
+          pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
       - name: Cache the budget compiler
         id: avr-gcc-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -833,6 +869,21 @@ jobs:
             "https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2"
           echo "8621ecc6514df50202b58b23b0f8f72f0e535ec35ee40426194e9a15c57692f6  $RUNNER_TEMP/avr-gcc.tar.bz2" | sha256sum -c
           tar -xjf "$RUNNER_TEMP/avr-gcc.tar.bz2" -C build-tools/avr-gcc
+      - name: Compile the full target for AVR without warnings
+        run: |
+          export CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
+          cmake -S . -B build-avr-full -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=avr \
+            -DCMAKE_C_FLAGS="-mmcu=atmega2560" -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DTINY_CRYPTO_TARGET=full \
+            -DTINY_CRYPTO_BUILD_TESTS=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build-avr-full --parallel 4 --target tiny-crypto-c
+          # Tables of these units stay in flash (.progmem), so they hold no
+          # .rodata, which AVR copies into SRAM.
+          avr-size -A build-avr-full/libtiny-crypto-c.a |
+            awk '/\(ex /{unit=$1}
+                 /^\.rodata/ && $2 > 0 && unit ~ /^(crc|hash_info|drbg_ctr|ec)\.c\./ {
+                   print unit, $1, $2; bad=1 }
+                 END{exit bad}'
       - name: Checkout pinned Pico SDK
         if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -869,11 +920,23 @@ jobs:
       - name: Validate fixtures and check benchmark report
         if: github.event_name != 'pull_request'
         run: make benchmark-report-check
-      - name: Check Cortex-M4 linker removal and ASCII name budgets
-        if: github.event_name != 'pull_request'
+      - name: Check Cortex-M4 split sections, callbacks and flash budgets
         run: |
           export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
           bash tests/arm_sections.sh
+      - name: Cross-compile the nRF52840 adapter
+        run: |
+          export PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin:$PATH"
+          # The nRF5 SDK is not fetched here. The test headers stand in for nrf_crypto.
+          arm-none-eabi-gcc -std=c99 -mcpu=cortex-m4 -mthumb -Os -Wall -Wextra -Werror \
+            -DTC_ENABLE_AES=1 -DTC_AES_ENABLE_CCM=1 -DTC_AES_HARDWARE_BLOCK=1 \
+            -DTC_AES_HARDWARE_CBC_ENCRYPT=1 -DTC_AES_HARDWARE_CBC_MAC=1 \
+            -DTC_AES_HARDWARE_DECRYPT_BLOCK=1 -DTC_AES_HARDWARE_CCM=1 \
+            -DTC_ENABLE_SHA256=1 -DTC_SHA256_HARDWARE_DIGEST=1 -DTC_ENABLE_SHA512=1 \
+            -DTC_SHA512_HARDWARE_DIGEST=1 -DTC_ENABLE_HMAC=1 -DTC_HMAC_SHA256_HARDWARE_DIGEST=1 \
+            -DTC_HMAC_SHA512_HARDWARE_DIGEST=1 -DTC_ENABLE_EC=1 -DTC_EC_HARDWARE_ECDH=1 \
+            -DTC_EC_HARDWARE_ECDSA_VERIFY=1 -Isrc -Itests/nrf52840 -Iports/nrf52840 \
+            -c ports/nrf52840/cc310.c -o "$RUNNER_TEMP/cc310.o"
       - name: Enforce linked flash and stack budgets
         run: |
           export AVR_CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
@@ -904,15 +967,15 @@ jobs:
       - name: Build
         run: >-
           cmake --build build-parser --target
-          fuzz_tlv fuzz_pki fuzz_piv_apdu fuzz_gzip fuzz_ocsp fuzz_twic
+          fuzz_tlv fuzz_pki fuzz_piv_apdu fuzz_gzip fuzz_ocsp fuzz_twic fuzz_piv_objects fuzz_secure_channel
           test_tlv_corpus_reader test_x509_reader test_piv_cvc test_piv_chuid
           test_x509_key test_eac_cvc test_eac_reader --parallel 4
       - name: External length cases
-        run: ctest --test-dir build-parser -R test_tlv_external_lengths --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R test_tlv_external_lengths --output-on-failure
       - name: Certificate and PIV cases
-        run: ctest --test-dir build-parser -R 'test_(x509_schema|x509_key|piv_cvc|piv_chuid|eac_cvc|eac_schema)$' --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R 'test_(x509_schema|x509_key|piv_cvc|piv_chuid|eac_cvc|eac_schema)$' --output-on-failure
       - name: Replay fuzz regression corpora
-        run: ctest --test-dir build-parser -R '^test_fuzz_' --output-on-failure
+        run: ctest --test-dir build-parser --no-tests=error -R '^test_fuzz_' --output-on-failure
       - name: Seed fuzz corpora
         if: env.TC_PRE_RELEASE == 'true'
         run: |
@@ -933,6 +996,8 @@ jobs:
           seed gzip '*.gz'
           seed ocsp '*/x509/ocsp/*.der'
           seed twic '*/twic/synthetic/*/tpk.bin'
+          seed piv_objects '*/piv/sd33/*'
+          seed secure_channel
       - name: Fuzz TLV
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_tlv "$RUNNER_TEMP/corpus/tlv" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
@@ -948,6 +1013,12 @@ jobs:
       - name: Fuzz OCSP responses and requests
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_ocsp "$RUNNER_TEMP/corpus/ocsp" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
+      - name: Fuzz PIV object readers
+        if: env.TC_PRE_RELEASE == 'true'
+        run: build-parser/fuzz_piv_objects "$RUNNER_TEMP/corpus/piv_objects" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
+      - name: Fuzz secure channel inputs
+        if: env.TC_PRE_RELEASE == 'true'
+        run: build-parser/fuzz_secure_channel "$RUNNER_TEMP/corpus/secure_channel" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz TWIC CCL, AAMVA and privacy key inputs
         if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_twic "$RUNNER_TEMP/corpus/twic" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
@@ -974,6 +1045,7 @@ jobs:
       - rust-host
       - rust
       - rust-rsa-selectors
+      - rust-archives
       - extended
       - resources
       - parser
