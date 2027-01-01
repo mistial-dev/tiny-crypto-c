@@ -133,7 +133,8 @@ fn main() {
     invalid = [
         ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
         ('[tuning]\ndes_sbox = "fast"\n', "tuning.des_sbox requires DES"),
-        ('[tuning]\ndes_sbox = "packed"\n', "unknown variant `packed`"),
+        ('select = ["des-block-encrypt"]\n[tuning]\ndes_sbox = "packed"\n',
+         "unknown variant `packed`"),
         ('[tuning]\ndes_context_max_keys = "d40"\n', "tuning.des_context_max_keys requires DES"),
         ('select = ["tdea3-block-encrypt"]\n[tuning]\ndes_context_max_keys = "d40"\n',
          "tuning.des_context_max_keys is smaller than a selected TDEA key"),
@@ -149,7 +150,7 @@ fn main() {
         ('[tuning]\nturbo = "on"\n', "unknown tuning setting `turbo`"),
         ('[hardware]\naes_block = true\n', "hardware.aes_block requires TC_ENABLE_AES"),
         ('[hardware]\nwarp = true\n', "unknown hardware hook `warp`"),
-        ('select = ["scp02-host"]\n[tuning]\ndes_context_max_keys = "single"\n',
+        ('select = ["scp02-host", "apdu-command", "apdu-response", "apdu-channel"]\n[tuning]\ndes_context_max_keys = "single"\n',
          "tuning.des_context_max_keys is smaller than a selected TDEA key"),
     ]
     for tuning, diagnostic in invalid:
@@ -304,16 +305,16 @@ def main():
             '    tiny_crypto_rust::hash::Sha224::digest(&block).unwrap();\n'
             '    use tiny_crypto_rust::aead::{eax, eax_prime, siv};\n'
             '    eax::Aes128::new(&[0; 16]).seal_in_place(b"nonce", b"header", &mut block, eax::TagLength::FULL).unwrap();\n'
-            '    eax_prime::Aes256::new(&[0; 32]).seal_in_place(b"header", &mut block).unwrap();\n'
+            '    eax_prime::Aes256::new(&[0; 32]).seal_in_place(b"header longer than one block", &mut block).unwrap();\n'
             '    siv::Aes192::new(&[0; 48]).seal_in_place(&[siv::AssociatedData::new(b"header")], &mut block).unwrap();\n'
             '    tiny_crypto_rust::mac::hmac::Sha384::authenticate(&[0; 48], &block).unwrap();\n'
             '    tiny_crypto_rust::kdf::hkdf::Sha512::derive_into(b"salt", b"secret", b"key", &mut block).unwrap();\n'
             '    use tiny_crypto_rust::mac::cmac::{Aes128 as Cmac128, Aes192 as Cmac192};\n'
-            '    let key = Cmac128::new([0; 16]);\n'
+            '    let key = Cmac128::new(&[0; 16]);\n'
             '    let mut auth = key.authenticator().unwrap();\n'
             '    auth.update(&block).unwrap();\n'
             '    assert_eq!(auth.finalize().unwrap(), key.authenticate(&block).unwrap());\n'
-            '    Cmac192::new([0; 24]).authenticate(&block).unwrap();\n'
+            '    Cmac192::new(&[0; 24]).authenticate(&block).unwrap();\n'
             '    let mut des_block = *b"message!";\n'
             '    consumer128::des().encrypt_block(&mut des_block).unwrap();\n'
             '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut des_block).unwrap();\n'
