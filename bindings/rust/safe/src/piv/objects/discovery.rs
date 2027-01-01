@@ -41,10 +41,7 @@ impl PinUsage {
     /// Discovery Object for PIN decisions on a card.
     pub fn preferred_pin(self) -> PinReference {
         let raw = ffi::TC_PIV_discovery {
-            aid: ffi::TC_bytes {
-                data: core::ptr::null(),
-                length: 0,
-            },
+            aid: crate::EMPTY_SPAN,
             policy: self.policy,
             preference: self.preference,
             profile: 0,

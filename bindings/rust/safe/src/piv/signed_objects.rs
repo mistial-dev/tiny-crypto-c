@@ -485,10 +485,7 @@ impl<'input> ParsedCms<'input> {
     fn digest_oid(&self) -> Result<&'input [u8], Error> {
         borrowed_span(
             self.input,
-            sys::TC_bytes {
-                data: self.raw.signer.digest_algorithm.oid.data,
-                length: self.raw.signer.digest_algorithm.oid.length,
-            },
+            crate::copy_span(&self.raw.signer.digest_algorithm.oid),
         )
     }
 

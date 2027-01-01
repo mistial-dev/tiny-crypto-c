@@ -161,14 +161,7 @@ impl Inventory<'_> {
 }
 
 fn object_bytes<'a>(pool: &'a [u8], bytes: &sys::TC_bytes) -> Result<&'a [u8], Error> {
-    optional_borrowed_span(
-        pool,
-        sys::TC_bytes {
-            data: bytes.data,
-            length: bytes.length,
-        },
-    )
-    .map(Option::unwrap_or_default)
+    optional_borrowed_span(pool, crate::copy_span(bytes)).map(Option::unwrap_or_default)
 }
 
 impl Drop for Inventory<'_> {

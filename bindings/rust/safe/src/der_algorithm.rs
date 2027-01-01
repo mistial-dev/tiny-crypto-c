@@ -47,13 +47,7 @@ impl<'input> AlgorithmIdentifier<'input> {
     pub(crate) fn native(self) -> ffi::TC_DER_algorithm {
         ffi::TC_DER_algorithm {
             oid: crate::span(self.oid),
-            parameters: self.parameters.map_or(
-                ffi::TC_bytes {
-                    data: core::ptr::null(),
-                    length: 0,
-                },
-                crate::span,
-            ),
+            parameters: self.parameters.map_or(crate::EMPTY_SPAN, crate::span),
         }
     }
 

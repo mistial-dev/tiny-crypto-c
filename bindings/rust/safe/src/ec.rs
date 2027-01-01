@@ -2,6 +2,15 @@
 //! Short Weierstrass keys, ECDH, and prehashed ECDSA.
 //! Key bytes use big-endian scalars and SEC 1 uncompressed points.
 
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_ec_sign_random,
+    tc_ec_sign_rfc6979
+))]
+use crate::buffer;
 use crate::Error;
 
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
@@ -180,21 +189,6 @@ impl VerificationWorkspace {
 impl Default for VerificationWorkspace {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(any(
-    tc_ec_public,
-    tc_ec_ecdh,
-    tc_ec_point,
-    tc_ec_generate,
-    tc_ec_sign_random,
-    tc_ec_sign_rfc6979
-))]
-fn buffer(bytes: &mut [u8]) -> sys::TC_buffer {
-    sys::TC_buffer {
-        data: bytes.as_mut_ptr(),
-        capacity: bytes.len(),
     }
 }
 

@@ -39,13 +39,7 @@ impl<'der> Certificate<'der> {
             issuer: span(self.issuer),
             subject: span(self.subject),
             spki: span(self.subject_public_key_info),
-            extensions: self.extensions.map_or(
-                sys::TC_bytes {
-                    data: core::ptr::null(),
-                    length: 0,
-                },
-                span,
-            ),
+            extensions: self.extensions.map_or(crate::EMPTY_SPAN, span),
             signature: span(self.signature),
             signature_algorithm: self.signature_algorithm.native(),
             public_key: self.public_key.native(),

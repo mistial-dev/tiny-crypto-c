@@ -110,10 +110,7 @@ impl Inventory<'_> {
             // SAFETY: A successful native read initialized exactly this prefix.
             let target = unsafe { slot.0.assume_init_ref() };
             for field in [&target.serial, &target.issuer] {
-                let span = || sys::TC_bytes {
-                    data: field.data,
-                    length: field.length,
-                };
+                let span = || crate::copy_span(field);
                 borrowed_span(pool, span()).or_else(|_| borrowed_span(certificates, span()))?;
             }
         }

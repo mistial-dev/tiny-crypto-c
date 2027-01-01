@@ -116,15 +116,8 @@ impl<'input> SecurityObject<'input> {
             ))?;
             raw.assume_init()
         };
-        let span_in = |source: &'input [u8]| {
-            borrowed_span(
-                source,
-                ffi::TC_bytes {
-                    data: native.encoded.data,
-                    length: native.encoded.length,
-                },
-            )
-        };
+        let span_in =
+            |source: &'input [u8]| borrowed_span(source, crate::copy_span(&native.encoded));
         let encoded = span_in(octets).or_else(|_| span_in(buffer))?;
         Self::from_native(encoded, native)
     }
@@ -255,13 +248,7 @@ impl<'input> SecurityObject<'input> {
             input: &'input [u8],
             bytes: &ffi::TC_bytes,
         ) -> Result<&'input str, Error> {
-            let bytes = borrowed_span(
-                input,
-                ffi::TC_bytes {
-                    data: bytes.data,
-                    length: bytes.length,
-                },
-            )?;
+            let bytes = borrowed_span(input, crate::copy_span(bytes))?;
             core::str::from_utf8(bytes).map_err(|_| Error::NativeFailure)
         }
         let version = match native.version {

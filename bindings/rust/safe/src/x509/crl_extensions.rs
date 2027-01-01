@@ -106,22 +106,18 @@ pub fn read_crl_extensions<'der, const DEPTH: usize, const OIDS: usize>(
         extension_oids: oids.slots.as_mut_ptr().cast(),
         extension_capacity: OIDS,
     };
-    let absent = sys::TC_bytes {
-        data: core::ptr::null(),
-        length: 0,
-    };
     let mut output = MaybeUninit::uninit();
     // SAFETY: C borrows the immutable DER and writes only to exclusive scratch and output.
     read_status(unsafe {
         sys::TC_X509_crl_extensions_read(
-            encoded.map_or(absent, span),
+            encoded.map_or(crate::EMPTY_SPAN, span),
             &limits.into(),
             &workspace,
             work,
             output.as_mut_ptr(),
         )
     })?;
-    // SAFETY: The reader initialized the extension view, including any absent fields.
+    // SAFETY: The reader initialized the extension view, including any crate::EMPTY_SPAN fields.
     let raw = unsafe { output.assume_init() };
     let input = encoded.unwrap_or_default();
     let authority = if raw.present & sys::TC_X509_CRL_EXT_AUTHORITY != 0 {

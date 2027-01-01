@@ -137,10 +137,7 @@ impl FormatIdentifiers {
             created: empty_time(),
             valid_from: empty_time(),
             valid_until: empty_time(),
-            creator: ffi::TC_bytes {
-                data: core::ptr::null(),
-                length: 0,
-            },
+            creator: crate::EMPTY_SPAN,
             format_owner: self.format_owner,
             format_type: self.format_type,
             biometric_type: self.biometric_type,

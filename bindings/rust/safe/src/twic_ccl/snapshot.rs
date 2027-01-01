@@ -45,10 +45,7 @@ impl SnapshotSlot<'_> {
     pub const fn new() -> Self {
         Self {
             native: UnsafeCell::new(EMPTY_SLOT),
-            image: UnsafeCell::new(sys::TC_bytes {
-                data: ptr::null(),
-                length: 0,
-            }),
+            image: UnsafeCell::new(crate::EMPTY_SPAN),
             borrowed: PhantomData,
         }
     }
@@ -263,10 +260,7 @@ impl Drop for SnapshotStore<'_, '_> {
             // SAFETY: All live handles borrow the store, so only forgotten handles can remain.
             unsafe {
                 *slot.native.get() = EMPTY_SLOT;
-                *slot.image.get() = sys::TC_bytes {
-                    data: ptr::null(),
-                    length: 0,
-                };
+                *slot.image.get() = crate::EMPTY_SPAN;
             }
         }
     }

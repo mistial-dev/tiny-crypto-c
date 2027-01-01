@@ -177,6 +177,13 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+/// The native descriptor of an absent byte field.
+#[allow(dead_code)]
+const EMPTY_SPAN: tiny_crypto_c_sys::TC_bytes = tiny_crypto_c_sys::TC_bytes {
+    data: core::ptr::null(),
+    length: 0,
+};
+
 /// Copy a native descriptor. The bytes stay borrowed by the caller.
 #[allow(dead_code)]
 fn copy_span(bytes: &tiny_crypto_c_sys::TC_bytes) -> tiny_crypto_c_sys::TC_bytes {
@@ -357,13 +364,7 @@ fn map_optional_native_span<T>(
     tc_capability = "eac-cvc-extensions"
 ))]
 fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
-    bytes.map_or(
-        tiny_crypto_c_sys::TC_bytes {
-            data: core::ptr::null(),
-            length: 0,
-        },
-        span,
-    )
+    bytes.map_or(EMPTY_SPAN, span)
 }
 
 #[cfg(any(
@@ -430,7 +431,13 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_an10922,
     tc_capability = "kmac256-generate-oneshot",
     tc_capability = "kmac256-generate-stream",
-    tc_aes_binding_key
+    tc_aes_binding_key,
+    tc_ec_public,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_ec_sign_random,
+    tc_ec_sign_rfc6979
 ))]
 fn buffer(output: &mut [u8]) -> tiny_crypto_c_sys::TC_buffer {
     tiny_crypto_c_sys::TC_buffer {

@@ -197,13 +197,7 @@ impl<'input> ExtendedKeyUsage<'input, '_> {
         self.oids.iter().map(|oid| {
             // SAFETY: Only the successfully populated prefix of the OID scratch is retained.
             let oid = unsafe { oid.assume_init_ref() };
-            borrowed_span(
-                self.input,
-                sys::TC_bytes {
-                    data: oid.data,
-                    length: oid.length,
-                },
-            )
+            borrowed_span(self.input, crate::copy_span(oid))
         })
     }
 }

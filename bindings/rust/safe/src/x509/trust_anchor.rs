@@ -199,15 +199,7 @@ impl<'a> TrustAnchor<'a> {
     }
 
     pub(super) fn native(self) -> sys::TC_X509_store_anchor {
-        let optional = |value: Option<&[u8]>| {
-            value.map_or(
-                sys::TC_bytes {
-                    data: core::ptr::null(),
-                    length: 0,
-                },
-                span,
-            )
-        };
+        let optional = |value: Option<&[u8]>| value.map_or(crate::EMPTY_SPAN, span);
         // Version zero marks a name and key. C ignores the period then.
         let unused = || sys::TC_X509_time {
             year: 0,

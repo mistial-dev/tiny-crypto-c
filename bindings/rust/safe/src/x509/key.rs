@@ -216,16 +216,12 @@ impl<'a> PublicKey<'a> {
     pub(crate) fn native(self) -> sys::TC_X509_public_key {
         use crate::span;
 
-        let missing = || sys::TC_bytes {
-            data: core::ptr::null(),
-            length: 0,
-        };
         let mut key = sys::TC_X509_public_key {
             algorithm: self.algorithm.native(),
             key: span(self.encoded_key),
-            modulus: missing(),
-            exponent: missing(),
-            curve_oid: missing(),
+            modulus: crate::EMPTY_SPAN,
+            exponent: crate::EMPTY_SPAN,
+            curve_oid: crate::EMPTY_SPAN,
             curve: sys::TC_EC_curve_TC_EC_UNKNOWN,
             type_: sys::TC_key_type_TC_KEY_UNKNOWN,
             bits: self.bits.map_or(0, NonZeroU32::get),

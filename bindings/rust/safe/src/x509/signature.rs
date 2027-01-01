@@ -173,10 +173,7 @@ unsafe fn lend_signed_der(
         let bytes = |part| unsafe { lend(part, &call) };
         // SAFETY: C lends count initialized message descriptors.
         for part in unsafe { slice::from_raw_parts(message, count) } {
-            bytes(sys::TC_bytes {
-                data: part.data,
-                length: part.length,
-            })?;
+            bytes(crate::copy_span(part))?;
         }
         // SAFETY: MessagePart is transparent over TC_bytes and every span was
         // checked above.
