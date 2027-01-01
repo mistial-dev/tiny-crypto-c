@@ -3,21 +3,22 @@
 
 use super::{buffer, span, status, sys, Error, Workspace};
 
-/// Check the provisioned implementation option before starting a handshake.
-pub fn check_implementation(option: u8) -> Result<(), Error> {
-    // SAFETY: The native checker accepts any option byte by value.
-    status(unsafe { sys::TC_SCP01_implementation_check(option) })
-}
-
-key_storage!(TC_SCP01_session_keys, TC_SCP01_session_keys_clear);
+key_storage!(
+    TC_SCP01_session_keys,
+    TC_SCP01_session_keys_clear,
+    TC_SCP01_implementation_check
+);
 
 /// Read-only views of the keys held by [`KeyStorage`].
+#[derive(Clone)]
 pub struct SessionKeys<'a> {
     /// Encryption key for the selected protocol.
     pub encryption: &'a [u8; 16],
     /// Session key for authenticating commands.
     pub command_mac: &'a [u8; 16],
 }
+
+crate::opaque_debug!(['a] SessionKeys<'a>, SessionKeys);
 
 impl KeyStorage {
     /// Derive S-ENC and S-MAC. Only the key storage remains borrowed on success.
@@ -54,6 +55,8 @@ pub struct Challenges<'a> {
     /// Card challenge bytes for this exchange.
     pub card: &'a [u8; 8],
 }
+
+crate::opaque_debug!(['a] Challenges<'a>, Challenges);
 
 impl Challenges<'_> {
     #[cfg(tc_capability = "scp01-host")]

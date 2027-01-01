@@ -95,6 +95,26 @@ impl<'a> Command<'a> {
         self
     }
 
+    /// The class byte, CLA.
+    pub const fn class(&self) -> u8 {
+        self.class
+    }
+
+    /// The instruction byte, INS.
+    pub const fn instruction(&self) -> u8 {
+        self.instruction
+    }
+
+    /// The parameter bytes P1 and P2.
+    pub const fn parameters(&self) -> [u8; 2] {
+        self.parameters
+    }
+
+    /// The requested response length, or `None` for a command without Le.
+    pub const fn expected(&self) -> Option<core::num::NonZeroU32> {
+        core::num::NonZeroU32::new(self.expected)
+    }
+
     /// Borrow the command data field.
     pub const fn data(&self) -> &'a [u8] {
         self.data
@@ -136,6 +156,17 @@ impl<'a> Command<'a> {
     }
 
     #[cfg(tc_capability = "apdu-command")]
+    /// Count the bytes required for this proprietary command and length format.
+    pub fn proprietary_encoded_len(&self, format: LengthFormat) -> Result<usize, Error> {
+        let mut bytes = 0;
+        // SAFETY: All command spans remain live and the count is a separate output.
+        status(unsafe {
+            sys::TC_APDU_proprietary_command_size(&self.native(), format.native(), &mut bytes)
+        })?;
+        Ok(bytes)
+    }
+
+    #[cfg(tc_capability = "apdu-command")]
     /// Encode a single proprietary command and preserve its class byte.
     pub fn encode_proprietary<'out>(
         &self,
@@ -171,7 +202,9 @@ impl<'a> Command<'a> {
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp01,
+    tc_scp02
 ))]
 pub(crate) fn scp_command_parts(command: &Command<'_>) -> (sys::TC_SCP_command, u32) {
     let command = command.native();
@@ -191,7 +224,8 @@ pub(crate) fn scp_command_parts(command: &Command<'_>) -> (sys::TC_SCP_command, 
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_card
 ))]
 pub(crate) fn command_from_scp(
     native: sys::TC_SCP_command,
@@ -332,10 +366,21 @@ impl<'a> Response<'a> {
 /// 16 bytes of output. On success, the returned response borrows the clear
 /// prefix. Rejection of a verified response exceeding the requested clear
 /// length wipes the entire output buffer.
-#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp11-host-core",
+    tc_scp_tdea_host
+))]
 pub struct SecureExchangeScratch<'a> {
     /// Protected command data, before APDU encoding.
     pub command: &'a mut [u8],
     /// Complete wire response, including its status bytes.
     pub response: &'a mut [u8],
 }
+
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp11-host-core",
+    tc_scp_tdea_host
+))]
+crate::opaque_debug!(['a] SecureExchangeScratch<'a>, SecureExchangeScratch);

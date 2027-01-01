@@ -10,6 +10,8 @@ pub struct Frames<const N: usize> {
     raw: [MaybeUninit<ffi::TC_TLV_frame>; N],
 }
 
+crate::opaque_debug!([const N: usize] Frames<N>, Frames);
+
 impl<const N: usize> Frames<N> {
     /// Create an empty traversal stack of the selected capacity.
     pub const fn new() -> Self {
