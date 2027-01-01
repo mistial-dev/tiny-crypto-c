@@ -69,7 +69,10 @@ PRESETS = {
         "TC_DES_ENABLE_CBC_DECRYPT_INVERSE",
         "TC_ENABLE_AN10922", "TC_AN10922_ENABLE_AES128", "TC_AN10922_ENABLE_TDEA2",
         "TC_AN10922_ENABLE_TDEA3", "TC_ENABLE_CRC", "TC_CRC_ENABLE_16",
-        "TC_CRC_ENABLE_32"),
+        "TC_CRC_ENABLE_32",
+        # DESFire authenticates with one-key DES and all-zero factory keys, as
+        # the CMake desfire target does.
+        "TC_FOOTGUN_SINGLE_DES", "TC_FOOTGUN_DES_WEAK_KEYS"),
 }
 
 NOTICE = """/* SPDX-FileCopyrightText: Mistial Dev
@@ -80,10 +83,12 @@ NOTICE = """/* SPDX-FileCopyrightText: Mistial Dev
 
 
 def selection(preset, overrides):
-    """Turn off all switches first. Preserve CMake's named value defaults."""
+    """Turn off all switches first. Preserve CMake's named value defaults.
+
+    A setting whose OFF state is a footgun keeps following its footgun switch."""
     features = feature_registry.features()
     choices = {macro: "OFF" for macro, feature in features.items()
-               if feature_registry.is_switch(feature)}
+               if feature_registry.is_switch(feature) and feature.get("footgun_value") != 0}
     choices.update(PRESETS[preset])
     seen = set()
     for item in overrides:
@@ -133,7 +138,9 @@ def resolve(choices):
             raise ValueError("test-only code in the selected library")
         for macro, feature in features.items():
             parent = feature.get("parent")
-            if parent and defines[macro] and not defines[parent] and feature_registry.is_switch(feature):
+            # A setting whose safe state is ON keeps it without its parent.
+            if (parent and defines[macro] and not defines[parent]
+                    and feature_registry.is_switch(feature) and feature.get("footgun_value") != 0):
                 raise ValueError(f"{macro} requires {parent} for direct-source selection")
         return sources, defines
 

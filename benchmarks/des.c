@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "support.h"
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CTR
+/* One-key DES is a footgun. Measuring it takes TINY_CRYPTO_FOOTGUN_SINGLE_DES=ON. */
+#if TC_ENABLE_DES && TC_DES_ENABLE_CTR && TC_FOOTGUN_SINGLE_DES
 static const uint8_t key[8] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
 static TC_status ctr(size_t length)
 {
@@ -42,7 +43,7 @@ static TC_status ctr3(size_t length)
 int main(void)
 {
   tc_benchmark_profile();
-#if TC_ENABLE_DES && TC_DES_ENABLE_CTR
+#if TC_ENABLE_DES && TC_DES_ENABLE_CTR && TC_FOOTGUN_SINGLE_DES
   if (tc_benchmark_run("DES setup+clear", 0, ctr) ||
       tc_benchmark_sizes("DES-CTR setup+encrypt+clear", ctr))
     return 1;

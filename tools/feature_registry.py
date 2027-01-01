@@ -20,12 +20,49 @@ def config_text():
                   (public / "config.h").read_text(), flags=re.M)
 
 
+GATED_DEFAULT = re.compile(r"TC_GATED\((TC_FOOTGUN_\w+), (.+)\)$")
+UNLESS_DEFAULT = re.compile(r"TC_UNLESS\((TC_FOOTGUN_\w+)\)$")
+CLASSES = ("footgun", "deprecated", "transitional")
+
+
 def load():
     registry = json.loads(REGISTRY.read_text())
     for feature in registry["features"]:
         if "value_set" in feature:
             feature["values"] = registry["value_sets"][feature["value_set"]]
     return registry
+
+
+def label(feature):
+    """The one-line label of a classed feature, as its declarations carry it."""
+    if feature["class"] == "footgun":
+        return "Footgun (%s): %s." % (feature["footgun"], feature["reason"])
+    return "%s: %s (%s)." % (feature["class"].capitalize(), feature["reason"], feature["source"])
+
+
+def class_groups():
+    """Classed features sharing one label, in class order and then registry order."""
+    groups = {}
+    for feature in load()["features"]:
+        if "class" in feature:
+            key = (feature["class"], feature.get("footgun", ""), feature["reason"],
+                   feature["source"])
+            groups.setdefault(key, []).append(feature["macro"])
+    return sorted(groups.items(), key=lambda item: CLASSES.index(item[0][0]))
+
+
+def class_table():
+    """The Markdown table of classed features that docs/configuration.md carries."""
+    rows = [("Class", "Feature", "Switch", "Reason", "Source")]
+    for (kind, switch, reason, source), macros in class_groups():
+        names = [m for m in macros if m != switch] or macros
+        rows.append((kind, ", ".join("`%s`" % option_name(m)[len("TINY_CRYPTO_"):] for m in names),
+                     "`%s`" % switch if switch else "none", reason, source))
+    widths = [max(len(row[i]) for row in rows) for i in range(5)]
+    lines = ["| " + " | ".join(cell.ljust(width) for cell, width in zip(row, widths)) + " |"
+             for row in rows]
+    lines.insert(1, "| " + " | ".join("-" * width for width in widths) + " |")
+    return "\n".join(lines) + "\n"
 
 
 def option_name(macro):

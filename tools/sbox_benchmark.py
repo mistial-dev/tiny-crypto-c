@@ -25,6 +25,7 @@ MODES = {cipher: {value["name"]: value["value"]
 # SHA-256 of OpenSSL enc -nopad output for the ascending-byte fixture.
 EXPECTED = {
     "AES": "4672986c7200263f107afaea5382fe45d87a1c0a03ee2ed49e356ced3581e64b",
+    "AES-decrypt": "59a48383b7dafc5e21b047b2f99d6738eb5ec3ac6568bceb6d9230021a3c1fb3",
     "DES": "5b0b5ec66aeb2b8f99b6d208433cf3967f0ee24248fba5f03db0c2d0dbf1c1be",
 }
 
@@ -57,14 +58,18 @@ def plugin(directory):
     return path
 
 
-def measure(counter, cipher, mode):
+def measure(counter, cipher, mode, *, wide=False, decrypt=False):
     elf = counter.parent / "cbc.elf"
     base = cipher.lower()
     options = [f"-DTC_ENABLE_AES={int(cipher == 'AES')}", f"-DTC_ENABLE_DES={int(cipher == 'DES')}",
                "-DTC_ENABLE_SHA256=0", f"-DTC_{cipher}_ENABLE_CBC=1",
                f"-DTC_{cipher}_ENABLE_ECB=1", f"-DTC_{cipher}_ENABLE_CTR=0",
                f"-DTC_{cipher}_SBOX_MODE={MODES[cipher][mode]}"]
-    if cipher == "DES":
+    if cipher == "AES":
+        options.append(f"-DTC_AES_WIDE_OPS={int(wide)}")
+        if decrypt:
+            options.append("-DTC_BENCHMARK_DECRYPT=1")
+    else:
         options.append("-DTC_DES_ENABLE_TDES=1")
     sources = [ROOT / "src" / f"{unit}.c" for unit in ("common", "block_modes", base, base + "_modes")]
     subprocess.run(["arm-none-eabi-gcc", "-mcpu=cortex-m4", "-mthumb", "-Os", "-std=c99",
@@ -82,18 +87,30 @@ def measure(counter, cipher, mode):
     if result.returncode:
         raise RuntimeError(result.stderr)
     output, = re.findall(r"^[0-9a-f]{512}$", result.stderr, re.M)
-    if hashlib.sha256(bytes.fromhex(output)).hexdigest() != EXPECTED[cipher]:
-        raise ValueError(f"Incorrect {cipher} {mode} ciphertext")
+    reference = "AES-decrypt" if decrypt else cipher
+    if hashlib.sha256(bytes.fromhex(output)).hexdigest() != EXPECTED[reference]:
+        raise ValueError(f"Incorrect {reference} {mode} output")
     count, = re.findall(r"^instructions=(\d+)$", result.stderr, re.M)
     return int(count)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="Replace the recorded counts")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--compare-wide", action="store_true",
+                         help="Compare fast AES scalar and wide CBC in each direction without recording")
+    actions.add_argument("--write", action="store_true", help="Replace the recorded counts")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         counter = plugin(Path(tmp))
+        if args.compare_wide:
+            print("AES-128-CBC fast  direction    scalar      wide")
+            for decrypt in (False, True):
+                scalar, wide_count = (measure(counter, "AES", "fast", wide=wide, decrypt=decrypt)
+                                      for wide in (False, True))
+                direction = "decrypt" if decrypt else "encrypt"
+                print(f"guest instructions  {direction} {scalar:9,} {wide_count:9,}")
+            return
         counts = {cipher: {mode: measure(counter, cipher, mode) for mode in modes}
                   for cipher, modes in MODES.items()}
     print("\n".join(rows(counts)))

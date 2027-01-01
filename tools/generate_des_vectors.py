@@ -3,24 +3,22 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 generate_des_vectors.py
-Generates NIST / ISO test vectors for DES and 3DES (ECB, CBC, CTR)
-using Python cryptography / PyCryptodome for tiny-crypto-c test suite.
+Generates NIST / ISO test vectors for DES and 3DES (ECB, CBC, CFB, OFB, CTR)
+for the tiny-crypto-c test suite. Requires the cryptography package.
 """
 
-import sys
 import os
 
-try:
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+try:  # cryptography 43 moved TripleDES to the decrepit namespace.
     from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.backends import default_backend
-    HAVE_CRYPTO = True
 except ImportError:
-    try:
-        from Crypto.Cipher import DES, DES3
-        HAVE_CRYPTO = True
-    except ImportError:
-        HAVE_CRYPTO = False
+    TripleDES = algorithms.TripleDES
+try:  # cryptography 47 moved OFB and CFB there too.
+    from cryptography.hazmat.decrepit.ciphers import modes as feedback_modes
+except ImportError:
+    feedback_modes = modes
 
 def hex_array(data):
     return ", ".join(f"0x{b:02x}" for b in data)
@@ -56,46 +54,44 @@ def generate_vectors():
     ctr_pt = bytes(range(13))
 
     # Compute ciphertexts using cryptography / TripleDES
-    backend = default_backend()
-
     # 1. Single DES ECB (via 3DES key1*3)
-    c_des_ecb = Cipher(TripleDES(des_key1 * 3), modes.ECB(), backend=backend)
+    c_des_ecb = Cipher(TripleDES(des_key1 * 3), modes.ECB())
     des_ecb_ct = c_des_ecb.encryptor().update(des_pt1)
 
     # 2. Single DES CBC
-    c_des_cbc = Cipher(TripleDES(des_key1 * 3), modes.CBC(iv_cbc), backend=backend)
+    c_des_cbc = Cipher(TripleDES(des_key1 * 3), modes.CBC(iv_cbc))
     des_cbc_ct = c_des_cbc.encryptor().update(des_pt1)
 
     # 3. 2-Key 3DES ECB (key2 = K1 + K2 + K1)
     key16_exp = tdes_key2[:16] + tdes_key2[:8]
-    c_2k_ecb = Cipher(TripleDES(key16_exp), modes.ECB(), backend=backend)
+    c_2k_ecb = Cipher(TripleDES(key16_exp), modes.ECB())
     tdes_2k_ecb_ct = c_2k_ecb.encryptor().update(tdes_pt2)
 
     # 4. 2-Key 3DES CBC
-    c_2k_cbc = Cipher(TripleDES(key16_exp), modes.CBC(iv_cbc), backend=backend)
+    c_2k_cbc = Cipher(TripleDES(key16_exp), modes.CBC(iv_cbc))
     tdes_2k_cbc_ct = c_2k_cbc.encryptor().update(tdes_pt2)
 
     # 5. 3-Key 3DES ECB
-    c_3k_ecb = Cipher(TripleDES(tdes_key3), modes.ECB(), backend=backend)
+    c_3k_ecb = Cipher(TripleDES(tdes_key3), modes.ECB())
     tdes_3k_ecb_ct = c_3k_ecb.encryptor().update(tdes_pt3)
 
     # 6. 3-Key 3DES CBC
-    c_3k_cbc = Cipher(TripleDES(tdes_key3), modes.CBC(iv_cbc), backend=backend)
+    c_3k_cbc = Cipher(TripleDES(tdes_key3), modes.CBC(iv_cbc))
     tdes_3k_cbc_ct = c_3k_cbc.encryptor().update(tdes_pt3)
 
     # 7. Single DES OFB / CFB64 / CFB8 (via 3DES key1*3)
-    des_ofb_ct = Cipher(TripleDES(des_key1 * 3), modes.OFB(iv_cbc), backend=backend).encryptor().update(des_pt1)
-    des_cfb64_ct = Cipher(TripleDES(des_key1 * 3), modes.CFB(iv_cbc), backend=backend).encryptor().update(des_pt1)
-    des_cfb8_ct = Cipher(TripleDES(des_key1 * 3), modes.CFB8(iv_cbc), backend=backend).encryptor().update(des_pt1)
+    des_ofb_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.OFB(iv_cbc)).encryptor().update(des_pt1)
+    des_cfb64_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.CFB(iv_cbc)).encryptor().update(des_pt1)
+    des_cfb8_ct = Cipher(TripleDES(des_key1 * 3), feedback_modes.CFB8(iv_cbc)).encryptor().update(des_pt1)
 
     # 8. 3-Key 3DES OFB / CFB64 / CFB8
-    tdes_3k_ofb_ct = Cipher(TripleDES(tdes_key3), modes.OFB(iv_cbc), backend=backend).encryptor().update(tdes_pt3)
-    tdes_3k_cfb64_ct = Cipher(TripleDES(tdes_key3), modes.CFB(iv_cbc), backend=backend).encryptor().update(tdes_pt3)
-    tdes_3k_cfb8_ct = Cipher(TripleDES(tdes_key3), modes.CFB8(iv_cbc), backend=backend).encryptor().update(tdes_pt3)
+    tdes_3k_ofb_ct = Cipher(TripleDES(tdes_key3), feedback_modes.OFB(iv_cbc)).encryptor().update(tdes_pt3)
+    tdes_3k_cfb64_ct = Cipher(TripleDES(tdes_key3), feedback_modes.CFB(iv_cbc)).encryptor().update(tdes_pt3)
+    tdes_3k_cfb8_ct = Cipher(TripleDES(tdes_key3), feedback_modes.CFB8(iv_cbc)).encryptor().update(tdes_pt3)
 
     # 9. CTR uses the big-endian 64-bit IV as the initial counter.
-    des_ctr_ct = ctr_crypt(Cipher(TripleDES(des_key1 * 3), modes.ECB(), backend=backend), iv_ctr, ctr_pt)
-    tdes3_ctr_ct = ctr_crypt(Cipher(TripleDES(tdes_key3), modes.ECB(), backend=backend), iv_ctr, ctr_pt)
+    des_ctr_ct = ctr_crypt(Cipher(TripleDES(des_key1 * 3), modes.ECB()), iv_ctr, ctr_pt)
+    tdes3_ctr_ct = ctr_crypt(Cipher(TripleDES(tdes_key3), modes.ECB()), iv_ctr, ctr_pt)
 
     print("Single DES ECB CT:", des_ecb_ct.hex().upper())
     print("Single DES CBC CT:", des_cbc_ct.hex().upper())

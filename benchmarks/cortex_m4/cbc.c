@@ -20,7 +20,11 @@ __attribute__((noipa)) static TC_status measure(void)
   struct TC_AES_ctx ctx;
   if (TC_AES_init(&ctx, k) != TC_OK || TC_AES_set_iv(&ctx, v) != TC_OK)
     return TC_ERROR;
+#if defined(TC_BENCHMARK_DECRYPT)
+  return TC_AES_CBC_decrypt(&ctx, data);
+#else
   return TC_AES_CBC_encrypt(&ctx, data);
+#endif
 #else
   struct TC_DES_ctx ctx;
   if (TC_DES_init(&ctx, k) != TC_OK || TC_DES_set_iv(&ctx, v) != TC_OK)

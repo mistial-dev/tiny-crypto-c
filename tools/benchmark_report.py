@@ -62,7 +62,8 @@ def validate_kmac_vectors(directory):
     executable = directory / "validate-kmac"
     command = shlex.split(os.environ.get("CC", "cc"))
     run([*command, "-std=c99", "-O1", "-g", "-fsanitize=address,undefined",
-         "-fno-omit-frame-pointer", "-DTC_ENABLE_KMAC256=1", "-I" + str(ROOT / "src"),
+         "-fno-omit-frame-pointer", "-DTC_ENABLE_KMAC256=1",
+         "-DTC_FOOTGUN_SHORT_TAGS=1", "-I" + str(ROOT / "src"),
          ROOT / "tests/kmac/test.c", ROOT / "src/kmac.c", ROOT / "src/keccak.c",
          ROOT / "src/common.c",
          "-I" + str(ROOT / "tests/support"), ROOT / "tests/support/munit.c",
