@@ -259,7 +259,18 @@ def documented_rows(contents, name):
     return rows
 
 
-def differences(contents, name, report):
+def documented_compiler(contents, name):
+    begin, end = f"<!-- sizes:{name} -->", f"<!-- /sizes:{name} -->"
+    section = re.search(re.escape(begin) + "(.*?)" + re.escape(end), contents, re.DOTALL)
+    if not section:
+        raise SystemExit(f"missing {begin} markers")
+    compiler = re.search(r"^`([^`\n]+)`$", section.group(1), re.MULTILINE)
+    if not compiler:
+        raise SystemExit(f"{name}: missing documented compiler")
+    return compiler.group(1)
+
+
+def differences(contents, name, report, *, compare_values=True):
     """Lines describing where a measured report departs from the document. A
     stack figure that this run did not measure is skipped."""
     documented = documented_rows(contents, name)
@@ -271,6 +282,8 @@ def differences(contents, name, report):
             continue
         measured = [row["flash"], row["input_data"],
                     None if row["linked_only"] else row["static_ram"], row["stack"]]
+        if not compare_values:
+            continue
         for column, documented_value, value in zip(
                 ("flash", "constants", "static RAM", "stack"), figures, measured):
             if value is None:
@@ -338,10 +351,17 @@ def main():
     if args.json:
         args.json.write_text(json.dumps(reports, indent=2) + "\n")
     if args.check:
-        # A target without a table yet, such as RISC-V, has nothing to compare.
+        # Compiler versions can change sizes without changing the source.
         contents = DOC.read_text()
-        found = [line for name, report in reports.items() if f"<!-- sizes:{name} -->" in contents
-                 for line in differences(contents, name, report)]
+        found = []
+        for name, report in reports.items():
+            if f"<!-- sizes:{name} -->" not in contents:
+                continue
+            same_compiler = documented_compiler(contents, name) == report["compiler"]
+            if not same_compiler:
+                print(f"{name}: compiler differs from the documented version; "
+                      "checking program names only", file=sys.stderr)
+            found.extend(differences(contents, name, report, compare_values=same_compiler))
         if found:
             raise SystemExit("\n".join(found))
 

@@ -56,6 +56,7 @@ class AccountingTests(unittest.TestCase):
 
 class ComparisonTests(unittest.TestCase):
     DOCUMENT = ("<!-- sizes:x -->\n"
+                "`gcc 13`\n"
                 "| Program | Flash | Program constants | Static RAM | Stack |\n"
                 "| ------- | ----: | ----------------: | ---------: | ----: |\n"
                 "| p       | 10,000 |                5 |        100 | 1,000 |\n"
@@ -73,6 +74,18 @@ class ComparisonTests(unittest.TestCase):
 
     def test_added_and_removed_programs_are_reported(self):
         self.assertEqual(len(self.differences(label="q")), 2)
+
+    def test_compiler_change_keeps_program_checks_without_comparing_sizes(self):
+        self.assertEqual(sizes.documented_compiler(self.DOCUMENT, "x"), "gcc 13")
+        report = {"rows": [{"label": "p", "flash": 12000, "input_data": 5,
+                            "static_ram": 100, "stack": 1000, "linked_only": False}]}
+        self.assertEqual(sizes.differences(self.DOCUMENT, "x", report),
+                         ["x: p: flash is 12000, documented 10000"])
+        self.assertEqual(sizes.differences(self.DOCUMENT, "x", report,
+                                           compare_values=False), [])
+        report["rows"][0]["label"] = "q"
+        self.assertEqual(len(sizes.differences(self.DOCUMENT, "x", report,
+                                               compare_values=False)), 2)
 
 
 class FixtureTests(unittest.TestCase):

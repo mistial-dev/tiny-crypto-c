@@ -6,8 +6,8 @@
 
 tiny-crypto-c is a full cryptography library that links only the functions your program
 calls. These tables show what that costs on the RP2350 (Raspberry Pi Pico 2) and the
-STM32WB55 (Flipper Zero). A SHA-256 digest takes under 2 KiB of flash. The PIV card
-check, which pulls in certificates, CMS and revocation, takes about 192 KiB.
+STM32WB55 (Flipper Zero). A SHA-256 digest takes about 2 KiB of flash. The PIV card
+check, which pulls in certificates, CMS and revocation, takes about 196 KiB.
 
 The numbers are link-time sizes. The programs' checks and the stack figures come from QEMU.
 Nothing here ran on a board, and nothing measures speed.
@@ -18,36 +18,68 @@ Nothing here ran on a board, and nothing measures speed.
 
 ### RP2350, Cortex-M33
 
-`arm-none-eabi-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614`
+`arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119`
 
 `-std=c99 -mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp -mcmse -Os`
 
 | Program                                                         |   Flash | Program constants | Static RAM | Stack |
 | --------------------------------------------------------------- | ------: | ----------------: | ---------: | ----: |
 | Empty program (startup only)                                    |     100 |                 0 |          0 |     8 |
-| SHA-256                                                         |   1,760 |                 0 |        180 |   480 |
-| SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,324 |               114 |          0 |   744 |
-| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,368 |                66 |          0 |   952 |
-| AES-128 ECB (`aes128-ecb`)                                      |   1,660 |                65 |          0 |   384 |
-| AES-128 CMAC (`aes128-cmac`)                                    |   2,440 |                48 |          0 |   856 |
-| AES-128 GCM, bitwise GHASH                                      |   3,300 |                 0 |        180 |   648 |
-| HMAC-DRBG with SHA-256                                          |   4,324 |                24 |        356 |   744 |
-| ECDSA P-256 verify (`p256-verify`)                              |   4,280 |               161 |          0 | 1,564 |
-| ECDH P-256, public key and shared secret                        |   4,320 |                 0 |      1,052 |   636 |
-| Signed image check, P-256 (`examples/signed_image.c`)           |   5,944 |                97 |      1,168 |   592 |
-| RSA-2048 PKCS #1 v1.5 verify                                    |   5,692 |             1,125 |      2,344 |   544 |
-| DESFire primitives (`desfire`)                                  |   7,284 |               212 |          0 | 1,200 |
-| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,004 |               100 |      1,024 | 1,160 |
-| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,244 |               601 |          0 | 1,880 |
-| PIV secure messaging CS2, handshake and message                 |  23,736 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,932 |             1,299 |      9,912 | 3,080 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,576 |             1,299 |      9,912 | 3,080 |
-| PIV card read and check (`piv` target)                          | 199,728 |                44 |          - |     - |
+| SHA-256                                                         |   2,120 |                 0 |        180 |   492 |
+| SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,676 |               114 |          0 |   756 |
+| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,756 |                66 |          0 |   964 |
+| AES-128 ECB (`aes128-ecb`)                                      |   1,800 |                65 |          0 |   384 |
+| AES-128 CMAC (`aes128-cmac`)                                    |   2,824 |                48 |          0 |   848 |
+| AES-128 GCM, bitwise GHASH                                      |   3,676 |                 0 |        180 |   656 |
+| HMAC-DRBG with SHA-256                                          |   4,664 |                24 |        356 |   756 |
+| ECDSA P-256 verify (`p256-verify`)                              |   4,668 |               161 |          0 | 1,572 |
+| ECDH P-256, public key and shared secret                        |   4,744 |                 0 |      1,052 |   660 |
+| Signed image check, P-256 (`examples/signed_image.c`)           |   6,328 |                97 |      1,168 |   604 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   6,108 |             1,125 |      2,344 |   556 |
+| DESFire primitives (`desfire`)                                  |   7,612 |               212 |          0 | 1,192 |
+| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,260 |               100 |      1,024 | 1,160 |
+| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,596 |               601 |          0 | 1,880 |
+| PIV secure messaging CS2, handshake and message                 |  24,056 |               388 |      2,004 | 1,716 |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 106,720 |             1,299 |      9,912 | 3,092 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  51,364 |             1,299 |      9,912 | 3,092 |
+| PIV card read and check (`piv` target)                          | 200,616 |                44 |          - |     - |
 
 <!-- /sizes:rp2350-arm -->
 
-The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
-`--target rp2350-riscv`, and this page has no measured RISC-V sizes yet.
+The RP2350 also has two Hazard3 RISC-V cores. These figures use the Pico SDK's
+RISC-V GCC and QEMU.
+
+<!-- sizes:rp2350-riscv -->
+
+### RP2350, Hazard3 RISC-V
+
+`riscv32-pico-elf-gcc (g40a0c160a) 16.1.0`
+
+`-std=c99 -march=rv32imac_zicsr_zifencei_zba_zbb_zbs_zbkb -mabi=ilp32 -mstrict-align -Os`
+
+| Program                                                         |   Flash | Program constants | Static RAM | Stack |
+| --------------------------------------------------------------- | ------: | ----------------: | ---------: | ----: |
+| Empty program (startup only)                                    |      96 |                 0 |          0 |     4 |
+| SHA-256                                                         |   2,000 |                 0 |        180 |   488 |
+| SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,612 |               114 |          0 |   808 |
+| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,740 |                69 |          0 |   952 |
+| AES-128 ECB (`aes128-ecb`)                                      |   1,904 |                65 |          0 |   404 |
+| AES-128 CMAC (`aes128-cmac`)                                    |   2,408 |                48 |          0 |   868 |
+| AES-128 GCM, bitwise GHASH                                      |   3,480 |                 0 |        180 |   644 |
+| HMAC-DRBG with SHA-256                                          |   4,948 |                24 |        360 |   728 |
+| ECDSA P-256 verify (`p256-verify`)                              |   4,556 |               161 |          0 | 1,560 |
+| ECDH P-256, public key and shared secret                        |   4,744 |                 0 |      1,052 |   616 |
+| Signed image check, P-256 (`examples/signed_image.c`)           |   6,472 |                97 |      1,168 |   584 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   6,120 |             1,125 |      2,344 |   520 |
+| DESFire primitives (`desfire`)                                  |   8,064 |               212 |          0 | 1,268 |
+| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,256 |               100 |      1,024 | 1,300 |
+| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,380 |               563 |          0 | 1,924 |
+| PIV secure messaging CS2, handshake and message                 |  25,612 |               392 |      2,008 | 1,780 |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 108,316 |             1,299 |      9,940 | 3,108 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  52,404 |             1,299 |      9,940 | 3,108 |
+| PIV card read and check (`piv` target)                          | 207,484 |                44 |          - |     - |
+
+<!-- /sizes:rp2350-riscv -->
 
 ## STM32WB55
 
@@ -55,31 +87,31 @@ The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
 
 ### STM32WB55 (Flipper Zero), Cortex-M4F
 
-`arm-none-eabi-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614`
+`arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119`
 
 `-std=gnu17 -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os`
 
 | Program                                                         |   Flash | Program constants | Static RAM | Stack |
 | --------------------------------------------------------------- | ------: | ----------------: | ---------: | ----: |
 | Empty program (startup only)                                    |     100 |                 0 |          0 |     8 |
-| SHA-256                                                         |   1,764 |                 0 |        180 |   480 |
-| SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,328 |               114 |          0 |   744 |
-| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,372 |                66 |          0 |   952 |
-| AES-128 ECB (`aes128-ecb`)                                      |   1,656 |                65 |          0 |   384 |
-| AES-128 CMAC (`aes128-cmac`)                                    |   2,440 |                48 |          0 |   856 |
-| AES-128 GCM, bitwise GHASH                                      |   3,296 |                 0 |        180 |   648 |
-| HMAC-DRBG with SHA-256                                          |   4,324 |                24 |        356 |   744 |
-| ECDSA P-256 verify (`p256-verify`)                              |   4,284 |               161 |          0 | 1,564 |
-| ECDH P-256, public key and shared secret                        |   4,324 |                 0 |      1,052 |   636 |
-| Signed image check, P-256 (`examples/signed_image.c`)           |   5,944 |                97 |      1,168 |   592 |
-| RSA-2048 PKCS #1 v1.5 verify                                    |   5,692 |             1,125 |      2,344 |   544 |
-| DESFire primitives (`desfire`)                                  |   7,280 |               212 |          0 | 1,200 |
-| SCP03 host and card (`examples/scp03_exchange.c`)               |   9,996 |               100 |      1,024 | 1,160 |
-| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,256 |               601 |          0 | 1,880 |
-| PIV secure messaging CS2, handshake and message                 |  23,732 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,936 |             1,299 |      9,912 | 3,080 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,584 |             1,299 |      9,912 | 3,080 |
-| PIV card read and check (`piv` target)                          | 199,724 |                44 |          - |     - |
+| SHA-256                                                         |   2,192 |                 0 |        180 |   492 |
+| SHA-256 and HMAC-SHA-256 (`sha256-hmac`)                        |   3,752 |               114 |          0 |   756 |
+| HKDF-SHA-256 (`examples/hkdf.c`)                                |   3,828 |                66 |          0 |   964 |
+| AES-128 ECB (`aes128-ecb`)                                      |   1,796 |                65 |          0 |   384 |
+| AES-128 CMAC (`aes128-cmac`)                                    |   2,896 |                48 |          0 |   848 |
+| AES-128 GCM, bitwise GHASH                                      |   3,744 |                 0 |        180 |   656 |
+| HMAC-DRBG with SHA-256                                          |   4,736 |                24 |        356 |   756 |
+| ECDSA P-256 verify (`p256-verify`)                              |   4,740 |               161 |          0 | 1,572 |
+| ECDH P-256, public key and shared secret                        |   4,816 |                 0 |      1,052 |   660 |
+| Signed image check, P-256 (`examples/signed_image.c`)           |   6,400 |                97 |      1,168 |   604 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   6,176 |             1,125 |      2,344 |   556 |
+| DESFire primitives (`desfire`)                                  |   7,684 |               212 |          0 | 1,192 |
+| SCP03 host and card (`examples/scp03_exchange.c`)               |  10,332 |               100 |      1,024 | 1,160 |
+| OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,668 |               601 |          0 | 1,880 |
+| PIV secure messaging CS2, handshake and message                 |  24,116 |               388 |      2,004 | 1,716 |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 106,804 |             1,299 |      9,912 | 3,092 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  51,448 |             1,299 |      9,912 | 3,092 |
+| PIV card read and check (`piv` target)                          | 200,708 |                44 |          - |     - |
 
 <!-- /sizes:stm32wb55 -->
 
@@ -130,6 +162,9 @@ values. `--build-dir` keeps the images for `arm-none-eabi-nm` and `objdump`.
 `--resource-profile micro`, `mini` or `desktop` measures a
 [resource profile](configuration.md). The tables above use the library's defaults. `-j`
 sets how many compilers run at once, two by default.
+`--check` compares sizes only when the compiler matches the version recorded above;
+it still checks program names when the compiler differs. The release resource job
+enforces linked flash and stack budgets separately.
 
 For Hazard3, put the Pico SDK's RISC-V GCC on `PATH` or name it with `--riscv-cc`, and
 install `qemu-system-riscv32`.
@@ -176,4 +211,4 @@ The [configuration reference](configuration.md) lists every switch, and
 Follow the [Flipper package guide](flipper.md). Its
 [resource checks](flipper-resources.md) measure each preset with the uFBT compiler and
 enforce size limits. This page uses a different compiler and startup code, so its preset
-rows differ from that table by about 100 bytes.
+rows are not direct substitutes for the SDK measurements.
