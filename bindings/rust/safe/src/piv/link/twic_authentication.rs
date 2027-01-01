@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate-live",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+use super::credential_objects::{DigestError, ReadError};
 use super::{
-    accepted,
-    key_proof::{WorkBudget, Workspace as ProofWorkspace},
+    key_proof::Workspace as ProofWorkspace,
+    transaction::{
+        accepted, evaluated_at, transaction_execution, transaction_scratch, within_transaction,
+        TrustCheck,
+    },
     CardError,
 };
+#[cfg(tc_twic_live_biometric)]
+use crate::piv::biometric_authentication::{self, AuthenticatedBiometric};
 use crate::{
     cms::path::trust::{Options as CmsOptions, Scratch as CmsScratch},
     piv::{
@@ -71,34 +81,17 @@ impl Cancellation<'_, '_, '_, '_> {
     }
 }
 
-/// Caller-owned scratch reused by the evidence checks. The proof clears its
-/// own scratch on return.
-#[non_exhaustive]
-pub struct Scratch<
-    'work,
-    'arena,
-    'input,
-    const FRAMES: usize,
-    const OIDS: usize,
-    const CRLS: usize,
-    const NODES: usize,
-    const DEPTH: usize,
-    const POLICIES: usize,
-    const CANDIDATES: usize,
-> {
-    /// Temporary storage for decoding and checking the certificate.
-    pub certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
-    /// Scratch space for CMS verification.
-    pub cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
-    /// Temporary storage for the key challenge.
-    pub proof: &'work mut ProofWorkspace,
-    /// Optional OCSP response and descriptor scratch for 9E. The CCL check
-    /// still runs independently for the credential's FASC-N.
-    #[cfg(tc_capability = "x509-revocation-ocsp")]
-    pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
+transaction_scratch! {
+    /// Caller-owned scratch reused by the evidence checks. The proof clears its
+    /// own scratch on return.
+    #[non_exhaustive]
+    pub struct Scratch {
+        /// Optional OCSP response and descriptor scratch for 9E. The CCL check
+        /// still runs independently for the credential's FASC-N.
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
+    }
 }
-
-crate::opaque_debug!(['work, 'arena, 'input, const FRAMES: usize, const OIDS: usize, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize, const CANDIDATES: usize] Scratch<'work, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>, Scratch);
 
 impl<
         'work,
@@ -129,19 +122,9 @@ impl<
     }
 }
 
-/// Caller-supplied entropy and work budgets for a credential authentication.
-pub struct Execution<'a, Random, Clock> {
-    /// Work reserved for checking signatures.
-    pub signature_work: &'a mut SignatureBudget,
-    /// Work reserved for verifying possession of the card key.
-    pub proof_work: &'a mut WorkBudget,
-    /// Source of fresh random bytes for the operation.
-    pub entropy: &'a mut Random,
-    /// Supply trusted UTC at the beginning and end of the exchange.
-    pub now: Clock,
+transaction_execution! {
+    pub struct Execution<'a, Random, Clock> {}
 }
-
-crate::opaque_debug!(['a, Random, Clock] Execution<'a, Random, Clock>, Execution);
 
 /// Step associated with a certificate trust or evidence failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -309,9 +292,12 @@ pub(super) fn finish<'input>(
 ) -> Result<AuthenticatedCredential<'input>, AuthenticationError> {
     let CheckedCredential { card, chuid, .. } = checked;
     let ended = unix(ended_at)?;
-    if ended < unix(chuid.evaluation_time())? || ended > unix(card.identity().not_after())? {
-        return Err(AuthenticationError::Time(Error::Invalid));
-    }
+    within_transaction(
+        chuid.evaluation_time(),
+        ended_at,
+        card.identity().not_after(),
+    )
+    .map_err(AuthenticationError::Time)?;
     check_binding(card.identity(), chuid.chuid(), ended_at, budget)
         .map_err(AuthenticationError::Chuid)?;
     cancellation.check(chuid.chuid().fascn, ended)?;
@@ -355,19 +341,74 @@ impl Drop for Plaintext<'_> {
     }
 }
 
-/// Decrypt the exact BC child of an already authenticated stored container value.
+/// An authenticated stored biometric object and what opens it.
 #[cfg(tc_twic_live_biometric)]
-pub(super) fn decrypt_biometric<'output>(
-    stored: &[u8],
-    key: &crate::credentials::twic::PrivacyKey,
-    buffer: &'output mut [u8],
+pub(super) struct StoredBiometric<'a, 'input> {
+    pub container: u16,
+    pub value: &'a [u8],
+    pub key: &'a crate::credentials::twic::PrivacyKey,
+    /// Receives the decrypted record.
+    pub plaintext: &'input mut [u8],
+}
+
+/// Decrypt the BC child of an already authenticated stored value and verify the
+/// signed record. The guard clears the plaintext unless the
+/// transaction keeps it.
+#[cfg(tc_twic_live_biometric)]
+pub(super) fn verify_biometric<
+    'input,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+    const CANDIDATES: usize,
+>(
+    stored: StoredBiometric<'_, 'input>,
+    request: impl FnOnce(&'input [u8]) -> biometric_authentication::Request<'input>,
+    chuid: &AuthenticatedChuid<'input>,
+    cms: &CmsOptions,
+    scratch: biometric_authentication::Scratch<
+        '_,
+        '_,
+        'input,
+        CRLS,
+        NODES,
+        DEPTH,
+        POLICIES,
+        CANDIDATES,
+    >,
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(Plaintext<'input>, AuthenticatedBiometric<'input>), AuthenticationError> {
+    let check = Check::Biometric(stored.container);
+    let limits = chuid.trust_context().cms_path_inputs().1.parsing;
+    let (guard, record) =
+        decrypt_biometric(stored, limits, budget).map_err(|error| check.failed(error))?;
+    let outcome = biometric_authentication::authenticate(
+        chuid,
+        request(record),
+        cms,
+        scratch,
+        budget,
+        verify,
+    );
+    Ok((guard, accepted(outcome, check)?))
+}
+
+#[cfg(tc_twic_live_biometric)]
+fn decrypt_biometric<'output>(
+    stored: StoredBiometric<'_, 'output>,
     limits: crate::tlv::Limits,
     budget: &mut SignatureBudget,
 ) -> Result<(Plaintext<'output>, &'output [u8]), Error> {
-    let payload = super::credential_objects::biometric_value(stored, limits, &[])?;
+    let payload = super::credential_objects::biometric_value(stored.value, limits, &[])?;
     budget.charge(payload.len())?;
     let length = payload.len();
-    let data = buffer.get_mut(..length).ok_or(Error::Limit)?.as_mut_ptr();
+    let data = stored
+        .plaintext
+        .get_mut(..length)
+        .ok_or(Error::Limit)?
+        .as_mut_ptr();
     let guard = Plaintext {
         data,
         length,
@@ -377,7 +418,7 @@ pub(super) fn decrypt_biometric<'output>(
     // touches them after this view is finished with.
     let plaintext = unsafe { core::slice::from_raw_parts_mut(data, length) };
     plaintext.copy_from_slice(payload);
-    Ok((guard, key.decrypt_in_place(plaintext)?))
+    Ok((guard, stored.key.decrypt_in_place(plaintext)?))
 }
 
 pub(super) struct CheckedCredential<'input> {
@@ -408,7 +449,7 @@ pub(super) fn validate_retained<
     ) -> Result<(), Error>,
 ) -> Result<CheckedCredential<'input>, AuthenticationError> {
     let card_options = policy.card.cms_path_inputs().1;
-    if card_options.at != at || policy.content.cms_path_inputs().1.at != at {
+    if !evaluated_at(policy.card, policy.content, at) {
         return Err(AuthenticationError::Time(Error::Argument));
     }
     let identity = read(
@@ -434,8 +475,7 @@ pub(super) fn validate_retained<
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             scratch.card_ocsp.take(),
             &mut verify,
-        )
-        .map_err(AuthenticationError::Certificate)?,
+        ),
         Check::CardCertificate,
     )?;
     let chuid = accepted(
@@ -451,8 +491,7 @@ pub(super) fn validate_retained<
             scratch.cms.reborrow(),
             budget,
             &mut verify,
-        )
-        .map_err(AuthenticationError::Chuid)?,
+        ),
         Check::SignedChuid,
     )?;
     budget
@@ -475,7 +514,7 @@ pub(super) fn unix(at: UtcTime) -> Result<u64, AuthenticationError> {
     u64::try_from(at.to_unix_seconds()).map_err(|_| AuthenticationError::Time(Error::Invalid))
 }
 
-impl super::TrustCheck for Check {
+impl TrustCheck for Check {
     type Error = AuthenticationError;
 
     fn rejected(self, rejection: Rejection) -> Self::Error {
@@ -483,5 +522,41 @@ impl super::TrustCheck for Check {
             check: self,
             rejection,
         }
+    }
+
+    fn failed(self, error: Error) -> Self::Error {
+        match self {
+            Self::CardCertificate => AuthenticationError::Certificate(error),
+            Self::SignedChuid => AuthenticationError::Chuid(error),
+            #[cfg(tc_capability = "twic-legacy-authenticate-live")]
+            Self::PivChuid => AuthenticationError::Chuid(error),
+            #[cfg(any(
+                tc_capability = "twic-nexgen-authenticate-live",
+                tc_capability = "twic-legacy-authenticate-live"
+            ))]
+            Self::SecurityObject => AuthenticationError::Security(error),
+            #[cfg(tc_twic_live_biometric)]
+            Self::Biometric(container) => AuthenticationError::Biometric { container, error },
+        }
+    }
+}
+
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate-live",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+impl From<ReadError> for AuthenticationError {
+    fn from(ReadError { container, error }: ReadError) -> Self {
+        Self::Read { container, error }
+    }
+}
+
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate-live",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+impl From<DigestError> for AuthenticationError {
+    fn from(DigestError { container, error }: DigestError) -> Self {
+        Self::Digest { container, error }
     }
 }

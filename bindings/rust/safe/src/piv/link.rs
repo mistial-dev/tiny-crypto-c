@@ -21,6 +21,12 @@ pub mod nexgen_authentication;
 /// Establish and manage secure messaging on an existing card link.
 pub mod secure;
 #[cfg(any(
+    tc_capability = "piv-federal-authenticate",
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+mod transaction;
+#[cfg(any(
     tc_capability = "twic-nexgen-authenticate",
     tc_capability = "twic-legacy-authenticate-live"
 ))]
@@ -51,29 +57,6 @@ use core::{
     num::{NonZeroU32, NonZeroUsize},
 };
 use tiny_crypto_c_sys as sys;
-
-#[cfg(any(
-    tc_capability = "piv-federal-authenticate",
-    tc_capability = "twic-nexgen-authenticate",
-    tc_capability = "twic-legacy-authenticate-live"
-))]
-trait TrustCheck {
-    type Error;
-
-    fn rejected(self, rejection: crate::x509::trust::Rejection) -> Self::Error;
-}
-
-#[cfg(any(
-    tc_capability = "piv-federal-authenticate",
-    tc_capability = "twic-nexgen-authenticate",
-    tc_capability = "twic-legacy-authenticate-live"
-))]
-fn accepted<T, Check: TrustCheck>(
-    outcome: crate::x509::trust::OutcomeFor<T>,
-    check: Check,
-) -> Result<T, Check::Error> {
-    outcome.into_result().map_err(|error| check.rejected(error))
-}
 
 /// Scratch bytes for an extended-length link with the configured capabilities.
 pub const EXTENDED_COMMAND_SCRATCH_BYTES: usize =

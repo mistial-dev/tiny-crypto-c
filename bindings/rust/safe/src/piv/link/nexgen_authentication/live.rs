@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::super::{
-    credential_objects::{match_digest, DigestError, ReadError},
-    TWIC_APPLICATION,
-};
+use super::super::{credential_objects::match_digest, TWIC_APPLICATION};
 use super::{
     accepted, unix, validate_retained, AuthenticatedCredential, AuthenticationError, Cancellation,
     Check, Credential, Execution, Link, Policy, PublicKey, Scratch, SignatureBudget,
@@ -22,7 +19,7 @@ use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_nexgen_live_biometric)]
-use super::super::twic_authentication::{decrypt_biometric, Plaintext};
+use super::super::twic_authentication::{verify_biometric, Plaintext, StoredBiometric};
 #[cfg(tc_nexgen_live_biometric)]
 use crate::{
     cms::path::trust::Options as CmsOptions,
@@ -30,14 +27,12 @@ use crate::{
     piv::biometric_authentication::{self, AuthenticatedBiometric, RecordFormat, Validity},
     piv::chuid_authentication::AuthenticatedChuid,
     piv::security_authentication::AuthenticatedSecurity,
-    tlv::Limits,
 };
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
-use crate::{
-    gzip,
-    piv::objects::certificate::{decode, DecodeProfile, Der},
-};
+use super::super::transaction::decode_certificate;
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+use crate::{gzip, piv::objects::certificate::DecodeProfile};
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
 use crate::x509::trust::Context;
@@ -110,18 +105,14 @@ crate::opaque_debug!(['input] CertificateGzip<'input>, CertificateGzip);
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
 impl<'input> CertificateGzip<'input> {
     fn decode(self, input: &'input [u8], limit: NonZeroUsize) -> Result<&'input [u8], Error> {
-        let capacity = self.der.len().min(limit.get());
-        let decoded = decode(
+        decode_certificate(
             input,
             DecodeProfile::Twic,
             limit,
             self.workspace,
             self.work,
-            &mut self.der[..capacity],
-        )?;
-        Ok(match decoded.certificate {
-            Der::Borrowed(der) | Der::Decompressed(der) => der,
-        })
+            self.der,
+        )
     }
 }
 
@@ -353,8 +344,7 @@ impl<T: Transport> Link<'_, T> {
                 scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(AuthenticationError::Security)?,
+            ),
             Check::SecurityObject,
         )?;
         match_digest(&security, CHUID_ID, chuid.value, execution.signature_work)?;
@@ -368,7 +358,6 @@ impl<T: Transport> Link<'_, T> {
                 chuid: &checked.chuid,
                 security: &security,
                 cms: &policy.cms,
-                limits,
             };
             #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
             if let Some(storage) = biometrics.fingerprint {
@@ -458,35 +447,27 @@ impl<T: Transport> Link<'_, T> {
             storage.response,
         )?;
         match_digest(context.security, container, object.value, budget)?;
-        let failure = |error| AuthenticationError::Biometric { container, error };
-        let (guard, record) = decrypt_biometric(
-            object.value,
-            context.key,
-            storage.plaintext,
-            context.limits,
+        verify_biometric(
+            StoredBiometric {
+                container,
+                value: object.value,
+                key: context.key,
+                plaintext: storage.plaintext,
+            },
+            |record| {
+                let request = biometric_authentication::Request::new(record, route.format)
+                    .with_validity(storage.validity);
+                #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+                let request =
+                    request.with_optional_embedded_signer_trust(storage.embedded_signer_trust);
+                request
+            },
+            context.chuid,
+            context.cms,
+            scratch,
             budget,
+            verify,
         )
-        .map_err(failure)?;
-        let request = biometric_authentication::Request::new(record, route.format)
-            .with_validity(storage.validity);
-        #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
-        let request = match storage.embedded_signer_trust {
-            Some(trust) => request.with_embedded_signer_trust(trust),
-            None => request,
-        };
-        let verified = accepted(
-            biometric_authentication::authenticate(
-                context.chuid,
-                request,
-                context.cms,
-                scratch,
-                budget,
-                verify,
-            )
-            .map_err(failure)?,
-            Check::Biometric(container),
-        )?;
-        Ok((guard, verified))
     }
 }
 
@@ -497,7 +478,6 @@ struct BiometricContext<'a, 'input, 'security> {
     chuid: &'a AuthenticatedChuid<'input>,
     security: &'a AuthenticatedSecurity<'input, 'security>,
     cms: &'a CmsOptions,
-    limits: Limits,
 }
 
 /// A verified record with the guard that clears it if the transaction fails.
@@ -514,17 +494,5 @@ fn plain_certificate(input: &[u8], limit: NonZeroUsize) -> Result<&[u8], Error> 
     match read(input, ReadProfile::Twic, limit)?.certificate {
         EncodedCertificate::Plain(der) => Ok(der),
         EncodedCertificate::Gzip(_) => Err(Error::Unsupported),
-    }
-}
-
-impl From<ReadError> for AuthenticationError {
-    fn from(ReadError { container, error }: ReadError) -> Self {
-        Self::Read { container, error }
-    }
-}
-
-impl From<DigestError> for AuthenticationError {
-    fn from(DigestError { container, error }: DigestError) -> Self {
-        Self::Digest { container, error }
     }
 }

@@ -115,6 +115,25 @@ impl<'input> Request<'input> {
         self.embedded_trust = Some(trust);
         self
     }
+
+    /// The transaction form of [Self::with_embedded_signer_trust], for an
+    /// optional context. `None` keeps the CHUID signer.
+    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+    #[cfg_attr(
+        not(any(
+            tc_federal_biometric,
+            tc_legacy_live_biometric,
+            tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer"
+        )),
+        allow(dead_code)
+    )]
+    pub(crate) const fn with_optional_embedded_signer_trust(
+        mut self,
+        trust: Option<&'input Context<'input>>,
+    ) -> Self {
+        self.embedded_trust = trust;
+        self
+    }
 }
 
 /// Signed CBEFF content bound to the authenticated CHUID identifiers.

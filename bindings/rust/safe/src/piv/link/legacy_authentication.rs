@@ -2,14 +2,13 @@
 //! Authenticate a Legacy TWIC through its TWIC and PIV applications.
 
 use super::{
-    accepted,
     credential_objects::match_digest,
     key_proof,
+    transaction::{accepted, transaction_policy},
     twic_authentication::{finish, unix, validate_retained, Credential, Trust},
     CardError, Link, ObjectForm, Transport, PIV_APPLICATION, TWIC_APPLICATION,
 };
 use crate::{
-    cms::path::trust::Options as CmsOptions,
     piv::{
         certificate_profile::Profile,
         chuid_authentication::{self, check_binding, AuthenticatedChuid, ChuidIdentity},
@@ -20,14 +19,14 @@ use crate::{
         security_authentication::{self, UNSIGNED_CHUID_CONTAINER},
         CardProfile,
     },
-    x509::{trust::Context, PublicKey, PublicKeyKind, SignatureBudget, SignatureInput, UtcTime},
+    x509::{PublicKey, PublicKeyKind, SignatureBudget, SignatureInput, UtcTime},
     Entropy, Error,
 };
 use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_legacy_live_biometric)]
-use super::twic_authentication::decrypt_biometric;
+use super::twic_authentication::{verify_biometric, StoredBiometric};
 #[cfg(tc_legacy_live_biometric)]
 use crate::{
     credentials::twic::PrivacyKey,
@@ -48,18 +47,11 @@ const SECURITY: &[u8] = &[0xdf, 0xc1, 0x0f];
 #[cfg(tc_legacy_live_biometric)]
 use crate::piv::{biometric_authentication::Validity, signed_objects::BiometricSignature};
 
-/// Caller-selected trust sources and CMS policy.
-#[derive(Clone)]
-pub struct Policy<'input> {
-    /// Trust context for the card authentication certificate.
-    pub card: &'input Context<'input>,
-    /// Trust policy for signed card content.
-    pub content: &'input Context<'input>,
-    /// Verification policy for CMS signatures.
-    pub cms: CmsOptions,
+transaction_policy! {
+    /// Caller-selected trust sources and CMS policy.
+    #[derive(Clone)]
+    pub struct Policy<'input> {}
 }
-
-crate::opaque_debug!(['input] Policy<'input>, Policy);
 
 /// Caller-owned responses for this transaction.
 pub struct LiveReads<'input> {
@@ -100,7 +92,7 @@ pub struct Fingerprint<'input, 'key> {
     /// Trust an explicitly selected distinct biometric signer. An unset context
     /// requires an omitted certificate and the authenticated TWIC CHUID signer.
     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
-    pub embedded_signer_trust: Option<&'input Context<'input>>,
+    pub embedded_signer_trust: Option<&'input crate::x509::trust::Context<'input>>,
 }
 
 #[cfg(tc_legacy_live_biometric)]
@@ -344,8 +336,7 @@ impl<T: Transport> Link<'_, T> {
                 scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(AuthenticationError::Chuid)?,
+            ),
             Check::PivChuid,
         )?;
         ChuidIdentity::from(checked.chuid.chuid())
@@ -367,8 +358,7 @@ impl<T: Transport> Link<'_, T> {
                 scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(AuthenticationError::Security)?,
+            ),
             Check::SecurityObject,
         )?;
         for (container, value) in [
@@ -376,49 +366,35 @@ impl<T: Transport> Link<'_, T> {
             (UNSIGNED_CHUID_CONTAINER, unsigned.value),
             (FINGERPRINT_ID, fingerprint.value),
         ] {
-            match_digest(&security, container, value, execution.signature_work).map_err(
-                |failure| AuthenticationError::Digest {
-                    container: failure.container,
-                    error: failure.error,
-                },
-            )?;
+            match_digest(&security, container, value, execution.signature_work)?;
         }
 
         #[cfg(tc_legacy_live_biometric)]
         let (fingerprint, record_guard) = if let Some(request) = fingerprint_request {
-            let failure = |error| AuthenticationError::Biometric {
-                container: FINGERPRINT_ID,
-                error,
-            };
-            let (guard, record) = decrypt_biometric(
-                fingerprint.value,
-                request.privacy_key,
-                request.plaintext,
-                policy.content.cms_path_inputs().1.parsing,
-                execution.signature_work,
-            )
-            .map_err(failure)?;
-            let proof =
-                biometric_authentication::Request::new(record, RecordFormat::FingerprintTemplate)
+            let (guard, verified) = verify_biometric(
+                StoredBiometric {
+                    container: FINGERPRINT_ID,
+                    value: fingerprint.value,
+                    key: request.privacy_key,
+                    plaintext: request.plaintext,
+                },
+                |record| {
+                    let proof = biometric_authentication::Request::new(
+                        record,
+                        RecordFormat::FingerprintTemplate,
+                    )
                     .with_signature_profile(request.signature_profile)
                     .with_validity(request.validity);
-            #[cfg(tc_capability = "piv-biometric-embedded-signer")]
-            let proof = if let Some(trust) = request.embedded_signer_trust {
-                proof.with_embedded_signer_trust(trust)
-            } else {
-                proof
-            };
-            let verified = accepted(
-                biometric_authentication::authenticate(
-                    &checked.chuid,
-                    proof,
-                    &policy.cms,
-                    scratch.cms.reborrow(),
-                    execution.signature_work,
-                    &mut verify,
-                )
-                .map_err(failure)?,
-                Check::Biometric(FINGERPRINT_ID),
+                    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+                    let proof =
+                        proof.with_optional_embedded_signer_trust(request.embedded_signer_trust);
+                    proof
+                },
+                &checked.chuid,
+                &policy.cms,
+                scratch.cms.reborrow(),
+                execution.signature_work,
+                &mut verify,
             )?;
             (Some(verified), Some(guard))
         } else {
@@ -466,10 +442,12 @@ impl<T: Transport> Link<'_, T> {
         container: u16,
         buffer: &'input mut [u8],
     ) -> Result<super::DataObject<'input>, AuthenticationError> {
-        self.read_credential_object(application, tag, container, ObjectForm::Container, buffer)
-            .map_err(|failure| AuthenticationError::Read {
-                container: failure.container,
-                error: failure.error,
-            })
+        Ok(self.read_credential_object(
+            application,
+            tag,
+            container,
+            ObjectForm::Container,
+            buffer,
+        )?)
     }
 }
