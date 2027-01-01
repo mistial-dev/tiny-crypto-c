@@ -147,6 +147,7 @@ typedef struct {
   TC_X509_revocation_scope scopes[OCSP_CRL_CAPACITY];
   TC_bytes signer_path[OCSP_PATH_CAPACITY];
   TC_bytes signer_policies[OCSP_POLICY_CAPACITY];
+  TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
   TC_X509_revocation_workspace workspace;
 } ocsp_revocation;
 
@@ -191,7 +192,8 @@ static inline void ocsp_revocation_init(ocsp_revocation* revocation, ocsp_fixtur
       &fixture->workspace, &revocation->search,         revocation->states,
       OCSP_CRL_CAPACITY,   revocation->nodes,           OCSP_REVOCATION_NODES,
       revocation->scopes,  OCSP_CRL_CAPACITY,           revocation->signer_path,
-      OCSP_PATH_CAPACITY,  revocation->signer_policies, OCSP_POLICY_CAPACITY};
+      OCSP_PATH_CAPACITY,  revocation->signer_policies, OCSP_POLICY_CAPACITY,
+      revocation->views};
 }
 
 /* Complete CRLs in thisUpdate order, 300 s of skew and one OCSP span per

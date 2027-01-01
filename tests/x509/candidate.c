@@ -18,6 +18,8 @@ enum {
   FILTER_INCREASE,
   ATTEMPT_INCREASE,
   ATTEMPT_END,
+  UNREADABLE,
+  ONLY_UNREADABLE,
   CASE_COUNT
 };
 typedef struct {
@@ -26,11 +28,22 @@ typedef struct {
 } fixture;
 
 static TC_TLV_result next_candidate(void* context, const tc_pki_tree_workspace* tree,
-                                    const TC_X509_workspace* parser, TC_X509_certificate* out)
+                                    const TC_X509_workspace* parser, TC_X509_certificate* out,
+                                    TC_TLV_result* unreadable)
 {
   fixture* state = context;
   (void)parser;
   ++state->reads;
+  if (state->scenario == UNREADABLE && state->reads == 1) {
+    *unreadable = TC_TLV_UNSUPPORTED;
+    return TC_TLV_OK;
+  }
+  if (state->scenario == ONLY_UNREADABLE) {
+    if (state->reads > 1)
+      return TC_TLV_END;
+    *unreadable = TC_TLV_UNSUPPORTED;
+    return TC_TLV_OK;
+  }
   if (state->scenario == EMPTY)
     return TC_TLV_END;
   if (state->scenario == SOURCE_ERROR)
@@ -75,10 +88,10 @@ static TC_TLV_result attempt_candidate(const void* context, const TC_X509_certif
 
 TC_TEST(callbacks)
 {
-  const TC_TLV_result expected[] = {TC_TLV_OK,       TC_TLV_OK,       TC_TLV_INVALID,
-                                    TC_TLV_INVALID,  TC_TLV_LIMIT,    TC_TLV_ARGUMENT,
-                                    TC_TLV_ARGUMENT, TC_TLV_ARGUMENT, TC_TLV_ARGUMENT,
-                                    TC_TLV_ARGUMENT, TC_TLV_END};
+  const TC_TLV_result expected[] = {
+      TC_TLV_OK,       TC_TLV_OK,       TC_TLV_INVALID,    TC_TLV_INVALID,  TC_TLV_LIMIT,
+      TC_TLV_ARGUMENT, TC_TLV_ARGUMENT, TC_TLV_ARGUMENT,   TC_TLV_ARGUMENT, TC_TLV_ARGUMENT,
+      TC_TLV_END,      TC_TLV_OK,       TC_TLV_UNSUPPORTED};
   const TC_TLV_limits limits = {0};
   const TC_X509_path_workspace validation = {0};
   for (unsigned scenario = 0; scenario < CASE_COUNT; ++scenario) {
@@ -179,7 +192,7 @@ TC_TEST(store_limits)
     }
     memcpy(&saved_reader, &reader, sizeof reader);
     const tc_pki_tree_workspace tree = {frames, 8, &work};
-    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out), ==,
+    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out, NULL), ==,
                      expected[scenario]);
     munit_assert_memory_equal(sizeof out, &out, &saved);
     munit_assert_memory_equal(sizeof reader, &reader, &saved_reader);
@@ -218,7 +231,8 @@ TC_TEST(store_certificates)
   const tc_pki_tree_workspace tree = {frames, FRAME_CAPACITY, &work};
   TC_X509_certificate out, saved;
   for (size_t i = 0; i < RECORD_COUNT; ++i) {
-    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out), ==, TC_TLV_OK);
+    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out, NULL), ==,
+                     TC_TLV_OK);
     munit_assert_ptr_equal(out.encoded.data, encoded);
     munit_assert_size(out.encoded.length, ==, length);
     munit_assert_size(reader.index, ==, i + 1);
@@ -227,7 +241,8 @@ TC_TEST(store_certificates)
   }
   munit_assert_size(work, ==, 0);
   memcpy(&saved, &out, sizeof out);
-  munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out), ==, TC_TLV_END);
+  munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out, NULL), ==,
+                   TC_TLV_END);
   munit_assert_memory_equal(sizeof out, &out, &saved);
   munit_assert_size(record.calls, ==, RECORD_COUNT);
   source.candidate_count = 1;
@@ -239,7 +254,7 @@ TC_TEST(store_certificates)
     tc_pki_store_candidates before;
     memcpy(&before, &reader, sizeof reader);
     work = 1 + length;
-    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out), ==,
+    munit_assert_int(tc_pki_store_candidate_next(&reader, &tree, &parser, &out, NULL), ==,
                      prefix ? TC_TLV_MORE : TC_TLV_ARGUMENT);
     munit_assert_memory_equal(sizeof reader, &reader, &before);
     munit_assert_memory_equal(sizeof out, &out, &saved);

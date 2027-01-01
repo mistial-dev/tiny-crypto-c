@@ -132,6 +132,26 @@ static void check_certificate_controls(const char* profile, const TC_bytes* chai
           TC_X509_PATH_UNSUPPORTED);
     }
   }
+  /* A keyUsage extension in either list must include keyCertSign. */
+  {
+    static const uint8_t signs_data[] = {3, 2, 7, 0x80}, signs_certificates[] = {3, 2, 2, 4};
+    for (size_t certificate = 0; certificate < 2; ++certificate) {
+      TC_bytes usage = {extension, 0};
+      usage.length =
+          critical_extension(extension, sizeof extension, 15, signs_data, sizeof signs_data);
+      bare.certificate_extensions = certificate ? usage : (TC_bytes){NULL, 0};
+      bare.extensions = certificate ? (TC_bytes){NULL, 0} : usage;
+      munit_assert_int(
+          TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
+          TC_X509_PATH_INVALID);
+      (void)critical_extension(extension, sizeof extension, 15, signs_certificates,
+                               sizeof signs_certificates);
+      munit_assert_int(
+          TC_X509_path_validate_with_anchor(chain, 2, &bare, options, workspace, &result), ==,
+          TC_X509_PATH_VALID);
+    }
+    bare.certificate_extensions = bare.extensions = (TC_bytes){NULL, 0};
+  }
   /* Normalize restrictions from each extension list into path_len. An
    * explicit CertPathControls replacement applies only to the certificate
    * extension (RFC 5914 section 2.5). */

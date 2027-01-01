@@ -948,7 +948,7 @@ TC_TEST(entry_option_checks)
   TC_X509_path_report out;
   unsigned scenario;
   memset(&anchor, 0, sizeof anchor);
-  for (scenario = 0; scenario < 3; ++scenario) {
+  for (scenario = 0; scenario < 5; ++scenario) {
     size_t work = 100000;
     memset(&options, 0, sizeof options);
     options.at = (TC_X509_time){2026, 1, 1, 0, 0, 0};
@@ -965,6 +965,10 @@ TC_TEST(entry_option_checks)
     }
     if (scenario == 2)
       options.purpose = (TC_bytes){malformed_oid, sizeof malformed_oid};
+    if (scenario == 3)
+      options.key_usage = 1u << 15;
+    if (scenario == 4)
+      options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
     memset(&out, 0xa5, sizeof out);
     munit_assert_int(
         tc_x509_path_validate_budget(&chain, 1, &anchor, &options, &workspace, &work, &out), ==,

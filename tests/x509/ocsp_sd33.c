@@ -171,6 +171,12 @@ TC_TEST(request_sizing)
                                                (TC_buffer){NULL, 0}, &shared),
                    ==, TC_TLV_ARGUMENT);
   munit_assert_size(shared, ==, 20000000);
+  /* The workspace arrays are written, so encoded must not share them. */
+  munit_assert_int(TC_X509_ocsp_request_encode(
+                       &request, &fixture.workspace, &work,
+                       (TC_buffer){(uint8_t*)fixture.workspace.frames.data, expected.length},
+                       &length),
+                   ==, TC_TLV_ARGUMENT);
   memset(encoded, 0xa5, sizeof encoded);
   length = 0;
   munit_assert_int(TC_X509_ocsp_request_encode(&request, &fixture.workspace, &work,
