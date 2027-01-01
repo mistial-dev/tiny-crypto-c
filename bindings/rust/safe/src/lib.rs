@@ -647,9 +647,20 @@ pub mod stream;
     tc_capability = "scp03-host-core",
     tc_capability = "scp03-card-core",
     tc_capability = "scp11-host-core",
-    tc_capability = "scp11-card-core"
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_host,
+    tc_scp_tdea_card
 ))]
-pub use scp::TransitionError;
+mod transition;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
+    tc_scp_tdea_host,
+    tc_scp_tdea_card
+))]
+pub use transition::TransitionError;
 #[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp03-card-core"))]
 pub mod scp03;
 #[cfg(any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core"))]

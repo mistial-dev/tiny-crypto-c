@@ -292,6 +292,7 @@ impl Card {
 impl<'a> HostHandshake<'a> {
     /// Build the authentication command for the selected encoded class byte.
     /// Send the returned APDU, then pass its response to the pending session.
+    /// A short output or a refused class or level returns the handshake.
     pub fn external_authenticate<'out>(
         mut self,
         class: u8,
@@ -304,7 +305,7 @@ impl<'a> HostHandshake<'a> {
         let mut command = MaybeUninit::uninit();
         // SAFETY: Native storage, output and the command descriptor are
         // independent exclusive borrows.
-        status(unsafe {
+        let built = status(unsafe {
             sys::TC_SCP03_host_external_command(
                 self.0.native(),
                 class,
@@ -312,27 +313,35 @@ impl<'a> HostHandshake<'a> {
                 buffer(output),
                 command.as_mut_ptr(),
             )
-        })?;
+        });
+        // A native refusal leaves the session as it was.
+        if let Err(error) = built {
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        }
         // SAFETY: Successful authentication command generation initialized it.
         let command = unsafe { command.assume_init() };
         let apdu = command_from_scp(command, 0, output)?;
         Ok((PendingHostAuthentication(self.0), apdu))
     }
-    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A failed
-    /// authentication or ambiguous transmission clears the session.
+    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A refusal before
+    /// anything is sent returns [TransitionError](crate::TransitionError) with
+    /// the handshake. A failed authentication or ambiguous transmission clears
+    /// the session.
     pub fn activate_over(
         self,
         channel: &mut Channel<'_, impl Transport>,
         class: u8,
         security: SecurityLevel,
-    ) -> Result<ActiveHost<'a>, Error> {
+    ) -> Result<ActiveHost<'a>, crate::TransitionError<Self>> {
         let mut body = [0; 32];
         let mut answer = [0; 2];
-        let (pending, command) = self
-            .external_authenticate(class, security, &mut body)
-            .map_err(crate::TransitionError::into_error)?;
+        // The command carries the host cryptogram and the MAC.
+        if let Err(error) = channel.admit_proprietary(2 * self.0 .1, 0, answer.len()) {
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        }
+        let (pending, command) = self.external_authenticate(class, security, &mut body)?;
         let response = channel.exchange_proprietary(&command, &mut answer)?;
-        pending.finish(response)
+        Ok(pending.finish(response)?)
     }
 }
 

@@ -414,6 +414,98 @@ fn a_channel_refusal_keeps_the_session_stage() {
     assert_eq!(transport.0, 2);
 }
 
+/// Activation refused before anything is sent hands the handshake back, and
+/// the same handshake then authenticates on a channel that can send.
+#[test]
+fn an_activation_refusal_keeps_the_handshake() {
+    use core::num::NonZeroUsize;
+    use tiny_crypto_rust::{
+        apdu::{Channel, ChannelOptions, LengthFormat, Transport, TransportError},
+        scp03::{HostHandshake, SecurityLevel},
+        TransitionError,
+    };
+
+    struct Accept(usize);
+    impl Transport for Accept {
+        fn exchange(
+            &mut self,
+            _command: &[u8],
+            response: &mut [u8],
+        ) -> Result<usize, TransportError> {
+            self.0 += 1;
+            response[..2].copy_from_slice(&[0x90, 0]);
+            Ok(2)
+        }
+    }
+    fn refused<T>(
+        result: Result<T, TransitionError<HostHandshake<'_>>>,
+        expected: Error,
+    ) -> HostHandshake<'_> {
+        match result {
+            Err(TransitionError::Rejected { state, error }) => {
+                assert_eq!(error, expected);
+                state
+            }
+            _ => panic!("expected a refusal that keeps the handshake"),
+        }
+    }
+
+    let encryption = *b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f";
+    let mac = *b"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
+    let configuration = Configuration {
+        implementation: 0,
+        encryption_key: &encryption,
+        mac_key: &mac,
+    };
+    let challenges = Challenges::s8(
+        b"\x00\x01\x02\x03\x04\x05\x06\x07",
+        b"\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f",
+    );
+    let mut storage = [0u64; 32];
+    let handshake = Host::start(
+        &mut storage,
+        &configuration,
+        challenges,
+        b"\x6e\x3e\x56\x09\x16\x76\x3f\xaa",
+    )
+    .unwrap();
+    let mut transport = Accept(0);
+    let mut channel_storage = [0; 261];
+    let mut options = ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(1).unwrap());
+    // EXTERNAL AUTHENTICATE is a header, Lc and 16 bytes.
+    options.limits.command_bytes = NonZeroUsize::new(20);
+    let level = SecurityLevel::CommandMac;
+    let mut narrow = Channel::new(&mut transport, &mut channel_storage, options).unwrap();
+    let handshake = refused(
+        handshake.activate_over(&mut narrow, 0x84, level),
+        Error::Limit,
+    );
+    assert_eq!(narrow.exchanges_left(), 1);
+    drop(narrow);
+
+    options.limits.command_bytes = None;
+    let mut channel = Channel::new(&mut transport, &mut channel_storage, options).unwrap();
+    // A class byte without secure messaging is refused before the handshake advances.
+    let handshake = refused(
+        handshake.activate_over(&mut channel, 0x00, level),
+        Error::Argument,
+    );
+    let mut body = [0; 32];
+    let handshake = match handshake.external_authenticate(0x00, level, &mut body) {
+        Err(TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("expected a refusal that keeps the handshake"),
+    };
+    assert_eq!(channel.exchanges_left(), 1);
+    handshake
+        .activate_over(&mut channel, 0x84, level)
+        .map_err(TransitionError::into_error)
+        .unwrap()
+        .abort();
+    drop(channel);
+    assert_eq!(transport.0, 1);
+    assert_eq!(storage, [0; 32]);
+}
+
 #[cfg(tc_capability = "scp03-card-core")]
 #[test]
 fn changes_response_protection_between_commands_and_aborts() {

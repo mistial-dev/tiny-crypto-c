@@ -10,6 +10,8 @@ use crate::apdu::command_from_scp;
 use crate::apdu::Response;
 #[cfg(tc_scp_tdea_host)]
 use crate::apdu::{Channel, Response, SecureExchangeScratch, Transport};
+#[cfg(tc_scp_tdea_host)]
+use crate::TransitionError;
 use crate::{
     apdu::{scp_command_parts, Command},
     buffer, span, status, Error,
@@ -296,6 +298,19 @@ impl<'a> State<'a> {
         session
     }
 
+    /// Whether the handshake still waits to build EXTERNAL AUTHENTICATE.
+    #[cfg(tc_scp_tdea_host)]
+    fn awaits_authentication(&mut self) -> bool {
+        let state = match self.session() {
+            #[cfg(tc_scp01)]
+            Native::Scp01(raw) => raw.state,
+            #[cfg(tc_scp02)]
+            Native::Scp02(raw) => raw.state,
+            Native::Empty => return false,
+        };
+        state == sys::TC_SCP_session_state_TC_SCP_SESSION_PEER_AUTHENTICATED as _
+    }
+
     fn abort(mut self) {
         // SAFETY: The stage still exclusively borrows both the session and its scratch.
         unsafe {
@@ -480,17 +495,28 @@ impl<'a> HostAuthentication<'a> {
     }
 
     /// Build EXTERNAL AUTHENTICATE with the secure messaging CLA and level byte.
-    /// Send the returned command before using the confirmation stage.
+    /// Send the returned command before using the confirmation stage. A refused
+    /// class or level returns [TransitionError::Rejected] with the handshake.
+    /// Other errors clear the session.
     pub fn external_authenticate(
         mut self,
         cla: u8,
         security: SecurityLevel,
-    ) -> Result<(HostConfirmation<'a>, ExternalAuthenticate), Error> {
+    ) -> Result<(HostConfirmation<'a>, ExternalAuthenticate), TransitionError<Self>> {
         let mut data = [0; 16];
         let mut native = core::mem::MaybeUninit::<sys::TC_SCP_command>::uninit();
-        dispatch!(self.0, "scp01-host" => TC_SCP01_host_external_command,
+        let built = dispatch!(self.0, "scp01-host" => TC_SCP01_host_external_command,
                   "scp02-host" => TC_SCP02_host_external_command,
-                  cla, security as u8, buffer(&mut data), native.as_mut_ptr())?;
+                  cla, security as u8, buffer(&mut data), native.as_mut_ptr());
+        if let Err(error) = built {
+            // The native session keeps this state after a refusal and leaves it
+            // when it clears itself.
+            return Err(if self.0.awaits_authentication() {
+                TransitionError::Rejected { state: self, error }
+            } else {
+                TransitionError::Failed(error)
+            });
+        }
         // SAFETY: On success the native function initializes the command descriptor.
         let native = unsafe { native.assume_init() };
         let command = ExternalAuthenticate {
@@ -500,18 +526,23 @@ impl<'a> HostAuthentication<'a> {
         Ok((HostConfirmation(self.0), command))
     }
 
-    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A failed
-    /// authentication or ambiguous transmission clears the session.
+    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A refusal before
+    /// anything is sent returns [TransitionError::Rejected] with the handshake.
+    /// A failed authentication or ambiguous transmission clears the session.
     pub fn activate_over(
         self,
         channel: &mut Channel<'_, impl Transport>,
         cla: u8,
         security: SecurityLevel,
-    ) -> Result<Host<'a>, Error> {
-        let (pending, command) = self.external_authenticate(cla, security)?;
+    ) -> Result<Host<'a>, TransitionError<Self>> {
         let mut answer = [0; 2];
+        // The command carries the host cryptogram and the MAC.
+        if let Err(error) = channel.admit_proprietary(16, 0, answer.len()) {
+            return Err(TransitionError::Rejected { state: self, error });
+        }
+        let (pending, command) = self.external_authenticate(cla, security)?;
         let response = channel.exchange_proprietary(&command.command(), &mut answer)?;
-        pending.finish(response)
+        Ok(pending.finish(response)?)
     }
 }
 

@@ -72,6 +72,7 @@ macro_rules! check_proofs {
                 *host_proof
             );
             check_host_abort($fixture, &$proof);
+            check_activation_refusals($fixture, &$proof);
         }
         #[cfg(tc_capability = $card)]
         {
@@ -222,6 +223,73 @@ fn check_host_abort(fixture: fn() -> Explicit<'static>, proof: &[u8; 8]) {
     let mut relocated = Box::new(storage);
     relocated.clear();
     HostAuthentication::begin(&mut relocated, fixture(), proof).unwrap();
+}
+
+/// Activation refused before anything is sent hands the handshake back, and
+/// the same handshake then authenticates on a channel that can send.
+#[cfg(tc_scp_tdea_host)]
+fn check_activation_refusals(fixture: fn() -> Explicit<'static>, proof: &[u8; 8]) {
+    use core::num::NonZeroUsize;
+    use tiny_crypto_rust::{
+        apdu::{Channel, ChannelOptions, LengthFormat, Transport, TransportError},
+        TransitionError,
+    };
+
+    struct Accept(usize);
+    impl Transport for Accept {
+        fn exchange(
+            &mut self,
+            _command: &[u8],
+            response: &mut [u8],
+        ) -> Result<usize, TransportError> {
+            self.0 += 1;
+            response[..2].copy_from_slice(&[0x90, 0]);
+            Ok(2)
+        }
+    }
+    fn refused<T>(
+        result: Result<T, TransitionError<HostAuthentication<'_>>>,
+        expected: Error,
+    ) -> HostAuthentication<'_> {
+        match result {
+            Err(TransitionError::Rejected { state, error }) => {
+                assert_eq!(error, expected);
+                state
+            }
+            _ => panic!("expected a refusal that keeps the handshake"),
+        }
+    }
+
+    let mut storage = SessionStorage::new();
+    let mut transport = Accept(0);
+    let mut channel_scratch = [0; 261];
+    let mut options = ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(1).unwrap());
+    // EXTERNAL AUTHENTICATE is a header, Lc and 16 bytes.
+    options.limits.command_bytes = NonZeroUsize::new(20);
+    let mut narrow = Channel::new(&mut transport, &mut channel_scratch, options).unwrap();
+    let host = HostAuthentication::begin(&mut storage, fixture(), proof).unwrap();
+    let level = SecurityLevel::CommandMac;
+    let host = refused(host.activate_over(&mut narrow, 0x84, level), Error::Limit);
+    assert_eq!(narrow.exchanges_left(), 1);
+    drop(narrow);
+
+    options.limits.command_bytes = None;
+    let mut channel = Channel::new(&mut transport, &mut channel_scratch, options).unwrap();
+    // A class byte without secure messaging is refused before the handshake advances.
+    let host = refused(
+        host.activate_over(&mut channel, 0x00, level),
+        Error::Argument,
+    );
+    let host = match host.external_authenticate(0x00, level) {
+        Err(TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("expected a refusal that keeps the handshake"),
+    };
+    assert_eq!(channel.exchanges_left(), 1);
+    host.activate_over(&mut channel, 0x84, level)
+        .unwrap()
+        .abort();
+    drop(channel);
+    assert_eq!(transport.0, 1);
 }
 
 #[cfg(tc_scp_tdea_card)]
