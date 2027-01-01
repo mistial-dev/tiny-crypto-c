@@ -41,7 +41,13 @@ impl Default for Workspace {
 }
 
 macro_rules! key_storage {
-    ($keys:ident, $clear:ident) => {
+    ($keys:ident, $clear:ident, $implementation_check:ident) => {
+        /// Check the provisioned implementation option before starting a handshake.
+        pub fn check_implementation(option: u8) -> Result<(), Error> {
+            // SAFETY: The native checker accepts any option byte by value.
+            status(unsafe { sys::$implementation_check(option) })
+        }
+
         /// Caller-owned session keys. Derivation writes directly into this
         /// storage. Dropping or clearing the storage wipes every key.
         pub struct KeyStorage(sys::$keys);
@@ -276,6 +282,20 @@ impl Drop for SessionStorage {
     }
 }
 
+// Both native sessions name their state, keys and scratch pointer alike, so one
+// body reads either.
+macro_rules! each_session {
+    ($native:expr, $raw:ident => $body:expr, empty => $empty:expr) => {
+        match $native {
+            #[cfg(tc_scp01)]
+            Native::Scp01($raw) => $body,
+            #[cfg(tc_scp02)]
+            Native::Scp02($raw) => $body,
+            Native::Empty => $empty,
+        }
+    };
+}
+
 // Native sessions retain a pointer to scratch. This borrow pins both fields
 // for every native call, even when the Rust stage itself moves.
 struct State<'a> {
@@ -288,27 +308,24 @@ impl<'a> State<'a> {
     /// calls.
     fn session(&mut self) -> &mut Native {
         let SessionStorage { session, scratch } = &mut *self.storage;
-        match session {
-            #[cfg(tc_scp01)]
-            Native::Scp01(raw) => raw.workspace = &mut scratch.0,
-            #[cfg(tc_scp02)]
-            Native::Scp02(raw) => raw.workspace = &mut scratch.0,
-            Native::Empty => {}
-        }
+        each_session!(&mut *session, raw => raw.workspace = &mut scratch.0, empty => {});
         session
+    }
+
+    /// The SCP02 session data encryption key. SCP01 has none.
+    #[cfg(any(tc_capability = "scp02-host", tc_capability = "scp02-card"))]
+    fn scp02_data_encryption_key(&self) -> Option<&[u8; 16]> {
+        match &self.storage.session {
+            Native::Scp02(raw) => Some(&raw.keys.data_encryption),
+            _ => None,
+        }
     }
 
     /// Whether the handshake still waits to build EXTERNAL AUTHENTICATE.
     #[cfg(tc_scp_tdea_host)]
     fn awaits_authentication(&mut self) -> bool {
-        let state = match self.session() {
-            #[cfg(tc_scp01)]
-            Native::Scp01(raw) => raw.state,
-            #[cfg(tc_scp02)]
-            Native::Scp02(raw) => raw.state,
-            Native::Empty => return false,
-        };
-        state == sys::TC_SCP_session_state_TC_SCP_SESSION_PEER_AUTHENTICATED as _
+        let state = each_session!(self.session(), raw => Some(raw.state), empty => None);
+        state == Some(sys::TC_SCP_session_state_TC_SCP_SESSION_PEER_AUTHENTICATED as _)
     }
 
     fn abort(mut self) {
@@ -618,10 +635,7 @@ impl<'a> Host<'a> {
     /// SCP01 has none and uses the static key.
     #[cfg(tc_capability = "scp02-host")]
     pub fn data_encryption_key(&self) -> Option<&[u8; 16]> {
-        match &self.0.storage.session {
-            Native::Scp02(raw) => Some(&raw.keys.data_encryption),
-            _ => None,
-        }
+        self.0.scp02_data_encryption_key()
     }
 
     /// Terminate an uncertain exchange and release the wiped session storage.
@@ -664,13 +678,7 @@ impl<'a> Host<'a> {
     /// The data length `protect` produces: the data, padded to whole blocks
     /// under command encryption, then the C-MAC.
     fn protected_data_bytes(&mut self, clear: usize) -> usize {
-        let security = match self.0.session() {
-            #[cfg(tc_scp01)]
-            Native::Scp01(raw) => raw.security_level,
-            #[cfg(tc_scp02)]
-            Native::Scp02(raw) => raw.security_level,
-            Native::Empty => 0,
-        };
+        let security = each_session!(self.0.session(), raw => raw.security_level, empty => 0);
         // The command encryption bit of the security level.
         let encryption =
             SecurityLevel::CommandEncryption as u8 & !(SecurityLevel::CommandMac as u8);
@@ -820,10 +828,7 @@ impl<'a> Card<'a> {
     /// SCP01 has none and uses the static key.
     #[cfg(tc_capability = "scp02-card")]
     pub fn data_encryption_key(&self) -> Option<&[u8; 16]> {
-        match &self.0.storage.session {
-            Native::Scp02(raw) => Some(&raw.keys.data_encryption),
-            _ => None,
-        }
+        self.0.scp02_data_encryption_key()
     }
 
     /// Terminate an uncertain exchange and release the wiped session storage.
