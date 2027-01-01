@@ -1323,6 +1323,8 @@ pub mod constants {
     pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
     /// An authenticated OCSP responder does not know the certificate. It is never good.
     pub const X509_REVOCATION_UNKNOWN: i32 = 4;
+    /// Number of certificate views in a revocation workspace.
+    pub const X509_REVOCATION_VIEWS: i32 = 2;
     /// The operation failed. Check the function's input and state requirements.
     pub const X509_SIGNATURE_ERROR: i32 = -6;
     /// The input failed validation under the selected rules.

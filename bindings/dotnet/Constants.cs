@@ -1317,6 +1317,8 @@ public static class NativeConstants
     public const int X509RevocationUndetermined = 0;
     /// <summary>An authenticated OCSP responder does not know the certificate. It is never good. See <c>TC_X509_REVOCATION_UNKNOWN</c>.</summary>
     public const int X509RevocationUnknown = 4;
+    /// <summary>Number of certificate views in a revocation workspace. See <c>TC_X509_REVOCATION_VIEWS</c>.</summary>
+    public const int X509RevocationViews = 2;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_SIGNATURE_ERROR</c>.</summary>
     public const int X509SignatureError = -6;
     /// <summary>The input failed validation under the selected rules. See <c>TC_X509_SIGNATURE_INVALID</c>.</summary>

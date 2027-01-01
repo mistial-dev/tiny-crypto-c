@@ -42,6 +42,7 @@ DETAILS = {
     "PIV_CHECK_PASSED": "The individual card check succeeded. Inspect the other required checks separately.",
     "PIV_CHECK_FAILED": "The individual card check failed. Inspect its reason before proceeding.",
     "PIV_CHECK_NOT_CHECKABLE": "The check could not establish a result. Inspect the reason and dependencies.",
+    "X509_REVOCATION_VIEWS": "Number of certificate views in a revocation workspace.",
     "X509_PATH_PURPOSE_TARGET_ONLY": "Apply the requested extended key purpose only to the target certificate.",
     "APDU_MAX_NC": "Maximum number of command data bytes.",
     "APDU_MAX_NE": "Maximum expected response data length in bytes.",

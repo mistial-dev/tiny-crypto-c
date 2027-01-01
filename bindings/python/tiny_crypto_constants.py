@@ -1317,6 +1317,8 @@ class Native:
     """Available evidence cannot establish revocation status."""
     X509_REVOCATION_UNKNOWN = 4
     """An authenticated OCSP responder does not know the certificate. It is never good."""
+    X509_REVOCATION_VIEWS = 2
+    """Number of certificate views in a revocation workspace."""
     X509_SIGNATURE_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     X509_SIGNATURE_INVALID = -1
