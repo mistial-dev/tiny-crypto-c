@@ -780,6 +780,10 @@ the transcript themselves, see [SCP03 primitives and key storage](rust-scp03.md)
 Use `scp11::HostHandshake` or `scp11::CardHandshake` for peer authentication.
 Keep the credential, command, scratch and session storage separate. Use the
 negotiated curve and the exact identifiers covered by the command.
+`ConfirmedHost::activate`, `CardReply::activate` and the `SessionKeys` activation
+methods clear the handshake keys when the session starts. A refusal, such as
+session storage too small for the key width, returns
+`TransitionError::Rejected` with the unchanged stage and its keys.
 
 Use `scp11::certificates::GpCertificate::parse` to borrow fields from one
 encoded GlobalPlatform certificate. Its `verify_signature` method checks the

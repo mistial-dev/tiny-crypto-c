@@ -69,6 +69,22 @@ fn derive_scp11b_card_keys_with_only_the_host_ephemeral_point() {
         keys.receipt_key(),
         decode("e699dfa6c3e00b41b8d2ad1f9c1086d5")
     );
+    // A refused activation returns the keys.
+    let keys = match keys.activate_card(
+        &mut [],
+        Mode::S8,
+        Variant::B,
+        KeyUsage::CommandAndResponseEncryption,
+        &[0; 16],
+        None,
+    ) {
+        Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("empty session storage should return the derived keys"),
+    };
+    assert_eq!(
+        keys.receipt_key(),
+        decode("e699dfa6c3e00b41b8d2ad1f9c1086d5")
+    );
 }
 
 #[test]
@@ -110,6 +126,12 @@ fn card_generates_reply_and_clears_provisional_session() {
     assert_eq!(&reply.response_data()[..3], &[0x5f, 0x49, 65]);
     assert_eq!(&reply.response_data()[3..68], doubled_generator);
     let mut storage = vec![0u64; storage_words(KeyWidth::Aes128).unwrap()];
+    // Short session storage is refused and keeps the reply and its keys.
+    let reply = match reply.activate(&mut storage[..1], Mode::S8, None) {
+        Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("short session storage should return the card reply"),
+    };
+    assert_ne!(reply.data_encryption_key(), [0; 16]);
     let provisional = reply.activate(&mut storage, Mode::S8, None).unwrap();
     drop(provisional);
     assert!(keys.iter().all(|byte| *byte == 0));
@@ -350,6 +372,11 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
         assert_eq!(host.data_encryption_key(), card.data_encryption_key());
         assert_eq!(host.receipt(), card.receipt());
         let host = host.activate(&mut host_storage, mode).unwrap();
+        // SCP11c activation without a command policy keeps the reply.
+        let card = match card.activate(&mut card_storage, mode, None) {
+            Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+            _ => panic!("SCP11c without a policy should return the card reply"),
+        };
         let card = card
             .activate(&mut card_storage, mode, Some(&mut policy))
             .unwrap();

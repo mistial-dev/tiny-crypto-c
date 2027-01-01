@@ -117,7 +117,9 @@ buffers and the channel before protecting the command, so `output` must hold the
 largest response the command requests. A channel without a remaining exchange or
 with a command limit below the protected command is also refused with the stage
 unchanged. SCP01, SCP02 and SCP03 activation returns the handshake the same way
-when the channel, the class byte or the security level is refused.
+when the channel, the class byte or the security level is refused. SCP11
+activation returns its stage and keys when session storage or the card policy is
+refused.
 `TransitionError` does not convert into `Error` implicitly. Call
 `into_error` to drop the session.
 

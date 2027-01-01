@@ -224,20 +224,29 @@ impl<'reply> CardReply<'_, 'reply> {
     }
 
     /// Prepare to verify the first protected command. SCP11c requires a policy.
+    /// The handshake keys are cleared on success. A refusal, such as `words`
+    /// too short for the key width or a missing SCP11c policy, returns
+    /// [TransitionError::Rejected](crate::TransitionError) with this reply and
+    /// its keys.
+    // The refusal returns the reply by value. The crate has no heap to box it.
+    #[allow(clippy::result_large_err)]
     pub fn activate<'storage>(
-        self,
+        mut self,
         words: &'storage mut [u64],
         mode: Mode,
         policy: Option<&'storage mut CardPolicy<'_>>,
-    ) -> Result<ProvisionalCard<'storage>, Error> {
-        activate_card(
-            self.keys,
+    ) -> Result<ProvisionalCard<'storage>, crate::TransitionError<Self>> {
+        match activate_card(
+            &mut self.keys,
             words,
             mode,
             &self.parameters,
             self.receipt,
             policy,
-        )
+        ) {
+            Ok(card) => Ok(card),
+            Err(error) => Err(crate::TransitionError::Rejected { state: self, error }),
+        }
     }
 }
 
@@ -246,17 +255,21 @@ impl SessionKeys<'_> {
     ///
     /// The caller sends `receipt` to the host in its authentication response.
     /// It seeds the command MAC chain. SCP11c requires a policy. The keys are
-    /// wiped on return.
+    /// wiped on success. A refusal returns them in
+    /// [TransitionError::Rejected](crate::TransitionError).
     pub fn activate_card<'storage>(
-        self,
+        mut self,
         words: &'storage mut [u64],
         mode: Mode,
         variant: Variant,
         usage: KeyUsage,
         receipt: &[u8; 16],
         policy: Option<&'storage mut CardPolicy<'_>>,
-    ) -> Result<ProvisionalCard<'storage>, Error> {
-        let width = KeyWidth::from_bytes(self.encryption_key().len()).ok_or(Error::Unsupported)?;
+    ) -> Result<ProvisionalCard<'storage>, crate::TransitionError<Self>> {
+        let Some(width) = KeyWidth::from_bytes(self.encryption_key().len()) else {
+            let error = Error::Unsupported;
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        };
         let parameters = sys::TC_SCP11_auth_parameters {
             variant: variant as sys::TC_SCP11_variant,
             key_usage: usage as u8,
@@ -265,12 +278,15 @@ impl SessionKeys<'_> {
             host_id: span(&[]),
             ca_klcc_id: span(&[]),
         };
-        activate_card(self, words, mode, &parameters, receipt, policy)
+        match activate_card(&mut self, words, mode, &parameters, receipt, policy) {
+            Ok(card) => Ok(card),
+            Err(error) => Err(crate::TransitionError::Rejected { state: self, error }),
+        }
     }
 }
 
 fn activate_card<'storage>(
-    keys: SessionKeys<'_>,
+    keys: &mut SessionKeys<'_>,
     words: &'storage mut [u64],
     mode: Mode,
     parameters: &sys::TC_SCP11_auth_parameters,
@@ -285,7 +301,7 @@ fn activate_card<'storage>(
     } else {
         NativePolicy::NONE
     };
-    let storage = keys.activate(
+    let storage = keys.messaging(
         words,
         mode,
         sys::TC_SCP_role_TC_SCP_ROLE_CARD,

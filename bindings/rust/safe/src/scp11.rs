@@ -389,20 +389,27 @@ impl<'receipt> ConfirmedHost<'_, 'receipt> {
         self.receipt
     }
 
-    /// Start secure messaging. The handshake keys are cleared on return.
+    /// Start secure messaging. The handshake keys are cleared on success.
+    /// A refusal, such as `words` too short for the key width, sends nothing and
+    /// returns [TransitionError::Rejected](crate::TransitionError) with this
+    /// stage and its keys.
     pub fn activate<'storage>(
-        self,
+        mut self,
         words: &'storage mut [u64],
         mode: Mode,
-    ) -> Result<ActiveHost<'storage>, Error> {
-        Ok(ActiveHost(self.keys.activate(
+    ) -> Result<ActiveHost<'storage>, crate::TransitionError<Self>> {
+        let parameters = self.settings.native(&[], &[]);
+        match self.keys.messaging(
             words,
             mode,
             sys::TC_SCP_role_TC_SCP_ROLE_HOST,
-            &self.settings.native(&[], &[]),
+            &parameters,
             self.receipt,
             NativePolicy::NONE,
-        )?))
+        ) {
+            Ok(storage) => Ok(ActiveHost(storage)),
+            Err(error) => Err(crate::TransitionError::Rejected { state: self, error }),
+        }
     }
 }
 
@@ -412,30 +419,37 @@ impl SessionKeys<'_> {
     ///
     /// The caller has verified `receipt`, for example with
     /// [ReceiptInput], against the authorized card key. It seeds the command
-    /// MAC chain. The keys are wiped on return.
+    /// MAC chain. The keys are wiped on success. A refusal sends nothing and
+    /// returns them in [TransitionError::Rejected](crate::TransitionError).
     pub fn activate_host<'storage>(
-        self,
+        mut self,
         words: &'storage mut [u64],
         mode: Mode,
         variant: Variant,
         usage: KeyUsage,
         receipt: &[u8; 16],
-    ) -> Result<ActiveHost<'storage>, Error> {
-        let width = KeyWidth::from_bytes(self.encryption_key().len()).ok_or(Error::Unsupported)?;
+    ) -> Result<ActiveHost<'storage>, crate::TransitionError<Self>> {
+        let Some(width) = KeyWidth::from_bytes(self.encryption_key().len()) else {
+            let error = Error::Unsupported;
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        };
         let settings = HostSettings {
             variant,
             width,
             usage,
             version: 0,
         };
-        Ok(ActiveHost(self.activate(
+        match self.messaging(
             words,
             mode,
             sys::TC_SCP_role_TC_SCP_ROLE_HOST,
             &settings.native(&[], &[]),
             receipt,
             NativePolicy::NONE,
-        )?))
+        ) {
+            Ok(storage) => Ok(ActiveHost(storage)),
+            Err(error) => Err(crate::TransitionError::Rejected { state: self, error }),
+        }
     }
 }
 
@@ -518,8 +532,10 @@ impl NativePolicy {
 }
 
 impl SessionKeys<'_> {
-    fn activate<'storage>(
-        mut self,
+    /// Initialize session storage from these keys. A failure leaves them as
+    /// they were.
+    fn messaging<'storage>(
+        &mut self,
         words: &'storage mut [u64],
         mode: Mode,
         role: sys::TC_SCP_role,
