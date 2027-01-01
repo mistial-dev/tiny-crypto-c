@@ -1,5 +1,31 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Native prerequisites are listed separately from the public selectors.
+# Footgun switches. Each admits something actively dangerous, so "full" leaves
+# them off. A capability with a "footgun" key requires that feature as well.
+[capabilities.footgun-short-tags]
+switches = ["TC_FOOTGUN_SHORT_TAGS"]
+
+[capabilities.footgun-single-des]
+switches = ["TC_FOOTGUN_SINGLE_DES"]
+
+[capabilities.footgun-des-weak-keys]
+switches = ["TC_FOOTGUN_DES_WEAK_KEYS"]
+
+[capabilities.footgun-rsa-raw]
+switches = ["TC_FOOTGUN_RSA_RAW"]
+
+[capabilities.footgun-eax-prime]
+switches = ["TC_FOOTGUN_EAX_PRIME"]
+
+[capabilities.footgun-cite-test-oids]
+switches = ["TC_FOOTGUN_CITE_TEST_OIDS"]
+
+[capabilities.footgun-unsigned-chuid]
+switches = ["TC_FOOTGUN_UNSIGNED_CHUID"]
+
+[capabilities.footgun-unchecked-signing-certificate]
+switches = ["TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE"]
+
 [capabilities.md5]
 includes = ["md5-oneshot", "md5-stream"]
 
@@ -748,7 +774,8 @@ switches = ["TC_PIV_SM_ENABLE_RAW_CS7", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"
 switches = ["TC_ENABLE_OSDP_SC", "TC_ENABLE_AES"]
 
 [capabilities.scp01]
-includes = ["scp01-host", "scp01-card"]
+includes = ["scp01-host", "scp01-card",
+            "apdu-command", "apdu-response", "apdu-channel"]
 
 [capabilities.scp01-host]
 cargo = false
@@ -759,7 +786,8 @@ cargo = false
 switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_01", "TC_SCP01_ENABLE_CARD"]
 
 [capabilities.scp02]
-includes = ["scp02-host", "scp02-card"]
+includes = ["scp02-host", "scp02-card",
+            "apdu-command", "apdu-response", "apdu-channel"]
 
 [capabilities.scp02-host]
 cargo = false
@@ -807,7 +835,7 @@ switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_HOST"]
 
 [capabilities.scp03-card]
 cargo = false
-includes = ["scp03-card-core", "apdu-command"]
+includes = ["scp03-card-core", "apdu-command", "apdu-response"]
 
 [capabilities.scp03-card-core]
 cargo = false
@@ -933,7 +961,8 @@ switches = ["TC_SCP11_ENABLE_HOST"]
 
 [capabilities.scp11-card]
 cargo = false
-includes = ["scp11-core", "scp11-card-core", "sha256-stream", "apdu-command"]
+includes = ["scp11-core", "scp11-card-core", "sha256-stream",
+            "apdu-command", "apdu-response"]
 
 [capabilities.scp11-card-core]
 cargo = false
@@ -1220,6 +1249,7 @@ cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_TWIC_SIGNED"]
 
 [capabilities.twic-object-chuid-unsigned]
+footgun = "footgun-unsigned-chuid"
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED"]
 
@@ -2368,26 +2398,32 @@ switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
 aes_mode = { width = 256, operation = "EAX_OPEN" }
 
 [capabilities.aes128-eax-prime-seal]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 128, operation = "EAX_PRIME_SEAL" }
 
 [capabilities.aes128-eax-prime-open]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 128, operation = "EAX_PRIME_OPEN" }
 
 [capabilities.aes192-eax-prime-seal]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 192, operation = "EAX_PRIME_SEAL" }
 
 [capabilities.aes192-eax-prime-open]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 192, operation = "EAX_PRIME_OPEN" }
 
 [capabilities.aes256-eax-prime-seal]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 256, operation = "EAX_PRIME_SEAL" }
 
 [capabilities.aes256-eax-prime-open]
+footgun = "footgun-eax-prime"
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
 aes_mode = { width = 256, operation = "EAX_PRIME_OPEN" }
 
@@ -2602,14 +2638,17 @@ switches = ["TC_ENABLE_AN10922", "TC_ENABLE_DES", "TC_DES_ENABLE_TDES", "TC_AN10
 includes = ["des-cmac-generate-oneshot", "des-cmac-generate-stream"]
 
 [capabilities.des-cmac-generate-oneshot]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE_ONESHOT"]
 
 [capabilities.des-cmac-generate-stream]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE_STREAM"]
 
 [capabilities.des-cmac-verify]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_VERIFY"]
 
 [capabilities.tdea2-cmac-generate]
@@ -2725,14 +2764,17 @@ switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC
 aes_mode = { width = 256, operation = "CMAC_KDF_PIPELINE" }
 
 [capabilities.kbkdf-cmac-des-counter]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_COUNTER"]
 
 [capabilities.kbkdf-cmac-des-feedback]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_FEEDBACK"]
 
 [capabilities.kbkdf-cmac-des-pipeline]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_PIPELINE"]
 
@@ -2761,27 +2803,33 @@ cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_PIPELINE"]
 
 [capabilities.des-block-encrypt]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "BLOCK_ENCRYPT" }
 
 [capabilities.des-block-decrypt]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "BLOCK_DECRYPT" }
 
 [capabilities.des-cbc-encrypt]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_ENCRYPT" }
 
 [capabilities.des-cbc-decrypt]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_DECRYPT" }
 
 [capabilities.des-cbc-encrypt-inverse]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_ENCRYPT_INVERSE" }
 
 [capabilities.des-cbc-decrypt-inverse]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_DECRYPT_INVERSE" }
@@ -2839,39 +2887,47 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CBC_DECRYPT_INVERSE" }
 
 [capabilities.des-ctr]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CTR" }
 
 [capabilities.des-ofb]
+footgun = "footgun-single-des"
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "OFB" }
 
 [capabilities.des-cfb1-encrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB1_ENCRYPT" }
 
 [capabilities.des-cfb1-decrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB1_DECRYPT" }
 
 [capabilities.des-cfb8-encrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB8_ENCRYPT" }
 
 [capabilities.des-cfb8-decrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB8_DECRYPT" }
 
 [capabilities.des-cfb64-encrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB64_ENCRYPT" }
 
 [capabilities.des-cfb64-decrypt]
+footgun = "footgun-single-des"
 cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB64_DECRYPT" }
@@ -3235,18 +3291,22 @@ switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
 aes_mode = { width = 256, operation = "DRBG_CTR_NO_DF" }
 
 [capabilities.rsa1024-raw-public]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
 rsa_use = { width = 1024, operation = "RAW_PUBLIC" }
 
 [capabilities.rsa2048-raw-public]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
 rsa_use = { width = 2048, operation = "RAW_PUBLIC" }
 
 [capabilities.rsa3072-raw-public]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
 rsa_use = { width = 3072, operation = "RAW_PUBLIC" }
 
 [capabilities.rsa4096-raw-public]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "RAW_PUBLIC" }
 
@@ -3548,18 +3608,22 @@ switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA512" }
 
 [capabilities.rsa1024-raw-private]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
 rsa_use = { width = 1024, operation = "RAW_PRIVATE" }
 
 [capabilities.rsa2048-raw-private]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
 rsa_use = { width = 2048, operation = "RAW_PRIVATE" }
 
 [capabilities.rsa3072-raw-private]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
 rsa_use = { width = 3072, operation = "RAW_PRIVATE" }
 
 [capabilities.rsa4096-raw-private]
+footgun = "footgun-rsa-raw"
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "RAW_PRIVATE" }
 

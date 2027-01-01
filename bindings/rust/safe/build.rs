@@ -27,6 +27,53 @@ fn metadata(name: &str) -> String {
     env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
 }
 
+/// Declare the per-width RSA modules. Every width takes the same selector and
+/// constant names, so they are spelled once here for `modulus!` in rsa.rs.
+fn write_rsa_moduli() {
+    let mut source = String::new();
+    for bits in [1024, 2048, 3072, 4096, 8192] {
+        let module = format!("rsa{bits}");
+        let selectors = [
+            "keygen",
+            "raw-public",
+            "raw-private",
+            "validate-key",
+            "validate-crt",
+            "derive-crt",
+        ]
+        .map(|operation| format!(r#""{module}-{operation}""#))
+        .join(", ");
+        let words = [
+            ("raw_public", "RAW_PUBLIC"),
+            ("raw_private", "RAW_PRIVATE"),
+            ("verify", "VERIFY"),
+            ("sign", "SIGN"),
+        ]
+        .map(|(kind, name)| format!("tc_rust_rsa_{kind}_words_TC_RSA_{name}_{bits}_WORDS"))
+        .join(", ");
+        write!(
+            source,
+            r#"modulus!({selectors}, {module}, {bits}, "{bits}", {}, {}, {words}"#,
+            bits / 8,
+            bits / 16,
+        )
+        .expect("write RSA modulus selections");
+        for (hash, size) in [(1, 20), (224, 28), (256, 32), (384, 48), (512, 64)] {
+            let names = ["encode", "verify", "verify-prepared", "sign", "sign-crt"]
+                .map(|operation| format!(r#""{module}-pkcs1v15-{operation}-sha{hash}""#))
+                .join(", ");
+            write!(
+                source,
+                ", ({names}, Sha{hash}, TC_hash_algorithm_TC_HASH_SHA{hash}, {size})"
+            )
+            .expect("write RSA modulus selections");
+        }
+        source.push_str(");\n");
+    }
+    let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
+    fs::write(path.join("rsa_moduli.rs"), source).expect("write RSA modulus selections");
+}
+
 fn write_rsa_padding_profiles(
     selected: &str,
     scheme: &str,
@@ -224,6 +271,11 @@ fn main() {
     declare_cfg("tc_x509_certificate");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    emit_cfg("tc_footgun_short_tags", enabled("footgun-short-tags"));
+    emit_cfg(
+        "tc_footgun_unchecked_signing_certificate",
+        enabled("footgun-unchecked-signing-certificate"),
+    );
     emit_cfg(
         "tc_piv_certificate_identity",
         enabled("piv-certificate-profile") || enabled("twic-certificate-profile"),
@@ -377,7 +429,8 @@ fn main() {
                 || path_validation
                 || cms_signer_path
                 || ocsp_verify
-                || piv_cvc_verify,
+                || piv_cvc_verify
+                || cms_verify,
         ),
         (
             "tc_x509_digest_input",
@@ -403,7 +456,7 @@ fn main() {
         ),
         (
             "tc_x509_signed_callback",
-            path_discovery || ocsp_verify || piv_cvc_verify || cms_signer_path,
+            path_discovery || ocsp_verify || piv_cvc_verify || cms_signer_path || cms_verify,
         ),
         ("tc_x509_ocsp_derive", ocsp_derive),
         ("tc_x509_ocsp_issuer", ocsp_derive || ocsp_verify),
@@ -625,7 +678,7 @@ fn main() {
             "tc_twic_unsigned_chuid_validation",
             piv_security_digest
                 && enabled("twic-certificate-profile")
-                && enabled("twic-object-chuid-unsigned"),
+                && (enabled("twic-object-chuid-signed") || enabled("twic-object-chuid-unsigned")),
         ),
         ("tc_piv_cms", piv_cms),
         (
@@ -726,6 +779,7 @@ fn main() {
         .map(|width| format!(r#""{width}""#))
         .collect::<Vec<_>>()
         .join(", ");
+    write_rsa_moduli();
     let pss = write_rsa_padding_profiles(&selected, "pss", &width_values);
     let oaep = write_rsa_padding_profiles(&selected, "oaep", &width_values);
     let rsa_decrypt_oaep = oaep.contains("decrypt") || oaep.contains("decrypt_crt");
@@ -756,12 +810,16 @@ fn main() {
         "tc_hmac",
         "tc_hmac_generate_oneshot",
         "tc_hmac_check_length",
+        "tc_hmac_generate_stream",
     ] {
         declare_cfg(condition);
     }
     let hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
     if hmac.clone().next().is_some() {
         println!("cargo:rustc-cfg=tc_hmac");
+    }
+    if hmac.clone().any(|name| name.ends_with("-generate-stream")) {
+        println!("cargo:rustc-cfg=tc_hmac_generate_stream");
     }
     let oneshot = hmac.clone().any(|name| name.ends_with("-generate-oneshot"));
     if oneshot {
@@ -825,7 +883,9 @@ fn main() {
     }
     if !selected.is_empty() {
         let mut operations = selected.split(',').filter(|&name| {
-            !matches!(
+            // SCP11 choices act through a host or card role.
+            let scp11_choice = name.starts_with("scp11-") && name.ends_with("-core");
+            let no_status = matches!(
                 name,
                 "apdu-status"
                     | "piv-status"
@@ -840,7 +900,13 @@ fn main() {
                     | "ml-dsa-44"
                     | "ml-dsa-65"
                     | "ml-dsa-87"
-            )
+                    | "cms-verify-ber"
+                    | "x509-baseline-requirements"
+                    | "raw-aes-modes"
+                    | "raw-des-modes"
+            );
+            // A footgun switch adds no operation of its own.
+            !(scp11_choice || no_status || name.starts_with("footgun-"))
         });
         if operations.any(|name| name != "osdp-sc" && !is_catalog(name)) {
             println!("cargo:rustc-cfg=tc_has_status_result");

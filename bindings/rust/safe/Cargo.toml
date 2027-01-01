@@ -1,6 +1,6 @@
 [package]
 name = "tiny-crypto-rust"
-version = "4.0.0"
+version = "5.0.0"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-2.0-or-later"
@@ -19,6 +19,14 @@ targets = []
 
 [features]
 default = []
+footgun-short-tags = ["tiny-crypto-c-sys/footgun-short-tags"]
+footgun-single-des = ["tiny-crypto-c-sys/footgun-single-des"]
+footgun-des-weak-keys = ["tiny-crypto-c-sys/footgun-des-weak-keys"]
+footgun-rsa-raw = ["tiny-crypto-c-sys/footgun-rsa-raw"]
+footgun-eax-prime = ["tiny-crypto-c-sys/footgun-eax-prime"]
+footgun-cite-test-oids = ["tiny-crypto-c-sys/footgun-cite-test-oids"]
+footgun-unsigned-chuid = ["tiny-crypto-c-sys/footgun-unsigned-chuid"]
+footgun-unchecked-signing-certificate = ["tiny-crypto-c-sys/footgun-unchecked-signing-certificate"]
 md5 = ["tiny-crypto-c-sys/md5"]
 sha1 = ["tiny-crypto-c-sys/sha1"]
 sha224 = ["tiny-crypto-c-sys/sha224"]
@@ -285,7 +293,7 @@ rsa2048-oaep-decrypt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decry
 rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256"]
 
 [dependencies]
-tiny-crypto-c-sys = { path = "../../..", version = "=4.0.0", default-features = false }
+tiny-crypto-c-sys = { path = "../../..", version = "=5.0.0", default-features = false }
 
 # Vector replays use host files and JSON. Embedded examples need neither.
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]
@@ -321,7 +329,7 @@ required-features = ["drbg-ctr-aes128-no-df"]
 
 [[example]]
 name = "rsa-public-link"
-required-features = ["rsa2048-raw-public"]
+required-features = ["rsa2048-raw-public", "footgun-rsa-raw"]
 
 [[example]]
 name = "rsa-v15-link"
@@ -337,7 +345,7 @@ required-features = ["rsa2048-pkcs1v15-verify-prepared-sha256"]
 
 [[example]]
 name = "rsa-private-link"
-required-features = ["rsa2048-raw-private"]
+required-features = ["rsa2048-raw-private", "footgun-rsa-raw"]
 
 [[example]]
 name = "p256-verify-link"
@@ -346,3 +354,19 @@ required-features = ["p256-ecdsa-verify-prehashed"]
 [[example]]
 name = "osdp-sc"
 required-features = ["osdp-sc"]
+
+[[example]]
+name = "x509-path"
+required-features = ["full"]
+
+[[example]]
+name = "cms-signer"
+required-features = ["full"]
+
+[[example]]
+name = "piv-chuid"
+required-features = ["full"]
+
+[[example]]
+name = "scp03-session"
+required-features = ["scp03"]
