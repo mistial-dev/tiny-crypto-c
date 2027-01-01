@@ -21,8 +21,7 @@
 //! let mut storage: Vec<_> = std::iter::repeat_with(Storage::new)
 //!     .take(capacity.storage_len()?)
 //!     .collect();
-//! let mut workspace = Workspace::new(&capacity, &mut storage)?;
-//! assert_eq!(workspace.credential().path_capacity, capacity.path);
+//! let _workspace = Workspace::new(&capacity, &mut storage)?;
 //! # Ok(())
 //! # }
 //! ```
@@ -45,6 +44,27 @@ pub enum Profile {
     Mini,
     /// Larger validation profile for host applications.
     Desktop,
+}
+
+impl Profile {
+    /// Number of [Storage] elements that hold the preset [Capacity], for
+    /// static storage. It can exceed [Capacity::storage_len] by the alignment
+    /// padding of the arrays.
+    ///
+    /// ```
+    /// use tiny_crypto_rust::validation::{Profile, Storage};
+    ///
+    /// const LEN: usize = Profile::Micro.storage_len();
+    /// let _storage: [Storage; LEN] = [const { Storage::new() }; LEN];
+    /// ```
+    pub const fn storage_len(self) -> usize {
+        let arena = match self {
+            Self::Micro => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_MICRO_ARENA_BYTES,
+            Self::Mini => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_MINI_ARENA_BYTES,
+            Self::Desktop => sys::tc_rust_validation_sizes_TC_RUST_VALIDATION_DESKTOP_ARENA_BYTES,
+        } as usize;
+        arena.div_ceil(size_of::<Storage>()) + DESCRIPTOR_SLOTS
+    }
 }
 
 /// Array element counts, except for the signature buffer measured in bytes.
@@ -154,6 +174,8 @@ impl Capacity {
 #[repr(transparent)]
 pub struct Storage(MaybeUninit<sys::TC_validation_storage>);
 
+crate::opaque_debug!([] Storage, Storage);
+
 impl Storage {
     /// Initialize storage for the selected validation profile.
     pub const fn new() -> Self {
@@ -186,12 +208,15 @@ const _: () = assert!(align_of::<Storage>() >= align_of::<sys::TC_validation_wor
 /// fn overlap(capacity: &Capacity, storage: &mut [Storage]) {
 ///     let mut first = Workspace::new(capacity, storage).unwrap();
 ///     let _second = Workspace::new(capacity, storage).unwrap();
-///     first.credential();
+///     drop(first);
 /// }
 /// ```
 pub struct Workspace<'arena> {
+    #[cfg_attr(not(any(test, tc_capability = "cms-validation")), allow(dead_code))]
     native: &'arena sys::TC_validation_workspace,
 }
+
+crate::opaque_debug!(['arena] Workspace<'arena>, Workspace);
 
 impl<'arena> Workspace<'arena> {
     /// Initialize using [Capacity::storage_len] elements. A short slice
@@ -219,9 +244,44 @@ impl<'arena> Workspace<'arena> {
         })
     }
 
-    /// Borrow the native descriptor for a validation call. Its pointers
-    /// remain valid only while the caller-owned storage is borrowed.
-    pub fn credential(&mut self) -> &sys::TC_CMS_credential_workspace {
+    #[cfg(any(test, tc_capability = "cms-validation"))]
+    pub(crate) fn credential(&mut self) -> &sys::TC_CMS_credential_workspace {
         &self.native.credential
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use super::*;
+    use std::vec::Vec;
+
+    #[test]
+    fn descriptor_and_arrays_stay_in_caller_storage() {
+        for profile in [Profile::Micro, Profile::Mini, Profile::Desktop] {
+            let capacity = Capacity::preset(profile).unwrap();
+            let count = capacity.storage_len().unwrap();
+            assert!(count <= profile.storage_len());
+            let mut storage: Vec<_> = std::iter::repeat_with(Storage::new).take(count).collect();
+            let base = storage.as_ptr() as usize;
+            let end = base + storage.len() * size_of::<Storage>();
+            let workspace = Workspace::new(&capacity, &mut storage).unwrap();
+            let mut moved = workspace;
+            let credential = moved.credential();
+            let path = credential.path;
+            assert_eq!(path as usize, base);
+            assert_eq!(credential.crl_capacity, capacity.crls);
+            assert_eq!(credential.path_capacity, capacity.path);
+            // SAFETY: The descriptor was initialized in the storage still borrowed here.
+            let path = unsafe { &*path };
+            assert_eq!(path.certificate_capacity, capacity.certificates);
+            assert_eq!(path.signature_capacity, capacity.signature_bytes);
+            let payload = path.validation.frames.data as usize;
+            assert!(payload > base && payload + capacity.arena_bytes().unwrap() <= end);
+            assert!(end - payload - capacity.arena_bytes().unwrap() < size_of::<Storage>());
+            let mut reused = Workspace::new(&capacity, &mut storage).unwrap();
+            assert_eq!(reused.credential().path as usize, base);
+        }
     }
 }

@@ -66,6 +66,8 @@ pub struct Preparation<'record, 'scan, S> {
     _scan: PhantomData<&'scan mut S>,
 }
 
+crate::opaque_debug!(['record, 'scan, S] Preparation<'record, 'scan, S>, Preparation);
+
 impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
     /// Read the CRL layout, issuer, extensions and signature metadata.
     ///
@@ -77,8 +79,9 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         limits: PrepareLimits,
         storage: Storage<'record>,
         scratch: &'scan mut Scratch<'_, DEPTH, OIDS>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         let storage = storage.into_lease();
         let source = sys::TC_source {
             length: source.length(),
@@ -124,8 +127,9 @@ impl<'record, 'scan, S: Source> Preparation<'record, 'scan, S> {
         &mut self,
         max_entries: usize,
         max_bytes: usize,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Progress, Error> {
+        let work = &mut work.remaining;
         if max_entries == 0 || max_bytes == 0 {
             return Err(Error::Argument);
         }

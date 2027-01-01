@@ -84,8 +84,9 @@ pub fn read_revocation_list<'der, const DEPTH: usize>(
     encoded: &'der [u8],
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<RevocationList<'der>, Error> {
+    let work = &mut work.remaining;
     let mut output = MaybeUninit::uninit();
     // SAFETY: The output and both writable scratch arguments are disjoint.
     read_status(unsafe {

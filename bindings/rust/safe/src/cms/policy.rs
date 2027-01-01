@@ -6,6 +6,7 @@ use tiny_crypto_c_sys as sys;
 
 /// Framing and ordering rules for the signedAttrs field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum AttributeEncoding {
     /// RFC 5652 framing with DER SET OF ordering.
     #[cfg(any(
@@ -111,6 +112,7 @@ impl AttributePolicy {
 /// Framing of the encoded SignerInfo.
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SignerEncoding {
     /// Require canonical DER encoding.
     Der,
@@ -120,8 +122,11 @@ pub enum SignerEncoding {
 }
 
 /// Explicit compatibility policy for a single signer.
+///
+/// Start from [VerificationPolicy::default] and assign the fields that differ.
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct VerificationPolicy {
     /// Encoding rules for SignerInfo.
     pub signer: SignerEncoding,
@@ -136,11 +141,9 @@ pub struct VerificationPolicy {
     /// can then sign. Signature-only verification takes a key and reads no
     /// certificate usage.
     pub allow_any_signer_key_usage: bool,
-    /// Skip the comparison of signingCertificate and signingCertificateV2
-    /// (RFC 5035) with the certificate that verified the signature. `false`
-    /// compares. Set `true` only when the application compares the attribute
-    /// itself, because another certificate for the same key is then accepted.
-    pub allow_unchecked_signing_certificate: bool,
+    // Set only by with_unchecked_signing_certificate.
+    #[cfg(tc_footgun_unchecked_signing_certificate)]
+    unchecked_signing_certificate: bool,
 }
 
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
@@ -151,13 +154,28 @@ impl Default for VerificationPolicy {
             attributes: AttributePolicy::new(AttributeEncoding::Der),
             allow_absent_rsa_parameters: false,
             allow_any_signer_key_usage: false,
-            allow_unchecked_signing_certificate: false,
+            #[cfg(tc_footgun_unchecked_signing_certificate)]
+            unchecked_signing_certificate: false,
         }
     }
 }
 
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 impl VerificationPolicy {
+    /// Skip the comparison of signingCertificate and signingCertificateV2
+    /// (RFC 5035) with the certificate that verified the signature. Use it only
+    /// when the application compares the attribute itself, because another
+    /// certificate for the same key is then accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see
+    /// docs/footguns-rust.md.
+    #[cfg(tc_footgun_unchecked_signing_certificate)]
+    #[must_use]
+    pub fn with_unchecked_signing_certificate(mut self) -> Self {
+        self.unchecked_signing_certificate = true;
+        self
+    }
+
     pub(crate) fn native(self) -> Result<sys::TC_CMS_verification_policy, Error> {
         let envelope = match self.signer {
             SignerEncoding::Der => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_DER,
@@ -176,7 +194,8 @@ impl VerificationPolicy {
         if self.allow_any_signer_key_usage {
             policy.signer_key_usage = sys::TC_CMS_signer_key_usage_TC_CMS_SIGNER_KEY_USAGE_ANY;
         }
-        if self.allow_unchecked_signing_certificate {
+        #[cfg(tc_footgun_unchecked_signing_certificate)]
+        if self.unchecked_signing_certificate {
             policy.signing_certificate =
                 sys::TC_CMS_signing_certificate_TC_CMS_SIGNING_CERTIFICATE_UNCHECKED;
         }

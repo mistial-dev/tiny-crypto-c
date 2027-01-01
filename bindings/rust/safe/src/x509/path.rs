@@ -57,6 +57,8 @@ pub use crate::byte_part::BytePart as PolicyOid;
 #[repr(transparent)]
 pub struct PathStorage(MaybeUninit<sys::TC_X509_path_storage>);
 
+crate::opaque_debug!([] PathStorage, PathStorage);
+
 impl PathStorage {
     /// Create an empty arena unit for path validation.
     pub const fn new() -> Self {
@@ -132,6 +134,11 @@ pub struct PathWorkspace<'arena> {
     pub(crate) native: sys::TC_X509_path_workspace,
     _arena: core::marker::PhantomData<&'arena mut [PathStorage]>,
 }
+
+crate::opaque_debug!(['arena] PathWorkspace<'arena>, PathWorkspace);
+
+// SAFETY: The workspace pointers refer only to the arena it borrows exclusively.
+unsafe impl Send for PathWorkspace<'_> {}
 
 impl<'arena> PathWorkspace<'arena> {
     /// Partition the caller's arena according to `capacity`. Returns an error if the arena is too
@@ -247,6 +254,7 @@ impl core::ops::BitOr for PathExceptions {
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct PathOptions<'a> {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
@@ -301,6 +309,9 @@ pub struct PathOptions<'a> {
     ))]
     pub scp11_peer: Option<Scp11PeerRole>,
 }
+
+#[cfg(tc_x509_path)]
+crate::opaque_debug!(['a] PathOptions<'a>, PathOptions);
 
 #[cfg(tc_x509_path)]
 impl PathOptions<'_> {
@@ -393,6 +404,9 @@ pub struct ValidPath<'a, 'scratch> {
     pub work_used: usize,
     policies: &'scratch [sys::TC_bytes],
 }
+
+#[cfg(tc_x509_path)]
+crate::opaque_debug!(['a, 'scratch] ValidPath<'a, 'scratch>, ValidPath);
 
 #[cfg(tc_x509_path)]
 impl<'a> ValidPath<'a, '_> {

@@ -6,6 +6,8 @@
     tc_piv_key_proof
 ))]
 use crate::status;
+// A selection that only names the time type leaves the fallible readers out.
+#[allow(unused_imports)]
 use crate::Error;
 use tiny_crypto_c_sys as sys;
 
@@ -125,12 +127,7 @@ impl UtcTime {
 
     /// Test an inclusive validity period. Reversed endpoints return [Error::Invalid].
     #[cfg(tc_capability = "x509-time-valid-at")]
-    pub fn is_within(self, starts_at: Self, ends_at: Self) -> Result<bool, Error> {
-        self.is_within_bounds(starts_at, ends_at)
-    }
-
-    #[cfg(any(tc_capability = "x509-time-valid-at", tc_piv_biometric_authentication))]
-    pub(crate) fn is_within_bounds(self, starts_at: Self, ends_at: Self) -> Result<bool, Error> {
+    pub fn is_within(self, starts_at: Self, ends_at: Self) -> Result<crate::Verdict, Error> {
         let mut within = 0;
         // SAFETY: The time window is read synchronously and the verdict is a local output.
         status(unsafe {
@@ -142,7 +139,7 @@ impl UtcTime {
                 &mut within,
             )
         })?;
-        Ok(within != 0)
+        Ok(crate::Verdict::from_bool(within != 0))
     }
 }
 

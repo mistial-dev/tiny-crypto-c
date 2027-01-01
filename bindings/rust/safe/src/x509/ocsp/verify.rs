@@ -16,6 +16,7 @@ use core::ptr;
 use tiny_crypto_c_sys as sys;
 
 /// Time and resource limits for one OCSP response.
+#[derive(Clone)]
 pub struct VerificationOptions {
     /// Time at which to evaluate the supplied evidence.
     pub at: UtcTime,
@@ -33,6 +34,8 @@ pub struct VerificationOptions {
     /// [PathExceptions::NONE] applies every default check.
     pub exceptions: PathExceptions,
 }
+
+crate::opaque_debug!([] VerificationOptions, VerificationOptions);
 
 /// A responder whose certificate was authorized by the issuer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,6 +58,7 @@ pub enum NonceMode {
     Optional,
 }
 
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Status asserted for the queried certificate by the verified responder.
 pub enum CertificateStatus {
@@ -76,6 +80,7 @@ pub enum CertificateStatus {
 }
 
 /// An authenticated and fresh OCSP answer for the requested certificate.
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VerifiedResponse<'a> {
     /// Certificate status asserted by the OCSP responder.
@@ -91,6 +96,7 @@ pub struct VerifiedResponse<'a> {
 }
 
 /// Inputs for verifying a complete OCSP response for one certificate.
+#[derive(Clone)]
 pub struct ResponseToVerify<'a> {
     /// Encoded OCSP response to authenticate.
     pub response: &'a [u8],
@@ -105,6 +111,8 @@ pub struct ResponseToVerify<'a> {
     /// Extra untrusted delegate certificates, tried after embedded certificates.
     pub candidates: &'a [CertificateDer<'a>],
 }
+
+crate::opaque_debug!(['a] ResponseToVerify<'a>, ResponseToVerify);
 
 impl<'a> ResponseToVerify<'a> {
     /// Authenticate the response, match its CertID, and check its freshness.
@@ -184,20 +192,21 @@ impl<'a> ResponseToVerify<'a> {
         let delegate = if raw.responder_certificate.length == 0 {
             None
         } else {
-            let certificate = borrowed_span(self.response, clone_span(&raw.responder_certificate))
-                .or_else(|_| {
-                    self.candidates
-                        .iter()
-                        .take(options.max_certificates)
-                        .find_map(|candidate| {
-                            borrowed_span(
-                                candidate.as_bytes(),
-                                clone_span(&raw.responder_certificate),
-                            )
-                            .ok()
-                        })
-                        .ok_or(Error::NativeFailure)
-                })?;
+            let certificate =
+                borrowed_span(self.response, crate::copy_span(&raw.responder_certificate))
+                    .or_else(|_| {
+                        self.candidates
+                            .iter()
+                            .take(options.max_certificates)
+                            .find_map(|candidate| {
+                                borrowed_span(
+                                    candidate.as_bytes(),
+                                    crate::copy_span(&raw.responder_certificate),
+                                )
+                                .ok()
+                            })
+                            .ok_or(Error::NativeFailure)
+                    })?;
             Some(Delegate {
                 certificate,
                 nocheck: raw.responder_nocheck != 0,
@@ -229,12 +238,5 @@ impl<'a> ResponseToVerify<'a> {
                 .transpose()?,
             delegate,
         })
-    }
-}
-
-fn clone_span(bytes: &sys::TC_bytes) -> sys::TC_bytes {
-    sys::TC_bytes {
-        data: bytes.data,
-        length: bytes.length,
     }
 }

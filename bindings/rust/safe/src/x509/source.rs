@@ -16,6 +16,8 @@ mod array {
     #[repr(transparent)]
     pub struct AnchorRecord<'a>(sys::TC_X509_store_anchor, PhantomData<&'a [u8]>);
 
+    crate::opaque_debug!(['a] AnchorRecord<'a>, AnchorRecord);
+
     // SAFETY: Every anchor pointer borrows immutable DER or policy data for 'a.
     unsafe impl Send for AnchorRecord<'_> {}
     // SAFETY: Path searches share only read access to the anchor and its spans.
@@ -37,6 +39,8 @@ mod array {
         /// Trust anchors explicitly selected by the caller.
         pub anchors: &'a [AnchorRecord<'a>],
     }
+
+    crate::opaque_debug!(['a] CandidateSource<'a>, CandidateSource);
 
     impl CandidateSource<'_> {
         pub(crate) fn native(&self) -> sys::TC_X509_store_array {

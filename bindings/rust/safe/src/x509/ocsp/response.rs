@@ -77,7 +77,7 @@ pub enum Response<'der> {
 ///
 /// let der = [0x30, 3, 0x0a, 1, 3]; // OCSP tryLater
 /// let limits = Limits { max_input: 16, max_value: 16, max_elements: 4, max_depth: 2 };
-/// let result = read_response(&der, limits, &mut Frames::<2>::new(), 1, &mut 64);
+/// let result = read_response(&der, limits, &mut Frames::<2>::new(), 1, &mut tiny_crypto_rust::WorkBudget::new(64));
 /// assert_eq!(result, Ok(Response::Unsuccessful(ResponseError::TryLater)));
 /// ```
 pub fn read_response<'der, const DEPTH: usize>(
@@ -85,8 +85,9 @@ pub fn read_response<'der, const DEPTH: usize>(
     limits: Limits,
     frames: &mut Frames<DEPTH>,
     max_responses: usize,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<Response<'der>, Error> {
+    let work = &mut work.remaining;
     let mut output = MaybeUninit::uninit();
     // SAFETY: Frames, work, and output each have exclusive storage for this call.
     read_status(unsafe {

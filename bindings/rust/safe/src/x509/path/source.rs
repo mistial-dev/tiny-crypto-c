@@ -53,6 +53,8 @@ impl core::error::Error for SourcePathError {}
 /// Work shared by source reads and path validation.
 pub struct SourceBudget<'a>(&'a mut usize);
 
+crate::opaque_debug!(['a] SourceBudget<'a>, SourceBudget);
+
 impl SourceBudget<'_> {
     /// Return how much work remains available for source reads.
     pub fn remaining(&self) -> usize {

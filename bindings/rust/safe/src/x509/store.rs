@@ -26,6 +26,8 @@ pub struct Slot {
     array: UnsafeCell<MaybeUninit<sys::TC_X509_store_array>>,
 }
 
+crate::opaque_debug!([] Slot, Slot);
+
 impl Slot {
     /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
@@ -73,6 +75,8 @@ pub struct Store<'slots, 'records> {
     // Publication through a shared reference makes the record lifetime invariant.
     records: PhantomData<UnsafeCell<CandidateSource<'records>>>,
 }
+
+crate::opaque_debug!(['slots, 'records] Store<'slots, 'records>, Store);
 
 impl<'slots, 'records> Store<'slots, 'records> {
     /// Use the supplied slots for publishing immutable views of certificate records.
@@ -175,6 +179,8 @@ pub struct Read<'store> {
     snapshot: NonNull<sys::TC_X509_store_snapshot>,
     store: PhantomData<&'store Slot>,
 }
+
+crate::opaque_debug!(['store] Read<'store>, Read);
 
 impl Read<'_> {
     /// Borrow this snapshot's record arrays until this handle is released.

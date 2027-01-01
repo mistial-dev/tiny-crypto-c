@@ -18,6 +18,9 @@ use tiny_crypto_c_sys as sys;
 pub struct DistinguishedName<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-name-distinguished-read")]
+crate::opaque_debug!(['a] DistinguishedName<'a>, DistinguishedName);
+
+#[cfg(tc_capability = "x509-name-distinguished-read")]
 impl<'a> DistinguishedName<'a> {
     /// Read a DER distinguished name with the given parsing limits.
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
@@ -82,6 +85,9 @@ pub struct Attribute<'a> {
 pub struct Attributes<'a>(Cursor<'a, sys::TC_TLV_reader>);
 
 #[cfg(tc_capability = "x509-name-distinguished-read")]
+crate::opaque_debug!(['a] Attributes<'a>, Attributes);
+
+#[cfg(tc_capability = "x509-name-distinguished-read")]
 impl<'a> Iterator for Attributes<'a> {
     type Item = Result<Attribute<'a>, Error>;
 
@@ -141,6 +147,12 @@ pub struct GeneralNames<'a, 'scratch> {
     cursor: Cursor<'a, sys::TC_X509_general_names_reader>,
     scratch: PhantomData<&'scratch mut sys::TC_TLV_frame>,
 }
+
+#[cfg(any(
+    tc_capability = "x509-name-general-read",
+    tc_capability = "x509-name-general-contents-read"
+))]
+crate::opaque_debug!(['a, 'scratch] GeneralNames<'a, 'scratch>, GeneralNames);
 
 #[cfg(any(
     tc_capability = "x509-name-general-read",
@@ -222,6 +234,9 @@ pub struct GeneralSubtrees<'a, 'scratch> {
     cursor: Cursor<'a, sys::TC_X509_general_subtrees_reader>,
     scratch: PhantomData<&'scratch mut sys::TC_TLV_frame>,
 }
+
+#[cfg(tc_capability = "x509-name-subtree-read")]
+crate::opaque_debug!(['a, 'scratch] GeneralSubtrees<'a, 'scratch>, GeneralSubtrees);
 
 #[cfg(tc_capability = "x509-name-subtree-read")]
 impl<'a, 'scratch> GeneralSubtrees<'a, 'scratch> {

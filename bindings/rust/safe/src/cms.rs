@@ -49,6 +49,8 @@ pub struct SignedData<'a> {
     pub version: u32,
     /// Encoded set of digest algorithms declared by SignedData.
     pub digest_algorithms: &'a [u8],
+    /// Framing the reader accepted, used by the digest algorithm check.
+    envelope: sys::TC_CMS_envelope_encoding,
     /// The content-type OID value without its tag and length.
     pub content_type_oid: &'a [u8],
     /// Encoded OCTET STRING. `None` means the content is detached.
@@ -74,12 +76,14 @@ impl SignedData<'_> {
         algorithm: AlgorithmIdentifier<'_>,
         limits: Limits,
         frames: &mut Frames<DEPTH>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<crate::DigestAlgorithm, Error> {
+        let work = &mut work.remaining;
         // The check reads only the encoded SET. Other fields are nullable
         // spans and integers, for which all-zero is a valid empty value.
         let data = sys::TC_CMS_signed_data {
             digest_algorithms: span(self.digest_algorithms),
+            envelope: self.envelope,
             // SAFETY: The unused C fields admit zero values and null spans.
             ..unsafe { core::mem::zeroed() }
         };
@@ -112,9 +116,10 @@ pub fn content_digest<'out, const DEPTH: usize>(
     algorithm: crate::DigestAlgorithm,
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
     output: &'out mut [u8],
 ) -> Result<&'out [u8], Error> {
+    let work = &mut work.remaining;
     // SAFETY: The digest destination has exclusive capacity separate from content.
     status(unsafe {
         sys::TC_CMS_content_digest(
@@ -132,13 +137,28 @@ pub fn content_digest<'out, const DEPTH: usize>(
 }
 
 /// Read a complete DER ContentInfo. `work` is the remaining work budget.
+///
+/// The result borrows the encoding, which has to outlive it.
+///
+/// ```compile_fail,E0597
+/// use tiny_crypto_rust::{cms::read_signed_data_der, tlv::{Frames, Limits}};
+/// let limits = Limits { max_input: 1024, max_value: 1024, max_elements: 100, max_depth: 12 };
+/// let mut frames = Frames::<12>::new();
+/// let mut work = tiny_crypto_rust::WorkBudget::new(4096);
+/// let signed = {
+///     let encoded = [0_u8; 16];
+///     read_signed_data_der(&encoded, limits, &mut frames, &mut work)
+/// };
+/// let _ = signed;
+/// ```
 #[cfg(tc_capability = "cms-signed-data-der")]
 pub fn read_signed_data_der<'a, const N: usize>(
     encoded: &'a [u8],
     limits: Limits,
     frames: &mut Frames<N>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedData<'a>, Error> {
+    let work = &mut work.remaining;
     read_signed_data(
         encoded,
         limits,
@@ -157,8 +177,9 @@ pub fn read_signed_data_ber<'a, const N: usize>(
     encoded: &'a [u8],
     limits: Limits,
     frames: &mut Frames<N>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedData<'a>, Error> {
+    let work = &mut work.remaining;
     read_signed_data(
         encoded,
         limits,
@@ -207,6 +228,7 @@ fn read_signed_data<'a, const N: usize>(
         encoded: borrowed_span(encoded, raw.encoded)?,
         version: raw.version,
         digest_algorithms: borrowed_span(encoded, raw.digest_algorithms)?,
+        envelope: raw.envelope,
         content_type_oid: borrowed_span(encoded, raw.content_type)?,
         content: if raw.has_content != 0 {
             Some(borrowed_span(encoded, raw.content)?)
