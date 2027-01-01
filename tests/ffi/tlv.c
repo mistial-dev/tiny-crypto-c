@@ -238,7 +238,7 @@ TC_TEST(traversal)
   munit_assert_size(log.begins, ==, 2);
   munit_assert_size(log.closes, ==, 2);
   munit_assert_size(log.bytes, ==, 2);
-  munit_assert_int(TC_FFI_tlv_stream_feed(&state, input, NULL, NULL), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_tlv_stream_feed(&state, input, NULL, NULL), ==, TC_FFI_STATE);
   munit_assert_int(TC_FFI_tlv_stream_init(&state, profile, bounds), ==, TC_FFI_OK);
   log = (events){.fail = 1};
   munit_assert_int(TC_FFI_tlv_stream_feed(&state, input, record_event, &log), ==,

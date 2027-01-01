@@ -344,6 +344,9 @@ int32_t TC_FFI_CALL TC_FFI_tlv_stream_feed(const TC_FFI_workspace* workspace, TC
   int32_t status = load_stream(workspace, &state);
   if (status != TC_FFI_OK)
     return status;
+  /* Finish ends the input. A repeated finish stays OK. */
+  if (state.parser.finished)
+    return TC_FFI_STATE;
   if (!ffi_workspace_disjoint(workspace, chunk.data, chunk.length))
     return TC_FFI_ARGUMENT;
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];
