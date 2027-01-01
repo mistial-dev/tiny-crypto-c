@@ -658,6 +658,16 @@ internal static unsafe partial class Program
             Require(securedHeader == header, "Failed SCP03 protection changed the command header.");
         }
         count = host.ProtectCommand(ref securedHeader, "command"u8, protectedData);
+        var repeated = header;
+        try
+        {
+            host.ProtectCommand(ref repeated, "command"u8, new byte[64]);
+            throw new InvalidOperationException("SCP03 accepted a command before the response.");
+        }
+        catch (Scp03Exception error) when (error.Status == NativeStatus.State)
+        {
+            Require(repeated == header, "Refused SCP03 protection changed the command header.");
+        }
         byte[] encrypted = derived.Encrypt(ScpProof.Host, 1, "command"u8);
         var (tag, next) = derived.CommandMac(commandChain, securedHeader, encrypted);
         Require(protectedData[..encrypted.Length].SequenceEqual(encrypted) &&

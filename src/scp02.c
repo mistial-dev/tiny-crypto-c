@@ -22,8 +22,6 @@ TC_SCP_result TC_SCP02_implementation_check(uint8_t i)
   return TC_SCP_OK;
 }
 
-enum { RMAC_DISABLED, RMAC_BEGIN, RMAC_EXPLICIT };
-
 static int usable_aid(TC_bytes aid)
 {
   return aid.length >= 5 && aid.length <= 16 && tc_scp_span_is(aid, aid.length);
@@ -321,8 +319,7 @@ TC_SCP_result TC_SCP02_response_protect(TC_SCP02_session* session, TC_SCP_comman
   TC_SCP_result result;
   if (session == NULL || written == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_CARD || !session->rmac_active ||
-      session->state != TC_SCP_SESSION_ACTIVE)
+  if (!tc_scp02_in_phase(session, TC_SCP02_RESPONSE_PROTECT))
     return TC_SCP_INVALID;
   const TC_bytes inputs[] = {command.data, data};
   const TC_bytes outputs[] = {{output.data, output.capacity},
@@ -360,8 +357,7 @@ TC_SCP_result TC_SCP02_response_unprotect(TC_SCP02_session* session, TC_SCP_comm
   uint8_t tag[8];
   if (session == NULL || written == NULL || sw == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || session->state != TC_SCP_SESSION_ACTIVE ||
-      !session->rmac_active)
+  if (!tc_scp02_in_phase(session, TC_SCP02_RESPONSE_UNPROTECT))
     return TC_SCP_INVALID;
   const TC_bytes inputs[] = {command.data, input};
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
@@ -412,8 +408,7 @@ TC_SCP_result TC_SCP02_begin_rmac(TC_SCP02_session* session, TC_SCP_command comm
     return TC_SCP_ARGUMENT;
   if (!(session->implementation & 0x20u))
     return TC_SCP_UNSUPPORTED;
-  if (session->state != TC_SCP_SESSION_ACTIVE || session->first_command ||
-      session->rmac_active != RMAC_DISABLED)
+  if (!tc_scp02_in_phase(session, TC_SCP02_BEGIN_RMAC))
     return TC_SCP_INVALID;
   if (!tc_scp_tdea_storage_disjoint(session, sizeof *session, session->workspace, &command.data, 1))
     return TC_SCP_ARGUMENT;
@@ -439,10 +434,9 @@ TC_SCP_result TC_SCP02_begin_rmac(TC_SCP02_session* session, TC_SCP_command comm
   return TC_SCP_OK;
 }
 #if TC_SCP02_ENABLE_HOST || TC_SCP02_ENABLE_CARD
-static int end_rmac_ready(const TC_SCP02_session* session, TC_SCP_command command)
+static int end_rmac_command(TC_SCP_command command)
 {
-  return session->state == TC_SCP_SESSION_ACTIVE && session->rmac_active == RMAC_BEGIN &&
-         command.ins == 0x78 && command.p1 == 0 && (command.p2 == 0x01 || command.p2 == 0x03) &&
+  return command.ins == 0x78 && command.p1 == 0 && (command.p2 == 0x01 || command.p2 == 0x03) &&
          command.data.length == 0;
 }
 
@@ -461,7 +455,7 @@ TC_SCP_result TC_SCP02_card_end_rmac(TC_SCP02_session* session, TC_SCP_command c
 {
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_CARD || !end_rmac_ready(session, command))
+  if (!tc_scp02_in_phase(session, TC_SCP02_CARD_END_RMAC) || !end_rmac_command(command))
     return TC_SCP_INVALID;
   const TC_bytes output = {current_rmac.data, current_rmac.capacity};
   if (!tc_scp_tdea_io_disjoint(session, sizeof *session, session->workspace, &output, 1,
@@ -482,7 +476,7 @@ TC_SCP_result TC_SCP02_host_end_rmac(TC_SCP02_session* session, TC_SCP_command c
 {
   if (session == NULL)
     return TC_SCP_ARGUMENT;
-  if (session->role != TC_SCP_ROLE_HOST || !end_rmac_ready(session, command))
+  if (!tc_scp02_in_phase(session, TC_SCP02_HOST_END_RMAC) || !end_rmac_command(command))
     return TC_SCP_INVALID;
   const TC_bytes reads[] = {command.data, received_rmac};
   if (!tc_scp_tdea_storage_disjoint(session, sizeof *session, session->workspace, reads,

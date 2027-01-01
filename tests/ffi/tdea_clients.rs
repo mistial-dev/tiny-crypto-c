@@ -148,6 +148,11 @@ pub fn check(mode: &str) {
         let (mut host, mut card) = authenticate(input, expected_proof, expected_command);
         exchange(&mut host, &mut card);
         if protocol == Protocol::Scp02 {
+            // No R-MAC session is open yet.
+            assert_eq!(
+                card.protect_response(REQUEST, 0x9000, b"message", &mut [0; 260]),
+                Err(Error(ffi::TC_FFI_STATE))
+            );
             response_mac(&mut host, &mut card, false);
             let (mut other_host, mut other_card) =
                 authenticate(input, expected_proof, expected_command);

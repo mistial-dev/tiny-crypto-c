@@ -442,6 +442,73 @@ def check_scp11_host(library, enabled):
         expect("SCP11 SharedInfo scratch wiped", bytes(scratch), bytes(len(scratch)))
 
 
+def expect_wrong_phase(name, workspace, operation):
+    """A call in the wrong role or phase returns STATE and leaves the session as it was."""
+    before = ctypes.string_at(workspace.data, workspace.capacity)
+    expect(name, operation(), STATE)
+    expect(f"{name} leaves the session", ctypes.string_at(workspace.data, workspace.capacity),
+           before)
+
+
+def check_scp_aes_wrong_phase(library, protocol, host, card, idle):
+    """Messaging calls the session's role or phase rules out. idle means no response is due."""
+    wire = (ctypes.c_uint8 * 48)()
+    source = (ctypes.c_uint8 * 16)()
+    cla = ctypes.c_uint8(0x80)
+    written = ctypes.c_size_t()
+    required = ctypes.c_size_t()
+    ne = ctypes.c_uint32()
+    command_protect = getattr(library, f"TC_FFI_{protocol}_command_protect")
+    command_unprotect = getattr(library, f"TC_FFI_{protocol}_command_unprotect")
+    response_protect = getattr(library, f"TC_FFI_{protocol}_response_protect")
+    response_unprotect = getattr(library, f"TC_FFI_{protocol}_response_unprotect")
+    response_ne = getattr(library, f"TC_FFI_{protocol}_session_response_ne")
+    measure = getattr(library, f"TC_FFI_{protocol}_message_capacity")
+
+    def command(operation, session):
+        return lambda: operation(ctypes.byref(session), ctypes.byref(cla), 0xca, 0, 0, None, 0,
+                                 wire, len(wire), ctypes.byref(written))
+
+    def response(operation, session):
+        return lambda: operation(ctypes.byref(session), 0x9000, source, len(source),
+                                 wire, len(wire), ctypes.byref(written))
+
+    def capacity(session, operation):
+        return lambda: measure(ctypes.byref(session), operation, 0x9000, 0, ctypes.byref(required))
+
+    calls = [
+        ("command protection on a card", card, command(command_protect, card)),
+        ("command unprotection on a host", host, command(command_unprotect, host)),
+        ("response protection on a host", host, response(response_protect, host)),
+        ("response unprotection on a card", card, response(response_unprotect, card)),
+        ("response size on a card", card,
+         lambda: response_ne(ctypes.byref(card), 6, ctypes.byref(ne))),
+        ("card command capacity on a host", host, capacity(host, 2)),
+        ("host command capacity on a card", card, capacity(card, 1)),
+    ]
+    if idle:
+        calls += [
+            ("response before a command", card, response(response_protect, card)),
+            ("answer before a command", host, response(response_unprotect, host)),
+            ("response capacity before a command", host, capacity(host, 4)),
+        ]
+    else:
+        calls += [
+            ("second command before the response", host, command(command_protect, host)),
+            ("second command received before the response", card,
+             command(command_unprotect, card)),
+            ("command capacity while a response is due", host, capacity(host, 1)),
+        ]
+    for name, session, operation in calls:
+        cla.value = 0x80
+        ctypes.memset(wire, 0xa5, len(wire))
+        written.value = required.value = ne.value = 77
+        expect_wrong_phase(f"{protocol.upper()} {name}", session, operation)
+        expect(f"{protocol.upper()} {name} writes nothing",
+               (bytes(wire), cla.value, written.value, required.value, ne.value),
+               (b"\xa5" * len(wire), 0x80, 77, 77, 77))
+
+
 def check_scp11_card(library, enabled):
     reply = library.TC_FFI_scp11_card_reply
     if not enabled:
@@ -549,6 +616,7 @@ def check_scp11_card(library, enabled):
     expect("SCP03 clear rejects SCP11 storage", library.TC_FFI_scp03_session_clear(
         ctypes.byref(host)), ARGUMENT)
     expect("SCP11 host preserved", ctypes.string_at(host.data, host.capacity), before)
+    check_scp_aes_wrong_phase(library, "scp11", host, card, idle=True)
     protected = (ctypes.c_uint8 * 40)()
     clear = (ctypes.c_uint8 * 40)()
     for request, result in ((b"query", OK), (b"deny", INVALID)):
@@ -662,6 +730,39 @@ def check_scp03_storage(library, enabled):
     expect("SCP03 host begins with the authenticated card cryptogram", host_begin(
         ctypes.byref(workspace), ctypes.byref(configuration), ctypes.byref(challenges),
         ctypes.byref(peer)), OK)
+    status = (ctypes.c_uint8 * 16)()
+    auth_probe = workspace_view(status)
+    probe_written = ctypes.c_size_t()
+
+    def external_command(session):
+        return lambda: library.TC_FFI_scp03_host_external_command(
+            ctypes.byref(session), 0x84, 0x03, ctypes.byref(auth_probe),
+            ctypes.byref(probe_written))
+
+    def external_finish(session):
+        return lambda: library.TC_FFI_scp03_host_external_finish(ctypes.byref(session), 0x9000)
+
+    def external_accept(session):
+        return lambda: library.TC_FFI_scp03_card_external_accept(
+            ctypes.byref(session), 0x84, 0x82, 0x03, 0, status, len(status))
+
+    def rmac_begin(session):
+        return lambda: library.TC_FFI_scp03_session_begin_rmac(ctypes.byref(session), 0x30)
+
+    def rmac_end(session):
+        return lambda: library.TC_FFI_scp03_session_end_rmac(ctypes.byref(session))
+
+    for name, session, operation in (
+            ("EXTERNAL AUTHENTICATE on a card", card_workspace, external_command(card_workspace)),
+            ("authentication status on a card", card_workspace, external_finish(card_workspace)),
+            ("authentication status before the command", workspace, external_finish(workspace)),
+            ("card authorization on a host", workspace, external_accept(workspace)),
+            ("R-MAC begin before authentication", workspace, rmac_begin(workspace)),
+            ("R-MAC end before authentication", card_workspace, rmac_end(card_workspace))):
+        expect_wrong_phase(f"SCP03 {name}", session, operation)
+    expect("SCP03 rejected calls write nothing", (bytes(status), probe_written.value),
+           (bytes(16), 0))
+
     before = ctypes.string_at(workspace.data, workspace.capacity)
     expect("SCP11 abort rejects SCP03 storage", library.TC_FFI_scp11_session_abort(
         ctypes.byref(workspace)), ARGUMENT)
@@ -673,15 +774,26 @@ def check_scp03_storage(library, enabled):
     expect("SCP03 EXTERNAL AUTHENTICATE", library.TC_FFI_scp03_host_external_command(
         ctypes.byref(workspace), 0x84, 0x03, ctypes.byref(auth_output), ctypes.byref(written)), OK)
     expect("SCP03 host cryptogram bytes", bytes(auth[:8]), bytes.fromhex("c44d56ded351f5a4"))
+    expect_wrong_phase("SCP03 second EXTERNAL AUTHENTICATE", workspace,
+                       external_command(workspace))
     expect("SCP03 card authorization", library.TC_FFI_scp03_card_external_accept(
         ctypes.byref(card_workspace), 0x84, 0x82, 0x03, 0, auth, written.value), OK)
     expect("SCP03 host authorization", library.TC_FFI_scp03_host_external_finish(
         ctypes.byref(workspace), 0x9000), OK)
+    for name, session, operation in (
+            ("card authorization after activation", card_workspace,
+             external_accept(card_workspace)),
+            ("authentication status after activation", workspace, external_finish(workspace)),
+            ("EXTERNAL AUTHENTICATE after activation", workspace, external_command(workspace)),
+            ("R-MAC end without a begin", workspace, rmac_end(workspace))):
+        expect_wrong_phase(f"SCP03 {name}", session, operation)
+    check_scp_aes_wrong_phase(library, "scp03", workspace, card_workspace, idle=True)
     expect("SCP03 invalid response security", library.TC_FFI_scp03_session_begin_rmac(
         ctypes.byref(workspace), 0x01), ARGUMENT)
     for session in (workspace, card_workspace):
         expect("SCP03 R-MAC begin", library.TC_FFI_scp03_session_begin_rmac(
             ctypes.byref(session), 0x30), OK)
+    expect_wrong_phase("SCP03 second R-MAC begin", workspace, rmac_begin(workspace))
     command = (ctypes.c_ubyte * 3)(4, 5, 6)
     wire = (ctypes.c_ubyte * 32)()
     plain = (ctypes.c_ubyte * 32)()
@@ -699,12 +811,15 @@ def check_scp03_storage(library, enabled):
         ctypes.byref(workspace), ctypes.byref(cla), 0xca, 0, 0, command, len(command), wire,
         len(wire), ctypes.byref(written)), OK)
     expect("SCP03 wire class", cla.value, 0xe7)
+    expect_wrong_phase("SCP03 R-MAC begin while a response is due", workspace,
+                       rmac_begin(workspace))
     expect("SCP03 command unprotection capacity", measure(
         ctypes.byref(card_workspace), 2, 0, written.value, ctypes.byref(capacity)), OK)
     expect("SCP03 decrypt buffer excludes the command MAC", capacity.value, 16)
     expect("SCP03 command unprotection", library.TC_FFI_scp03_command_unprotect(
         ctypes.byref(card_workspace), ctypes.byref(cla), 0xca, 0, 0, wire, written.value,
         plain, len(plain), ctypes.byref(written)), OK)
+    check_scp_aes_wrong_phase(library, "scp03", workspace, card_workspace, idle=False)
     expect("SCP03 clear class", cla.value, 0xc7)
     expect("SCP03 command plaintext", bytes(plain[:written.value]), bytes(command))
     expect("SCP03 response protection capacity", measure(
@@ -868,6 +983,12 @@ def check_scp03_python(path, enabled):
         clear = Command(0xc7, 0xca, 0, 0, b"query")
         protected = host.protect_command(clear)
         expect("SCP03 protected Ne", host.response_ne(6), 24)
+        try:
+            host.protect_command(clear)
+        except Scp03Error as error:
+            expect("Python SCP03 command before the response", error.status, STATE)
+        else:
+            raise AssertionError("Python SCP03 sent a command before the response")
         expect("Python SCP03 decrypted command", card.unprotect_command(protected), clear)
         response = card.protect_response(0x9000, b"answer")
         expect("Python SCP03 decrypted response", host.unprotect_response(0x9000, response),
@@ -2364,7 +2485,7 @@ def check_piv_secure(crypto):
         limits = ParseLimits(8192, 8192, 4096, 32, 200_000_000)
         unrelated = (root / "vci_trust_anchors/card-2-direct/content-signing-certificate.der").read_bytes()
         rejects(ValueError, link.sm_authenticate_response, unrelated, limits)
-        rejects(ValueError, link.secure)
+        rejects(RuntimeError, link.secure)
         link.unsecure()
 
 
@@ -6341,6 +6462,65 @@ def check_tdea_python(path, full):
         expect("Python SCP02 implicit", card.unprotect_command(host.protect_command(command)), command)
 
 
+def check_tdea_wrong_phase(library, protocol, host, card, phase):
+    """Every TDEA session call that the role or phase rules out."""
+    output = (ctypes.c_uint8 * 32)()
+    view = workspace_view(output)
+    source = (ctypes.c_uint8 * 16)()
+    record = TdeaCommand()
+    command = TdeaCommand(0x84, 0x82, 0, 0, ByteSpan())
+    end = TdeaCommand(0x80, 0x78, 0, 3, ByteSpan())
+    begin = TdeaCommand(0x80, 0x7A, 0x10, 1, ByteSpan(source, 1))
+    length = ctypes.c_size_t()
+    status_word = ctypes.c_uint16()
+    # The host phase named by the caller fixes the card phase.
+    phases = {"host": phase, "card": "active" if phase == "active" else "initialized"}
+
+    # operation, the role that may call it, the phases that allow it, the call
+    operations = [
+        ("card cryptogram", "card", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_card_cryptogram(s, view)),
+        ("cryptogram verification", "host", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_host_verify(s, ByteSpan(source, 8))),
+        ("EXTERNAL AUTHENTICATE", "host", "authenticated",
+         lambda s: library.TC_FFI_scp_tdea_host_external_command(s, 0x84, 3, view, record)),
+        ("authentication status", "host", "pending",
+         lambda s: library.TC_FFI_scp_tdea_host_external_finish(s, 0x9000)),
+        ("card authorization", "card", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_card_external_accept(s, command)),
+        ("command protection", "host", "active",
+         lambda s: library.TC_FFI_scp_tdea_command_protect(s, command, view, length)),
+        ("command unprotection", "card", "active",
+         lambda s: library.TC_FFI_scp_tdea_command_unprotect(
+             s, ByteSpan(source, 13), view, record)),
+    ]
+    if protocol == 2:
+        # No R-MAC session is open here, so these are out of phase for both roles.
+        operations += [
+            ("response protection", "card", "",
+             lambda s: library.TC_FFI_scp02_response_protect(
+                 s, command, ByteSpan(), 0x9000, view, length)),
+            ("response unprotection", "host", "",
+             lambda s: library.TC_FFI_scp02_response_unprotect(
+                 s, command, ByteSpan(source, 10), view, length, status_word)),
+            ("card R-MAC end", "card", "",
+             lambda s: library.TC_FFI_scp02_card_end_rmac(s, end, view)),
+            ("host R-MAC end", "host", "",
+             lambda s: library.TC_FFI_scp02_host_end_rmac(s, end, 0x9000, ByteSpan(source, 8))),
+        ]
+        if phase != "active":
+            operations += [("R-MAC begin", role, "",
+                            lambda s: library.TC_FFI_scp02_begin_rmac(s, begin))
+                           for role in ("host", "card")]
+    for name, role, allowed, operation in operations:
+        for side, session in (("host", host), ("card", card)):
+            if side != role or phases[side] not in allowed.split():
+                expect_wrong_phase(f"TDEA {name} on a {side} while {phases[side]}", session,
+                                   lambda: operation(session))
+    expect("rejected TDEA calls write nothing",
+           (bytes(output), length.value, status_word.value, record.ins), (bytes(32), 0, 0, 0))
+
+
 def check_tdea_sessions(library):
     def data(hex_value):
         value = bytes.fromhex(hex_value)
@@ -6384,21 +6564,25 @@ def check_tdea_sessions(library):
             expect("init TDEA session", library.TC_FFI_scp_tdea_session_init(
                 workspace, config, nonces), OK)
         proof = (ctypes.c_uint8 * 8)()
+        auth = (ctypes.c_uint8 * 16)()
+        external = TdeaCommand()
+        check_tdea_wrong_phase(library, protocol, host, card, "initialized")
         expect("read TDEA card cryptogram", library.TC_FFI_scp_tdea_card_cryptogram(
             card, workspace_view(proof)), OK)
         expect("TDEA card cryptogram bytes", bytes(proof), bytes.fromhex(expected_card))
         expect("verify TDEA card cryptogram", library.TC_FFI_scp_tdea_host_verify(host, span(proof)), OK)
-        auth = (ctypes.c_uint8 * 16)()
-        external = TdeaCommand()
+        check_tdea_wrong_phase(library, protocol, host, card, "authenticated")
         expect("short external authenticate output", library.TC_FFI_scp_tdea_host_external_command(
             host, 0x84, 3, Workspace(ctypes.addressof(auth), 15), external), LIMIT)
         expect("build TDEA EXTERNAL AUTHENTICATE", library.TC_FFI_scp_tdea_host_external_command(
             host, 0x84, 3, workspace_view(auth), external), OK)
         expect("TDEA EXTERNAL AUTHENTICATE bytes", bytes(auth), bytes.fromhex(expected_auth))
+        check_tdea_wrong_phase(library, protocol, host, card, "pending")
         expect("accept TDEA EXTERNAL AUTHENTICATE",
                library.TC_FFI_scp_tdea_card_external_accept(card, external), OK)
         expect("finish TDEA authentication", library.TC_FFI_scp_tdea_host_external_finish(host, 0x9000), OK)
 
+        check_tdea_wrong_phase(library, protocol, host, card, "active")
         wire = (ctypes.c_uint8 * 64)()
         clear = (ctypes.c_uint8 * 32)()
         length = ctypes.c_size_t()

@@ -25,8 +25,8 @@ static inline void activate_session(const tc_scp_tdea_session* s)
 TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_external_finish(const tc_scp_tdea_session* s,
                                                                   uint16_t status_word)
 {
-  const tc_scp_external_action action =
-      tc_scp_external_result(s->role, *s->state == TC_SCP_SESSION_RESPONSE_PENDING, status_word);
+  const tc_scp_external_action action = tc_scp_external_result(
+      tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_EXTERNAL_FINISH), status_word);
   if (action == TC_SCP_EXTERNAL_UNEXPECTED)
     return TC_SCP_INVALID;
   if (action == TC_SCP_EXTERNAL_ABORT) {
@@ -42,7 +42,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_authenticate_peer(const tc_scp
 {
   if (!tc_scp_span_is(received, 8))
     return TC_SCP_ARGUMENT;
-  if (s->role != TC_SCP_ROLE_HOST || *s->state != TC_SCP_SESSION_INITIALIZED)
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_AUTHENTICATE_PEER))
     return TC_SCP_INVALID;
   const TC_SCP_result result = tc_scp_tdea_verify_peer(s->session, s->session_size, s->workspace,
                                                        s->card_cryptogram, received, s->state);
@@ -58,7 +58,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_host_external(const tc_scp_tde
 {
   if (command == NULL || !tc_scp_external_cla(cla, s->supplementary))
     return TC_SCP_ARGUMENT;
-  if (s->role != TC_SCP_ROLE_HOST || *s->state != TC_SCP_SESSION_PEER_AUTHENTICATED ||
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_EXTERNAL_COMMAND) ||
       !tc_scp_level_valid(security_level, s->rmac_levels))
     return TC_SCP_INVALID;
   const TC_bytes writes[] = {{output.data, output.capacity},
@@ -86,7 +86,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_host_external(const tc_scp_tde
 TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_session_cryptogram(const tc_scp_tdea_session* s,
                                                                      TC_buffer output)
 {
-  if (s->role != TC_SCP_ROLE_CARD || *s->state != TC_SCP_SESSION_INITIALIZED)
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_CARD_CRYPTOGRAM))
     return TC_SCP_INVALID;
   const TC_bytes write = {output.data, output.capacity};
   if (!tc_scp_tdea_storage_disjoint(s->session, s->session_size, s->workspace, &write, 1))
@@ -100,7 +100,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_session_cryptogram(const tc_sc
 TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_external_accept(const tc_scp_tdea_session* s,
                                                                   TC_SCP_command command)
 {
-  if (s->role != TC_SCP_ROLE_CARD || *s->state != TC_SCP_SESSION_INITIALIZED)
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_EXTERNAL_ACCEPT))
     return TC_SCP_INVALID;
   if (!tc_scp_tdea_storage_disjoint(s->session, s->session_size, s->workspace, &command.data, 1))
     return TC_SCP_ARGUMENT;
@@ -158,7 +158,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_command_protect(const tc_scp_t
   TC_SCP_result result;
   if (written == NULL)
     return TC_SCP_ARGUMENT;
-  if (s->role != TC_SCP_ROLE_HOST || *s->state != TC_SCP_SESSION_ACTIVE)
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_COMMAND_PROTECT))
     return TC_SCP_INVALID;
   const TC_bytes outputs[] = {{output.data, output.capacity},
                               {(const uint8_t*)written, sizeof *written}};
@@ -241,7 +241,7 @@ TC_SCP_TDEA_SESSION_API TC_SCP_result tc_scp_tdea_command_unprotect(const tc_scp
   uint8_t tag[8];
   if (command == NULL)
     return TC_SCP_ARGUMENT;
-  if (s->role != TC_SCP_ROLE_CARD || *s->state != TC_SCP_SESSION_ACTIVE)
+  if (!tc_scp_tdea_in_phase(s->role, *s->state, TC_SCP_TDEA_COMMAND_UNPROTECT))
     return TC_SCP_INVALID;
   const TC_bytes outputs[] = {{clear.data, clear.capacity},
                               {(const uint8_t*)command, sizeof *command}};

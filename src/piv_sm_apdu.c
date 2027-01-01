@@ -234,8 +234,7 @@ TC_PIV_result TC_PIV_link_secure(TC_PIV_link* link, TC_PIV_SM_workspace* workspa
 {
   if (!tc_piv_link_ready(link) || !workspace || !sm_scratch.data ||
       sm_scratch.capacity < TC_PIV_SM_COMMAND_DATA_BYTES(TC_PIV_COMMAND_MAX_NC) ||
-      link->security != &tc_piv_sm_security || (link->flags & TC_PIV_LINK_SECURED) ||
-      TC_PIV_SM_get_state((const TC_PIV_SM*)link->sm) != TC_PIV_SM_READY ||
+      !tc_piv_link_secure_in_phase(link) ||
       !tc_piv_link_disjoint(link, sm_scratch.data, sm_scratch.capacity) ||
       !tc_piv_link_disjoint(link, workspace, sizeof *workspace) ||
       !tc_internal_ranges_disjoint(sm_scratch.data, sm_scratch.capacity, workspace,

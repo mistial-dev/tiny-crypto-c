@@ -2572,7 +2572,7 @@ fn check_piv_secure() {
         link.sm_authenticate_response(&signer, None, None, &mut limits),
         Err(Error(TC_FFI_INVALID))
     );
-    assert_eq!(link.secure(), Err(Error(TC_FFI_ARGUMENT)));
+    assert_eq!(link.secure(), Err(Error(TC_FFI_STATE)));
     link.unsecure().unwrap();
     check_piv_transport_panic();
 }

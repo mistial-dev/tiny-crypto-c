@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_link_ffi.h"
 #include "x509_internal.h"
+#include "piv_sm_apdu_internal.h"
 #include <tiny_crypto/piv_sm_authenticate.h>
 #include <tiny_crypto/piv_vci.h>
 #include <tiny_crypto/x509_crypto.h>
@@ -111,6 +112,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_link_secure(const TC_FFI_workspace* job)
   TC_PIV_link* link = ffi_piv_link(job);
   if (!link)
     return TC_FFI_ARGUMENT;
+  if (!tc_piv_link_secure_in_phase(link))
+    return TC_FFI_STATE;
   TC_result result =
       TC_PIV_link_secure(link, ffi_piv_link_sm_workspace(job), ffi_piv_link_sm_scratch(job));
 #if TC_ENABLE_PIV_VCI

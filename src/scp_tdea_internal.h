@@ -15,6 +15,78 @@ static inline void tc_scp_tdea_activate(uint8_t* first_command, uint8_t* state, 
   TC_secure_zero(host, TC_SCP_TDEA_CRYPTOGRAM_BYTES);
 }
 
+/* SCP01 and SCP02 session operations tied to a role and a phase. */
+typedef enum {
+  TC_SCP_TDEA_AUTHENTICATE_PEER,
+  TC_SCP_TDEA_EXTERNAL_COMMAND,
+  TC_SCP_TDEA_EXTERNAL_FINISH,
+  TC_SCP_TDEA_CARD_CRYPTOGRAM,
+  TC_SCP_TDEA_EXTERNAL_ACCEPT,
+  TC_SCP_TDEA_COMMAND_PROTECT,
+  TC_SCP_TDEA_COMMAND_UNPROTECT
+} tc_scp_tdea_operation;
+
+/* 1 when the role and phase allow the operation. The native checks and the
+ * host ABI share these rules. The host ABI reports a refusal here as STATE.
+ * An aborted session allows nothing. */
+static inline TC_ALWAYS_INLINE int tc_scp_tdea_in_phase(uint8_t role, uint8_t state,
+                                                        tc_scp_tdea_operation operation)
+{
+  const int host = role == TC_SCP_ROLE_HOST;
+  const int card = role == TC_SCP_ROLE_CARD;
+  switch (operation) {
+  case TC_SCP_TDEA_AUTHENTICATE_PEER:
+    return host && state == TC_SCP_SESSION_INITIALIZED;
+  case TC_SCP_TDEA_EXTERNAL_COMMAND:
+    return host && state == TC_SCP_SESSION_PEER_AUTHENTICATED;
+  case TC_SCP_TDEA_EXTERNAL_FINISH:
+    return host && state == TC_SCP_SESSION_RESPONSE_PENDING;
+  case TC_SCP_TDEA_CARD_CRYPTOGRAM:
+  case TC_SCP_TDEA_EXTERNAL_ACCEPT:
+    return card && state == TC_SCP_SESSION_INITIALIZED;
+  case TC_SCP_TDEA_COMMAND_PROTECT:
+    return host && state == TC_SCP_SESSION_ACTIVE;
+  case TC_SCP_TDEA_COMMAND_UNPROTECT:
+    return card && state == TC_SCP_SESSION_ACTIVE;
+  }
+  return 0;
+}
+
+#if TC_SCP_ENABLE_02
+/* Values of TC_SCP02_session.rmac_active. */
+enum { RMAC_DISABLED, RMAC_BEGIN, RMAC_EXPLICIT };
+
+/* SCP02 response authentication operations. */
+typedef enum {
+  TC_SCP02_RESPONSE_PROTECT,
+  TC_SCP02_RESPONSE_UNPROTECT,
+  TC_SCP02_BEGIN_RMAC,
+  TC_SCP02_CARD_END_RMAC,
+  TC_SCP02_HOST_END_RMAC
+} tc_scp02_operation;
+
+static inline TC_ALWAYS_INLINE int tc_scp02_in_phase(const TC_SCP02_session* session,
+                                                     tc_scp02_operation operation)
+{
+  const int host = session->role == TC_SCP_ROLE_HOST;
+  const int card = session->role == TC_SCP_ROLE_CARD;
+  const int active = session->state == TC_SCP_SESSION_ACTIVE;
+  switch (operation) {
+  case TC_SCP02_RESPONSE_PROTECT:
+    return card && active && session->rmac_active;
+  case TC_SCP02_RESPONSE_UNPROTECT:
+    return host && active && session->rmac_active;
+  case TC_SCP02_BEGIN_RMAC:
+    return active && !session->first_command && session->rmac_active == RMAC_DISABLED;
+  case TC_SCP02_CARD_END_RMAC:
+    return card && active && session->rmac_active == RMAC_BEGIN;
+  case TC_SCP02_HOST_END_RMAC:
+    return host && active && session->rmac_active == RMAC_BEGIN;
+  }
+  return 0;
+}
+#endif
+
 int tc_scp_span_is(TC_bytes span, size_t length);
 int tc_scp_disjoint(const void* output, size_t length, TC_bytes input);
 int tc_scp_tdea_storage_disjoint(const void* session, size_t session_size,

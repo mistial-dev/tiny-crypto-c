@@ -11,6 +11,13 @@
 extern const struct tc_piv_link_security tc_piv_sm_security;
 
 #if TC_ENABLE_PIV_SM_APDU
+/* 1 when the link holds an established session that it has yet to use. */
+static inline int tc_piv_link_secure_in_phase(const TC_PIV_link* link)
+{
+  return link->security == &tc_piv_sm_security && !(link->flags & TC_PIV_LINK_SECURED) &&
+         TC_PIV_SM_get_state((const TC_PIV_SM*)link->sm) == TC_PIV_SM_READY;
+}
+
 typedef struct {
   TC_PIV_SM* session;
   TC_PIV_SM_workspace* workspace;

@@ -21,9 +21,16 @@ static int ffi_scp03_workspace_valid(const TC_FFI_workspace* workspace)
   return ffi_workspace_valid(workspace, TC_SCP03_session_alignment());
 }
 
-static int ffi_scp03_session_aborted(const TC_FFI_workspace* workspace)
+/* NULL when the workspace holds no SCP03 session. The native call reports that. */
+static const tc_scp_aes_session* ffi_scp03_session(const TC_FFI_workspace* workspace)
 {
-  return tc_scp_aes_session_aborted(ffi_buffer(*workspace), TC_SCP03_SESSION_MAGIC);
+  return tc_scp_aes_session_get(ffi_buffer(*workspace), TC_SCP03_SESSION_MAGIC);
+}
+
+static int ffi_scp03_in_phase(const TC_FFI_workspace* workspace, tc_scp_aes_operation operation)
+{
+  const tc_scp_aes_session* session = ffi_scp03_session(workspace);
+  return !session || tc_scp_aes_in_phase(session, operation);
 }
 
 static int ffi_scp03_begin_buffers(const TC_FFI_workspace* workspace,
@@ -117,9 +124,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_begin_rmac(const TC_FFI_workspace* work
 #if TC_SCP_ENABLE_03
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
-  if (ffi_scp03_session_aborted(workspace))
-    return TC_FFI_STATE;
-  return ffi_result(TC_SCP03_session_begin_rmac(ffi_buffer(*workspace), response_security));
+  const tc_scp_aes_session* session = ffi_scp03_session(workspace);
+  const int ready = !session || tc_scp_aes_rmac_in_phase(session, response_security);
+  return ffi_phase_result(ready,
+                          TC_SCP03_session_begin_rmac(ffi_buffer(*workspace), response_security));
 #else
   (void)workspace;
   (void)response_security;
@@ -132,9 +140,8 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_end_rmac(const TC_FFI_workspace* worksp
 #if TC_SCP_ENABLE_03
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
-  if (ffi_scp03_session_aborted(workspace))
-    return TC_FFI_STATE;
-  return ffi_result(TC_SCP03_session_end_rmac(ffi_buffer(*workspace)));
+  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_END_RMAC);
+  return ffi_phase_result(ready, TC_SCP03_session_end_rmac(ffi_buffer(*workspace)));
 #else
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
@@ -158,14 +165,13 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_command(const TC_FFI_workspace* w
                                    sizeof inputs / sizeof inputs[0]))
     return TC_FFI_ARGUMENT;
 
-  if (ffi_scp03_session_aborted(workspace))
-    return TC_FFI_STATE;
+  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_COMMAND);
   TC_SCP_command command;
   const TC_SCP_result result = TC_SCP03_host_external_command(
       ffi_buffer(*workspace), cla, security_level, ffi_buffer(*output), &command);
   if (result == TC_SCP_OK)
     *written = command.data.length;
-  return ffi_result(result);
+  return ffi_phase_result(ready, result);
 #else
   (void)workspace;
   (void)cla;
@@ -182,9 +188,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_finish(const TC_FFI_workspace* wo
 #if TC_SCP03_ENABLE_HOST
   if (!ffi_scp03_workspace_valid(workspace))
     return TC_FFI_ARGUMENT;
-  if (ffi_scp03_session_aborted(workspace))
-    return TC_FFI_STATE;
-  return ffi_result(TC_SCP03_host_external_finish(ffi_buffer(*workspace), status_word));
+  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_FINISH);
+  return ffi_phase_result(ready,
+                          TC_SCP03_host_external_finish(ffi_buffer(*workspace), status_word));
 #else
   (void)workspace;
   (void)status_word;
@@ -201,10 +207,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_card_external_accept(const TC_FFI_workspace* wo
   if (!ffi_scp03_workspace_valid(workspace) ||
       !tc_internal_writes_disjoint(&(TC_bytes){workspace->data, workspace->capacity}, 1, &body, 1))
     return TC_FFI_ARGUMENT;
-  if (ffi_scp03_session_aborted(workspace))
-    return TC_FFI_STATE;
-  return ffi_result(TC_SCP03_card_external_accept(ffi_buffer(*workspace),
-                                                  (TC_SCP_command){cla, ins, p1, p2, body}));
+  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_ACCEPT);
+  return ffi_phase_result(ready,
+                          TC_SCP03_card_external_accept(ffi_buffer(*workspace),
+                                                        (TC_SCP_command){cla, ins, p1, p2, body}));
 #else
   (void)workspace;
   (void)cla;

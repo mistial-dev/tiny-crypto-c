@@ -7078,7 +7078,9 @@ unsafe extern "C" {
         limits: TC_FFI_limits,
         work: *mut usize,
     ) -> i32;
-    /// Enable secure messaging on the link after authenticating the peer.
+    /// Enable secure messaging on the link after authenticating the peer. STATE
+    /// reports a link without an established, unused session and leaves it
+    /// unchanged.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.

@@ -38,7 +38,13 @@ fn exchange(host: &mut Session<'_>, card: &mut Session<'_>) {
     assert_eq!(n, capacity);
     assert_eq!(host.response_ne(257), Err(ARGUMENT));
     assert_eq!(host.response_ne(256), Ok(256));
-    assert_eq!(card.response_ne(6), Err(INVALID));
+    assert_eq!(card.response_ne(6), Err(STATE));
+    let mut second = header;
+    assert_eq!(
+        host.protect_command(&mut second, query, &mut [0; 64]),
+        Err(STATE)
+    );
+    assert_eq!(second, header);
     let size = card
         .message_capacity(Operation::UnprotectCommand, 0, n)
         .unwrap();

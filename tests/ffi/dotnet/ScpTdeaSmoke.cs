@@ -60,6 +60,14 @@ internal static class ScpTdeaSmoke
         Require(decoded.Header == command.Header && decoded.Data.SequenceEqual(command.Data));
         if (protocol == ScpTdeaProtocol.Scp02)
         {
+            try
+            {
+                card.ProtectResponse(command, 0x9000, "reply"u8, wire);
+                throw new InvalidOperationException("SCP protected a response without R-MAC.");
+            }
+            catch (ScpTdeaException error) when (error.Status == NativeStatus.State)
+            {
+            }
             var begin = new ScpTdeaCommand(new(0x80, 0x7a, 0x10, 1), new byte[] { 0 });
             length = host.ProtectCommand(begin, wire);
             decoded = card.UnprotectCommand(wire[..length], clear);

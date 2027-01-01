@@ -579,8 +579,10 @@ return the complete response, including the two status bytes.
    an intermediate CVC for a two-link chain and the expected 16-byte card
    UUID when binding the exchange to a known identity. The call verifies
    the retained CVC and confirms the session key.
-1. Call `TC_FFI_piv_link_secure`. To check a particular card CVC against
-   this session, use `TC_FFI_piv_link_sm_peer_matches`.
+1. Call `TC_FFI_piv_link_secure`. It returns `TC_FFI_STATE` until the session is
+   established, and on a link that is already secured. To check a
+   particular card CVC against this session, use
+   `TC_FFI_piv_link_sm_peer_matches`.
 1. For a virtual contact interface, call `TC_FFI_piv_discovery_get` on the
    secured contactless link. Check the AID and policy. The link retains the
    authenticated policy for `TC_FFI_piv_vci_establish`. Supply the eight
@@ -1998,6 +2000,12 @@ Use `TC_FFI_scp_tdea_session_abort`, `TC_FFI_scp03_session_abort`, or
 cleanup. A rejected peer message or card status can also abort a session. The
 rejecting call reports the failure, and later operations on that session return
 `TC_FFI_STATE`.
+
+A SCP01, SCP02, SCP03 or SCP11 session call in the wrong role or phase also
+returns `TC_FFI_STATE`. Examples include a command before authentication
+finishes, a card operation on a host session and a second command while a
+response is due. The session stays usable and its outputs stay unchanged.
+`TC_FFI_INVALID` reports rejected data.
 
 For SCP11 session storage, query the size and alignment by AES key length.
 Query the EC workspace size and alignment by the SCP11 key-agreement curve.

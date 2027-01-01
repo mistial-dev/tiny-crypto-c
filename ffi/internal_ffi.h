@@ -124,6 +124,17 @@ static inline int32_t ffi_workspace_clear(const TC_FFI_workspace* workspace, siz
   return TC_FFI_OK;
 }
 
+static inline int32_t ffi_result(TC_result result);
+
+/* A native session operation reports a wrong role or phase as INVALID, the
+ * value it also reports for a rejected peer. The host ABI reports STATE for
+ * the former. in_phase is the shared role and phase rule, read before the
+ * operation ran. */
+static inline int32_t ffi_phase_result(int in_phase, TC_result result)
+{
+  return !in_phase && result == TC_RESULT_INVALID ? TC_FFI_STATE : ffi_result(result);
+}
+
 static inline int32_t ffi_result(TC_result result)
 {
   switch (result) {

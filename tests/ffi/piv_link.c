@@ -53,6 +53,18 @@ static const struct tc_sm_fixture* fixture_for(uint32_t suite)
   return NULL;
 }
 
+/* TC_FFI_piv_link_secure in the wrong phase leaves the link unchanged. */
+static void expect_secure_out_of_phase(const TC_FFI_workspace* job)
+{
+  static union {
+    uint64_t align;
+    uint8_t bytes[JOB_BYTES];
+  } before;
+  memcpy(before.bytes, job->data, job->capacity);
+  munit_assert_int(TC_FFI_piv_link_secure(job), ==, TC_FFI_STATE);
+  munit_assert_memory_equal(job->capacity, job->data, before.bytes);
+}
+
 /* Select the PIV application and establish secure messaging on job. */
 static void secured_link(const TC_FFI_workspace* job, TC_APDU_transport* transport,
                          const struct tc_sm_fixture* fixture)
@@ -86,11 +98,15 @@ static void secured_link(const TC_FFI_workspace* job, TC_APDU_transport* transpo
                                              (TC_FFI_bytes){host_id, sizeof host_id}, &entropy,
                                              (TC_FFI_workspace){peer, sizeof peer}, &length),
                    ==, TC_FFI_OK);
+  /* Securing the link needs a finished session. */
+  expect_secure_out_of_phase(job);
   munit_assert_int(TC_PIV_SM_finish(ffi_piv_link_sm(job), ffi_piv_link_peer(job),
                                     fixture->public_key, ffi_piv_link_sm_workspace(job)),
                    ==, TC_OK);
   tc_sm_card_keys(&card, fixture->material);
   munit_assert_int(TC_FFI_piv_link_secure(job), ==, TC_FFI_OK);
+  /* A link is secured once. */
+  expect_secure_out_of_phase(job);
 }
 
 /* Secure messaging decrypts behind the 87 header. The host contract places the

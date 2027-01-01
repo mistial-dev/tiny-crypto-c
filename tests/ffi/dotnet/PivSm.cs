@@ -49,7 +49,10 @@ internal static unsafe partial class Program
         try { link.SmAuthenticateResponse(unrelated, new ParseLimits(8192, 8192, 4096, 32, 200_000_000)); }
         catch (InvalidOperationException) { rejected = true; }
         Require(rejected, "Unrelated signer authenticated the card.");
-        RequireArgumentError(() => link.Secure());
+        rejected = false;
+        try { link.Secure(); }
+        catch (InvalidOperationException) { rejected = true; }
+        Require(rejected, "Secured a link without an established session.");
         link.Unsecure();
     }
 

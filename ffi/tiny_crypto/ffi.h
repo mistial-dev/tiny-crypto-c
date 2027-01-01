@@ -35,7 +35,7 @@ extern "C" {
  * selector or a wrong fixed size. LIMIT reports an output, workspace or budget
  * too small for the request. UNSUPPORTED reports a selection outside this
  * build. STATE reports an operation on a cleared or aborted object, or one in
- * the wrong phase. ENTROPY reports a failed entropy callback. */
+ * the wrong role or phase. ENTROPY reports a failed entropy callback. */
 enum {
   TC_FFI_OK = 0,
   TC_FFI_ARGUMENT = 1,
@@ -2440,6 +2440,10 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_scp03_decrypt(const TC_FFI_workspace* stor
                                                     uint32_t sender, uint32_t counter,
                                                     TC_FFI_workspace data, size_t* written);
 
+/* SCP01, SCP02, SCP03 and SCP11 session calls return STATE for a role or
+ * phase that rules the call out, and leave the session usable. INVALID reports
+ * rejected data such as a failed MAC, cryptogram or card status. */
+
 /** Begin a host after receiving INITIALIZE UPDATE or a card when replying to
  * it. Host begin verifies the supplied card cryptogram. Card begin writes
  * its cryptogram into output. Keep writable storage disjoint from all inputs
@@ -3207,7 +3211,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace*
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_sm_authenticate_response(
     const TC_FFI_workspace* job, TC_FFI_bytes signer, TC_FFI_bytes intermediate,
     TC_FFI_bytes expected_uuid, TC_FFI_limits limits, size_t* work);
-/** Enable secure messaging on the link after authenticating the peer. */
+/** Enable secure messaging on the link after authenticating the peer. STATE
+ * reports a link without an established, unused session and leaves it
+ * unchanged. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_secure(const TC_FFI_workspace* job);
 /** End secure messaging on this link before further plain exchanges. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_link_unsecure(const TC_FFI_workspace* job);
