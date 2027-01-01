@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef TC_PKI_NAMES_INTERNAL_H_
 #define TC_PKI_NAMES_INTERNAL_H_
+#include "pki_budget_internal.h"
 #include "pki_tree_internal.h"
 #include "tlv_internal.h"
 
@@ -10,6 +11,15 @@ TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
 TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched);
+/* Hash of the prepared name, independent of attribute order within an RDN.
+ * When two names both hash with OK, different hashes prove that
+ * tc_x509_name_equal() reports a mismatch. An attribute type without a matching
+ * rule contributes its OID alone. UNSUPPORTED marks a name where a type with a
+ * matching rule has a value that is only comparable by exact encoding. Such a name, or one that
+ * fails with another status, has no hash and needs a full comparison. */
+TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
+                                const TC_X509_name_workspace* workspace,
+                                const tc_pki_tree_workspace* tree, uint32_t* out);
 TC_X509_signature_result
 tc_x509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_name,
                      const TC_X509_public_key* issuer_key,
@@ -23,6 +33,16 @@ TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* rea
                                             TC_TLV_frames frames);
 TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames);
+/* Charge the encoded bytes, then open a GeneralNames reader. */
+static inline TC_TLV_result tc_x509_general_names_open(TC_X509_general_names_reader* reader,
+                                                       TC_bytes encoded,
+                                                       const TC_TLV_limits* limits,
+                                                       TC_TLV_frames frames, size_t* work)
+{
+  if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  return tc_x509_general_names_init(reader, encoded, limits, frames);
+}
 TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out);
 

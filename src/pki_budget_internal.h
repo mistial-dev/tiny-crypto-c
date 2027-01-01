@@ -34,4 +34,14 @@ static inline TC_TLV_result tc_pki_work_charge(size_t* work, size_t amount)
   return TC_TLV_OK;
 }
 
+/* Add length to *total within max, which *total must not exceed. Returns 0 and
+ * leaves *total unchanged when the sum would pass max. */
+static inline int tc_pki_length_add(size_t* total, size_t length, size_t max)
+{
+  if (length > max - *total)
+    return 0;
+  *total += length;
+  return 1;
+}
+
 #endif
