@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 MODULES = {
-    "api": ("Manage buffers, compare tags and erase secrets", "common key source snapshot"),
+    "api": ("Manage buffers, compare tags and erase secrets", "common crypto_hal key source snapshot"),
     "hash": ("Hash a byte stream", "hash blake2 keccak"),
     "stream": ("Process a stream with ChaCha20 or Salsa20", "stream"),
     "aes": ("Use AES block ciphers and NXP LRP", "aes aes_dynamic lrp"),

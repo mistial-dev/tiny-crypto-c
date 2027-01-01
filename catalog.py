@@ -195,12 +195,14 @@ FAMILY_TOPICS = frozenset({
     "README", "benchmarking", "benchmarks", "credential-reader", "esp32-p4",
     "flipper", "flipper-resources", "migration-2.0", "migration-3.0", "targets",
     "twic-replay", "verification", "configuration", "building", "testing", "ffi",
+    "embedded-sizes", "migration-4.0", "hardware-acceleration", "hash-benchmarks",
+    "host-benchmarks", "nrf52840", "rp2350",
 })
 
 # Guides of the next release. The build accepts a library with or without them,
 # so master and the pull request that adds them both pass. Move each name to
 # FAMILY_TOPICS once master has it.
-UPCOMING_TOPICS = frozenset({"embedded-sizes", "migration-4.0"})
+UPCOMING_TOPICS = frozenset({"migration-5.0"})
 
 # These are the binding-specific guides linked from shared articles.
 LANGUAGE_TOPICS = frozenset({
