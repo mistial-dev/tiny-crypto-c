@@ -26,15 +26,6 @@ use tiny_crypto_rust::{
     Error, TransitionError,
 };
 
-// This fixed-buffer test ends the exchange on any failed transition.
-fn stop<S>(failure: TransitionError<S>) -> Error {
-    match failure {
-        TransitionError::Buffer { .. } => Error::Limit,
-        TransitionError::Failed(error) => error,
-        _ => Error::NativeFailure,
-    }
-}
-
 fn main() -> Result<(), Error> {
     let enc = core::array::from_fn::<_, 16, _>(|i| i as u8);
     let mac = core::array::from_fn::<_, 16, _>(|i| 0x10 + i as u8);
@@ -69,11 +60,13 @@ fn main() -> Result<(), Error> {
         0x84,
         SecurityLevel::CommandAndResponseEncryption,
         &mut auth,
-    )?;
+    ).map_err(TransitionError::into_error)?;
     let mut encoded = [0; 21];
     let wire = command.encode_proprietary(LengthFormat::Short, &mut encoded)?;
     assert_eq!(&wire[..5], &[0x84, 0x82, 0x33, 0, 0x10]);
-    let card = card.accept_external_authentication(&command)?;
+    let card = card
+        .accept_external_authentication(&command)
+        .map_err(TransitionError::into_error)?;
     let ok = StatusWord::from_bytes([0x90, 0]);
     let host = pending.finish(Response::from_parts(&[], ok))?;
 
@@ -82,14 +75,14 @@ fn main() -> Result<(), Error> {
         .expecting(NonZeroU32::new(2).unwrap());
     let mut protected = [0; 32];
     let mut decoded = [0; 32];
-    let (waiting, wire) = host.protect_command(&query, &mut protected).map_err(stop)?;
-    let (replying, received) = card.unprotect_command(&wire, &mut decoded).map_err(stop)?;
+    let (waiting, wire) = host.protect_command(&query, &mut protected).map_err(TransitionError::into_error)?;
+    let (replying, received) = card.unprotect_command(&wire, &mut decoded).map_err(TransitionError::into_error)?;
     assert_eq!(received, query.expecting(NonZeroU32::new(24).unwrap()));
     assert_eq!(received.data(), b"query");
 
     let answer = Response::from_parts(&[1, 2], ok);
-    let (card, wire) = replying.protect_response(answer, &mut protected).map_err(stop)?;
-    let (host, received) = waiting.unprotect_response(wire, &mut decoded).map_err(stop)?;
+    let (card, wire) = replying.protect_response(answer, &mut protected).map_err(TransitionError::into_error)?;
+    let (host, received) = waiting.unprotect_response(wire, &mut decoded).map_err(TransitionError::into_error)?;
     assert_eq!(received.data(), &[1, 2]);
     assert_eq!(received.status(), ok);
 
@@ -111,7 +104,7 @@ The clear command header is `c7 ca 00 00`. The host requests two clear response 
 
 Use `storage_words(KeyWidth::Aes128)` to size the host and card storage buffers. Keep each role's storage separate. The session stages borrow these buffers and wipe them on drop. The protected and decoded message buffers can be reused after their borrowed views expire.
 
-Query the current stage's capacity method before processing a message. `TransitionError::Buffer` returns the unchanged stage and required length. A caller that can resize its buffer can retry locally with that stage. `TransitionError::Failed` clears the session. After uncertain delivery, abandon the exchange instead of resending a command with stale state.
+Query the current stage's capacity method before processing a message. `TransitionError::Buffer` returns the unchanged stage and required length. A caller that can resize its buffer can retry locally with that stage. `TransitionError::Rejected` also returns the unchanged stage, after a check that fails before any message is processed. `TransitionError::Failed` clears the session. After uncertain delivery, abandon the exchange instead of resending a command with stale state.
 
 ## Select other profiles
 

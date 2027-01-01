@@ -49,15 +49,15 @@ use tiny_crypto_rust::{
 };
 
 fn main() -> Result<(), Error> {
-    let key = Aes128::new([0x41; 16]);
+    let key = Aes128::new(&[0x41; 16]);
     let nonce = Nonce::new(&[0x22; 12])?;
     let mut packet = *b"payload";
     let tag = key.seal_in_place(nonce, b"header", &mut packet, TagLength::FULL)?;
     let mut altered = packet;
-    key.open_in_place(nonce, b"header", &mut packet, &tag)?;
+    key.open_in_place(nonce, b"header", &mut packet, &tag, TagLength::FULL)?;
     assert_eq!(&packet, b"payload");
     assert_eq!(
-        key.open_in_place(nonce, b"changed", &mut altered, &tag),
+        key.open_in_place(nonce, b"changed", &mut altered, &tag, TagLength::FULL),
         Err(Error::Invalid)
     );
     assert_eq!(altered, [0; 7]);
@@ -65,7 +65,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-Sealing replaces the plaintext with ciphertext. The authenticated header travels separately. Preserve the exact nonce, header, ciphertext and tag for the recipient. The failed open clears the payload buffer.
+Sealing replaces the plaintext with ciphertext. The authenticated header travels separately. Preserve the exact nonce, header, ciphertext and tag for the recipient. Each open states the tag length it expects. The failed open clears the payload buffer.
 
 ### Check an HMAC and hash a stream
 
