@@ -224,7 +224,7 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
                 validate(received, &cvc, &point, case == Case::RejectPeer)
             },
             |protected| {
-                assert!(protected.peer_matches(&cvc));
+                assert!(protected.peer_matches(&cvc).passed());
                 match case {
                     Case::Success => {
                         assert_eq!(protected.verify_status(VERIFY), Ok(Verification::Verified))

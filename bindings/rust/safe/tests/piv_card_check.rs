@@ -102,7 +102,7 @@ fn missing_card_objects_never_satisfy_a_requirement() {
     link.select_piv(&mut [0; 256]).unwrap();
     let mut slots = [const { Slot::new() }; 36];
     let mut pool = [0; 512];
-    let mut work = 5000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(5000);
     let inventory = link
         .read_inventory(Options::default(), &mut slots, &mut pool, &mut work)
         .unwrap();
@@ -139,7 +139,9 @@ fn missing_card_objects_never_satisfy_a_requirement() {
             |_, _, _| Err(Error::Invalid),
         )
         .unwrap();
-    assert!(!report.accepts(&[Requirement::new(Kind::MandatoryObject)]));
+    assert!(!report
+        .accepts(&[Requirement::new(Kind::MandatoryObject)])
+        .passed());
     assert!(report.find(&Requirement::new(Kind::KeyProof)).is_none());
     drop(inventory);
 
@@ -157,7 +159,8 @@ fn missing_card_objects_never_satisfy_a_requirement() {
         |checked| {
             assert!(!checked
                 .report()
-                .accepts(&[Requirement::new(Kind::MandatoryObject)]));
+                .accepts(&[Requirement::new(Kind::MandatoryObject)])
+                .passed());
             #[cfg(tc_piv_ordinary_key_proof)]
             {
                 use tiny_crypto_rust::{
@@ -196,7 +199,7 @@ fn missing_card_objects_never_satisfy_a_requirement() {
                     })
                     .collect();
                 assert_eq!(keys, [0x9c, 0x9a, 0x9e]);
-                assert!(!report.accepts(&[Requirement::new(Kind::KeyProof)]));
+                assert!(!report.accepts(&[Requirement::new(Kind::KeyProof)]).passed());
                 assert_eq!(work.remaining(), 100);
             }
             Ok(())

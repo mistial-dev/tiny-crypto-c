@@ -196,12 +196,14 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     };
     let at = UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap();
     let initial_policies = [PolicyOid::new(CONTENT_SIGNING_POLICY)];
+    let certificate_options = |policy_requirement| {
+        let mut options = PathOptions::new(at, LIMITS, 3, 8192, MAX_WORK);
+        options.initial_policies = &initial_policies;
+        options.policy_requirement = policy_requirement;
+        options
+    };
     let policy = |evidence, policy_requirement| Policy {
-        certificate: PathOptions {
-            initial_policies: &initial_policies,
-            policy_requirement,
-            ..PathOptions::new(at, LIMITS, 3, 8192, MAX_WORK)
-        },
+        certificate: certificate_options(policy_requirement),
         revocation: revocation::Options {
             signer_policy: PathOptions::new(at, LIMITS, 3, 8192, MAX_WORK),
             max_candidate_bytes: 8192,
@@ -226,10 +228,20 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     let mut bad_slots = [RecordSlot::new(), RecordSlot::new()];
     let mut bad_index = Index::new(&mut bad_slots);
     bad_index
-        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     bad_index
-        .push_der(&bad_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &bad_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
 
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
@@ -328,10 +340,20 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     assert!(matches!(limited, Err(Error::Limit)));
 
     index
-        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     index
-        .push_der(&issuer_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .push_der(
+            &issuer_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(MAX_WORK),
+        )
         .unwrap();
     #[cfg(tc_capability = "cms-validation")]
     {

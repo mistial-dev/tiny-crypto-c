@@ -117,9 +117,15 @@ fn nexgen_uuid_compares_three_fascn_fields() {
         category: 0,
         association: 0,
     };
-    assert_eq!(NexgenUuid::matches_fascn(&NEXGEN, &fascn), Ok(true));
+    assert_eq!(
+        NexgenUuid::matches_fascn(&NEXGEN, &fascn),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
     fascn.credential = 48795;
-    assert_eq!(NexgenUuid::matches_fascn(&NEXGEN, &fascn), Ok(false));
+    assert_eq!(
+        NexgenUuid::matches_fascn(&NEXGEN, &fascn),
+        Ok(tiny_crypto_rust::Verdict::Fail)
+    );
     fascn.agency = 10_000;
     assert_eq!(
         NexgenUuid::matches_fascn(&NEXGEN, &fascn),
@@ -197,7 +203,7 @@ const CIPHERTEXT: [u8; 16] = [
 #[test]
 fn twic_object_encrypt_matches_openssl_and_preserves_unused_capacity() {
     use credentials::twic::PrivacyKey;
-    let key = PrivacyKey::new(KEY);
+    let key = PrivacyKey::new(&KEY);
     let mut output = [0xee; 24];
     let cleartext = b"TWIC synthetic";
     output[..cleartext.len()].copy_from_slice(cleartext);
@@ -220,7 +226,7 @@ fn twic_object_encrypt_matches_openssl_and_preserves_unused_capacity() {
 #[test]
 fn twic_object_decrypt_rejects_bad_padding_and_clears_output() {
     use credentials::twic::PrivacyKey;
-    let key = PrivacyKey::new(KEY);
+    let key = PrivacyKey::new(&KEY);
     let mut ciphertext = CIPHERTEXT;
     assert_eq!(
         key.decrypt_in_place(&mut ciphertext[..15]),

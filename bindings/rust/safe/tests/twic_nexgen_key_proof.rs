@@ -253,8 +253,7 @@ mod replay {
         let filename = match algorithm {
             NexgenAlgorithm::Pkcs1v15 => "key-proof-pkcs1v15.txt",
             NexgenAlgorithm::Pss => "key-proof-pss.txt",
-            #[cfg(tc_twic_nexgen_key_proof_ecdsa_p384)]
-            NexgenAlgorithm::EcdsaP384 => unreachable!(),
+            _ => unreachable!("no transcript for this algorithm"),
         };
         let transcript = std::fs::read_to_string(root.join(filename)).unwrap();
         let [seed, salt, digest, first, last, head, mut tail] =

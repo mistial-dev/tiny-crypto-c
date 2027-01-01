@@ -120,7 +120,7 @@ fn replay(profile_name: &str, profile: Profile) {
         candidates: &candidates,
         anchors: &anchors,
     };
-    let mut parse_work = MAX_WORK;
+    let mut parse_work = tiny_crypto_rust::WorkBudget::new(MAX_WORK);
     let mut slots = [RecordSlot::new(), RecordSlot::new()];
     let mut crls = Index::new(&mut slots);
     for crl in [&root_crl, &issuer_crl] {

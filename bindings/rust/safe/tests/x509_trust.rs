@@ -146,7 +146,12 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
     assert!(limited_work <= 1);
 
     index
-        .push_der(&issuer_crl, LIMITS, &mut parser, &mut 10_000_000)
+        .push_der(
+            &issuer_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+        )
         .unwrap();
     #[cfg(tc_capability = "cms-validation")]
     {
@@ -224,7 +229,12 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
         "{listed:?}",
     );
     index
-        .push_der(&root_crl, LIMITS, &mut parser, &mut 10_000_000)
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+        )
         .unwrap();
     let (covered, covered_work) =
         authenticate!(&index, &good, EvidencePolicy::Required, 10_000_000);
@@ -239,10 +249,20 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
     let mut invalid_slots = [RecordSlot::new(), RecordSlot::new()];
     let mut invalid = Index::new(&mut invalid_slots);
     invalid
-        .push_der(&invalid_crl, LIMITS, &mut parser, &mut 10_000_000)
+        .push_der(
+            &invalid_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+        )
         .unwrap();
     invalid
-        .push_der(&issuer_crl, LIMITS, &mut parser, &mut 10_000_000)
+        .push_der(
+            &issuer_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+        )
         .unwrap();
     let (bad, _) = authenticate!(&invalid, &good, EvidencePolicy::WhenAvailable, 10_000_000);
     assert!(matches!(bad, Err(Error::Invalid)), "{bad:?}");

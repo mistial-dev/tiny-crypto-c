@@ -43,8 +43,17 @@ fn validity_includes_both_endpoints_and_checks_their_order() {
     let start = UtcTime::new(2024, 2, 28, 0, 0, 0).unwrap();
     let end = UtcTime::new(2024, 2, 29, 23, 59, 58).unwrap();
     let after = UtcTime::new(2024, 2, 29, 23, 59, 59).unwrap();
-    assert_eq!(start.is_within(start, end), Ok(true));
-    assert_eq!(end.is_within(start, end), Ok(true));
-    assert_eq!(after.is_within(start, end), Ok(false));
+    assert_eq!(
+        start.is_within(start, end),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        end.is_within(start, end),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        after.is_within(start, end),
+        Ok(tiny_crypto_rust::Verdict::Fail)
+    );
     assert_eq!(start.is_within(end, start), Err(Error::Invalid));
 }

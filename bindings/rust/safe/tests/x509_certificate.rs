@@ -28,6 +28,12 @@ fn certificate_borrows_signed_bytes_and_releases_workspace_after_reading() {
     assert_eq!(view.serial(), [0, 0x80]);
     assert!(!view.serial_negative());
     assert_eq!(view.issuer(), view.subject());
+    let spki = view.subject_public_key_info();
+    assert_eq!(spki.first(), Some(&0x30));
+    assert!(view
+        .signed_bytes()
+        .windows(spki.len())
+        .any(|part| part == spki));
     assert_eq!(view.signature(), [0x41]);
     assert_eq!(view.not_before().date(), (2024, 2, 29));
     assert_eq!(view.version(), 3);
@@ -74,11 +80,17 @@ fn certificate_validity_includes_both_endpoints() {
     let der = certificate(1);
     let mut scratch = CertificateWorkspace::<12, 1>::new();
     let cert = read_certificate(&der, LIMITS, &mut scratch).unwrap();
-    assert_eq!(cert.valid_at(cert.not_before()), Ok(true));
-    assert_eq!(cert.valid_at(cert.not_after()), Ok(true));
+    assert_eq!(
+        cert.valid_at(cert.not_before()),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        cert.valid_at(cert.not_after()),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
     assert_eq!(
         cert.valid_at(UtcTime::new(2030, 1, 1, 0, 0, 1).unwrap()),
-        Ok(false)
+        Ok(tiny_crypto_rust::Verdict::Fail)
     );
 }
 
@@ -150,7 +162,8 @@ fn certificate_name_constraints_check_subject_and_limits() {
     let mut matched = [0; 4];
     let mut names = NameWorkspace::new(&mut left, &mut right, &mut matched).unwrap();
     let mut frames = Frames::<12>::new();
-    let mut check = |permitted, excluded, mut work| {
+    let mut check = |permitted, excluded, units| {
+        let mut work = tiny_crypto_rust::WorkBudget::new(units);
         check_certificate_names(
             &cert,
             ConstraintLists {
@@ -164,8 +177,14 @@ fn certificate_name_constraints_check_subject_and_limits() {
         )
     };
     let subtree = [b"\x30\x16\xa4\x14".as_slice(), cert.subject()].concat();
-    assert_eq!(check(&subtree, &[], 10_000), Ok(true));
-    assert_eq!(check(&[], &subtree, 10_000), Ok(false));
+    assert_eq!(
+        check(&subtree, &[], 10_000),
+        Ok(tiny_crypto_rust::Verdict::Pass)
+    );
+    assert_eq!(
+        check(&[], &subtree, 10_000),
+        Ok(tiny_crypto_rust::Verdict::Fail)
+    );
     assert_eq!(check(&subtree, &[], 0), Err(Error::Limit));
     assert_eq!(check(&subtree[..3], &[], 10_000), Err(Error::Invalid));
 }
@@ -210,9 +229,9 @@ fn certificate_name_constraints_reach_dns_subject_alternative_names() {
                 limits,
                 &mut frames,
                 &mut names,
-                &mut 100_000,
+                &mut tiny_crypto_rust::WorkBudget::new(100_000),
             ),
-            Ok(expected)
+            Ok(tiny_crypto_rust::Verdict::from_bool(expected))
         );
     }
 }
