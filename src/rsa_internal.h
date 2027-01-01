@@ -15,6 +15,19 @@
 int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
                              tc_mp_word* scratch);
 
+/* Compute lambda = LCM(p - 1, q - 1) for odd factors of h limbs (n = 2h).
+ * product, gcd and remainder hold n limbs; gcd_scratch holds 3h limbs (may
+ * start at remainder when lambda is written afterward); div_scratch holds at
+ * least n limbs. */
+void tc_rsa_lambda(tc_mp_word* lambda, const tc_mp_word* p_minus_one, const tc_mp_word* q_minus_one,
+                   size_t h, tc_mp_word* product, tc_mp_word* gcd, tc_mp_word* remainder,
+                   tc_mp_word* gcd_scratch, tc_mp_word* div_scratch);
+
+/* Returns 0 when d > 2^(nlen/2) (n = 2h limbs), or 1 when d borrows.
+ * bound and scratch each hold n limbs. */
+tc_mp_word tc_rsa_d_above_half_bound(const tc_mp_word* d, size_t h, tc_mp_word* bound,
+                                     tc_mp_word* scratch);
+
 /* Supported modulus widths for each PKCS #1 v1.5 operation and digest. */
 typedef struct {
   unsigned encode, verify, prepared, sign_full, sign_crt;
@@ -201,6 +214,20 @@ typedef struct {
  * caller has already checked every span pointer. */
 TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_RSA_crt* crt,
                                        tc_rsa_private_view* view);
+
+/* tc_rsa_private_view_init with the CRT values key carries. UNSUPPORTED for a
+ * CRT key in a build without CRT private operations. */
+static inline TC_RSA_result tc_rsa_private_view_of_key(const TC_RSA_private_key* key,
+                                                       tc_rsa_private_view* view)
+{
+#if TC_RSA_CRT_PRIVATE_MASK
+  return tc_rsa_private_view_init(key, key->crt, view);
+#else
+  if (key->crt)
+    return TC_RSA_UNSUPPORTED;
+  return tc_rsa_private_view_init(key, NULL, view);
+#endif
+}
 
 /* One storage preflight per public entry:
  *

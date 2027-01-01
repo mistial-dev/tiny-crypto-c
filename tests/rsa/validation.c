@@ -130,6 +130,8 @@ TC_TEST(key_generation)
       validate_private_key(&key, deterministic_random, &rng, 256, &validation, UINT32_MAX), ==,
       TC_RSA_OK);
   {
+    /* The budget stays 32 bits wide where unsigned int has 16. */
+    munit_assert_uint32(TC_RSA_VALIDATE_WORK(2048u, 100u), ==, UINT32_C(418130));
     /* TC_RSA_VALIDATE_WORK is checked in full before any arithmetic or RNG
      * request. One unit less returns LIMIT with the budget, workspace and
      * RNG unchanged. */
