@@ -13,7 +13,10 @@ library = Path(sys.argv[1]).resolve()
 native = Path(sys.argv[2]).absolute()
 binding = library / "bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj"
 sources = sorted(Path("guides/dotnet").glob("*.md"))
-sources += [binding.with_name("README.md"), library / "docs/ffi.md"]
+sources.append(binding.with_name("README.md"))
+# The host ABI guide points to the package README for its C# quick start.
+# Compile its blocks when it has them.
+sources += [page for page in [library / "docs/ffi.md"] if "\n```csharp\n" in page.read_text()]
 
 
 def run(*args):
