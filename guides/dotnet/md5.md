@@ -13,9 +13,13 @@ identifying trusted content. Check the file's signature separately.
 The [.NET example project](/dotnet/examples/) uses the full profile. In a
 smaller native build, check for MD5 support before allocating the digest.
 
+MD5 is deprecated, so .NET reports `TCDEP002`, which the program suppresses.
+
 ```csharp
 using System;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP002 // MD5 is deprecated.
 
 const DigestAlgorithm algorithm = DigestAlgorithm.Md5;
 int size = Digest.GetSize(algorithm);

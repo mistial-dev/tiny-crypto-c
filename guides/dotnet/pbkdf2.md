@@ -79,10 +79,14 @@ Use the [full build](/dotnet/examples/) for this second program. The
 SHA-256 line should match the first example. For SHA-384 and SHA-512,
 one block already contains all 33 bytes, so a budget of 10 works.
 
+SHA-1 is deprecated, so .NET reports `TCDEP001`, which the program suppresses.
+
 ```csharp
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP001 // SHA-1 is deprecated.
 
 byte[] salt = new byte[16];
 Array.Fill(salt, (byte)0x51);

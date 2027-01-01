@@ -22,9 +22,13 @@ to a stream. Both SHA results must match the expected digest for the
 same three bytes. The BLAKE2 checks use two output lengths and a
 keyed example.
 
+SHA-1 is deprecated, so .NET reports `TCDEP001`, which the program suppresses.
+
 ```csharp
 using System;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP001 // SHA-1 is deprecated.
 
 static void Check(IncrementalDigest hash, string name, string expected)
 {

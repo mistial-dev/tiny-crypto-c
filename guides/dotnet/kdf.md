@@ -132,10 +132,16 @@ eight-byte CMAC block. Reserve Triple DES and SHA-1 for existing
 protocols. The program prints only public test results.
 Run this as a separate console program.
 
+SHA-1 and TDEA are deprecated, so .NET reports `TCDEP001` and `TCDEP003`,
+which the program suppresses.
+
 ```csharp
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP001 // SHA-1 is deprecated.
+#pragma warning disable TCDEP003 // TDEA is deprecated.
 
 byte[] secret = new byte[32];
 for (int i = 0; i < secret.Length; ++i)

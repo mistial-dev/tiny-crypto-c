@@ -18,10 +18,14 @@ It reuses the same inputs with four other hash functions, including SHA-1
 for legacy protocols. Each line prints 42 bytes of output key material in
 hex. These test inputs are public. Keep real keys out of logs.
 
+SHA-1 is deprecated, so .NET reports `TCDEP001`, which the program suppresses.
+
 ```csharp
 using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
+
+#pragma warning disable TCDEP001 // SHA-1 is deprecated.
 
 byte[] salt = Convert.FromHexString("000102030405060708090A0B0C");
 byte[] info = Convert.FromHexString("F0F1F2F3F4F5F6F7F8F9");
