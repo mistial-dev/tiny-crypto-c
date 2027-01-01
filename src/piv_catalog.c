@@ -5,6 +5,7 @@
 #include <tiny_crypto/piv_catalog.h>
 #if TC_PIV_HAS_CATALOG
 #include "piv_catalog_internal.h"
+#include "progmem_internal.h"
 #include <string.h>
 
 #if TC_PIV_HAS_CATALOG_TABLE
@@ -16,7 +17,7 @@
 /* SP 800-73-5 Part 1 Table 3 order. Access rules from Table 2, M/O/C from
  * Tables 2 and 3, container IDs, capacities and key references from Table
  * 8. 5FC123 needs the PIN or OCC, and VCI on contactless (Table 2). */
-static const TC_PIV_object_info piv_catalog[TC_PIV_CATALOG_PIV_OBJECTS] = {
+static const TC_PIV_object_info piv_catalog[TC_PIV_CATALOG_PIV_OBJECTS] TC_FLASH_STORAGE = {
     {PIV_TAG(0x07), TC_PIV_KIND_CCC, ALWAYS, VCI, M, 0, 0, 0xdb00, 170},
     {PIV_TAG(0x02), TC_PIV_KIND_CHUID, ALWAYS, ALWAYS, M, 0, 0, 0x3000, 2881},
     {PIV_TAG(0x05), TC_PIV_KIND_CERTIFICATE, ALWAYS, VCI, M, 0x9a, 0, 0x0101, 1857},
@@ -56,7 +57,8 @@ static const TC_PIV_object_info piv_catalog[TC_PIV_CATALOG_PIV_OBJECTS] = {
 };
 #endif
 
-/* The catalog of the pair and its entry count, or NULL. */
+/* The catalog of the pair and its entry count, or NULL. The table is in
+ * flash, so read it with entry_load. */
 static const TC_PIV_object_info* catalog(TC_PIV_application_id application,
                                          TC_PIV_card_profile profile, size_t* count)
 {
@@ -82,44 +84,67 @@ size_t TC_PIV_catalog_count(TC_PIV_application_id application, TC_PIV_card_profi
   return count;
 }
 
-const TC_PIV_object_info* TC_PIV_catalog_at(TC_PIV_application_id application,
-                                            TC_PIV_card_profile profile, size_t index)
+static void entry_load(const TC_PIV_object_info* entries, size_t index, TC_PIV_object_info* out)
 {
-  size_t count;
-  const TC_PIV_object_info* entries = catalog(application, profile, &count);
-  return index < count ? &entries[index] : NULL;
+  TC_FLASH_COPY(out, &entries[index], sizeof *out);
 }
 
-const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
-                                              TC_PIV_card_profile profile, TC_bytes tag)
+TC_status TC_PIV_catalog_get(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                             size_t index, TC_PIV_object_info* out)
 {
   size_t count;
   const TC_PIV_object_info* entries = catalog(application, profile, &count);
-  if (!tag.data)
-    return NULL;
-  for (size_t i = 0; i < count; ++i)
-    if (entries[i].tag_length == tag.length && !memcmp(entries[i].tag, tag.data, tag.length))
-      return &entries[i];
-  return NULL;
+  if (!out)
+    return TC_RESULT_ARGUMENT;
+  if (!count)
+    return TC_RESULT_UNSUPPORTED;
+  if (index >= count)
+    return TC_RESULT_END;
+  entry_load(entries, index, out);
+  return TC_OK;
+}
+
+TC_status TC_PIV_catalog_lookup(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                                TC_bytes tag, TC_PIV_object_info* out)
+{
+  size_t count;
+  const TC_PIV_object_info* entries = catalog(application, profile, &count);
+  if (!out || (!tag.data && tag.length))
+    return TC_RESULT_ARGUMENT;
+  if (!count)
+    return TC_RESULT_UNSUPPORTED;
+  for (size_t i = 0; tag.length && i < count; ++i) {
+    TC_PIV_object_info entry;
+    entry_load(entries, i, &entry);
+    if (entry.tag_length == tag.length && !memcmp(entry.tag, tag.data, tag.length)) {
+      *out = entry;
+      return TC_OK;
+    }
+  }
+  return TC_RESULT_END;
 }
 
 #if TC_ENABLE_PIV_CARD_CHECK || TC_PIV_ENABLE_CATALOG_ACCESS
-const TC_PIV_object_info* tc_piv_catalog_digest_target(TC_PIV_application_id application,
-                                                       TC_PIV_card_profile profile,
-                                                       uint16_t container)
+int tc_piv_catalog_digest_target(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                                 uint16_t container, TC_PIV_object_info* out)
 {
 #if TC_ENABLE_TWIC
   /* TWIC Part 2 v5 4.6.5 note 1 hashes plaintext printed information.
    * GET DATA returns the TPK-encrypted value on the TWIC application. */
   if (application == TC_PIV_APPLICATION_TWIC && container == 0x3001)
-    return NULL;
+    return 0;
 #endif
   size_t count;
   const TC_PIV_object_info* entries = catalog(application, profile, &count);
-  for (size_t i = 0; i < count; ++i)
-    if (entries[i].container == container)
-      return &entries[i];
-  return NULL;
+  for (size_t i = 0; i < count; ++i) {
+    TC_PIV_object_info entry;
+    entry_load(entries, i, &entry);
+    if (entry.container == container) {
+      *out = entry;
+      return 1;
+    }
+  }
+  return 0;
 }
 #endif
 

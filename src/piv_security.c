@@ -8,7 +8,8 @@
 #include "piv_container_internal.h"
 #include "piv_security_internal.h"
 
-enum { MAPPING_RECORD_BYTES = 3, SECURITY_OBJECT_CONTAINER = 0x9000 };
+enum { MAPPING_RECORD_BYTES = 3 };
+#define SECURITY_OBJECT_CONTAINER 0x9000u
 
 static int mapping_has_records(TC_bytes mapping)
 {
@@ -18,7 +19,7 @@ static int mapping_has_records(TC_bytes mapping)
 
 static uint16_t mapping_container(const uint8_t* record)
 {
-  return (uint16_t)((uint16_t)record[1] << 8 | record[2]);
+  return tc_internal_load_be16(record + 1);
 }
 
 static int mapping_fields_valid(uint8_t group, uint16_t container)
@@ -104,7 +105,7 @@ TC_TLV_result tc_piv_security_read(TC_bytes encoded, TC_PIV_security_encoding en
     result = tc_tlv_next(&reader, &field);
     if (result != TC_TLV_OK)
       return result == TC_TLV_END ? TC_TLV_INVALID : result;
-    if (field.header.tag_length != 1 || field.header.tag[0] != tags[i])
+    if (!tc_tlv_tag_is(&field, tags[i]))
       return TC_TLV_INVALID;
     if (i == 0)
       parsed.mapping = field.value;

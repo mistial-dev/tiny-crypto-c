@@ -104,22 +104,32 @@ typedef struct {
  * - TWIC: every object is Always, except the TWIC Privacy Key container
  *   DFC101, which is Always on contact, Never on contactless and SECRET.
  * Every other pair has no catalog.
- * The tables are constant. The returned pointers stay valid for the life of
- * the program. */
+ * The tables are constant and stay in program memory on AVR. Entries are
+ * returned by copy. */
 
 #if TC_PIV_HAS_CATALOG
 /** Entries in the catalog, or 0 when the pair has none. */
 size_t TC_PIV_catalog_count(TC_PIV_application_id application, TC_PIV_card_profile profile);
 
-/** Entry index of the catalog, or NULL when index is out of range or the
- * pair has no catalog. */
-const TC_PIV_object_info* TC_PIV_catalog_at(TC_PIV_application_id application,
-                                            TC_PIV_card_profile profile, size_t index);
+/** Copy entry index of the catalog into *out. *out changes on TC_OK alone.
+ *
+ * TC_OK                 *out holds the entry.
+ * TC_RESULT_END         index is at or past the catalog count.
+ * TC_RESULT_UNSUPPORTED the pair has no catalog.
+ * TC_RESULT_ARGUMENT    out is NULL. */
+TC_status TC_PIV_catalog_get(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                             size_t index, TC_PIV_object_info* out);
 
-/** The entry with GET DATA tag tag, or NULL. tag with NULL data is never
- * found. */
-const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
-                                              TC_PIV_card_profile profile, TC_bytes tag);
+/** Copy the entry with GET DATA tag tag into *out. *out changes on TC_OK
+ * alone. tag may borrow bytes of *out.
+ *
+ * TC_OK                 *out holds the entry.
+ * TC_RESULT_END         the catalog holds no entry with this tag.
+ * TC_RESULT_UNSUPPORTED the pair has no catalog.
+ * TC_RESULT_ARGUMENT    out is NULL, or tag has NULL data and a nonzero
+ *                       length. */
+TC_status TC_PIV_catalog_lookup(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                                TC_bytes tag, TC_PIV_object_info* out);
 #endif
 
 /** Result of reading one catalog object.
@@ -147,7 +157,7 @@ typedef enum {
 } TC_PIV_object_state;
 
 /** One inventory entry.
- * info     the catalog entry.
+ * info     a copy of the catalog entry.
  * encoded  PRESENT and EMPTY: the complete returned TLV. Otherwise empty.
  * value    PRESENT: its value. Otherwise empty.
  * status   the card status: 9000 or 6282 for PRESENT and EMPTY, the refusal
@@ -156,7 +166,7 @@ typedef enum {
  * secured  1 when the object was read under secure messaging.
  * Spans borrow the pool. */
 typedef struct {
-  const TC_PIV_object_info* info;
+  TC_PIV_object_info info;
   TC_bytes encoded, value;
   uint16_t status;
   uint8_t state, secured;

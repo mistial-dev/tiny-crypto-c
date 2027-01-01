@@ -7,6 +7,7 @@
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "pki_internal.h"
+#include "progmem_internal.h"
 
 /* One Table 9 row: the tag and the permitted value lengths. */
 typedef struct {
@@ -33,7 +34,7 @@ enum {
 };
 
 /* SP 800-73-5 Part 1 Table 9, in order. */
-static const ccc_field ccc_fields[CCC_FIELDS] = {
+static const ccc_field ccc_fields[CCC_FIELDS] TC_FLASH_STORAGE = {
     {0xf0, LENGTH_EMPTY_OR, 21}, {0xf1, LENGTH_EMPTY_OR, 1}, {0xf2, LENGTH_EMPTY_OR, 1},
     {0xf3, LENGTH_UP_TO, 128},   {0xf4, LENGTH_EMPTY_OR, 1}, {0xf5, LENGTH_EXACT, 1},
     {0xf6, LENGTH_EMPTY_OR, 17}, {0xf7, LENGTH_EXACT, 0},    {0xfa, LENGTH_EXACT, 0},
@@ -42,7 +43,8 @@ static const ccc_field ccc_fields[CCC_FIELDS] = {
 
 /* SP 800-73-4 Part 1 Table 8 places the optional Extended Application
  * CardURL (E3) and Security Object Buffer (B4) before FE. */
-static const ccc_field optional_fields[2] = {{0xe3, LENGTH_UP_TO, 48}, {0xb4, LENGTH_UP_TO, 48}};
+static const ccc_field optional_fields[2] TC_FLASH_STORAGE = {{0xe3, LENGTH_UP_TO, 48},
+                                                              {0xb4, LENGTH_UP_TO, 48}};
 enum { ERROR_DETECTION_FIELD = CCC_FIELDS - 1 };
 
 static int length_allowed(const ccc_field* field, size_t length)
@@ -54,13 +56,22 @@ static int length_allowed(const ccc_field* field, size_t length)
   return length == field->length;
 }
 
-static TC_TLV_result field_read(TC_TLV_reader* reader, const ccc_field* field, TC_bytes* value)
+static ccc_field field_load(const ccc_field* entry)
 {
+  ccc_field field;
+  TC_FLASH_COPY(&field, entry, sizeof field);
+  return field;
+}
+
+/* entry points into a field table in flash. */
+static TC_TLV_result field_read(TC_TLV_reader* reader, const ccc_field* entry, TC_bytes* value)
+{
+  const ccc_field field = field_load(entry);
   TC_TLV_element element;
-  TC_TLV_result result = tc_pki_field(reader, field->tag, &element);
+  TC_TLV_result result = tc_pki_field(reader, field.tag, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (!length_allowed(field, element.value.length))
+  if (!length_allowed(&field, element.value.length))
     return TC_TLV_INVALID;
   *value = element.value;
   return TC_TLV_OK;
@@ -89,7 +100,7 @@ static TC_TLV_result ccc_read(TC_bytes encoded, TC_PIV_container_encoding encodi
   for (size_t i = 0; result == TC_TLV_OK && i < ERROR_DETECTION_FIELD; ++i)
     result = field_read(&reader, &ccc_fields[i], &values[i]);
   for (size_t i = 0; result == TC_TLV_OK && i < 2; ++i)
-    if (next_tag(&reader) == optional_fields[i].tag)
+    if (next_tag(&reader) == field_load(&optional_fields[i]).tag)
       result = field_read(&reader, &optional_fields[i], &optional);
   if (result == TC_TLV_OK)
     result =
