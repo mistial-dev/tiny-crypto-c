@@ -206,7 +206,7 @@ The header `v1` can appear on many packets because EAX takes a separate
 nonce. Allocate a unique nonce under the key for every packet. The library
 accepts any nonce length. Both sides must agree on the exact encoding.
 The normal calls accept tags from `TC_MIN_TAG_LEN` through 16 bytes.
-The `_short_tag` calls cover shorter, nonempty tags.
+The `_short_tag` calls cover tags from 4 bytes up to that minimum.
 
 The second packet uses a fresh nonce starting with `23` and a four-byte
 EAX tag. Use this length only for an existing protocol that requires
@@ -284,11 +284,16 @@ int main()
 ## Recognize an EAX-prime meter record
 
 ANSI C12.22 uses EAX-prime (EAX′). Its clear header doubles as the
-nonce, and the tag is always four bytes. A fixed header such as `v1`
-is suitable for this single test packet. In a meter implementation, use
-the complete clear header required by the protocol and preserve its
-per-message uniqueness. Taking four bytes from an ordinary EAX tag
-would produce the wrong record.
+nonce, and the tag is always four bytes. The header must be longer than
+16 bytes. Encrypt and decrypt return `TC_ERROR` for a shorter one and
+write no output. The 23-byte header below is made-up test data. In a
+meter implementation, use the complete clear header required by the
+protocol and preserve its per-message uniqueness. Taking four bytes from
+an ordinary EAX tag would produce the wrong record.
+
+Tiny-Crypto 5.0 computes EAX-prime with the C12.22 counter and tag
+rules, and records sealed by 4.0 fail to verify. Upgrade both ends
+together.
 
 ```cpp
 #include <tiny_crypto/aes.hpp>
@@ -298,8 +303,9 @@ would produce the wrong record.
 int main()
 {
     uint8_t key[16] = {0x44};
-    const uint8_t header[] = {'v', '1'};
-    const tiny_crypto::bytes aad = {header, sizeof header};
+    static const char header[] = "meter=0001 message=0042";
+    const tiny_crypto::bytes aad = {reinterpret_cast<const uint8_t*>(header), sizeof header - 1};
+    const tiny_crypto::bytes too_short = {aad.data, 16};
     const uint8_t input[] = {'p', 'a', 'y', 'l', 'o', 'a', 'd'};
     const uint8_t wiped[sizeof input] = {0};
     uint8_t ciphertext[sizeof input], clear[sizeof input], tag[4];
@@ -309,7 +315,8 @@ int main()
     const tiny_crypto::bytes received = {ciphertext, sizeof ciphertext};
     const tiny_crypto::buffer output = {clear, sizeof clear};
 
-    int failed = tiny_crypto::eax_prime_encrypt(secret, aad, message, sealed, tag) != TC_OK ||
+    int failed = tiny_crypto::eax_prime_encrypt(secret, too_short, message, sealed, tag) != TC_ERROR ||
+                 tiny_crypto::eax_prime_encrypt(secret, aad, message, sealed, tag) != TC_OK ||
                  tiny_crypto::eax_prime_decrypt(secret, aad, received, tag, output) != TC_OK ||
                  std::memcmp(clear, input, sizeof input) != 0;
     if (!failed) {
