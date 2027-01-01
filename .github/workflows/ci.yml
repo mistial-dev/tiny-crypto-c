@@ -163,14 +163,25 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
       - name: Run the host profiles under AddressSanitizer and UndefinedBehaviorSanitizer
         if: runner.os == 'Linux'
         env:
           CC: gcc
         run: python tests/ffi/matrix.py --sanitize
       - name: Test installed host profiles and stage the full .NET package
-        run: python tests/ffi/matrix.py --dotnet-output build-ffi-full/dotnet ${{ env.TC_PRE_RELEASE == 'true' && '--full' || '' }}
+        run: >-
+          python tests/ffi/matrix.py --dotnet-frameworks net8.0 net9.0 net10.0 net11.0
+          --dotnet-output build-ffi-full/dotnet ${{ env.TC_PRE_RELEASE == 'true' && '--full' || '' }}
+      - name: Pack the NuGet package and check its target frameworks
+        if: runner.os == 'Linux'
+        run: |
+          dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o "$RUNNER_TEMP/nuget"
+          python tests/ffi/check_nupkg.py "$RUNNER_TEMP"/nuget/*.nupkg
       - name: Upload .NET artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -195,9 +195,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
         with:
-          dotnet-version: '8.0.x'
-      - name: Pack the managed assembly and XML documentation
-        run: dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o packages
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Pack the managed assemblies and XML documentation
+        run: |
+          dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o packages
+          python3 tests/ffi/check_nupkg.py packages/*.nupkg
       - name: Install and smoke test the package
         run: |
           cmake -S . -B "$RUNNER_TEMP/ffi" -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=OFF \
