@@ -1,6 +1,9 @@
 /* SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  * nRF52840 CryptoCell adapter using the Nordic nrf_crypto SDK. */
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 #include "cc310.h"
 #include <tiny_crypto/crypto_hal.h>
 #if TC_ENABLE_AES && (TC_AES_HARDWARE_BLOCK || TC_AES_HARDWARE_DECRYPT_BLOCK ||                    \
@@ -51,17 +54,27 @@ static struct {
 #endif
   } context;
 } ec_scratch;
+/* The firmware builds with GCC. MSVC compiles this file only for the host
+ * tests of the adapter, and has its own atomic exchange. */
+#if defined(_MSC_VER)
+static volatile char ec_busy;
+#define CC310_EC_TEST_AND_SET() _InterlockedExchange8(&ec_busy, 1)
+#define CC310_EC_CLEAR() ((void)_InterlockedExchange8(&ec_busy, 0))
+#else
 static volatile unsigned char ec_busy;
+#define CC310_EC_TEST_AND_SET() __atomic_test_and_set(&ec_busy, __ATOMIC_ACQUIRE)
+#define CC310_EC_CLEAR() __atomic_clear(&ec_busy, __ATOMIC_RELEASE)
+#endif
 
 static int cc310_ec_claim(void)
 {
-  return !__atomic_test_and_set(&ec_busy, __ATOMIC_ACQUIRE);
+  return !CC310_EC_TEST_AND_SET();
 }
 
 static void cc310_ec_release(void)
 {
   TC_secure_zero(&ec_scratch, sizeof ec_scratch);
-  __atomic_clear(&ec_busy, __ATOMIC_RELEASE);
+  CC310_EC_CLEAR();
 }
 
 static const nrf_crypto_ecc_curve_info_t* cc310_curve(TC_EC_curve curve)

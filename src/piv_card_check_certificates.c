@@ -36,6 +36,7 @@ enum {
   (TC_PIV_NEEDS_TWIC_IDENTIFIERS && (TC_ENABLE_TWIC || TC_ENABLE_PIV_CARD_CERTIFICATE_VALIDATION))
 static int twic_certificate_profile(TC_PIV_card_profile profile)
 {
+  (void)profile; /* unused where the build folds the TWIC rules away */
   return CARD_TWIC_RULES && tc_twic_profile_value(profile);
 }
 

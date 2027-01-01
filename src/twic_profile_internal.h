@@ -16,6 +16,7 @@ static inline int tc_twic_profile_value(TC_PIV_card_profile profile)
  * accept neither, so callers fold their TWIC branches away. */
 static inline int tc_twic_card_profile(TC_PIV_card_profile profile)
 {
+  (void)profile; /* unused where the build folds TWIC away */
   return TC_ENABLE_TWIC && tc_twic_profile_value(profile);
 }
 

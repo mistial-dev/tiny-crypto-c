@@ -79,7 +79,7 @@ int example_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_byt
 TC_X509_store_source example_x509_source(ExampleX509Source* source)
 {
   /* The library source over an empty array stands in for a NULL one. */
-  static const ExampleX509Source empty;
+  static const ExampleX509Source empty = {0};
   TC_X509_store_source view = {0};
   (void)TC_X509_store_array_source(source ? source : &empty, &view);
   return view;

@@ -205,7 +205,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
       !trust->anchor_count || build > 1 || (build && bare_spki.length) ||
       (!build && trust->anchor_count != 1) || trust->crl_count || trust->compatibility ||
       trust->revocation || trust->initial_policy_count || trust->key_usage > TC_KEY_USAGE_ALL ||
-      (trust->path_flags & ~(uint32_t)(TC_X509_PATH_EXCEPTIONS | TC_FFI_TRUST_ANCHOR_LISTS)) ||
+      (trust->path_flags &
+       ~((uint32_t)TC_X509_PATH_EXCEPTIONS | (uint32_t)TC_FFI_TRUST_ANCHOR_LISTS)) ||
       (bare_spki.length && (trust->path_flags & TC_FFI_TRUST_ANCHOR_LISTS)) ||
       trust->has_max_depth > 1 || (flags & ~(uint32_t)HOST_PATH_CHECK_FLAGS) ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,

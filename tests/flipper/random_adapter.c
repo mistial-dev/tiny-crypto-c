@@ -33,7 +33,7 @@ TC_TEST(flipper_entropy_callback)
   munit_assert_uint(calls, ==, 1);
   munit_assert_uint(requested, ==, sizeof output);
   for (size_t i = 0; i < sizeof output; ++i)
-    munit_assert_uint8(output[i], ==, i + 1u);
+    munit_assert_uint8(output[i], ==, (uint8_t)(i + 1u));
   return MUNIT_OK;
 }
 
