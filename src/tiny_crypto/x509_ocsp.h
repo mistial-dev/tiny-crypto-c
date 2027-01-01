@@ -179,7 +179,8 @@ typedef struct {
  * them wins. Otherwise entries that disagree give no decision. Among entries
  * with one status, a current one is used before a stale one, and the freshness
  * rule applies to the entry used. An entry with the serial number and an
- * unsupported CertID hash is skipped when another entry matches.
+ * unsupported CertID hash is skipped when another entry matches. A skipped
+ * entry that says revoked or unknown turns a good result into UNSUPPORTED.
  * UNSUPPORTED: entries that disagree without a revocation, an unsuccessful
  *   responseStatus other than malformedRequest (internalError, tryLater,
  *   sigRequired, unauthorized), or an unknown response type, CertID hash,
@@ -243,7 +244,8 @@ typedef struct {
 /** Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
  * size to length. The certificate, issuer and nonce stay borrowed and unchanged
  * during the call and must be disjoint from encoded. workspace supplies frames,
- * oids and names to parse the certificate and compare its issuer.
+ * oids and names to parse the certificate and compare its issuer. Its arrays
+ * must be disjoint from every input and output.
  *
  * Sizing: pass encoded = {NULL, 0} to query the size. When encoded is too
  * small the result is LIMIT, *length holds the required size and encoded is
@@ -252,7 +254,8 @@ typedef struct {
  *
  * OK: encoded[0..*length) holds the DER request.
  * ARGUMENT: a required pointer or issuer span is NULL, the nonce length is
- *   outside 32..128, or encoded overlaps an input, request, work or length.
+ *   outside 32..128, or encoded or a workspace array overlaps an input,
+ *   request, work or length.
  *   Outputs unchanged.
  * UNSUPPORTED: hash is other than SHA-1 or SHA-256, is disabled for request
  *   encoding by TC_X509_OCSP_REQUEST_HASH_ALGORITHMS, or the

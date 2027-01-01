@@ -140,7 +140,8 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
  * Returns OK with out written. ARGUMENT for NULL limits, workspace, work or
  * out, or overlap, with all state unchanged. LIMIT for count above capacity,
  * after the storage check, and for exhausted limits, frames or work. INVALID
- * and UNSUPPORTED for a CRL that TC_X509_crl_read rejects. out changes only
+ * and UNSUPPORTED for a CRL that TC_X509_crl_read rejects or whose extensions
+ * cannot be decoded, so one such CRL fails the whole set. out changes only
  * on OK. Records and scratch are provisional on failure. Signature and trust
  * checks are separate steps. */
 TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,

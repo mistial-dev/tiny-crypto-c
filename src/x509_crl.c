@@ -37,8 +37,7 @@ TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_c
     if (!prepared->digest.data || prepared->digest.length != info.digest_length)
       return TC_TLV_ARGUMENT;
     TC_bytes digest;
-    enum { MAX_DIGEST_BYTES = 64 };
-    uint8_t computed[MAX_DIGEST_BYTES];
+    uint8_t computed[TC_HASH_CORE_MAX_DIGEST];
     if (right->prepared) {
       /* Different retained hashes cannot establish content equality. */
       if (right->prepared->hash != prepared->hash)
@@ -92,6 +91,24 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
 }
 #endif
 
+#if TC_X509_NEEDS_CRL_INDEX || TC_ENABLE_X509_CRL_PREPARE_MEMORY ||                                \
+    TC_ENABLE_X509_CRL_PREPARE_SOURCE
+TC_TLV_result tc_x509_crl_record_extensions(TC_X509_crl_record* record, const TC_TLV_limits* limits,
+                                            const tc_pki_tree_workspace* tree, TC_bytes* oids,
+                                            size_t oid_capacity)
+{
+  const TC_TLV_result result = tc_x509_crl_extension_info_read(
+      record->crl.extensions, limits, tree, oids, oid_capacity, &record->extensions);
+  if (result != TC_TLV_OK)
+    return result;
+  record->policy = tc_x509_crl_extension_policy(&record->extensions);
+  return record->policy == TC_TLV_OK || record->policy == TC_TLV_INVALID ||
+                 record->policy == TC_TLV_UNSUPPORTED
+             ? TC_TLV_OK
+             : record->policy;
+}
+#endif
+
 #if TC_X509_NEEDS_CRL_INDEX
 TC_TLV_result tc_x509_crl_record_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                       const tc_pki_tree_workspace* tree, TC_bytes* oids,
@@ -105,15 +122,7 @@ TC_TLV_result tc_x509_crl_record_read(TC_bytes encoded, const TC_TLV_limits* lim
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
     return result;
-  result = tc_x509_crl_extension_info_read(record->crl.extensions, limits, tree, oids, oid_capacity,
-                                           &record->extensions);
-  if (result != TC_TLV_OK)
-    return result;
-  record->policy = tc_x509_crl_extension_policy(&record->extensions);
-  return record->policy == TC_TLV_OK || record->policy == TC_TLV_INVALID ||
-                 record->policy == TC_TLV_UNSUPPORTED
-             ? TC_TLV_OK
-             : record->policy;
+  return tc_x509_crl_record_extensions(record, limits, tree, oids, oid_capacity);
 }
 
 TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,
@@ -256,6 +265,9 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   if (fields->version.length) {
     uint32_t version;
     result = tc_der_uint32(fields->version, &version);
+    /* A version past 32 bits is as undefined as any other value. */
+    if (result == TC_TLV_LIMIT)
+      return TC_TLV_INVALID;
     if (result != TC_TLV_OK)
       return result;
     if (version != 1)
