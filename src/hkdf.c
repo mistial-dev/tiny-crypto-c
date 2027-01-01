@@ -109,7 +109,7 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
   {                                                                                                \
     const hkdf_inputs in = {prk, NULL, 0, info};                                                   \
     struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
-    uint8_t keyed[2 * sizeof ctx.outer_state], previous[DIGESTLEN];                                \
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA##N##_ctx)], previous[DIGESTLEN];       \
     const hkdf_state state = {keyed, sizeof keyed, &ctx, previous, DIGESTLEN};                     \
     if (!prk.data || prk.length < DIGESTLEN ||                                                     \
         !hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                      \
@@ -124,7 +124,7 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
   {                                                                                                  \
     const hkdf_inputs in = {salt, ikm, ikm_count, info};                                             \
     struct TC_HMAC_SHA##N##_ctx ctx;                                                                 \
-    uint8_t keyed[2 * sizeof ctx.outer_state], scratch[DIGESTLEN];                                   \
+    uint8_t keyed[TC_HMAC_SNAPSHOT_BYTES(struct TC_HMAC_SHA##N##_ctx)], scratch[DIGESTLEN];          \
     const hkdf_state state = {keyed, sizeof keyed, &ctx, scratch, DIGESTLEN};                        \
     if (!hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                        \
         !hkdf_arguments(&in, output.data, output.capacity))                                          \
