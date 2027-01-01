@@ -506,6 +506,34 @@ static TC_TLV_result next_name_rdn(TC_TLV_reader* reader, TC_bytes* suffix,
   return TC_TLV_OK;
 }
 
+/* Nonzero when the scratch, work and matched are disjoint from each other and
+ * from the compared Names and descriptors. The span lists leave the stack before
+ * the Names are walked. */
+static TC_NOINLINE int match_storage_disjoint(const name_compare* compare, TC_bytes left,
+                                              TC_bytes left_rdn, TC_bytes right, TC_bytes right_rdn,
+                                              const int* matched)
+{
+  const TC_X509_name_workspace* workspace = compare->workspace;
+  const tc_pki_tree_workspace* tree = compare->tree;
+  const TC_bytes writes[] = {
+      {(const uint8_t*)workspace->left, workspace->scalar_capacity * sizeof(uint32_t)},
+      {(const uint8_t*)workspace->right, workspace->scalar_capacity * sizeof(uint32_t)},
+      {workspace->matched, workspace->attribute_capacity},
+      {(const uint8_t*)compare->work, sizeof(*compare->work)},
+      {(const uint8_t*)matched, sizeof(*matched)},
+      {(const uint8_t*)(tree ? tree->frames : NULL),
+       tree ? tree->capacity * sizeof(TC_TLV_frame) : 0}};
+  const TC_bytes inputs[] = {left,
+                             right,
+                             left_rdn,
+                             right_rdn,
+                             {(const uint8_t*)compare->limits, sizeof(*compare->limits)},
+                             {(const uint8_t*)workspace, sizeof(*workspace)},
+                             {(const uint8_t*)tree, tree ? sizeof(*tree) : 0}};
+  return tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
+                                     sizeof inputs / sizeof *inputs);
+}
+
 /* Compare left against right. A non-empty left_rdn or right_rdn is appended
  * to its Name as a final RDN, which requires a tree and DER on both sides.
  * subtree accepts right as a leading prefix of left. */
@@ -536,23 +564,7 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
       (tree && (tree->work != work || tree->capacity > SIZE_MAX / sizeof(TC_TLV_frame) ||
                 (!tree->frames && tree->capacity))))
     return TC_TLV_ARGUMENT;
-  const TC_bytes writes[] = {
-      {(const uint8_t*)workspace->left, workspace->scalar_capacity * sizeof(uint32_t)},
-      {(const uint8_t*)workspace->right, workspace->scalar_capacity * sizeof(uint32_t)},
-      {workspace->matched, workspace->attribute_capacity},
-      {(const uint8_t*)work, sizeof(*work)},
-      {(const uint8_t*)matched, sizeof(*matched)},
-      {(const uint8_t*)(tree ? tree->frames : NULL),
-       tree ? tree->capacity * sizeof(TC_TLV_frame) : 0}};
-  const TC_bytes inputs[] = {left,
-                             right,
-                             left_rdn,
-                             right_rdn,
-                             {(const uint8_t*)limits, sizeof(*limits)},
-                             {(const uint8_t*)workspace, sizeof(*workspace)},
-                             {(const uint8_t*)tree, tree ? sizeof(*tree) : 0}};
-  if (!tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
-                                   sizeof inputs / sizeof *inputs))
+  if (!match_storage_disjoint(compare, left, left_rdn, right, right_rdn, matched))
     return TC_TLV_ARGUMENT;
 #if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   if (left_rdn.length) {
@@ -660,6 +672,76 @@ TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_b
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_RESOLVE
+static uint32_t name_hash_u32(uint32_t hash, uint32_t value)
+{
+  uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16),
+                      (uint8_t)(value >> 24)};
+  return tc_pki_fnv1a(hash, bytes, sizeof bytes);
+}
+
+/* Avalanche mixer for commutative accumulation within an unordered RDN SET. */
+static uint32_t name_hash_mix(uint32_t value)
+{
+  value ^= value >> 16;
+  value *= UINT32_C(0x7feb352d);
+  value ^= value >> 15;
+  value *= UINT32_C(0x846ca68b);
+  value ^= value >> 16;
+  return value;
+}
+
+TC_TLV_result tc_x509_name_hash(TC_bytes name, const TC_TLV_limits* limits,
+                                const TC_X509_name_workspace* workspace,
+                                const tc_pki_tree_workspace* tree, uint32_t* out)
+{
+  TC_TLV_reader rdns, attributes;
+  TC_bytes rdn;
+  TC_X509_name_attribute attribute;
+  TC_TLV_result result;
+  uint32_t hash = TC_PKI_FNV1A_SEED;
+  if (!limits || !workspace || !workspace->left || !tree || !tree->work || !out)
+    return TC_TLV_ARGUMENT;
+  result = tc_x509_name_validate(name, limits, tree->work, &rdns);
+  if (result != TC_TLV_OK)
+    return result;
+  while ((result = tc_x509_rdn_next(&rdns, &rdn)) == TC_TLV_OK) {
+    uint32_t rdn_hash = 0;
+    uint32_t count = 0;
+    result = tc_tlv_reader_init(&attributes, rdn, TC_TLV_DER, limits);
+    if (result != TC_TLV_OK)
+      return result;
+    while ((result = tc_x509_name_next_attribute(&attributes, tree->work, &attribute, tree)) ==
+           TC_TLV_OK) {
+      size_t prepared_length = 0;
+      int exact = 1;
+      uint32_t attr_hash =
+          tc_pki_fnv1a(TC_PKI_FNV1A_SEED, attribute.oid.data, attribute.oid.length);
+      result = prepare(&attribute, TC_TLV_DER, workspace->left, workspace->scalar_capacity,
+                       &prepared_length, tree->work, limits, tree, &exact);
+      if (result != TC_TLV_OK)
+        return result;
+      /* A type without a matching rule always compares by encoding, so its OID
+       * alone is hashed. A type with a rule may also arrive prepared, and no
+       * hash covers both forms. */
+      if (exact && matching_rule(attribute.oid))
+        return TC_TLV_UNSUPPORTED;
+      for (size_t i = 0; i < prepared_length; ++i)
+        attr_hash = name_hash_u32(attr_hash, workspace->left[i]);
+      attr_hash = name_hash_u32(attr_hash, (uint32_t)prepared_length);
+      rdn_hash += name_hash_mix(attr_hash);
+      ++count;
+    }
+    if (result != TC_TLV_END)
+      return result;
+    hash = name_hash_u32(hash, rdn_hash);
+    hash = name_hash_u32(hash, count);
+  }
+  if (result != TC_TLV_END)
+    return result;
+  *out = hash;
+  return TC_TLV_OK;
+}
+
 TC_TLV_result tc_pki_name_appended_equal(TC_bytes left, TC_bytes left_rdn, TC_bytes right,
                                          TC_bytes right_rdn, const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace,

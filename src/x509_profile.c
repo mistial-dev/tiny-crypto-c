@@ -51,9 +51,7 @@ TC_TLV_result tc_x509_profile_dns_names(TC_bytes san, const TC_TLV_limits* limit
   TC_TLV_result result;
   if (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS)
     return TC_TLV_OK;
-  if (tc_pki_work_charge(work, san.length) != TC_TLV_OK)
-    return TC_TLV_LIMIT;
-  result = tc_x509_general_names_init(&names, san, limits, frames);
+  result = tc_x509_general_names_open(&names, san, limits, frames, work);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_x509_general_name_next(&names, &name)) == TC_TLV_OK) {

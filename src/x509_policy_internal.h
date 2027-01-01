@@ -4,6 +4,10 @@
 #define TC_X509_POLICY_INTERNAL_H_
 #include <tiny_crypto/x509_path.h>
 
+/* Contents octets of the RFC 5280 anyPolicy OID (2.5.29.32.0). */
+#define TC_X509_ANY_POLICY_OID_BYTES 0x55, 0x1d, 0x20, 0
+extern const uint8_t tc_x509_any_policy_oid[4];
+
 typedef struct {
   TC_X509_policy_node* nodes;
   size_t node_capacity, node_count;
