@@ -13,11 +13,12 @@ enum {
   GET_RESPONSE = 0xc0,
   MORE_DATA = 0x61,
   WRONG_LENGTH = 0x6c,
-  SUCCESS = 0x9000,
   /* The smallest card limits that hold a header, or SW1 SW2 and one byte. */
   MIN_COMMAND_BYTES = TC_APDU_HEADER_BYTES,
   MIN_RESPONSE_BYTES = TC_APDU_STATUS_BYTES + 1
 };
+
+#define SUCCESS 0x9000u
 
 typedef TC_APDU_exchange_state exchange_state;
 typedef TC_APDU_exchange_sequence exchange_sequence;
@@ -256,7 +257,7 @@ static TC_APDU_result sequence_accept(const TC_APDU_channel* channel, exchange_s
   if (sw1 == WRONG_LENGTH) {
     /* Never replay a protected, chained or no-Le command. */
     if (sequence->correctable && !sequence->corrected) {
-      sequence->step.ne = sw2 ? sw2 : TC_APDU_SHORT_MAX_NE;
+      sequence->step.ne = response_ne(channel, sw2 ? sw2 : TC_APDU_SHORT_MAX_NE);
       sequence->corrected = 1;
       sequence->card_stated = 1;
       *done = 0;

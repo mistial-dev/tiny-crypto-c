@@ -109,6 +109,12 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
  * leaves out and *written unchanged. */
 TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
                                       TC_buffer out, size_t* written);
+/** Encoded size of a proprietary command, with CLA bit 8 set. A clear CLA
+ * bit 8 returns TC_APDU_UNSUPPORTED. Other arguments and results follow
+ * TC_APDU_command_size. */
+TC_APDU_result TC_APDU_proprietary_command_size(const TC_APDU_command* command,
+                                                TC_APDU_length_format format, size_t* size);
+
 /** Encode a single proprietary command, with CLA bit 8 set. Preserve the
  * class byte exactly as supplied. Other arguments and results follow
  * TC_APDU_command_encode. */
@@ -223,8 +229,10 @@ TC_APDU_result TC_APDU_channel_init_manual(TC_APDU_channel* channel,
                                            const TC_APDU_channel_options* options,
                                            TC_buffer scratch);
 
-/** Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0
- * for interindustry command and response chaining. Keep the command data
+/** Begin an exchange. Pass proprietary 1 to send exactly one APDU with a
+ * proprietary CLA (b8 set), or 0 for an interindustry CLA (00 to 1F) with
+ * command and response chaining. A CLA outside the selected class is
+ * TC_APDU_UNSUPPORTED, and another proprietary value is TC_APDU_ARGUMENT. Keep the command data
  * and response buffer alive and keep the channel exclusively borrowed
  * until completion or abort. The exchange and output descriptors must
  * be disjoint from each other and all borrowed storage. */
@@ -291,7 +299,7 @@ TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_com
  * transmit offers the remaining response capacity. A
  * GET RESPONSE or corrected step needs room for its Le and SW1 SW2. When the
  * channel has max_response_bytes, Ne above max_response_bytes - 2 is lowered
- * to that value. An encoded fragment above max_command_bytes or the scratch
+ * to that value, including the Ne of a corrected or GET RESPONSE step. An encoded fragment above max_command_bytes or the scratch
  * capacity returns LIMIT before transmit. Each transmit consumes one exchange
  * from the budget. A SHORT chain is checked whole before its first fragment:
  * every fragment must fit both bounds, and the budget must cover every
