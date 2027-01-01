@@ -140,6 +140,12 @@ static apdu_storage* apdu_state(const TC_FFI_workspace* channel)
   return state->address == channel->data && state->capacity == channel->capacity ? state : NULL;
 }
 
+/* The status of a call for which apdu_state found no channel. */
+static int32_t no_channel(const TC_FFI_workspace* channel)
+{
+  return ffi_no_object(channel, offsetof(aligned_apdu, storage), sizeof(apdu_storage));
+}
+
 static uint8_t* command_data(apdu_storage* state)
 {
   return (uint8_t*)(state + 1) + state->scratch_bytes;
@@ -236,7 +242,9 @@ int32_t TC_FFI_CALL TC_FFI_apdu_channel_restrict(const TC_FFI_workspace* channel
 {
 #if TC_APDU_ENABLE_CHANNEL
   apdu_storage* state = apdu_state(channel);
-  if (!state || plain_cla > 1)
+  if (!state)
+    return no_channel(channel);
+  if (plain_cla > 1)
     return TC_FFI_ARGUMENT;
   if (state->pending.data)
     return TC_FFI_STATE;
@@ -256,7 +264,9 @@ int32_t TC_FFI_CALL TC_FFI_apdu_channel_exchanges_left(const TC_FFI_workspace* c
 {
 #if TC_APDU_ENABLE_CHANNEL
   apdu_storage* state = apdu_state(channel);
-  if (!state || !ffi_workspace_disjoint(channel, left, sizeof *left))
+  if (!state)
+    return no_channel(channel);
+  if (!ffi_workspace_disjoint(channel, left, sizeof *left))
     return TC_FFI_ARGUMENT;
   *left = TC_APDU_channel_exchanges_left(&state->native);
   return TC_FFI_OK;
@@ -274,7 +284,9 @@ int32_t TC_FFI_CALL TC_FFI_apdu_exchange_begin(const TC_FFI_workspace* channel, 
 {
 #if TC_APDU_ENABLE_CHANNEL
   apdu_storage* state = apdu_state(channel);
-  if (!state || (kind != TC_FFI_APDU_STANDARD && kind != TC_FFI_APDU_PROPRIETARY) ||
+  if (!state)
+    return no_channel(channel);
+  if ((kind != TC_FFI_APDU_STANDARD && kind != TC_FFI_APDU_PROPRIETARY) ||
       !exchange_buffers(channel, data, frame, offered, NULL))
     return TC_FFI_ARGUMENT;
   if (state->pending.data)
@@ -315,7 +327,9 @@ int32_t TC_FFI_CALL TC_FFI_apdu_exchange_resume(const TC_FFI_workspace* channel,
 {
 #if TC_APDU_ENABLE_CHANNEL
   apdu_storage* state = apdu_state(channel);
-  if (!state || !sw || !exchange_buffers(channel, answer, frame, offered, sw))
+  if (!state)
+    return no_channel(channel);
+  if (!sw || !exchange_buffers(channel, answer, frame, offered, sw))
     return TC_FFI_ARGUMENT;
   if (!state->pending.data)
     return TC_FFI_STATE;
@@ -353,7 +367,7 @@ int32_t TC_FFI_CALL TC_FFI_apdu_exchange_abort(const TC_FFI_workspace* channel)
 #if TC_APDU_ENABLE_CHANNEL
   apdu_storage* state = apdu_state(channel);
   if (!state)
-    return TC_FFI_ARGUMENT;
+    return no_channel(channel);
   TC_APDU_exchange_abort(&state->exchange);
   TC_secure_zero(command_data(state), state->max_data);
   state->pending = (TC_buffer){0};
@@ -367,11 +381,14 @@ int32_t TC_FFI_CALL TC_FFI_apdu_exchange_abort(const TC_FFI_workspace* channel)
 int32_t TC_FFI_CALL TC_FFI_apdu_channel_clear(const TC_FFI_workspace* channel)
 {
 #if TC_APDU_ENABLE_CHANNEL
-  apdu_storage* state = apdu_state(channel);
-  if (!state)
+  /* Clear also wipes storage that holds no channel. */
+  if (no_channel(channel) == TC_FFI_ARGUMENT)
     return TC_FFI_ARGUMENT;
-  TC_APDU_exchange_abort(&state->exchange);
-  TC_APDU_channel_clear(&state->native);
+  apdu_storage* state = apdu_state(channel);
+  if (state) {
+    TC_APDU_exchange_abort(&state->exchange);
+    TC_APDU_channel_clear(&state->native);
+  }
   return ffi_workspace_clear(channel, offsetof(aligned_apdu, storage));
 #else
   (void)channel;
