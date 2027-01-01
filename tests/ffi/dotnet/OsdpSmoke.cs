@@ -16,6 +16,7 @@ internal static class OsdpSmoke
         using var pd = OsdpSecureChannel.StartPeripheral(OsdpKeySource.Installation,
             ReadOnlySpan<byte>.Empty, acuRandom, pdRandom, pdProof);
         Require(pdProof.SequenceEqual(Convert.FromHexString("fde5d2f428ec16312471ea3c02bd7796")));
+        CheckChangedProof(acuRandom, pdRandom, pdProof);
         try
         {
             acu.VerifyPeripheral(pdRandom, pdProof, acuProof[..15]);
@@ -60,6 +61,31 @@ internal static class OsdpSmoke
             throw new InvalidOperationException("OSDP allowed access to a disposed session.");
         }
         catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private static void CheckChangedProof(byte[] acuRandom, byte[] pdRandom, ReadOnlySpan<byte> proof)
+    {
+        using var controller = OsdpSecureChannel.StartController(OsdpKeySource.Installation,
+            ReadOnlySpan<byte>.Empty, acuRandom);
+        byte[] changed = proof.ToArray(), reply = new byte[16];
+        changed[0] ^= 1;
+        try
+        {
+            controller.VerifyPeripheral(pdRandom, changed, reply);
+            throw new ArgumentException("OSDP accepted a changed proof.");
+        }
+        catch (OsdpAuthenticationException)
+        {
+            Require(Array.TrueForAll(reply, b => b == 0));
+        }
+        try
+        {
+            controller.Seal(new byte[8], ReadOnlySpan<byte>.Empty, Span<byte>.Empty, new byte[4]);
+            throw new ArgumentException("OSDP sealed after a failed handshake.");
+        }
+        catch (InvalidOperationException)
         {
         }
     }

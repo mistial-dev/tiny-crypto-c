@@ -104,7 +104,7 @@ internal static unsafe partial class Program
                 "Incorrect stream boundary.");
         stream.Finish();
         Require(begins == 3 && closes == 3 && values == 2, "Stream missed events.");
-        RequireArgumentError(() => stream.AppendData(input));
+        ExpectTlvFailure<InvalidOperationException>(() => stream.AppendData(input));
         stream.Dispose();
         ExpectTlvFailure<ObjectDisposedException>(() => stream.AppendData(input));
         CheckTlvStreamErrors(der, limits, input);

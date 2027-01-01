@@ -22,7 +22,8 @@ internal static unsafe partial class Program
             anchor.KeyId.SequenceEqual(new byte[] { 1 }) && anchor.Title.IsEmpty && anchor.TitleLanguage.IsEmpty &&
             anchor.Names.Permitted.IsEmpty && anchor.Names.Excluded.IsEmpty && anchor.PathLength == null &&
             anchor.PolicySet.IsEmpty && anchor.Extensions.IsEmpty && anchor.CertificateExtensions.IsEmpty &&
-            anchor.PolicyFlags == 0 && anchor.Usage == 0 && anchor.ReplacedControls == 0 &&
+            anchor.PolicyFlags == 0 && anchor.Usage == AnchorUsage.None &&
+            anchor.ReplacedControls == AnchorReplacedControls.None &&
             anchor.CertificateVersion == null && anchor.NotBefore == null && anchor.NotAfter == null &&
             anchor.CertificateSerial.IsEmpty,
             "TrustAnchorInfo fields.");
@@ -53,7 +54,7 @@ internal static unsafe partial class Program
         byte[] wrapped = [0x30, 0x82, checked((byte)(root.Length >> 8)), (byte)(root.Length & 0xff), .. root];
         var parsed = X509.ReadTrustAnchors(wrapped, new ParseLimits(4096, 4096, 256, 24, 0), 1)[0];
         Require(!parsed.X509Unusable && !parsed.Name.IsEmpty && parsed.PathLength == 2 &&
-            !parsed.CertificateExtensions.IsEmpty && parsed.PublicKey.Type == NativeConstants.KeyRsa &&
+            !parsed.CertificateExtensions.IsEmpty && parsed.PublicKey.Type == PublicKeyType.Rsa &&
             parsed.PublicKey.Bits == 2048 && parsed.PublicKey.Modulus.Length == 256 &&
             parsed.PublicKey.Exponent.SequenceEqual(new byte[] { 1, 0, 1 }), "Certificate anchor conversion.");
         Require(parsed.CertificateVersion == 3 &&

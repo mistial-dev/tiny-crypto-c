@@ -44,6 +44,13 @@ internal static unsafe partial class Program
             var tolerated = job.VerifyOcsp(Read("card-ocsp-good.der"), card, issuer, at, limits, 1,
                 nonce: new byte[32], nonceMode: OcspNonceMode.Optional);
             Require(tolerated.Status == OcspStatus.Good, "Optional nonce mode rejected the response.");
+            byte[] changed = Read("card-ocsp-good.der");
+            changed[^1] ^= 1;
+            bool refused = false;
+            try { job.VerifyOcsp(changed, card, issuer, at, limits, 1); }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException
+                or System.Security.Cryptography.CryptographicException) { refused = true; }
+            Require(refused, "Accepted an OCSP response with a changed signature.");
             var revoked = job.VerifyOcsp(Read("card-ocsp-revoked.der"), card, issuer, at, limits, 1);
             Require(revoked.Status == OcspStatus.Revoked && revoked.RevokedAt?.Year == 2025,
                 "Unexpected revocation time.");
@@ -51,6 +58,21 @@ internal static unsafe partial class Program
         }
         else RequireUnsupported(() => job.OcspRequest(card, issuer, limits));
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
+        // Warm up after a failed call. Reusing scratch must leave prior reports owned by the caller.
+        ReadOnlyMemory<byte>[] chain = [issuer];
+        var recovered = job.Validate(card, root, chain, policy);
+        Require(recovered.IntermediateIndices is [0] &&
+            !ReferenceEquals(ordered.IntermediateIndices, recovered.IntermediateIndices) &&
+            bare.Policies[0].AsSpan().SequenceEqual(Convert.FromHexString("2B0601040181E35202010311")),
+            "Path reports changed after workspace reuse.");
+
+        // A fresh array of native policy spans alone would exhaust this allocation budget.
+        long descriptorBytes = (long)new PathCapacity().Policies * 2 * IntPtr.Size;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 4; ++i)
+            job.Validate(card, root, chain, policy);
+        Require(GC.GetAllocatedBytesForCurrentThread() - start < 4 * descriptorBytes,
+            "Path validation allocated a new policy buffer per call.");
     }
 
     /// <summary>An authenticated "unknown" is its own status, never good.</summary>

@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Exercise the installed ABI through the public Python client."""
 from collections import Counter
+import functools
 import json
 from pathlib import Path
 import sys
 
 from tiny_crypto import Aead, Curve, Digest, KeyWrap
+from tiny_crypto import footguns
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TESTS))
@@ -69,6 +71,7 @@ def key_wrap(crypto):
 
 def packets(crypto):
     counts = Counter()
+    short_tags = bool(footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS)
     for mode in (Aead.GCM, Aead.CCM, Aead.EAX):
         name = f"aes_{mode.name.lower()}_test.json"
         data = document(name)
@@ -79,15 +82,18 @@ def packets(crypto):
                     bytes.fromhex(case[k]) for k in ("key", "iv", "aad", "msg", "ct", "tag"))
                 args = mode, key, nonce, aad
                 short = mode == Aead.CCM and len(tag) < 8
+                if short and not short_tags:
+                    counts["short tag without footgun"] += 1
+                    continue
+                seal = functools.partial(footguns.seal, crypto) if short else crypto.seal
+                unseal = functools.partial(footguns.open, crypto) if short else crypto.open
                 if case["result"] == "valid":
-                    sealed = crypto.seal(*args, text, tag_length=len(tag), short_tag=short)
-                    if sealed != (ciphertext, tag) or crypto.open(
-                            *args, ciphertext, tag, short_tag=short) != text:
+                    sealed = seal(*args, text, tag_length=len(tag))
+                    if sealed != (ciphertext, tag) or unseal(*args, ciphertext, tag) != text:
                         raise AssertionError(label)
                 elif case["result"] == "invalid":
-                    malformed = wycheproof.AEAD_SIZE_ERRORS.intersection(case["flags"])
-                    rejected(label, RuntimeError if malformed else ValueError, crypto.open,
-                             *args, ciphertext, tag, short_tag=short)
+                    # A rejected size and a wrong tag are both ValueError.
+                    rejected(label, ValueError, unseal, *args, ciphertext, tag)
                 else:
                     raise AssertionError(f"{label}: unexpected verdict")
                 counts[case["result"]] += 1

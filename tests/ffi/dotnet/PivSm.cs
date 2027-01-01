@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
@@ -48,8 +49,95 @@ internal static unsafe partial class Program
         try { link.SmAuthenticateResponse(unrelated, new ParseLimits(8192, 8192, 4096, 32, 200_000_000)); }
         catch (InvalidOperationException) { rejected = true; }
         Require(rejected, "Unrelated signer authenticated the card.");
-        RequireArgumentError(() => link.Secure());
+        rejected = false;
+        try { link.Secure(); }
+        catch (InvalidOperationException) { rejected = true; }
+        Require(rejected, "Secured a link without an established session.");
         link.Unsecure();
+    }
+
+    // Read a data object under secure messaging, with the card side computed here.
+    private static void CheckPivSecuredRead()
+    {
+        string root = Path.Combine(ValidationVectors, "piv");
+        string[][] rows = Array.ConvertAll(
+            File.ReadAllLines(Path.Combine(root, "sm_captures", "fixtures", "sd33_card2.txt")),
+            line => line.Split(' '));
+        int start = Array.FindIndex(rows, row =>
+            row is ["replay", "vci_contactless_card01", "contactless"]) + 1;
+        // SELECT, Discovery, key establishment and its GET RESPONSE. The CHUID read is skipped.
+        var wires = new[] { 0, 2, 3, 4 }.Select(offset => rows[start + offset]).ToArray();
+        string[] session = rows.Single(row => row[0] == "session" && row[4] == wires[2][1]);
+        byte[] scalar = Convert.FromHexString(session[2]), hostId = Convert.FromHexString(session[3]);
+        byte[] material = Convert.FromHexString(session[6]);
+        byte[] macKey = material[32..64], responseKey = material[96..128];
+        using var cipher = Aes.Create();
+        cipher.Key = material[64..96];
+        byte[] value = Convert.FromHexString("5304DEADBEEF");
+
+        byte[] Icv(byte first)
+        {
+            byte[] counter = new byte[16];
+            counter[0] = first;
+            counter[15] = 1;
+            return cipher.EncryptEcb(counter, PaddingMode.None);
+        }
+        static byte[] Pad(byte[] data)
+        {
+            byte[] padded = new byte[(data.Length / 16 + 1) * 16];
+            data.CopyTo(padded, 0);
+            padded[data.Length] = 0x80;
+            return padded;
+        }
+        static byte[] Cmac(byte[] key, byte[] data)
+        {
+            byte[] tag = new byte[16];
+            Mac.Compute(MacAlgorithm.AesCmac, key, data, tag);
+            return tag[..8];
+        }
+        byte[] Card(byte[] command)
+        {
+            Require(command.AsSpan(0, 4).SequenceEqual(Convert.FromHexString("0CCB3FFF")),
+                "Secured GET DATA header.");
+            byte[] data = command[5..(5 + command[4])];
+            byte[] sealedData = data[..^10];
+            Require(sealedData.AsSpan(0, 3).SequenceEqual(Convert.FromHexString("871101")) &&
+                Cmac(macKey, [.. new byte[16], .. Pad(command[..4]), .. sealedData])
+                    .AsSpan().SequenceEqual(data.AsSpan(data.Length - 8)), "Secured command MAC.");
+            Require(cipher.DecryptCbc(sealedData.AsSpan(3, 16), Icv(0), PaddingMode.None)
+                .AsSpan().SequenceEqual(Pad(Convert.FromHexString("5C035FC107"))), "Protected tag list.");
+            byte[] encrypted = cipher.EncryptCbc(Pad(value), Icv(0x80), PaddingMode.None);
+            byte[] answer = [0x87, (byte)(encrypted.Length + 1), 1, .. encrypted, 0x99, 2, 0x90, 0];
+            return [.. answer, 0x8e, 8, .. Cmac(responseKey, [.. new byte[16], .. answer]), 0x90, 0];
+        }
+
+        int index = 0;
+        using var link = new PivLink((command, output) =>
+        {
+            byte[] answer;
+            if (index < wires.Length)
+            {
+                Require(command.SequenceEqual(Convert.FromHexString(wires[index][1])), "Recorded command.");
+                answer = Convert.FromHexString(wires[index++][2]);
+            }
+            else answer = Card(command.ToArray());
+            answer.CopyTo(output);
+            return answer.Length;
+        }, 10, contactless: true);
+        byte[] response = new byte[512];
+        link.Select(PivApplication.Piv, response);
+        link.DiscoveryGet(PivObjectProfile.Piv);
+        link.SmKeyRequest(PivSmSuite.Cs7, hostId, output =>
+        {
+            scalar.CopyTo(output);
+            return scalar.Length;
+        });
+        link.SmAuthenticateResponse(File.ReadAllBytes(Path.Combine(root, "vci_trust_anchors",
+            "card-2-direct", "content-signing-certificate.der")),
+            new ParseLimits(8192, 8192, 4096, 32, 200_000_000));
+        link.Secure();
+        int length = link.GetData(Convert.FromHexString("5FC107"), response);
+        Require(response.AsSpan(0, length).SequenceEqual(value), "Secured GET DATA mismatch.");
     }
 
     private static void CheckPivSm(bool full)
@@ -108,7 +196,8 @@ internal static unsafe partial class Program
             "Default entropy failed to generate an uncompressed point.");
         session.Clear();
         Expect<CryptographicException>(() => session.Begin(suite, host, ephemeral, _ => 0));
-        Expect<CryptographicException>(() => session.Begin(suite, host, ephemeral, output =>
+        // The reentry error raised inside the entropy callback reaches the caller.
+        Expect<InvalidOperationException>(() => session.Begin(suite, host, ephemeral, output =>
         {
             session.Clear();
             return ScalarOne(output);

@@ -1,5 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+// These tests exercise footgun operations on purpose.
+#pragma warning disable TCFG001
+
 using System;
 using OpenPhysical.TinyCryptoNet;
 
@@ -32,11 +35,11 @@ internal static unsafe partial class Program
         Require(Kmac256.Verify(key, input, tag, custom), "KMAC256 rejected sample 4.");
         Require(!Kmac256.Verify(key, input, tag), "KMAC256 ignored customization.");
         RequireArgumentError(() => Kmac256.Compute(key, input, tag.AsSpan(0, 7)));
-        RequireArgumentError(() => Kmac256.Verify(key, input, tag, shortTag: true));
+        RequireArgumentError(() => Footguns.VerifyShortKmac256(key, input, tag));
         RequireArgumentError(() => Kmac256.Compute(key, input, key));
-        Kmac256.Compute(key, input, tag.AsSpan(0, 7), custom, shortTag: true);
+        Footguns.ComputeShortKmac256(key, input, tag.AsSpan(0, 7), custom);
         Require(tag.AsSpan(0, 7).SequenceEqual(shorter) &&
-            Kmac256.Verify(key, input, shorter, custom, shortTag: true),
+            Footguns.VerifyShortKmac256(key, input, shorter, custom),
             "KMAC256 short output length was not bound.");
 
         using var mac = new IncrementalKmac256(key, custom);
@@ -44,7 +47,7 @@ internal static unsafe partial class Program
         mac.AppendData(default);
         mac.AppendData(input.AsSpan(1));
         RequireArgumentError(() => mac.Finish(tag.AsSpan(0, 7)));
-        RequireArgumentError(() => mac.Finish(tag, shortTag: true));
+        RequireArgumentError(() => Footguns.FinishShortKmac256(mac, tag));
         Require(mac.Finish(tag) == expected.Length && tag.AsSpan().SequenceEqual(expected),
             "KMAC256 failed to preserve the message for retry.");
         try
@@ -56,7 +59,7 @@ internal static unsafe partial class Program
 
         using var shortMac = new IncrementalKmac256(key, custom);
         shortMac.AppendData(input);
-        Require(shortMac.Finish(tag.AsSpan(0, 7), shortTag: true) == 7 &&
+        Require(Footguns.FinishShortKmac256(shortMac, tag.AsSpan(0, 7)) == 7 &&
             tag.AsSpan(0, 7).SequenceEqual(shorter), "Streaming short KMAC256 mismatch.");
         using var empty = new IncrementalKmac256(default);
         empty.Finish(tag);
@@ -104,9 +107,9 @@ internal static unsafe partial class Program
             Require(Iso9797.Verify(algorithm, padding, bundle, data, tag), "ISO 9797 verify failed.");
             tag[0] ^= 1;
             Require(!Iso9797.Verify(algorithm, padding, bundle, data, tag), "Accepted wrong tag.");
-            Iso9797.Compute(algorithm, padding, bundle, data, tag.AsSpan(0, 4), shortTag: true);
+            Footguns.ComputeShortIso9797(algorithm, padding, bundle, data, tag.AsSpan(0, 4));
             Require(tag.AsSpan(0, 4).SequenceEqual(expected.AsSpan(0, 4)) &&
-                Iso9797.Verify(algorithm, padding, bundle, data, tag.AsSpan(0, 4), shortTag: true),
+                Footguns.VerifyShortIso9797(algorithm, padding, bundle, data, tag.AsSpan(0, 4)),
                 "ISO 9797 short tag mismatch.");
 
             using var stream = new IncrementalMac(algorithm, padding, bundle);
@@ -121,7 +124,7 @@ internal static unsafe partial class Program
                 "ISO 9797 failed to preserve the message for retry.");
         }
         RequireArgumentError(() => Iso9797.Compute(retail, none, key, input, tag.AsSpan(0, 4)));
-        RequireArgumentError(() => Iso9797.Verify(retail, none, key, input, tag, shortTag: true));
+        RequireArgumentError(() => Footguns.VerifyShortIso9797(retail, none, key, input, tag));
         RequireArgumentError(() => Iso9797.Compute(retail, none, key, input, input.AsSpan(0, 8)));
 
         CheckUnpaddedFailure(key, Array.Empty<byte>());

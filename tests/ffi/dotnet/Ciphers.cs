@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+// These tests exercise the footgun and deprecated operations on purpose.
+#pragma warning disable TCDEP003, TCDEP004
 using System;
 using OpenPhysical.TinyCryptoNet;
 using Mode = OpenPhysical.TinyCryptoNet.BlockCipherMode;

@@ -19,6 +19,7 @@ internal static unsafe partial class Program
             RequireUnsupported(() => CmsSignerInfo.Read(data, limits));
             RequireUnsupported(() => CmsSigners.Read(data, limits, 2));
             RequireUnsupported(() => default(CmsSignedData).CheckDigestAlgorithm(default, limits));
+            RequireUnsupported(() => CmsSignedData.CheckDigestAlgorithmSet(data, default, limits));
             RequireUnsupported(() => CmsContent.ComputeDigest(data, DigestAlgorithm.Sha256, limits, new byte[32]));
             RequireUnsupported(() => CmsSignedAttributes.Read(data, limits, CmsAttributeEncoding.Der,
                 CmsAttributeOids.Cms, CmsOtherAttributes.Reject));
@@ -50,6 +51,10 @@ internal static unsafe partial class Program
             throw new InvalidOperationException("Accepted signer digest outside the CMS algorithm set.");
         }
         catch (ArgumentException) { }
+        var signerDigest = members[0].DigestAlgorithm;
+        Require(CmsSignedData.CheckDigestAlgorithmSet(envelope.DigestAlgorithms, signerDigest, limits)
+            == DigestAlgorithm.Sha256, "CMS digest set without an envelope");
+        RequireArgumentError(() => CmsSignedData.CheckDigestAlgorithmSet(data, default, limits));
         RequireArgumentError(() => CmsSignedData.Read(data.AsSpan(2), limits));
         try
         {
@@ -104,12 +109,7 @@ internal static unsafe partial class Program
         RequireArgumentError(() => CmsSignedAttributes.Read(encoded, limits, der, cms, reject)
             .CheckContentDigest("x"u8, sha, output.AsSpan(0, 31), limits.Work));
         RequireArgumentError(() => CmsContent.ComputeDigest("abc"u8, sha, limits, output));
-        try
-        {
-            CmsContent.ComputeDigest(chunks, sha, limits, output.AsSpan(0, 31));
-            throw new InvalidOperationException("Accepted short CMS digest output.");
-        }
-        catch (OverflowException) { }
+        RequireArgumentError(() => CmsContent.ComputeDigest(chunks, sha, limits, output.AsSpan(0, 31)));
         Require(output[0] == (0xba ^ 1), "CMS short output preserved");
         byte[] shared = new byte[CmsContent.MaxDigest];
         chunks.CopyTo(shared, 0);

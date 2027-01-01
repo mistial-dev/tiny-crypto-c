@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+// These tests exercise the footgun and deprecated operations on purpose.
+#pragma warning disable TCDEP006, TCDEP007
 using System;
 using OpenPhysical.TinyCryptoNet;
 
@@ -43,13 +45,13 @@ internal static class ScpTdeaSmoke
         Span<byte> proof = stackalloc byte[16];
         try
         {
-            host.BuildExternalAuthenticate(0x84, 3, proof[..15]);
+            host.BuildExternalAuthenticate(0x84, ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption, proof[..15]);
             throw new InvalidOperationException("SCP accepted a short authentication buffer.");
         }
-        catch (ScpTdeaException error) when (error.Status == 2)
+        catch (OverflowException)
         {
         }
-        var external = host.BuildExternalAuthenticate(0x84, 3, proof);
+        var external = host.BuildExternalAuthenticate(0x84, ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption, proof);
         card.AcceptExternalAuthenticate(external);
         host.FinishExternalAuthenticate(0x9000);
 
@@ -60,13 +62,21 @@ internal static class ScpTdeaSmoke
         Require(decoded.Header == command.Header && decoded.Data.SequenceEqual(command.Data));
         if (protocol == ScpTdeaProtocol.Scp02)
         {
+            try
+            {
+                card.ProtectResponse(command, 0x9000, "reply"u8, wire);
+                throw new InvalidOperationException("SCP protected a response without R-MAC.");
+            }
+            catch (ScpTdeaException error) when (error.Status == NativeStatus.State)
+            {
+            }
             var begin = new ScpTdeaCommand(new(0x80, 0x7a, 0x10, 1), new byte[] { 0 });
             length = host.ProtectCommand(begin, wire);
             decoded = card.UnprotectCommand(wire[..length], clear);
             host.BeginResponseMac(begin);
             card.BeginResponseMac(decoded);
-            length = card.ProtectResponse(decoded, 0x9000, "reply"u8, wire);
-            int responseLength = host.UnprotectResponse(begin, wire[..length], clear, out ushort sw);
+            length = card.ProtectResponse(command, 0x9000, "reply"u8, wire);
+            int responseLength = host.UnprotectResponse(command, wire[..length], clear, out ushort sw);
             Require(sw == 0x9000 && clear[..responseLength].SequenceEqual("reply"u8));
             var end = new ScpTdeaCommand(new(0x80, 0x78, 0, 3), ReadOnlySpan<byte>.Empty);
             length = host.ProtectCommand(end, wire);
@@ -83,7 +93,7 @@ internal static class ScpTdeaSmoke
             card.UnprotectCommand(wire[..length], clear);
             throw new InvalidOperationException("SCP accepted a changed command MAC.");
         }
-        catch (ScpTdeaException error) when (error.Status == 4)
+        catch (ScpTdeaException error) when (error.Status == NativeStatus.Invalid)
         {
             Require(clear[0] == 0xa5);
         }
@@ -94,7 +104,7 @@ internal static class ScpTdeaSmoke
             host.ProtectCommand(command, wire);
             throw new InvalidOperationException("SCP reused an aborted session.");
         }
-        catch (ScpTdeaException error) when (error.Status == 1)
+        catch (ScpTdeaException error) when (error.Status == NativeStatus.State)
         {
             Require(wire.SequenceEqual(previous));
         }

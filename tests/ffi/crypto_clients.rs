@@ -13,6 +13,7 @@ use super::{
     hashing::Algorithm,
     lrp,
     parse::Error,
+    parse::{footguns, Verdict},
     wrap::Mode as KeyWrap,
 };
 use std::ffi::OsString;
@@ -85,6 +86,11 @@ fn authenticated_encryption(full: bool) {
             assert_eq!(out[16], 0xa5);
         }
         let short = cipher.with_short_tag();
+        let header: &[u8] = if mode == AeadMode::EaxPrime {
+            &[1; 17]
+        } else {
+            &[1; 12]
+        };
         let aad: &[u8] = if mode == AeadMode::EaxPrime {
             &[]
         } else {
@@ -93,19 +99,47 @@ fn authenticated_encryption(full: bool) {
         let mut proof = [0; 4];
         let mut message = *b"hello";
         short
-            .seal_in_place(&[1; 12], aad, &mut message, &mut proof)
+            .seal_in_place(header, aad, &mut message, &mut proof)
             .unwrap();
         let mut altered = message;
         short
-            .open_in_place(&[1; 12], aad, &mut message, &proof)
+            .open_in_place(header, aad, &mut message, &proof)
             .unwrap();
         assert_eq!(&message, b"hello");
         proof[0] ^= 1;
         assert_eq!(
-            short.open_in_place(&[1; 12], aad, &mut altered, &proof),
+            short.open_in_place(header, aad, &mut altered, &proof),
             Err(INVALID)
         );
         assert_eq!(altered, [0; 5]);
+        if mode == AeadMode::Eax {
+            for length in [1, 2, 3] {
+                let mut refused = *b"hello";
+                assert_eq!(
+                    short.seal_in_place(header, aad, &mut refused, &mut proof[..length]),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(
+                    short.open_in_place(header, aad, &mut refused, &proof[..length]),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(&refused, b"hello");
+            }
+        }
+        if mode == AeadMode::EaxPrime {
+            for length in [0, 1, 15, 16] {
+                let mut refused = *b"hello";
+                assert_eq!(
+                    short.seal_in_place(&header[..length], aad, &mut refused, &mut proof),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(
+                    short.open_in_place(&header[..length], aad, &mut refused, &proof),
+                    Err(Error(ffi::TC_FFI_ARGUMENT))
+                );
+                assert_eq!(&refused, b"hello");
+            }
+        }
     }
 }
 
@@ -189,16 +223,26 @@ fn cipher(enabled: bool, full: bool) {
         let mut data = decode_hex("6b77b4d63006dee605b156e274039793");
         cbc.update(&mut data).unwrap();
         assert_eq!(data, b"7654321 Now is t");
-        let lrp_key = decode_hex("567826b8da8e768432a9548dbe4aa3a0").try_into().unwrap();
-        assert_eq!(lrp::eval(&lrp_key, 2, &[0x13, 0x59], 4, true).unwrap().as_slice(),
-                   decode_hex("1ba2c0c578996bc497dd181c6885a9dd"));
+        let lrp_key = decode_hex("567826b8da8e768432a9548dbe4aa3a0")
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            lrp::eval(&lrp_key, 2, &[0x13, 0x59], 4, true)
+                .unwrap()
+                .as_slice(),
+            decode_hex("1ba2c0c578996bc497dd181c6885a9dd")
+        );
         let mut blocks = [0; 32];
         lrp::crypt(&lrp_key, 0, 0x9036ffff, Encrypt, &mut blocks).unwrap();
         lrp::crypt(&lrp_key, 0, 0x9036ffff, Decrypt, &mut blocks).unwrap();
         assert_eq!(blocks, [0; 32]);
-        let mac_key = decode_hex("63a0169b4d9fe42c72b2784c806eac21").try_into().unwrap();
-        assert_eq!(lrp::cmac(&mac_key, 0, &[]).unwrap().as_slice(),
-                   decode_hex("0e07c601970814a4176fda633c6fc3de"));
+        let mac_key = decode_hex("63a0169b4d9fe42c72b2784c806eac21")
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            lrp::cmac(&mac_key, 0, &[]).unwrap().as_slice(),
+            decode_hex("0e07c601970814a4176fda633c6fc3de")
+        );
         for mode in [
             AesEcb,
             AesCbc,
@@ -402,18 +446,25 @@ fn rsa_representatives(
 
     assert_eq!(rsa_modulus_supported(2048), Ok(true));
     assert_eq!(rsa_modulus_supported(2049), Ok(false));
-    assert_eq!(rsa_exponent_in_fips_range(e), Ok(true));
-    assert_eq!(rsa_exponent_in_fips_range(&[0, 1, 0, 1]), Ok(true));
-    assert_eq!(rsa_exponent_in_fips_range(&[1, 0, 0]), Ok(false));
-    assert_eq!(rsa_exponent_in_fips_range(&[3]), Ok(false));
-    let (size, align) = rsa_raw_public_workspace(n.len()).unwrap();
-    assert!(size > 0 && align.is_power_of_two());
-    assert_eq!(rsa_raw_public(n, e, v15, &mut recovered[..255]), Err(LIMIT));
-    assert_eq!(rsa_raw_public(n, e, n, &mut recovered), Err(INVALID));
-    assert_eq!(
-        rsa_raw_public(n, e, &v15[1..], &mut recovered),
-        Err(INVALID)
-    );
+    assert_eq!(rsa_exponent_in_fips_range(e), Ok(Verdict::Pass));
+    assert_eq!(rsa_exponent_in_fips_range(&[0, 1, 0, 1]), Ok(Verdict::Pass));
+    assert_eq!(rsa_exponent_in_fips_range(&[1, 0, 0]), Ok(Verdict::Fail));
+    assert_eq!(rsa_exponent_in_fips_range(&[3]), Ok(Verdict::Fail));
+    if footguns() & ffi::TC_FFI_FOOTGUN_RSA_RAW != 0 {
+        let (size, align) = rsa_raw_public_workspace(n.len()).unwrap();
+        assert!(size > 0 && align.is_power_of_two());
+    }
+    let raw = footguns() & ffi::TC_FFI_FOOTGUN_RSA_RAW != 0;
+    if raw {
+        assert_eq!(rsa_raw_public(n, e, v15, &mut recovered[..255]), Err(LIMIT));
+        assert_eq!(rsa_raw_public(n, e, n, &mut recovered), Err(INVALID));
+        assert_eq!(
+            rsa_raw_public(n, e, &v15[1..], &mut recovered),
+            Err(INVALID)
+        );
+    } else {
+        assert_eq!(rsa_raw_public(n, e, v15, &mut recovered), Err(UNSUPPORTED));
+    }
     assert_eq!(recovered, [0xa5; 257]);
     let argument = Error(ffi::TC_FFI_ARGUMENT);
     assert_eq!(
@@ -436,16 +487,20 @@ fn rsa_representatives(
     RsaScheme::Pkcs1v15
         .encode_digest(hash, digest, &[], &mut encoded)
         .unwrap();
-    assert_eq!(rsa_raw_public(n, e, v15, &mut recovered).unwrap(), encoded);
-    assert_eq!(recovered[256], 0xa5);
+    if raw {
+        assert_eq!(rsa_raw_public(n, e, v15, &mut recovered).unwrap(), encoded);
+        assert_eq!(recovered[256], 0xa5);
+    }
 
     pss256
         .encode_digest(hash, digest, &salt, &mut encoded)
         .unwrap();
-    assert_eq!(
-        rsa_raw_public(n, e, pss_signature, &mut recovered).unwrap(),
-        encoded
-    );
+    if raw {
+        assert_eq!(
+            rsa_raw_public(n, e, pss_signature, &mut recovered).unwrap(),
+            encoded
+        );
+    }
     let pss1 = RsaScheme::Pss {
         mgf_hash: Algorithm::Sha1,
         salt_length: 20,
@@ -453,7 +508,9 @@ fn rsa_representatives(
     let result = pss1.encode_digest(hash, digest, &salt[..20], &mut encoded);
     if mode == "full" {
         result.unwrap();
-        assert_eq!(rsa_raw_public(n, e, pss, &mut recovered).unwrap(), encoded);
+        if raw {
+            assert_eq!(rsa_raw_public(n, e, pss, &mut recovered).unwrap(), encoded);
+        }
     } else {
         assert_eq!(result, Err(UNSUPPORTED));
     }

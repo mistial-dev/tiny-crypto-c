@@ -26,6 +26,11 @@ internal static unsafe partial class Program
         if (profile is "enabled" or "full")
         {
             byte[] signature = new byte[64];
+            RequireArgumentError(() =>
+            {
+                uint budget = uint.MaxValue;
+                Ecdsa.SignDigest(curve, DigestAlgorithm.Sha256, scalar, publicKey, digest, new byte[63], ref budget);
+            });
             Ecdsa.SignDigest(curve, DigestAlgorithm.Sha256, scalar, publicKey, digest, signature, ref work);
             Require(signature.AsSpan().SequenceEqual(expected), "RFC 6979 deterministic signing.");
             Array.Clear(signature);

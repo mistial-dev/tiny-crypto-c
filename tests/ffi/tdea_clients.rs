@@ -41,11 +41,12 @@ fn response_mac(host: &mut Host, card: &mut Card, tamper: bool) {
     let decoded = card.unprotect(command, &mut plain).unwrap();
     host.begin_response_mac(begin).unwrap();
     card.begin_response_mac(decoded).unwrap();
+    exchange(host, card);
     let response = card
-        .protect_response(decoded, 0x9000, b"message", &mut wire)
+        .protect_response(REQUEST, 0x9000, b"message", &mut wire)
         .unwrap();
     let result = host
-        .unprotect_response(begin, response, &mut plain)
+        .unprotect_response(REQUEST, response, &mut plain)
         .unwrap();
     assert_eq!(result.status_word, 0x9000);
     assert_eq!(result.data, b"message");
@@ -60,7 +61,10 @@ fn response_mac(host: &mut Host, card: &mut Card, tamper: bool) {
     let result = host.finish_response_mac(end, 0x9000, &tag);
     if tamper {
         assert_eq!(result, Err(Error(ffi::TC_FFI_INVALID)));
-        assert!(host.protect(REQUEST, &mut wire).is_err());
+        assert_eq!(
+            host.protect(REQUEST, &mut wire),
+            Err(Error(ffi::TC_FFI_STATE))
+        );
     } else {
         result.unwrap();
     }
@@ -144,6 +148,11 @@ pub fn check(mode: &str) {
         let (mut host, mut card) = authenticate(input, expected_proof, expected_command);
         exchange(&mut host, &mut card);
         if protocol == Protocol::Scp02 {
+            // No R-MAC session is open yet.
+            assert_eq!(
+                card.protect_response(REQUEST, 0x9000, b"message", &mut [0; 260]),
+                Err(Error(ffi::TC_FFI_STATE))
+            );
             response_mac(&mut host, &mut card, false);
             let (mut other_host, mut other_card) =
                 authenticate(input, expected_proof, expected_command);
@@ -155,6 +164,10 @@ pub fn check(mode: &str) {
         assert_eq!(
             card.unprotect(&tampered, &mut [0; 255]),
             Err(Error(ffi::TC_FFI_INVALID))
+        );
+        assert_eq!(
+            card.unprotect(&tampered, &mut [0; 255]),
+            Err(Error(ffi::TC_FFI_STATE))
         );
         card.abort().unwrap();
     }

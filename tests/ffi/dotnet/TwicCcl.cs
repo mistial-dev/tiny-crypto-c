@@ -112,7 +112,7 @@ internal static unsafe partial class Program
         RequireOverflow(() => new TwicCclIndex(int.MaxValue, 2, Source));
         Require(calls == 0, "Queried an over-budget source.");
         Expect<InvalidOperationException>(() => new TwicCclIndex(1, 1, _ => default));
-        Expect<InvalidOperationException>(() => new TwicCclIndex(1, 1, _ => throw new FormatException()));
+        Expect<FormatException>(() => new TwicCclIndex(1, 1, _ => throw new FormatException()));
         using var packed = new TwicCclIndex(image, 2);
         using var sourced = new TwicCclIndex(2, 2, Source);
         Array.Clear(image);

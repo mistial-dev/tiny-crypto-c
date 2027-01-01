@@ -61,7 +61,7 @@ pub fn check(mode: &str) {
             unsupported
         );
         assert_eq!(
-            chain.validate(&signer, profile, &trust).unwrap_err(),
+            chain.validate(&signer, profile, &mut trust).unwrap_err(),
             unsupported
         );
         return;
@@ -130,23 +130,27 @@ pub fn check(mode: &str) {
         Error(TC_FFI_UNAVAILABLE)
     );
     assert_eq!(
-        chain.validate(&signer, profile, &trust).unwrap_err(),
+        chain.validate(&signer, profile, &mut trust).unwrap_err(),
         Error(TC_FFI_UNAVAILABLE)
     );
     trust.revocation = Revocation::WhenAvailable;
+    let before = trust.work;
     let report = trust.validate_content_signer(&signer, profile).unwrap();
     assert_eq!(report.anchor_index, Some(0));
     assert!(!report.revocation_checked);
-    let accepted = chain.validate(&signer, profile, &trust).unwrap();
+    let signer_cost = before - report.remaining;
+    let accepted = chain.validate(&signer, profile, &mut trust).unwrap();
     assert_eq!(accepted.certificate, parsed);
-    assert!(accepted.remaining < report.remaining);
+    assert_eq!(accepted.remaining, trust.work);
+    // The chain check costs more than the content signer alone.
+    assert!(report.remaining - accepted.remaining > signer_cost);
     assert_eq!(
-        wrong.validate(&signer, profile, &trust).unwrap_err(),
+        wrong.validate(&signer, profile, &mut trust).unwrap_err(),
         Error(TC_FFI_INVALID)
     );
     trust.work = 1;
     assert_eq!(
-        chain.validate(&signer, profile, &trust).unwrap_err(),
+        chain.validate(&signer, profile, &mut trust).unwrap_err(),
         Error(TC_FFI_LIMIT)
     );
 

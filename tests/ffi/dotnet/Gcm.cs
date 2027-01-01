@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+// These tests exercise the footgun and deprecated operations on purpose.
+#pragma warning disable TCFG001
 using System;
 using OpenPhysical.TinyCryptoNet;
 
@@ -19,7 +21,7 @@ internal static unsafe partial class Program
         stream.AppendAssociatedData([]);
         byte[] data = new byte[16];
         stream.Update(data.AsSpan(0, 7));
-        RequireArgumentError(() => stream.AppendAssociatedData([1]));
+        RequireStateError(() => stream.AppendAssociatedData([1]));
         stream.Update(data.AsSpan(7));
         Require(Convert.ToHexString(data) == "0388DACE60B6A392F328C2B971B2FE78", "GCM ciphertext.");
         byte[] tag = new byte[17];
@@ -33,7 +35,7 @@ internal static unsafe partial class Program
         }
         catch (ObjectDisposedException) { }
         nonce[0] = 1;
-        using var shortStream = new GcmSealer(key, nonce, 8, shortTag: true);
-        Require(shortStream.Finish(tag) == 8, "Explicit GCM short tag.");
+        using var shortStream = Footguns.CreateShortTagGcmSealer(key, nonce);
+        Require(shortStream.Finish(tag) == 4, "Explicit GCM short tag.");
     }
 }

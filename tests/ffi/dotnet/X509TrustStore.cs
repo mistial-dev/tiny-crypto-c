@@ -46,6 +46,8 @@ internal static unsafe partial class Program
 
         var copy = old.CopyTrust() ?? throw new InvalidOperationException("Lost retired snapshot.");
         Require(ReferenceEquals(copy, old.CopyTrust()), "Repeated reads copied the trust set.");
+        var limited = copy with { MaxDepth = 0, Exceptions = PathExceptions.AllowExpiredAnchor };
+        Require(copy.MaxDepth is null && limited.MaxDepth == 0, "Options changed the cached trust.");
         var records = old.CopyRecords();
         Require(records.AnchorCount == 1 && records.CandidateCount == 2 && records.CrlCount == 2,
             "Retired snapshot lost records.");
