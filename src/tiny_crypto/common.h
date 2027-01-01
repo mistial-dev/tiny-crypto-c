@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 /* Native header version. Feature selection and the host ABI are independent. */
-#define TC_VERSION_MAJOR 4
+#define TC_VERSION_MAJOR 5
 #define TC_VERSION_MINOR 0
 #define TC_VERSION_PATCH 0
 
@@ -131,13 +131,18 @@ typedef enum {
 typedef enum {
   TC_EC_UNKNOWN,
   TC_EC_P256,
+  /** Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA
+   * PP-26-4956 Appendix). */
   TC_EC_P384,
+  /** Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA
+   * PP-26-4956 Appendix). */
   TC_EC_P521,
   TC_EC_P224,
   TC_EC_SECP256K1,
   TC_EC_BRAINPOOL_P256,
   TC_EC_BRAINPOOL_P384,
   TC_EC_BRAINPOOL_P512,
+  /** Deprecated: P-192 is legacy, for verification only (NIST SP 800-131A Rev. 2 section 3). */
   TC_EC_P192
 } TC_EC_curve;
 

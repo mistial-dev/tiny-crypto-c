@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /* Algorithm selection, digest interfaces and HMAC.
@@ -13,9 +14,13 @@
 #ifndef TC_ENABLE_AES
 #define TC_ENABLE_AES TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+/** Deprecated: TDEA is disallowed for new encryption and kept for legacy processing (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_ENABLE_DES
 #define TC_ENABLE_DES TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #ifndef TC_ENABLE_SHA1
 #define TC_ENABLE_SHA1 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -31,12 +36,18 @@
 #ifndef TC_ENABLE_SHA512
 #define TC_ENABLE_SHA512 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #ifndef TC_SHA1_PUBLIC
 #define TC_SHA1_PUBLIC TC_ENABLE_SHA1
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #ifndef TC_SHA1_PUBLIC_ONESHOT
 #define TC_SHA1_PUBLIC_ONESHOT TC_SHA1_PUBLIC
 #endif
+/** Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 #ifndef TC_SHA1_PUBLIC_STREAM
 #define TC_SHA1_PUBLIC_STREAM TC_SHA1_PUBLIC
 #endif
@@ -61,6 +72,15 @@
 #ifndef TC_SHA256_PUBLIC_ONESHOT
 #define TC_SHA256_PUBLIC_ONESHOT TC_SHA256_PUBLIC
 #endif
+#ifndef TC_SHA256_HARDWARE_DIGEST
+#define TC_SHA256_HARDWARE_DIGEST TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_SHA256_HARDWARE_DIGEST != 0 && TC_SHA256_HARDWARE_DIGEST != 1
+#error "TC_SHA256_HARDWARE_DIGEST must be 0 or 1"
+#endif
+#if TC_SHA256_HARDWARE_DIGEST && !TC_ENABLE_SHA256
+#error "TC_SHA256_HARDWARE_DIGEST requires SHA-256"
+#endif
 #ifndef TC_SHA256_PUBLIC_STREAM
 #define TC_SHA256_PUBLIC_STREAM TC_SHA256_PUBLIC
 #endif
@@ -84,6 +104,15 @@
 #endif
 #ifndef TC_SHA512_PUBLIC_ONESHOT
 #define TC_SHA512_PUBLIC_ONESHOT TC_SHA512_PUBLIC
+#endif
+#ifndef TC_SHA512_HARDWARE_DIGEST
+#define TC_SHA512_HARDWARE_DIGEST TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_SHA512_HARDWARE_DIGEST != 0 && TC_SHA512_HARDWARE_DIGEST != 1
+#error "TC_SHA512_HARDWARE_DIGEST must be 0 or 1"
+#endif
+#if TC_SHA512_HARDWARE_DIGEST && !TC_ENABLE_SHA512
+#error "TC_SHA512_HARDWARE_DIGEST requires SHA-512"
 #endif
 #ifndef TC_SHA512_PUBLIC_STREAM
 #define TC_SHA512_PUBLIC_STREAM TC_SHA512_PUBLIC
@@ -145,6 +174,24 @@
 #endif
 #ifndef TC_HMAC_SHA512_GENERATE
 #define TC_HMAC_SHA512_GENERATE TC_ENABLE_SHA512
+#endif
+#ifndef TC_HMAC_SHA256_HARDWARE_DIGEST
+#define TC_HMAC_SHA256_HARDWARE_DIGEST TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_HMAC_SHA256_HARDWARE_DIGEST != 0 && TC_HMAC_SHA256_HARDWARE_DIGEST != 1
+#error "TC_HMAC_SHA256_HARDWARE_DIGEST must be 0 or 1"
+#endif
+#if TC_HMAC_SHA256_HARDWARE_DIGEST && (!TC_ENABLE_HMAC || !TC_ENABLE_SHA256)
+#error "TC_HMAC_SHA256_HARDWARE_DIGEST requires HMAC-SHA-256"
+#endif
+#ifndef TC_HMAC_SHA512_HARDWARE_DIGEST
+#define TC_HMAC_SHA512_HARDWARE_DIGEST TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_HMAC_SHA512_HARDWARE_DIGEST != 0 && TC_HMAC_SHA512_HARDWARE_DIGEST != 1
+#error "TC_HMAC_SHA512_HARDWARE_DIGEST must be 0 or 1"
+#endif
+#if TC_HMAC_SHA512_HARDWARE_DIGEST && (!TC_ENABLE_HMAC || !TC_ENABLE_SHA512)
+#error "TC_HMAC_SHA512_HARDWARE_DIGEST requires HMAC-SHA-512"
 #endif
 #ifndef TC_HMAC_SHA512_GENERATE_ONESHOT
 #define TC_HMAC_SHA512_GENERATE_ONESHOT TC_HMAC_SHA512_GENERATE

@@ -90,6 +90,8 @@
 #if TC_ENABLE_SALSA20 != 0 && TC_ENABLE_SALSA20 != 1
 #error "TC_ENABLE_SALSA20 must be 0 or 1"
 #endif
+/** Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP
+ * 800-131A Rev. 2 section 2). */
 #ifndef TC_ENABLE_BLOWFISH
 #define TC_ENABLE_BLOWFISH TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif

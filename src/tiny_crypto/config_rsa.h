@@ -20,15 +20,21 @@
 #ifndef TC_RSA_SMALL
 #define TC_RSA_SMALL TC_PROFILE_VALUE(0, 1, 0, 0)
 #endif
+/** Deprecated: 1024-bit RSA is legacy, for verification only (NIST SP 800-131A Rev. 2 section
+ * 3). */
 #ifndef TC_RSA_ENABLE_1024
 #define TC_RSA_ENABLE_1024 TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
 #ifndef TC_RSA_ENABLE_2048
 #define TC_RSA_ENABLE_2048 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+/** Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA
+ * PP-26-4956 Appendix). */
 #ifndef TC_RSA_ENABLE_3072
 #define TC_RSA_ENABLE_3072 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+/** Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA
+ * PP-26-4956 Appendix). */
 #ifndef TC_RSA_ENABLE_4096
 #define TC_RSA_ENABLE_4096 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
@@ -71,8 +77,10 @@
 #endif
 #define TC_RSA_GENERATE_MASK                                                                       \
   (TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN ? TC_RSA_WIDTH_SELECTION(TC_RSA_GENERATE_BITS) : 0)
+/** Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 #ifndef TC_RSA_RAW_PUBLIC_BITS
-#define TC_RSA_RAW_PUBLIC_BITS 16
+#define TC_RSA_RAW_PUBLIC_BITS TC_GATED(TC_FOOTGUN_RSA_RAW, 16)
 #endif
 #if TC_RSA_RAW_PUBLIC_BITS < 0 || TC_RSA_RAW_PUBLIC_BITS > 16
 #error "TC_RSA_RAW_PUBLIC_BITS must be a modulus mask or 16"
@@ -468,8 +476,10 @@
 #if TC_RSA_VERIFY_V15_PREPARED_MASK & ~TC_RSA_VERIFY_WIDTHS
 #error "RSA VERIFY_V15_PREPARED selects a disabled modulus width"
 #endif
+/** Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 #ifndef TC_RSA_RAW_PRIVATE_BITS
-#define TC_RSA_RAW_PRIVATE_BITS 16
+#define TC_RSA_RAW_PRIVATE_BITS TC_GATED(TC_FOOTGUN_RSA_RAW, 16)
 #endif
 #if TC_RSA_RAW_PRIVATE_BITS < 0 || TC_RSA_RAW_PRIVATE_BITS > 16
 #error "TC_RSA_RAW_PRIVATE_BITS must be a modulus mask or 16"
