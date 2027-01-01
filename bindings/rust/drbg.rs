@@ -3,6 +3,8 @@
 //! Generate random bytes using the installed library and a fallible entropy provider.
 //! Keep the generator local to one process. Create a new one after a fork.
 //!
+//! Host modules: `ffi`, `parse`, `hashing`.
+//!
 //! ```no_run
 //! use tiny_crypto_host::drbg::{Config, Generator};
 //! use std::io::Read;
@@ -16,11 +18,12 @@
 //! # Ok(())
 //! # }
 //! ```
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
     hashing::Algorithm,
-    parse::{check, span, workspace, Storage},
+    parse::{borrowed_mut, check, span, workspace, Storage},
 };
 
 /// Hash and HMAC accept SHA-1 and SHA-2. CTR uses a 16, 24 or 32 byte AES key.
@@ -69,20 +72,26 @@ pub struct Generator<F> {
     entropy: F,
 }
 
-pub(crate) unsafe extern "C" fn fill_entropy<F: FnMut(&mut [u8]) -> bool>(
+unsafe extern "C" fn fill_entropy<F: FnMut(&mut [u8]) -> bool>(
     context: *mut core::ffi::c_void,
     bytes: *mut u8,
     len: usize,
 ) -> i32 {
     // SAFETY: The native call borrows F exclusively and supplies a fresh
     // writable scratch slice for each request.
-    let (source, output) = unsafe {
-        (
-            &mut *context.cast::<F>(),
-            core::slice::from_raw_parts_mut(bytes, len),
-        )
+    let (source, output) = unsafe { (&mut *context.cast::<F>(), borrowed_mut(bytes, len)) };
+    let Ok(output) = output else {
+        return ffi::TC_FFI_ENTROPY;
     };
     super::parse::callback_status(|| source(output), ffi::TC_FFI_ENTROPY)
+}
+
+/// Describe an exclusively borrowed random source for one native call.
+pub(crate) fn entropy_source<F: FnMut(&mut [u8]) -> bool>(source: &mut F) -> ffi::TC_FFI_entropy {
+    ffi::TC_FFI_entropy {
+        fill: Some(fill_entropy::<F>),
+        context: core::ptr::from_mut(source).cast(),
+    }
 }
 
 impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
@@ -94,6 +103,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
         nonce: &[u8],
         personalization: &[u8],
     ) -> Result<Self, Error> {
+        abi()?;
         let (mechanism, hash, aes, df) = match config.mechanism {
             Mechanism::Hash(alg) => (ffi::TC_FFI_DRBG_HASH, alg as u32, 0, false),
             Mechanism::Hmac(alg) => (ffi::TC_FFI_DRBG_HMAC, alg as u32, 0, false),
@@ -130,15 +140,13 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
     fn parts(&mut self) -> (ffi::TC_FFI_workspace, ffi::TC_FFI_entropy) {
         (
             workspace(self.storage.as_mut_slice()),
-            ffi::TC_FFI_entropy {
-                fill: Some(fill_entropy::<F>),
-                context: core::ptr::from_mut(&mut self.entropy).cast(),
-            },
+            entropy_source(&mut self.entropy),
         )
     }
 
     /// Refresh the state with fresh entropy and optional additional input.
     pub fn reseed(&mut self, additional: &[u8]) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: The state and callback are exclusively borrowed for this call.
         check(unsafe { ffi::TC_FFI_drbg_reseed(&state, &source, span(additional)) })
@@ -151,6 +159,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
         prediction_resistance: bool,
         additional: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: Output, additional input and generator state are disjoint.
         check(unsafe {
@@ -166,6 +175,7 @@ impl<F: FnMut(&mut [u8]) -> bool> Generator<F> {
 
     /// Fill any length in bounded requests without forcing a reseed or adding input.
     pub fn fill(&mut self, output: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         let (state, source) = self.parts();
         // SAFETY: The callback and output are exclusive until the call returns.
         check(unsafe { ffi::TC_FFI_drbg_random(&state, &source, workspace(output)) })

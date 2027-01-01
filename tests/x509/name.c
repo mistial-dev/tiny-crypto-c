@@ -1,6 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "../../src/pki_internal.h"
+#include "../../src/pki_names_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -475,6 +477,34 @@ TC_TEST(dns_leading_period_lists)
         TC_X509_name_constraints_check(&name, &lists[i], &bounds, &scratch, &work, &permitted), ==,
         TC_TLV_INVALID);
     munit_assert_int(permitted, ==, 99);
+  }
+  return MUNIT_OK;
+}
+
+/* Under TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS, a malformed "." dNSName
+ * constraint must still be rejected for wildcard names. Stripping it would leave
+ * an empty "match everything" constraint. */
+TC_TEST(dns_wildcard_dot_profile_violations)
+{
+  static const uint8_t dot[] = {0x30, 3, 0x82, 1, '.'};
+  static const uint8_t san[] = {0x30, 15,  0x82, 13,  '*', '.', 'e', 'x', 'a',
+                                'm',  'p', 'l',  'e', '.', 'c', 'o', 'm'};
+  static const uint8_t empty[] = {0x30, 0};
+  TC_X509_certificate certificate = {0};
+  const TC_X509_name_constraints lists[] = {{{dot, sizeof dot}, {NULL, 0}},
+                                            {{NULL, 0}, {dot, sizeof dot}}};
+  TC_TLV_frame frames[4];
+  const TC_X509_constraint_workspace scratch = {{frames, 4}, NULL};
+  certificate.subject.data = empty;
+  certificate.subject.length = sizeof empty;
+  for (size_t i = 0; i < sizeof lists / sizeof *lists; ++i) {
+    size_t work = 10000;
+    int allowed = 99;
+    munit_assert_int(tc_x509_certificate_names_check_san(&certificate, (TC_bytes){san, sizeof san},
+                                                         &lists[i], &bounds, &scratch, &work, 1,
+                                                         &allowed),
+                     ==, TC_TLV_INVALID);
+    munit_assert_int(allowed, ==, 99);
   }
   return MUNIT_OK;
 }
@@ -1384,6 +1414,102 @@ TC_TEST(ip_constraints)
   return MUNIT_OK;
 }
 
+#if TC_X509_NEEDS_CRL_RESOLVE || TC_ENABLE_X509
+TC_TEST(name_hash_semantics)
+{
+  /* CN=Alice (UTF8String) vs CN=alice (PrintableString) */
+  static const uint8_t cn_upper[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                                     4,    3,  0x0c, 5,  'A',  'l', 'i', 'c', 'e'};
+  static const uint8_t cn_lower[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                                     4,    3,  0x13, 5,  'a',  'l', 'i', 'c', 'e'};
+  /* CN="A  B" vs CN="A B" */
+  static const uint8_t ws_two[] = {0x30, 15, 0x31, 13, 0x30, 11,  6,   3,  0x55,
+                                   4,    3,  0x0c, 4,  'A',  ' ', ' ', 'B'};
+  static const uint8_t ws_one[] = {0x30, 14, 0x31, 12,   0x30, 10,  6,   3,
+                                   0x55, 4,  3,    0x0c, 3,    'A', ' ', 'B'};
+  /* Multi-valued RDN {CN=A, C=US}: DER requires SET OF sorted by encoding
+   * (0x30 08 before 0x30 09). Swapped order is invalid DER. */
+  static const uint8_t rdn_sorted[] = {0x30, 23, 0x31, 21,   0x30, 8,    6,  3, 0x55,
+                                       4,    3,  0x0c, 1,    'A',  0x30, 9,  6, 3,
+                                       0x55, 4,  6,    0x13, 2,    'U',  'S'};
+  static const uint8_t rdn_unsorted[] = {0x30, 23,   0x31, 21, 0x30, 9,   6,    3, 0x55,
+                                         4,    6,    0x13, 2,  'U',  'S', 0x30, 8, 6,
+                                         3,    0x55, 4,    3,  0x0c, 1,   'A'};
+  static const uint8_t rdn_other[] = {0x30, 23,   0x31, 21, 0x30, 8,    6, 3, 0x55, 4, 3,   0x0c, 1,
+                                      'A',  0x30, 9,    6,  3,    0x55, 4, 6, 0x13, 2, 'G', 'B'};
+  /* Distinct DNs with identical shape */
+  static const uint8_t ca1[] = {0x30, 14, 0x31, 12,   0x30, 10,  6,   3,
+                                0x55, 4,  3,    0x0c, 3,    'C', 'A', '1'};
+  static const uint8_t ca2[] = {0x30, 14, 0x31, 12,   0x30, 10,  6,   3,
+                                0x55, 4,  3,    0x0c, 3,    'C', 'A', '2'};
+  /* Unknown OID 1.2.3.4 with distinct values must collide */
+  static const uint8_t unk_x[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'X'};
+  static const uint8_t unk_y[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'Y'};
+  /* CN as TeletexString is comparable only by encoding. */
+  static const uint8_t cn_teletex[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                                       4,    3,  0x14, 5,  'a',  'l', 'i', 'c', 'e'};
+  static const uint8_t bad_dn[] = {0x30, 2, 0x05, 0x00};
+  TC_TLV_frame frames[16];
+  uint32_t left[16], right[16];
+  uint8_t used[4];
+  const TC_X509_name_workspace names = {left, right, 16, used, 4};
+  size_t work = 10000;
+  const tc_pki_tree_workspace tree = {frames, 16, &work};
+  uint32_t h1 = 0, h2 = 0, sentinel = UINT32_C(0x12345678);
+
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){cn_upper, sizeof cn_upper}, &bounds, &names, &tree, &h1), ==,
+      TC_TLV_OK);
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){cn_lower, sizeof cn_lower}, &bounds, &names, &tree, &h2), ==,
+      TC_TLV_OK);
+  munit_assert_uint32(h1, ==, h2);
+
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){ws_two, sizeof ws_two}, &bounds, &names, &tree, &h1), ==,
+      TC_TLV_OK);
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){ws_one, sizeof ws_one}, &bounds, &names, &tree, &h2), ==,
+      TC_TLV_OK);
+  munit_assert_uint32(h1, ==, h2);
+
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){rdn_sorted, sizeof rdn_sorted}, &bounds, &names, &tree, &h1), ==,
+      TC_TLV_OK);
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){rdn_other, sizeof rdn_other}, &bounds, &names, &tree, &h2), ==,
+      TC_TLV_OK);
+  munit_assert_uint32(h1, !=, h2);
+  munit_assert_int(tc_x509_name_hash((TC_bytes){rdn_unsorted, sizeof rdn_unsorted}, &bounds, &names,
+                                     &tree, &sentinel),
+                   ==, TC_TLV_INVALID);
+  munit_assert_uint32(sentinel, ==, UINT32_C(0x12345678));
+
+  munit_assert_int(tc_x509_name_hash((TC_bytes){ca1, sizeof ca1}, &bounds, &names, &tree, &h1), ==,
+                   TC_TLV_OK);
+  munit_assert_int(tc_x509_name_hash((TC_bytes){ca2, sizeof ca2}, &bounds, &names, &tree, &h2), ==,
+                   TC_TLV_OK);
+  munit_assert_uint32(h1, !=, h2);
+
+  munit_assert_int(tc_x509_name_hash((TC_bytes){unk_x, sizeof unk_x}, &bounds, &names, &tree, &h1),
+                   ==, TC_TLV_OK);
+  munit_assert_int(tc_x509_name_hash((TC_bytes){unk_y, sizeof unk_y}, &bounds, &names, &tree, &h2),
+                   ==, TC_TLV_OK);
+  munit_assert_uint32(h1, ==, h2);
+
+  munit_assert_int(tc_x509_name_hash((TC_bytes){cn_teletex, sizeof cn_teletex}, &bounds, &names,
+                                     &tree, &sentinel),
+                   ==, TC_TLV_UNSUPPORTED);
+  munit_assert_uint32(sentinel, ==, UINT32_C(0x12345678));
+
+  munit_assert_int(
+      tc_x509_name_hash((TC_bytes){bad_dn, sizeof bad_dn}, &bounds, &names, &tree, &sentinel), ==,
+      TC_TLV_INVALID);
+  munit_assert_uint32(sentinel, ==, UINT32_C(0x12345678));
+  return MUNIT_OK;
+}
+#endif
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -1402,6 +1528,8 @@ int main(int argc, char** argv)
       {"/dns-constraints", dns_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-leading-period-lists", dns_leading_period_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
+      {"/dns-wildcard-dot-profile-violations", dns_wildcard_dot_profile_violations, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/srv-name-constraints", srv_name_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/other-name-types", other_name_types, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-wildcard-lists", dns_wildcard_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
@@ -1416,6 +1544,9 @@ int main(int argc, char** argv)
       {"/constraint-arguments", constraint_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/constraint-lists", constraint_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/certificate-names", certificate_names, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#if TC_X509_NEEDS_CRL_RESOLVE || TC_ENABLE_X509
+      {"/name-hash-semantics", name_hash_semantics, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/name", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

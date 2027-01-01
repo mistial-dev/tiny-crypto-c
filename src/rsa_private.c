@@ -163,15 +163,9 @@ TC_RSA_result tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* ke
   /* Both factors are odd, so the decrements need no borrow. */
   --p[0];
   --q[0];
-  tc_mp_multiply(product, p, q, h); /* phi, n limbs */
-  memset(gcd, 0, n * sizeof *gcd);
-  tc_mp_gcd(gcd, p, q, h, extra);
-  tc_mp_divide_words(lambda, remainder, product, n, gcd, n, temporary);
-  /* 2^k < d: d - (2^k + 1) does not borrow. d < lambda: d - lambda borrows. */
-  memset(gcd, 0, n * sizeof *gcd);
-  gcd[0] = 1;
-  gcd[h] = 1;
-  failed |= tc_mp_subtract(temporary, d, gcd, n);
+  tc_rsa_lambda(lambda, p, q, h, product, gcd, remainder, extra, temporary);
+  /* 2^k < d < lambda. */
+  failed |= tc_rsa_d_above_half_bound(d, h, gcd, temporary);
   failed |= (tc_mp_word)(tc_mp_subtract(temporary, d, lambda, n) ^ 1u);
   /* e d = 1 mod lambda. */
   tc_mp_from_be_padded(e, exponent, exponent_length, length);
@@ -275,6 +269,25 @@ cleanup:
 
 #endif
 
+#if TC_RSA_VALIDATE_CRT_MASK || TC_RSA_DERIVE_CRT_MASK
+/* RFC 8017 3.2 requires odd prime factors. Both must also exceed 1 so
+ * decrementing them for modulo p - 1 and q - 1 never yields a zero divisor. */
+static int tc_rsa_crt_factor_valid(const tc_mp_word* factor, size_t words)
+{
+  if (!(factor[0] & 1u))
+    return 0;
+  tc_mp_word difference = factor[0] ^ 1u;
+  for (size_t idx = 1; idx < words; ++idx)
+    difference |= factor[idx];
+  return difference != 0;
+}
+
+static int tc_rsa_crt_factors_valid(const tc_mp_word* p, const tc_mp_word* q, size_t words)
+{
+  return tc_rsa_crt_factor_valid(p, words) && tc_rsa_crt_factor_valid(q, words);
+}
+#endif
+
 #if TC_RSA_VALIDATE_CRT_MASK
 TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratch area,
                                     uint32_t* work)
@@ -300,8 +313,8 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   tc_mp_from_be_padded(p, p_bytes.data, p_bytes.length, length);
   tc_mp_from_be_padded(q, q_bytes.data, q_bytes.length, length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
-  /* RFC 8017 3.2 requires odd prime factors. The low-limb decrement needs oddness. */
-  if (!(p[0] & q[0] & 1u)) {
+  /* RFC 8017 3.2 requires odd prime factors > 1. */
+  if (!tc_rsa_crt_factors_valid(p, q, n)) {
     TC_secure_zero(scratch, required * sizeof *scratch);
     return TC_RSA_INVALID;
   }
@@ -357,7 +370,7 @@ TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch ar
   tc_mp_from_be_padded(p, fields[0].data, fields[0].length, prime_length);
   tc_mp_from_be_padded(q, fields[1].data, fields[1].length, prime_length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
-  if (!(p[0] & q[0] & 1u)) {
+  if (!tc_rsa_crt_factors_valid(p, q, h)) {
     TC_secure_zero(scratch, required * sizeof *scratch);
     return TC_RSA_INVALID;
   }
@@ -768,15 +781,8 @@ static TC_RSA_result tc_rsa_sign_check(const tc_rsa_sign_call* call, tc_rsa_priv
     status = TC_RSA_ARGUMENT;
   if (status == TC_RSA_OK)
     status = tc_rsa_digest_length_check(call->hash, call->digest.length);
-  if (status == TC_RSA_OK) {
-#if TC_RSA_CRT_PRIVATE_MASK
-    status = tc_rsa_private_view_init(key, key->crt, view);
-#else
-    if (key->crt)
-      return TC_RSA_UNSUPPORTED;
-    status = tc_rsa_private_view_init(key, NULL, view);
-#endif
-  }
+  if (status == TC_RSA_OK)
+    status = tc_rsa_private_view_of_key(key, view);
   return status;
 }
 

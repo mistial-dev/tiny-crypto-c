@@ -51,6 +51,36 @@ function(tc_register_munit name target)
     set(skips /kmac/wycheproof)
   elseif(name STREQUAL "test_sskdf")
     set(skips /sskdf/captured-answer)
+  elseif(name STREQUAL "test_ffi_host_status" OR name STREQUAL "test_ffi_host_state")
+    # The host test library follows the configured target. A case skips when
+    # the target leaves out any of the switches it needs.
+    if(name STREQUAL "test_ffi_host_status")
+      set(suite status)
+      set(cases "cleared_cipher:TC_AES_ENABLE_DYNAMIC,TC_AES_ENABLE_CBC"
+          "drbg:TC_ENABLE_DRBG" "kbkdf_capacity:TC_ENABLE_KDF,TC_ENABLE_HMAC,TC_ENABLE_SHA256"
+          "tdea_without_exchange:TC_SCP_ENABLE_02")
+    else()
+      set(suite state)
+      set(cases "digest_streams:TC_ENABLE_HMAC"
+          "cipher_streams:TC_AES_ENABLE_CBC,TC_AES_ENABLE_GCM"
+          "tlv_stream:TC_TLV_ENABLE_STREAM" "drbg:TC_ENABLE_DRBG"
+          "apdu_channel:TC_APDU_ENABLE_CHANNEL" "piv_link:TC_ENABLE_PIV_COMMAND"
+          "piv_sm:TC_ENABLE_PIV_SM" "scp03_keys:TC_SCP_ENABLE_03"
+          "aes_sessions:TC_SCP_ENABLE_03" "tdea_sessions:TC_SCP_ENABLE_01,TC_SCP_ENABLE_02"
+          "osdp_session:TC_ENABLE_OSDP_SC" "x509_store:TC_ENABLE_X509"
+          "twic_ccl_store:TC_ENABLE_TWIC_CCL")
+    endif()
+    foreach(case IN LISTS cases)
+      string(REGEX MATCH "^([^:]+):(.+)$" matched "${case}")
+      set(path "${CMAKE_MATCH_1}")
+      string(REPLACE "," ";" needed "${CMAKE_MATCH_2}")
+      foreach(switch IN LISTS needed)
+        if(NOT "${switch}=1" IN_LIST TC_PUBLIC_DEFINITIONS)
+          list(APPEND skips "/ffi/${suite}/${path}")
+          break()
+        endif()
+      endforeach()
+    endforeach()
   elseif(name STREQUAL "test_ec_rfc6979")
     set(skips /ec/rfc6979/vectors)
   elseif(name STREQUAL "test_aes_dynamic")

@@ -7,6 +7,8 @@ pub struct OidWorkspace<const N: usize> {
     pub(super) slots: [MaybeUninit<sys::TC_bytes>; N],
 }
 
+crate::opaque_debug!([const N: usize] OidWorkspace<N>, OidWorkspace);
+
 impl<const N: usize> OidWorkspace<N> {
     /// Initialize the buffer for checking distinct object identifiers.
     pub const fn new() -> Self {

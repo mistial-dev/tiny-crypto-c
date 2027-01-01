@@ -91,7 +91,7 @@ mod twic {
             candidates: &candidates,
             anchors: &anchors,
         };
-        let mut parse_work = MAX_WORK;
+        let mut parse_work = tiny_crypto_rust::WorkBudget::new(MAX_WORK);
         let mut slots = [RecordSlot::new(), RecordSlot::new()];
         let mut crls = Index::new(&mut slots);
         for crl in [&root_crl, &issuer_crl] {
@@ -177,6 +177,44 @@ mod twic {
         };
         assert_eq!(card.certificate().evidence(), Evidence::Covered);
         assert_eq!(card.identity().not_after().date(), (2028, 1, 1));
+
+        // An unreadable OCSP response must not leave the card accepted.
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        {
+            use tiny_crypto_rust::{
+                piv::chuid_authentication::authenticate_card_certificate_with_ocsp,
+                x509::revocation::{LeafOcspEvidence, OcspResponse},
+            };
+            let identity = read(
+                &card_der,
+                Profile::TwicNexgen,
+                Usage::CardAuthentication,
+                LIMITS,
+                &mut parser,
+                &mut parse_work,
+            )
+            .unwrap();
+            let mut slots = [const { OcspResponse::new(&[]) }; 1];
+            let result = authenticate_card_certificate_with_ocsp(
+                identity,
+                &card_trust,
+                Scratch {
+                    validation: &mut validation,
+                    search: &mut search,
+                    held_path: &mut held_path,
+                    revocation: &mut revocation,
+                },
+                &mut SignatureBudget::new(MAX_WORK),
+                LeafOcspEvidence {
+                    response: &[0x30, 0x00],
+                    slots: &mut slots,
+                    max_responses: core::num::NonZeroUsize::new(1).unwrap(),
+                    max_certificates: 1,
+                },
+                &mut verifier,
+            );
+            assert!(!matches!(result, Ok(OutcomeFor::Accepted(_))));
+        }
 
         let options = Options {
             verification: Default::default(),
@@ -342,6 +380,7 @@ mod twic {
                     assert_eq!(chuid.signer().der(), signer_der);
                     assert_eq!(chuid.signer().evidence(), evidence);
                     assert_eq!(chuid.evaluation_time(), at);
+                    assert_eq!(chuid.card_not_after().date(), (2028, 1, 1));
                     #[cfg(tc_piv_biometric_authentication)]
                     if matches!(expected, Expected::Covered) {
                         use tiny_crypto_rust::piv::{
@@ -392,6 +431,31 @@ mod twic {
                                 for changed in wrong_inputs {
                                     assert!(matches!(check(changed), Err(Error::Invalid)));
                                 }
+                                let mut encrypted = encoded.to_vec();
+                                encrypted[1] = 0x0f;
+                                assert!(matches!(check(&encrypted), Err(Error::Unsupported)));
+                                // The wider settings accept a record that meets the strict ones.
+                                let mut held_path = [const { CertificateDer::new(&[]) }; 3];
+                                let relaxed = bio::authenticate(
+                                    &chuid,
+                                    bio::Request::new(encoded, *format)
+                                        .with_signature_profile(bio::BiometricSignature::Fips201_1)
+                                        .with_validity(bio::Validity::AllowHistorical),
+                                    &options,
+                                    CmsScratch {
+                                        trust: Scratch {
+                                            validation: &mut validation,
+                                            search: &mut search,
+                                            held_path: &mut held_path,
+                                            revocation: &mut revocation,
+                                        },
+                                        signer: &mut signer,
+                                        signature: &mut [],
+                                    },
+                                    &mut SignatureBudget::new(MAX_WORK),
+                                    &mut verifier,
+                                );
+                                assert!(matches!(relaxed, Ok(OutcomeFor::Accepted(_))));
                             } else {
                                 assert!(matches!(result, Err(Error::Invalid)));
                             }

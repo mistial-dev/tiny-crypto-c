@@ -29,17 +29,18 @@ TC_TEST(signatures)
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
   TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
-  for (unsigned kind = 0; kind < 3; ++kind) {
-    EVP_PKEY* generated = kind == 0 ? EVP_EC_gen("prime256v1") : EVP_RSA_gen(2048);
+  /* Kind 3 is P-521, whose ECDSA cost sets the default signature_work. */
+  for (unsigned kind = 0; kind < 4; ++kind) {
+    const int ecdsa = kind == 0 || kind == 3;
+    EVP_PKEY* generated = ecdsa ? EVP_EC_gen(kind ? "secp521r1" : "prime256v1") : EVP_RSA_gen(2048);
     EVP_MD_CTX* signer = EVP_MD_CTX_new();
     EVP_PKEY_CTX* signing_key = NULL;
     unsigned char* cursor = spki;
     size_t signature_length = sizeof signature;
     int spki_length;
     TC_X509_public_key key;
-    TC_DER_algorithm algorithm = {kind == 0 ? (TC_bytes){ec_oid, sizeof ec_oid}
-                                            : (TC_bytes){rsa_oid, sizeof rsa_oid},
-                                  {NULL, 0}};
+    TC_DER_algorithm algorithm = {
+        ecdsa ? (TC_bytes){ec_oid, sizeof ec_oid} : (TC_bytes){rsa_oid, sizeof rsa_oid}, {NULL, 0}};
     munit_assert_not_null(generated);
     munit_assert_not_null(signer);
     spki_length = i2d_PUBKEY(generated, NULL);
@@ -62,7 +63,7 @@ TC_TEST(signatures)
       enum { DIGEST_BYTES = 32, WORK_BUDGET = 100000 };
       uint8_t digest[DIGEST_BYTES];
       unsigned digest_length = 0;
-      TC_signature_algorithm resolved = {kind == 0   ? TC_SIGNATURE_ECDSA
+      TC_signature_algorithm resolved = {ecdsa       ? TC_SIGNATURE_ECDSA
                                          : kind == 1 ? TC_SIGNATURE_RSA_V15
                                                      : TC_SIGNATURE_RSA_PSS,
                                          TC_HASH_SHA256, TC_HASH_SHA256, DIGEST_BYTES};
@@ -102,7 +103,7 @@ TC_TEST(signatures)
           TC_X509_signature_verify_digest((TC_bytes){(const uint8_t*)&ec, DIGEST_BYTES}, &resolved,
                                           signed_value, &key, &provider, &work),
           ==, TC_X509_SIGNATURE_ERROR);
-      if (kind == 0) {
+      if (ecdsa) {
         /* An EC point of the wrong length is bad key data. */
         --key.key.length;
         work = WORK_BUDGET;
@@ -149,7 +150,7 @@ TC_TEST(signatures)
                                                         &key, &provider, &work),
                        ==, TC_X509_SIGNATURE_LIMIT);
       scratch.signature_work = saved_reservation;
-      if (kind == 0)
+      if (ecdsa)
         scratch.ec = NULL;
       else
         scratch.rsa = NULL;

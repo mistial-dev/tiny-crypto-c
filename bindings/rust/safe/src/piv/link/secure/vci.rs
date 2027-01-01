@@ -48,6 +48,8 @@ pub struct VciDiscovery<'read, 'secure, 'link, T: Transport> {
     response: PhantomData<&'read mut [u8]>,
 }
 
+crate::opaque_debug!(['read, 'secure, 'link, T: Transport] VciDiscovery<'read, 'secure, 'link, T>, VciDiscovery);
+
 impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
     /// Read the PIV Discovery Object under secure messaging.
     ///

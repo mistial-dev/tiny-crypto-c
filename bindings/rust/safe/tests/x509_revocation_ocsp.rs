@@ -400,11 +400,21 @@ fn resolves_per_member_coverage_and_delegate_revocation() {
         let mut records = [RecordSlot::new(), RecordSlot::new()];
         let mut index = Index::new(&mut records);
         index
-            .push_der(&root_crl, LIMITS, &mut parser, &mut { WORK })
+            .push_der(
+                &root_crl,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
+            )
             .unwrap();
         if include_issuer_crl {
             index
-                .push_der(&issuer_crl, LIMITS, &mut parser, &mut { WORK })
+                .push_der(
+                    &issuer_crl,
+                    LIMITS,
+                    &mut parser,
+                    &mut tiny_crypto_rust::WorkBudget::new(WORK),
+                )
                 .unwrap();
         }
         let mut responses = [OcspResponse::new(&[]), OcspResponse::new(&response)];

@@ -146,8 +146,8 @@ fn run_transcript(suite: Suite, bits: u16) {
 
     let mut session = establish(&mut storage, &mut work, suite, &point, validated_peer());
     assert_eq!(session.state(), Ok(State::Ready));
-    assert!(session.peer_matches(&cvc));
-    assert!(!session.peer_matches(&cvc[1..]));
+    assert!(session.peer_matches(&cvc).passed());
+    assert!(!session.peer_matches(&cvc[1..]).passed());
     exchange(
         &mut session,
         &mut work,
@@ -189,13 +189,13 @@ fn run_transcript(suite: Suite, bits: u16) {
         .unwrap();
     assert_eq!(plain, b"PIV response");
     assert_eq!(session.state(), Ok(State::Ready));
-    assert!(session.peer_matches(&cvc));
+    assert!(session.peer_matches(&cvc).passed());
     let (_, pending) = session
         .protect(&message, command_frame, &mut cipher, &mut work)
         .unwrap();
     drop(pending);
     assert_eq!(session.state(), Ok(State::Idle));
-    assert!(!session.peer_matches(&cvc));
+    assert!(!session.peer_matches(&cvc).passed());
     drop(session);
 
     let mut session = establish(&mut storage, &mut work, suite, &point, validated_peer());
@@ -221,7 +221,7 @@ fn run_transcript(suite: Suite, bits: u16) {
     ));
     assert_eq!(plaintext, [0x5a; 16]);
     assert_eq!(session.state(), Ok(State::Idle));
-    assert!(!session.peer_matches(&cvc));
+    assert!(!session.peer_matches(&cvc).passed());
 }
 
 #[cfg(tc_piv_sm_authentication)]
@@ -296,11 +296,11 @@ fn authenticate_response_under_content_signer() {
                 limits,
             )
             .with_expected_uuid(&uuid);
-            let mut work = if matches!(case, Case::Work) {
+            let mut work = tiny_crypto_rust::WorkBudget::new(if matches!(case, Case::Work) {
                 0
             } else {
                 1_000_000
-            };
+            });
             let mut count = 0;
             let result = handshake.authenticate_response(
                 peer,
@@ -321,7 +321,7 @@ fn authenticate_response_under_content_signer() {
             assert_eq!(count, calls);
             assert_eq!(storage.state(), Ok(State::Idle));
             if matches!(case, Case::Control) {
-                assert_eq!(work, 1_000_000);
+                assert_eq!(work.remaining(), 1_000_000);
             }
         }
     }

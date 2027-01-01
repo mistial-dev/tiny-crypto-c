@@ -1,8 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/validation.h>
+#include "progmem_internal.h"
 #if TC_VALIDATION_NEEDS_WORKSPACE
 #include "internal.h"
+#include "progmem_internal.h"
 #include "x509_path_workspace_internal.h"
 #endif
 
@@ -19,70 +21,27 @@
 #endif
 
 #if TC_VALIDATION_NEEDS_WORKSPACE
-typedef struct {
-  char byte;
-  TC_validation_storage storage;
-} validation_alignment;
-
 size_t TC_validation_workspace_alignment(void)
 {
-  return offsetof(validation_alignment, storage);
+  return offsetof(TC_validation_storage_alignment, storage);
 }
 
 TC_result TC_validation_capacity_init(TC_validation_profile profile, TC_validation_capacity* out)
 {
-  static const TC_validation_capacity presets[] = {{.frames = 16,
-                                                    .oids = 16,
-                                                    .name_scalars = 64,
-                                                    .name_attributes = 8,
-                                                    .policy_nodes = 32,
-                                                    .policy_edges = 64,
-                                                    .policy_expected = 64,
-                                                    .policy_mappings = 16,
-                                                    .policies = 16,
-                                                    .path = 4,
-                                                    .certificates = 8,
-                                                    .signature_bytes = 384,
-                                                    .crls = 4,
-                                                    .revocation_nodes = 8},
-                                                   {.frames = 24,
-                                                    .oids = 32,
-                                                    .name_scalars = 128,
-                                                    .name_attributes = 16,
-                                                    .policy_nodes = 64,
-                                                    .policy_edges = 128,
-                                                    .policy_expected = 128,
-                                                    .policy_mappings = 32,
-                                                    .policies = 32,
-                                                    .path = 8,
-                                                    .certificates = 16,
-                                                    .signature_bytes = 384,
-                                                    .crls = 16,
-                                                    .revocation_nodes = 32},
-                                                   {.frames = 32,
-                                                    .oids = 64,
-                                                    .name_scalars = 512,
-                                                    .name_attributes = 64,
-                                                    .policy_nodes = 256,
-                                                    .policy_edges = 512,
-                                                    .policy_expected = 512,
-                                                    .policy_mappings = 128,
-                                                    .policies = 128,
-                                                    .path = 16,
-                                                    .certificates = 128,
-                                                    .signature_bytes = 512,
-                                                    .crls = 128,
-                                                    .revocation_nodes = 256}};
+  static const TC_validation_capacity presets[] TC_FLASH_STORAGE = {
+      {TC_VALIDATION_MICRO_CAPACITY},
+      {TC_VALIDATION_MINI_CAPACITY},
+      {TC_VALIDATION_DESKTOP_CAPACITY}};
   if (!out || (unsigned)profile > TC_VALIDATION_DESKTOP)
     return TC_RESULT_ARGUMENT;
-  *out = presets[profile];
+  TC_FLASH_COPY(out, &presets[profile], sizeof *out);
   return TC_RESULT_OK;
 }
 
 /* tc_x509_path_workspace_layout requires an alignment that is a multiple of
  * TC_X509_path_workspace_alignment. This array type fails to compile
  * otherwise. */
-#define VALIDATION_ALIGNMENT offsetof(validation_alignment, storage)
+#define VALIDATION_ALIGNMENT offsetof(TC_validation_storage_alignment, storage)
 #define PATH_ALIGNMENT offsetof(tc_x509_path_storage_alignment, storage)
 typedef char validation_alignment_covers_path[VALIDATION_ALIGNMENT % PATH_ALIGNMENT ? -1 : 1];
 #undef PATH_ALIGNMENT
@@ -123,6 +82,8 @@ static TC_result layout(const TC_validation_capacity* c, uint8_t* arena, TC_vali
       tc_x509_path_array(&storage, c->path, sizeof *w->credential.signer_path);
   w->credential.signer_policies =
       tc_x509_path_array(&storage, c->policies, sizeof *w->credential.signer_policies);
+  w->credential.views =
+      tc_x509_path_array(&storage, TC_X509_REVOCATION_VIEWS, sizeof *w->credential.views);
   if (storage.overflow)
     return TC_RESULT_LIMIT;
 
@@ -378,10 +339,14 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
     return TC_CREDENTIAL_ERROR;
   if (context->trust.certificates->candidate_count > context->options->max_candidates)
     return TC_CREDENTIAL_LIMIT;
-  const TC_bytes inputs[] = {encoded, evidence->ocsp};
   TC_bytes writes[TC_VALIDATION_WRITES];
-  TC_TLV_result status = tc_validation_storage(context, inputs, evidence->ocsp.length ? 2 : 1, work,
-                                               out, sizeof *out, writes);
+  TC_TLV_result status;
+  /* The storage plan borrows the input list only during this call. */
+  {
+    const TC_bytes inputs[] = {encoded, evidence->ocsp};
+    status = tc_validation_storage(context, inputs, evidence->ocsp.length ? 2 : 1, work, out,
+                                   sizeof *out, writes);
+  }
   if (status == TC_TLV_OK && evidence->checked &&
       (!tc_internal_ranges_disjoint(evidence->checked, 1, out, sizeof *out) ||
        !tc_internal_ranges_disjoint(evidence->checked, 1, work, sizeof *work)))

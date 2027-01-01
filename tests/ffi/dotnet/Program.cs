@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
+// These tests exercise the footgun and deprecated operations on purpose.
+#pragma warning disable TCDEP001, TCDEP002, TCDEP003, TCDEP006, TCDEP007, TCFG001, TCFG004, TCFG005
 using System;
 using System.IO;
 using System.Reflection;
@@ -31,9 +33,12 @@ internal static unsafe partial class Native
 
 internal static unsafe partial class Program
 {
-    private const int Limit = 2;
+    private const NativeStatus Limit = NativeStatus.Limit;
     private const int Unsupported = 3;
-    private const int Invalid = 4;
+    private const NativeStatus Invalid = NativeStatus.Invalid;
+    private const ScpSecurityLevel Level = ScpSecurityLevel.CommandMac | ScpSecurityLevel.CommandEncryption;
+    private const ScpSecurityLevel ResponseLevel =
+        ScpSecurityLevel.ResponseMac | ScpSecurityLevel.ResponseEncryption;
 
     private static void Main(string[] args)
     {
@@ -59,6 +64,8 @@ internal static unsafe partial class Program
                 (args[1] is "enabled" or "disabled" or "card" or "full"),
             "Expected a library path, build mode, ECDSA, RSA and EC point fixtures and a target framework.");
         CheckFramework(args[15]);
+        RequireArgumentError(() => NativeLibraryLocation.Use("tiny-crypto-c-ffi"));
+        NativeLibraryLocation.Use(args[0]);
         bool enabled = args[1] != "disabled";
         bool full = args[1] == "full";
         byte[] publicKey = Convert.FromHexString(args[2]);
@@ -71,7 +78,7 @@ internal static unsafe partial class Program
         NativeLibrary.SetDllImportResolver(typeof(Native).Assembly,
             (name, _, _) => name == Native.Library ? library : 0);
 
-        Require(Native.TC_FFI_abi_version() == 4, "Unexpected ABI version.");
+        Require(Native.TC_FFI_abi_version() == HostConstants.AbiVersion, "Unexpected ABI version.");
         nuint workspaceSize = (nuint)sizeof(Workspace);
         nuint capacityOffset = (nuint)Marshal.OffsetOf<Workspace>(nameof(Workspace.Capacity));
         nuint* offsets = stackalloc nuint[] { 0, capacityOffset };
@@ -105,7 +112,11 @@ internal static unsafe partial class Program
         CheckPivOids(args[1] is "card" or "full");
         CheckEacCvc(full);
         CheckPivSm(full);
-        if (full) CheckPivSecure();
+        if (full)
+        {
+            CheckPivSecure();
+            CheckPivSecuredRead();
+        }
         CheckTwicCcl(full);
         CheckValidation(full, args[1] == "card");
         CheckRsa(args);
@@ -202,10 +213,10 @@ internal static unsafe partial class Program
             Require(!Aead.TryOpen(AeadMode.Gcm, aesKey, iv, [], [], gcmTag, []), "Accepted wrong tag.");
             byte[] tag = new byte[32];
             Require(Mac.GetMinimumSize(MacAlgorithm.HmacSha512) == 32 &&
-                Mac.GetMinimumSize(MacAlgorithm.HmacSha512, shortTag: true) == 4 &&
-                Mac.GetMinimumSize(MacAlgorithm.AesDynamicCmac, shortTag: true) == 0,
+                Footguns.GetShortMacMinimumSize(MacAlgorithm.HmacSha512) == 4 &&
+                Footguns.GetShortMacMinimumSize(MacAlgorithm.AesDynamicCmac) == 0,
                 "Unexpected HMAC or CMAC minimum.");
-            Require(Kmac256.GetMinimumSize() == 8 && Kmac256.GetMinimumSize(shortTag: true) == 4,
+            Require(Kmac256.GetMinimumSize() == 8 && Footguns.GetShortKmac256MinimumSize() == 4,
                 "Unexpected KMAC256 minimum.");
             Mac.Compute(MacAlgorithm.HmacSha256, "key"u8, "data"u8, tag);
             Require(Mac.Verify(MacAlgorithm.HmacSha256, "key"u8, "data"u8, tag), "HMAC mismatch.");
@@ -236,6 +247,67 @@ internal static unsafe partial class Program
         }
     }
 
+    // Run each private-key operation with a freshly generated key.
+    private static void CheckGeneratedRsa()
+    {
+        using var job = new RsaKeyGeneration(2048, 10000, 50000);
+        byte[] generated = new byte[job.OutputSize];
+        bool ready = false;
+        for (int step = 0; step < 2048 && !ready; ++step)
+        {
+            uint budget = checked(job.StepWork * 32);
+            ready = job.Step(generated, ref budget);
+        }
+        Require(ready, "RSA generation exhausted its step limit.");
+        ReadOnlyMemory<byte>[] key = [generated.AsMemory(0, 256), generated.AsMemory(256, 3),
+            generated.AsMemory(259, 256), generated.AsMemory(515, 128), generated.AsMemory(643, 128)];
+
+        static byte[] Run(RsaOptions options, ReadOnlyMemory<byte>[] parts, byte[] input, int size)
+        {
+            byte[] output = new byte[size];
+            uint work = options.Cost(parts);
+            int written = options.Execute(parts, input, output, ref work);
+            return output[..written];
+        }
+        const DigestAlgorithm sha = DigestAlgorithm.Sha256;
+        byte[] digest = System.Security.Cryptography.SHA256.HashData("test"u8);
+        Run(new(RsaOperation.Validate), key, [], 0);
+        byte[] derived = Run(new(RsaOperation.DeriveCrt), key, [], 384);
+        ReadOnlyMemory<byte>[] crt = [.. key, derived.AsMemory(0, 128), derived.AsMemory(128, 128),
+            derived.AsMemory(256, 128)];
+        Run(new(RsaOperation.ValidateCrt), crt, [], 0);
+        byte[] signature = Run(new(RsaOperation.SignV15, sha), crt, digest, 256);
+        Require(Rsa.VerifyV15Digest(sha, key[0].Span, key[1].Span, digest, signature), "Generated v1.5.");
+        signature = Run(new(RsaOperation.SignPss, sha, sha, 32), key, digest, 256);
+        Require(Rsa.VerifyPssDigest(sha, sha, 32, key[0].Span, key[1].Span, digest, signature),
+            "Generated PSS.");
+        byte[] ciphertext = Run(new(RsaOperation.Encrypt, sha, sha), [key[0], key[1]], digest, 256);
+        var decrypt = new RsaOptions(RsaOperation.Decrypt, sha, sha);
+        Require(Run(decrypt, crt, ciphertext, 256).AsSpan().SequenceEqual(digest), "Generated OAEP.");
+        byte[] value = new byte[256];
+        value[^1] = 3;
+        byte[] encoded = new byte[256];
+        if ((Footguns.Enabled & FootgunSwitches.RsaRaw) != 0)
+        {
+            Rsa.RawPublic(key[0].Span, key[1].Span, value, encoded);
+            Require(Run(new(RsaOperation.Private), [key[0], key[1], key[2]], encoded, 256)
+                .AsSpan().SequenceEqual(value), "Generated raw private operation.");
+        }
+
+        ciphertext[^1] ^= 1;
+        byte[] refused = new byte[256];
+        Array.Fill(refused, (byte)0xa5);
+        bool rejected = false;
+        try
+        {
+            uint work = decrypt.Cost(crt);
+            decrypt.Execute(crt, ciphertext, refused, ref work);
+        }
+        catch (System.Security.Cryptography.CryptographicException) { rejected = true; }
+        Require(rejected && Array.TrueForAll(refused, b => b == 0xa5), "Changed OAEP ciphertext.");
+        RequireArgumentError(() => decrypt.Cost([key[0]]));
+    }
+
     private static void CheckRsa(string[] args)
     {
         byte[] modulus = Convert.FromHexString(args[5]);
@@ -254,9 +326,27 @@ internal static unsafe partial class Program
             using var job = new RsaKeyGeneration(2048, 10, 10);
             uint work = 0;
             Require(job.StepWork > 0 && !job.Step(new byte[771], ref work), "RSA job pending");
+            RequireArgumentError(() =>
+            {
+                uint budget = uint.MaxValue;
+                job.Step(new byte[job.OutputSize - 1], ref budget);
+            });
+            RequireArgumentError(() =>
+            {
+                uint budget = uint.MaxValue;
+                oaep.Execute([modulus, exponent], "test"u8, new byte[modulus.Length - 1], ref budget);
+            });
             work = oaep.Cost([modulus, exponent]);
             Require(oaep.Execute([modulus, exponent], "test"u8, encoded, ref work) == modulus.Length,
                 "RSA OAEP ciphertext width");
+            try
+            {
+                uint budget = uint.MaxValue;
+                oaep.Execute([new byte[modulus.Length], exponent], "test"u8, new byte[modulus.Length], ref budget);
+                throw new InvalidOperationException("Accepted a zero RSA modulus.");
+            }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            CheckGeneratedRsa();
         }
         else
             RequireUnsupported(() => oaep.Cost([modulus, exponent]));
@@ -281,12 +371,21 @@ internal static unsafe partial class Program
                 !Rsa.IsExponentInFipsRange([]), "RSA exponent range.");
         Rsa.EncodeV15Digest(sha, digest, encoded);
         recovered[^1] = 0xa5;
-        Require(Rsa.RawPublic(modulus, exponent, v15, recovered) == modulus.Length &&
-                recovered.AsSpan(0, modulus.Length).SequenceEqual(encoded) && recovered[^1] == 0xa5,
-                "Raw RSA v1.5 representative or write length.");
-        RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, modulus, recovered));
-        RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, v15, recovered.AsSpan(2)));
-        RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, v15, v15));
+        bool raw = (Footguns.Enabled & FootgunSwitches.RsaRaw) != 0;
+        if (raw)
+        {
+            Require(Rsa.RawPublic(modulus, exponent, v15, recovered) == modulus.Length &&
+                    recovered.AsSpan(0, modulus.Length).SequenceEqual(encoded) && recovered[^1] == 0xa5,
+                    "Raw RSA v1.5 representative or write length.");
+            RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, modulus, recovered));
+            RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, v15, recovered.AsSpan(2)));
+            RequireArgumentError(() => Rsa.RawPublic(modulus, exponent, v15, v15));
+        }
+        else
+        {
+            RequireUnsupported(() => Rsa.RawPublic(modulus, exponent, v15, recovered));
+            encoded.CopyTo(recovered, 0);
+        }
         RequireArgumentError(() => Rsa.EncodeV15Digest(sha, digest.AsSpan(1), encoded));
         RequireArgumentError(() => Rsa.EncodePssDigest(sha, sha, digest, encoded, encoded));
         RequireArgumentError(() => Rsa.EncodePssDigest(sha, sha, digest, new byte[223], encoded));
@@ -304,8 +403,9 @@ internal static unsafe partial class Program
             return;
         }
         Rsa.EncodePssDigest(sha, mgf, digest, salt, encoded);
-        Require(Rsa.RawPublic(modulus, exponent, pss, recovered) == modulus.Length &&
-                recovered.AsSpan(0, modulus.Length).SequenceEqual(encoded), "Raw RSA-PSS representative.");
+        if (raw)
+            Require(Rsa.RawPublic(modulus, exponent, pss, recovered) == modulus.Length &&
+                    recovered.AsSpan(0, modulus.Length).SequenceEqual(encoded), "Raw RSA-PSS representative.");
         Require(Rsa.VerifyPssDigest(sha, mgf, 20, modulus, exponent, digest, pss), "PSS mismatch.");
         Require(!Rsa.VerifyPssDigest(sha, mgf, 21, modulus, exponent, digest, pss), "Wrong PSS salt.");
         Require(!Rsa.VerifyPssDigest(sha, sha, 20, modulus, exponent, digest, pss), "Wrong PSS MGF.");
@@ -377,6 +477,19 @@ internal static unsafe partial class Program
         catch (ArgumentException) { }
     }
 
+    private static void RequireStateError(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+        throw new InvalidOperationException("A call outside the object's state was accepted.");
+    }
+
     private static void RequireOverflow(Action operation)
     {
         try { operation(); }
@@ -419,7 +532,7 @@ internal static unsafe partial class Program
                 Scp11Session.PrepareHost(Scp11Curve.P256, parameters, generator);
                 throw new InvalidOperationException("Disabled SCP11 prepared a command.");
             }
-            catch (Scp11Exception error) when (error.Status == Unsupported)
+            catch (NotSupportedException)
             {
                 return;
             }
@@ -478,11 +591,8 @@ internal static unsafe partial class Program
             card.UnprotectCommand(ref header, wire[..length], output);
             throw new InvalidOperationException("SCP11 policy accepted a denied command.");
         }
-        catch (Scp11Exception error) when (error.Status == Invalid)
+        catch (InvalidOperationException error) when (error.GetType() == typeof(InvalidOperationException))
         {
-            Require(error.InnerException?.GetType() == typeof(InvalidOperationException) &&
-                    error.InnerException.Message == "Cannot reenter an SCP11 session during authorization.",
-                "SCP11 did not report the authorization reentry error.");
         }
         Require(calls == 2, "SCP11 policy missed a command.");
         host.Abort();
@@ -491,7 +601,7 @@ internal static unsafe partial class Program
             host.ProtectCommand(ref header, "denied"u8, wire);
             throw new InvalidOperationException("Aborted SCP11 session accepted a command.");
         }
-        catch (Scp11Exception error) when (error.Status == Invalid)
+        catch (Scp11Exception error) when (error.Status == NativeStatus.State)
         {
         }
         card.Dispose();
@@ -502,6 +612,37 @@ internal static unsafe partial class Program
         }
         catch (ObjectDisposedException)
         {
+        }
+    }
+
+    // A changed command MAC is refused, publishes no plaintext and ends the card session.
+    private static void CheckScp03Rejection(Scp03Configuration configuration,
+        byte[] hostChallenge, byte[] cardChallenge)
+    {
+        byte[] wire = new byte[64], clear = new byte[64];
+        using var card = Scp03Session.BeginCard(
+            configuration, hostChallenge, cardChallenge, clear, out int cryptogramLength);
+        using var host = Scp03Session.BeginHost(
+            configuration, hostChallenge, cardChallenge, clear.AsSpan(0, cryptogramLength));
+        int count = host.WriteExternalAuthentication(0x84, Level, wire);
+        card.AcceptExternalAuthentication(new(0x84, 0x82, 0x03, 0), wire.AsSpan(0, count));
+        host.FinishExternalAuthentication(0x9000);
+        var header = new ApduCommandHeader(0x80, 0xca, 0x01, 0x02);
+        count = host.ProtectCommand(ref header, "command"u8, wire);
+        wire[count - 1] ^= 1;
+        Array.Clear(clear);
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            var received = header;
+            try
+            {
+                card.UnprotectCommand(ref received, wire.AsSpan(0, count), clear);
+                throw new InvalidDataException("SCP03 accepted a changed command MAC.");
+            }
+            catch (Scp03Exception) { }
+            Require(received == header && Array.TrueForAll(clear, b => b == 0),
+                "Rejected SCP03 command published output.");
+            wire[count - 1] ^= 1;
         }
     }
 
@@ -523,11 +664,13 @@ internal static unsafe partial class Program
                     cardChallenge, new byte[8]);
                 throw new InvalidOperationException("Disabled SCP03 initialized.");
             }
-            catch (Scp03Exception error) when (error.Status == Unsupported)
+            catch (NotSupportedException)
             {
                 return;
             }
         }
+
+        CheckScp03Rejection(configuration, hostChallenge, cardChallenge);
 
         Span<byte> protectedData = stackalloc byte[64];
         Span<byte> clearData = stackalloc byte[64];
@@ -539,12 +682,12 @@ internal static unsafe partial class Program
             "Independent SCP03 card proof differs from the session proof.");
         using var host = Scp03Session.BeginHost(
             configuration, hostChallenge, cardChallenge, clearData[..cryptogramLength]);
-        int count = host.WriteExternalAuthentication(0x84, 0x03, protectedData);
+        int count = host.WriteExternalAuthentication(0x84, Level, protectedData);
         byte[] commandChain = CheckScp03Keys(derived, protectedData[..count]);
         card.AcceptExternalAuthentication(new(0x84, 0x82, 0x03, 0), protectedData[..count]);
         host.FinishExternalAuthentication(0x9000);
-        host.BeginRmac(0x30);
-        card.BeginRmac(0x30);
+        host.BeginRmac(ResponseLevel);
+        card.BeginRmac(ResponseLevel);
 
         var header = new ApduCommandHeader(0x80, 0xca, 0x01, 0x02);
         var securedHeader = header;
@@ -553,11 +696,21 @@ internal static unsafe partial class Program
             host.ProtectCommand(ref securedHeader, "command"u8, protectedData[..1]);
             throw new InvalidOperationException("SCP03 accepted a short output buffer.");
         }
-        catch (Scp03Exception error) when (error.Status == Limit)
+        catch (OverflowException)
         {
             Require(securedHeader == header, "Failed SCP03 protection changed the command header.");
         }
         count = host.ProtectCommand(ref securedHeader, "command"u8, protectedData);
+        var repeated = header;
+        try
+        {
+            host.ProtectCommand(ref repeated, "command"u8, new byte[64]);
+            throw new InvalidOperationException("SCP03 accepted a command before the response.");
+        }
+        catch (Scp03Exception error) when (error.Status == NativeStatus.State)
+        {
+            Require(repeated == header, "Refused SCP03 protection changed the command header.");
+        }
         byte[] encrypted = derived.Encrypt(ScpProof.Host, 1, "command"u8);
         var (tag, next) = derived.CommandMac(commandChain, securedHeader, encrypted);
         Require(protectedData[..encrypted.Length].SequenceEqual(encrypted) &&
@@ -583,10 +736,10 @@ internal static unsafe partial class Program
         host.Abort();
         try
         {
-            host.BeginRmac(0x30);
+            host.BeginRmac(ResponseLevel);
             throw new InvalidOperationException("Aborted SCP03 session accepted R-MAC.");
         }
-        catch (Scp03Exception error) when (error.Status == Invalid)
+        catch (Scp03Exception error) when (error.Status == NativeStatus.State)
         {
         }
         host.Dispose();
@@ -664,8 +817,12 @@ internal static unsafe partial class Program
         }
         byte[] oversized = new byte[255 * 32 + 1];
         Array.Fill(oversized, (byte)0xa5);
-        RequireKbkdfFailure(() => Kbkdf.DeriveCounter(mac, "key"u8, default, "fixed"u8,
-            oversized, KbkdfCounterWidth.Bits8));
+        try
+        {
+            Kbkdf.DeriveCounter(mac, "key"u8, default, "fixed"u8, oversized, KbkdfCounterWidth.Bits8);
+            throw new InvalidOperationException("Exhausted KBKDF counter accepted.");
+        }
+        catch (OverflowException) { }
         Require(Array.TrueForAll(oversized, b => b == 0xa5), "Counter exhaustion changed output.");
         RequireKbkdfFailure(() => Kbkdf.DeriveCounter(mac, "key"u8, default, output, output));
         Require(output.AsSpan().SequenceEqual(expected),
@@ -812,32 +969,88 @@ internal static unsafe partial class Program
         wrapped[0] ^= 1;
         Require(!KeyWrap.TryUnwrap(mode, kek, wrapped, result, out written) &&
             written == 0 && Array.TrueForAll(result, b => b == 0), "Key rejection failed.");
+        wrapped[0] ^= 1;
+        byte[] otherKek = [.. kek];
+        otherKek[0] ^= 1;
+        Array.Fill(result, (byte)0xa5);
+        Require(!KeyWrap.TryUnwrap(mode, otherKek, wrapped, result, out written) &&
+            written == 0 && Array.TrueForAll(result, b => b == 0), "Accepted the wrong wrapping key.");
+        byte[] shortened = new byte[wrapped.Length - 1];
+        Array.Fill(shortened, (byte)0xa5);
+        RequireArgumentError(() => KeyWrap.Wrap(mode, kek, key, shortened));
+        Require(Array.TrueForAll(shortened, b => b == 0xa5), "Short wrap destination was written.");
     }
+
+    private delegate void Sealer(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> aad, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext, Span<byte> tag);
+    private delegate bool Opener(AeadMode mode, ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> aad, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag, Span<byte> plaintext);
 
     private static void CheckPacket(AeadMode mode, bool full, bool shortTag)
     {
         byte[] key = new byte[16];
-        byte[] nonce = new byte[12];
+        bool prime = mode == AeadMode.EaxPrime;
+        // EAX-prime takes its header as the nonce, longer than one AES block.
+        byte[] nonce = new byte[prime ? 17 : 12];
         nonce[0] = (byte)mode;
         key[0] = shortTag ? (byte)1 : (byte)0;
         byte[] ciphertext = new byte[4];
-        bool prime = mode == AeadMode.EaxPrime;
         byte[] aad = prime ? [] : "aad"u8.ToArray();
         byte[] tag = new byte[shortTag ? 4 : 16];
+        // EAX-prime carries its four-byte tag through the ordinary calls.
+        Sealer seal = shortTag && !prime ? Footguns.SealShortTag : Aead.Seal;
+        Opener tryOpen = shortTag && !prime ? Footguns.TryOpenShortTag : Aead.TryOpen;
         Require(Aead.CanSeal(mode, key.Length) == full, $"Unexpected {mode} seal support.");
         Require(Aead.CanOpen(mode, key.Length) == full, $"Unexpected {mode} open support.");
         if (!full)
         {
-            RequireUnsupported(() => Aead.Seal(mode, key, nonce, aad, "text"u8, ciphertext, tag, shortTag));
+            RequireUnsupported(() => seal(mode, key, nonce, aad, "text"u8, ciphertext, tag));
             return;
         }
-        Aead.Seal(mode, key, nonce, aad, "text"u8, ciphertext, tag, shortTag);
+        seal(mode, key, nonce, aad, "text"u8, ciphertext, tag);
         byte[] plaintext = new byte[4];
-        Require(Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext, shortTag) &&
+        Require(tryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext) &&
             plaintext.AsSpan().SequenceEqual("text"u8), $"{mode} round trip failed.");
         tag[0] ^= 1;
-        Require(!Aead.TryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext, shortTag) &&
+        Require(!tryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext) &&
             Array.TrueForAll(plaintext, b => b == 0), $"{mode} failed to clear plaintext.");
+        tag[0] ^= 1;
+        ciphertext[0] ^= 1;
+        Array.Fill(plaintext, (byte)0xa5);
+        Require(!tryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext) &&
+            Array.TrueForAll(plaintext, b => b == 0), $"{mode} accepted changed ciphertext.");
+        ciphertext[0] ^= 1;
+        byte[] otherNonce = [.. nonce];
+        otherNonce[^1] ^= 1;
+        Require(!tryOpen(mode, key, otherNonce, aad, ciphertext, tag, plaintext),
+            $"{mode} accepted another nonce.");
+        Array.Fill(plaintext, (byte)0xa5);
+        RequireArgumentError(() =>
+            tryOpen(mode, key, nonce, aad, ciphertext, tag, plaintext.AsSpan(0, 3)));
+        Require(Array.TrueForAll(plaintext, b => b == 0xa5), $"{mode} wrote a short destination.");
+        if (mode == AeadMode.Eax && shortTag)
+        {
+            foreach (int length in new[] { 1, 2, 3 })
+            {
+                byte[] refused = [0xa5, 0xa5, 0xa5, 0xa5];
+                RequireArgumentError(() =>
+                    seal(mode, key, nonce, aad, "text"u8, refused, tag.AsSpan(0, length)));
+                RequireArgumentError(() =>
+                    tryOpen(mode, key, nonce, aad, ciphertext, tag.AsSpan(0, length), refused));
+                Require(Array.TrueForAll(refused, b => b == 0xa5), $"{mode} wrote for a short tag.");
+            }
+        }
+        if (!prime)
+            return;
+        foreach (int length in new[] { 0, 1, 15, 16 })
+        {
+            byte[] refused = [0xa5, 0xa5, 0xa5, 0xa5];
+            RequireArgumentError(() =>
+                seal(mode, key, nonce.AsSpan(0, length), aad, "text"u8, refused, tag));
+            RequireArgumentError(() =>
+                tryOpen(mode, key, nonce.AsSpan(0, length), aad, ciphertext, tag, refused));
+            Require(Array.TrueForAll(refused, b => b == 0xa5), $"{mode} wrote for a short header.");
+        }
     }
 
     private static byte[] StreamingMessage()

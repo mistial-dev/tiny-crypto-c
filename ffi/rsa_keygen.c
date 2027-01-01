@@ -73,8 +73,10 @@ int32_t TC_FFI_CALL TC_FFI_rsa_keygen_init(const TC_FFI_workspace* job, size_t b
   size_t size = TC_FFI_rsa_keygen_size(bits);
   if (!size)
     return TC_FFI_UNSUPPORTED;
-  if (!storage_ok(job) || job->capacity != size)
+  if (!storage_ok(job) || job->capacity > size)
     return TC_FFI_ARGUMENT;
+  if (job->capacity < size)
+    return TC_FFI_LIMIT;
   uint32_t marker;
   memcpy(&marker, job->data, sizeof marker);
   if (marker)
@@ -121,7 +123,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_keygen_step(const TC_FFI_workspace* job,
     return TC_FFI_LIMIT;
   }
   g.state.output = layout(output.data, k);
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   TC_work_budget budget = {*work};
   const TC_random_source random = {ffi_entropy_fill, &source};
   TC_RSA_result result = TC_RSA_keygen_step(&g.state, random, NULL, NULL, &budget);
@@ -131,7 +133,7 @@ int32_t TC_FFI_CALL TC_FFI_rsa_keygen_step(const TC_FFI_workspace* job,
   else
     TC_secure_zero(job->data, job->capacity);
   TC_secure_zero(&g, sizeof g);
-  return ffi_result(result);
+  return ffi_random_status(&source, ffi_result(result));
 #else
   (void)job;
   (void)entropy;

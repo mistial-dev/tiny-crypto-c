@@ -5,7 +5,7 @@ use crate::{piv::certificate_profile::Profile, tlv::Frames};
 #[cfg(tc_twic_unsigned_chuid_validation)]
 use crate::piv::{
     chuid_authentication::{check_binding, CardCertificate, ChuidIdentity},
-    objects::{Chuid, ChuidProfile, ContainerEncoding},
+    objects::{Chuid, ContainerEncoding},
 };
 
 /// One container value in a Security Object inventory.
@@ -17,12 +17,16 @@ pub struct InventoryObject<'a> {
     pub parts: &'a [DataPart<'a>],
 }
 
+crate::opaque_debug!(['a] InventoryObject<'a>, InventoryObject);
+
 /// Every mapped container matched its signed digest exactly once.
 /// The caller must still check which containers its application requires.
 pub struct AuthenticatedInventory<'a> {
     security: &'a AuthenticatedSecurity<'a, 'a>,
     objects: &'a [InventoryObject<'a>],
 }
+
+crate::opaque_debug!(['a] AuthenticatedInventory<'a>, AuthenticatedInventory);
 
 impl AuthenticatedSecurity<'_, '_> {
     /// Verify the complete inventory in any order using one shared work budget.
@@ -131,7 +135,7 @@ impl<'a> AuthenticatedInventory<'a> {
         if !rest.is_empty() {
             return Err(Error::Invalid);
         }
-        let chuid = Chuid::read(encoded, encoding, ChuidProfile::TwicUnsigned)?;
+        let chuid = Chuid::read_bound_unsigned(encoded, encoding)?;
         self.security
             .signed_card
             .check(&ChuidIdentity::from(&chuid), budget)?;

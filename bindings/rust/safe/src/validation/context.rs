@@ -61,7 +61,7 @@ impl ValidationCompatibility {
 
 /// A certificate accepted under the context's trust and evidence policy.
 /// The parsed fields borrow the original DER and survive workspace reuse.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CertificateReport<'der> {
     /// Certificate bytes borrowed from the decoded object.
     pub certificate: Certificate<'der>,
@@ -89,7 +89,7 @@ impl<'der> CertificateReport<'der> {
 }
 
 /// Evidence coverage for the accepted SignedData signer path.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Clone)]
 pub struct CmsReport {
     /// False when a path member was accepted without evidence: a gap under
     /// `WhenAvailable`, or a certificate with noRevAvail (RFC 9608).
@@ -107,6 +107,8 @@ pub struct Context<'input> {
     trust: trust::Context<'input>,
     verification: VerificationPolicy,
 }
+
+crate::opaque_debug!(['input] Context<'input>, Context);
 
 impl<'input> Context<'input> {
     /// Use the supplied anchors, untrusted candidates and indexed CRLs.

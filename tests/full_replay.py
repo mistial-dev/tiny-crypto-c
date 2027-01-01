@@ -74,6 +74,18 @@ def require_shards(commands):
                 raise ValueError(f"{name}: expected shard {index} of {total}")
 
 
+def require_secret_flow(names):
+    expected = set()
+    for level in ("o1", "o2", "o3", "os"):
+        expected.add(f"test_ct_ec_secret_{level}")
+        for mode in ("binary", "window"):
+            expected.add(f"test_ct_rsa_secret_{level}_{mode}")
+    actual = {name for name in names if name.startswith(("test_ct_ec_secret_", "test_ct_rsa_secret_"))}
+    if actual != expected:
+        raise ValueError(f"Missing secret-flow tests: {sorted(expected - actual)}, "
+                         f"unexpected: {sorted(actual - expected)}")
+
+
 def plan(tests, *, openssl):
     commands = {test["name"]: test.get("command", []) for test in tests}
     if len(commands) != len(tests):
@@ -269,6 +281,9 @@ def main(ctest, build, *args):
     expected = plan(tests, openssl="TINY_CRYPTO_TEST_OPENSSL:BOOL=ON" in cache)
     shard = os.environ.get("TC_REPLAY_SHARD")
     registrations = [test["name"] for test in tests]
+    if any(line.startswith("TINY_CRYPTO_SANITIZE:") and "memory" in line.partition("=")[2]
+           for line in cache):
+        require_secret_flow(registrations)
     # Sanitizer CI omits only the nested, uninstrumented Release build probes.
     if any(args[i:i + 2] == ("-E", "^test_single_features_") for i in range(len(args))):
         if not any(line.startswith("TINY_CRYPTO_SANITIZE:") and line.partition("=")[2]

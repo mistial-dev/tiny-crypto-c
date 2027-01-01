@@ -158,7 +158,7 @@ pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
 pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
 /// Compare signing-certificate attributes with the certificate that verified the signature.
 pub const CMS_SIGNING_CERTIFICATE_CHECK: i32 = 0;
-/// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+/// Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison.
 pub const CMS_SIGNING_CERTIFICATE_UNCHECKED: i32 = 1;
 /// Accept an omitted rsaEncryption signature parameter in CMS.
 pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
@@ -450,6 +450,8 @@ pub const OK: i32 = 0;
 pub const OSDP_SC_ARGUMENT: i32 = -4;
 /// Peer authentication failed. Discard the session.
 pub const OSDP_SC_AUTH: i32 = -8;
+/// The operation failed. Check the function's input and state requirements.
+pub const OSDP_SC_ERROR: i32 = -6;
 /// Use the default installation key SCBK-D with an empty key span.
 pub const OSDP_SC_INSTALLATION: i32 = 2;
 /// A resource limit was reached. Check capacities and the remaining work budget.
@@ -811,7 +813,7 @@ pub const PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE: i32 = 1;
 /// Maximum number of spans authenticated together in PIV secure messaging.
 pub const PIV_SM_AUTHENTICATED_SPANS_MAX: i32 = 8;
 /// Maximum card-verifiable certificate length in bytes during secure messaging setup.
-pub const PIV_SM_CARD_CVC_MAX_BYTES: usize = 275;
+pub const PIV_SM_CARD_CVC_MAX_BYTES: usize = 276;
 /// Select PIV secure messaging suite CS2 with P-256 and AES-128.
 pub const PIV_SM_CS2: i32 = 39;
 /// Select PIV secure messaging suite CS7 with P-384 and AES-256.
@@ -821,7 +823,7 @@ pub const PIV_SM_ESTABLISHING: i32 = 1;
 /// No secure messaging session is established.
 pub const PIV_SM_IDLE: i32 = 0;
 /// Response buffer size in bytes for PIV secure messaging key establishment.
-pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 326;
+pub const PIV_SM_KEY_RESPONSE_BYTES: usize = 327;
 /// Maximum plaintext command bytes before secure messaging overhead.
 pub const PIV_SM_MAX_PLAIN_NC: i32 = 65503;
 /// Process the response to the outstanding protected command before sending another.
@@ -1197,7 +1199,7 @@ pub const VALIDATION_REVOCATION_REQUIRED_FOR_ALL: i32 = 2;
 /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
 /// The major component of the native library version.
-pub const VERSION_MAJOR: i32 = 4;
+pub const VERSION_MAJOR: i32 = 5;
 /// The minor component of the native library version.
 pub const VERSION_MINOR: i32 = 0;
 /// The patch component of the native library version.
@@ -1241,7 +1243,7 @@ pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 11;
 /// Number of borrowed extension values per certificate in the path workspace.
 pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
 /// Default work budget in units for native signature verification.
-pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 32768;
+pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 33792;
 /// The OCSP responder reported an internal error.
 pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
 /// The OCSP responder rejected a malformed request.
@@ -1312,6 +1314,8 @@ pub const X509_REVOCATION_REVOKED: i32 = 2;
 pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
 /// An authenticated OCSP responder does not know the certificate. It is never good.
 pub const X509_REVOCATION_UNKNOWN: i32 = 4;
+/// Number of certificate views in a revocation workspace.
+pub const X509_REVOCATION_VIEWS: i32 = 2;
 /// The operation failed. Check the function's input and state requirements.
 pub const X509_SIGNATURE_ERROR: i32 = -6;
 /// The input failed validation under the selected rules.

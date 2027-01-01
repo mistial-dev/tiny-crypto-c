@@ -109,10 +109,10 @@ static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info
 
 static int rfc6979_hash_allowed(TC_EC_curve curve, TC_hash_algorithm hash)
 {
-  const ec_curve_info* info = curve_info(curve);
-  if (!info)
+  ec_curve_info info;
+  if (!curve_info(curve, &info))
     return 0;
-  const unsigned bit = info->bit;
+  const unsigned bit = info.bit;
   switch (hash) {
 #if TC_ENABLE_SHA1
   case TC_HASH_SHA1:

@@ -3,6 +3,7 @@
 use super::{
     decode_hex,
     ffi::{TC_FFI_INVALID, TC_FFI_LIMIT, TC_FFI_UNSUPPORTED},
+    parse::Verdict,
     x509_checks::{valid_at, Error, NameWorkspace, ParseLimits, UtcTime},
 };
 use core::cmp::Ordering;
@@ -44,21 +45,27 @@ pub fn check(mode: &str) {
         assert_eq!(cases, [Err(Error(TC_FFI_UNSUPPORTED)); 5]);
         return;
     }
-    assert_eq!(cases, [Ok(true); 5]);
+    assert_eq!(cases, [Ok(Verdict::Pass); 5]);
     assert!(limits.work < LIMITS.work);
-    assert_eq!(names.equal(&uppercase, &longer, &mut limits), Ok(false));
-    assert_eq!(names.within(&uppercase, &longer, &mut limits), Ok(false));
+    assert_eq!(
+        names.equal(&uppercase, &longer, &mut limits),
+        Ok(Verdict::Fail)
+    );
+    assert_eq!(
+        names.within(&uppercase, &longer, &mut limits),
+        Ok(Verdict::Fail)
+    );
     assert_eq!(
         names.general_within(&outside, &subtree, &mut limits),
-        Ok(false)
+        Ok(Verdict::Fail)
     );
     assert_eq!(
         names.check_constraints(&outside, &permit, &mut limits),
-        Ok(false)
+        Ok(Verdict::Fail)
     );
     assert_eq!(
         names.check_certificate_names(CERTIFICATE, &exclude, &mut limits),
-        Ok(false)
+        Ok(Verdict::Fail)
     );
 
     // "*.test.org" lies inside test.org and only partly inside a.test.org.
@@ -66,7 +73,7 @@ pub fn check(mode: &str) {
     let partial = decode_hex("300c820a612e746573742e6f7267");
     assert_eq!(
         names.check_constraints(&wildcard, &permit, &mut limits),
-        Ok(true)
+        Ok(Verdict::Pass)
     );
     assert_eq!(
         names.general_within(&wildcard, &partial, &mut limits),
@@ -75,7 +82,10 @@ pub fn check(mode: &str) {
     // RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
     let srv = decode_hex("a01c06082b06010505070807a010160e5f6d61696c2e746573742e6f7267");
     let srv_base = decode_hex("3018a01606082b06010505070807a00a1608746573742e6f7267");
-    assert_eq!(names.general_within(&srv, &srv_base, &mut limits), Ok(true));
+    assert_eq!(
+        names.general_within(&srv, &srv_base, &mut limits),
+        Ok(Verdict::Pass)
+    );
     let invalid = Error(TC_FFI_INVALID);
     let two_names = [host.as_slice(), outside.as_slice()].concat();
     let two_rules = subtree.repeat(2);
@@ -174,10 +184,13 @@ fn check_clock(active: bool) {
     );
 
     let start = UtcTime { year: 2024, ..end };
-    assert_eq!(valid_at(CERTIFICATE, start, &mut limits), Ok(true));
-    assert_eq!(valid_at(CERTIFICATE, end, &mut limits), Ok(true));
-    assert_eq!(valid_at(CERTIFICATE, later, &mut limits), Ok(false));
-    assert_eq!(valid_at(CERTIFICATE, previous, &mut limits), Ok(false));
+    assert_eq!(valid_at(CERTIFICATE, start, &mut limits), Ok(Verdict::Pass));
+    assert_eq!(valid_at(CERTIFICATE, end, &mut limits), Ok(Verdict::Pass));
+    assert_eq!(valid_at(CERTIFICATE, later, &mut limits), Ok(Verdict::Fail));
+    assert_eq!(
+        valid_at(CERTIFICATE, previous, &mut limits),
+        Ok(Verdict::Fail)
+    );
     assert!(limits.work < LIMITS.work);
     let mut trailing = CERTIFICATE.to_vec();
     trailing.push(0);

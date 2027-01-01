@@ -3,6 +3,7 @@
 //! Read PIV and TWIC certificate containers and decode one DER sequence.
 //! Parse and validate the certificate separately before trusting its contents.
 
+use super::super::parse::abi;
 use super::super::parse::workspace;
 use super::{check, constants, ffi, narrow, span, Error, Layout, BAD_LAYOUT};
 use core::num::NonZeroUsize;
@@ -64,6 +65,7 @@ pub fn read(
     profile: Profile,
     max_encoded_bytes: NonZeroUsize,
 ) -> Result<Container<'_>, Error> {
+    abi()?;
     let mut row = [0; ffi::TC_FFI_PIV_CERTIFICATE_ENTRIES as usize];
     // SAFETY: The input remains live and row is a disjoint output with the advertised capacity.
     check(unsafe {
@@ -125,6 +127,7 @@ pub fn decode<'input, 'output>(
     work: &mut usize,
     output: &'output mut [u8],
 ) -> Result<Decoded<'input, 'output>, Error> {
+    abi()?;
     let mut row = [0; ffi::TC_FFI_PIV_CERTIFICATE_ENTRIES as usize];
     // SAFETY: The input, work counter, output and layout are live and pairwise disjoint.
     check(unsafe {

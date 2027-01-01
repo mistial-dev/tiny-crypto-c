@@ -8,7 +8,10 @@
     tc_capability = "lds-hash-check-sha256",
     doc = r#"
 ```no_run
-use tiny_crypto_rust::{lds::{self, DataPart, Frames, GroupNumber, Limits, WorkBudget}, Error};
+use tiny_crypto_rust::{
+    lds::{self, DataPart, Frames, GroupNumber, Limits, WorkBudget},
+    Error, Verdict,
+};
 
 fn check_dg1(der: &[u8], dg1: &[u8]) -> Result<bool, Error> {
     let limits = Limits { max_input: 4096, max_value: 4096, max_elements: 128, max_depth: 8 };
@@ -16,7 +19,7 @@ fn check_dg1(der: &[u8], dg1: &[u8]) -> Result<bool, Error> {
     let mut budget = WorkBudget::new(32_768);
     let group = GroupNumber::new(1).unwrap();
     let parts = [DataPart::new(dg1)];
-    Ok(lds::check_group_hash(der, group, &parts, limits, &mut frames, &mut budget)? == Some(true))
+    Ok(lds::check_group_hash(der, group, &parts, limits, &mut frames, &mut budget)? == Some(Verdict::Pass))
 }
 ```
 "#
@@ -28,24 +31,8 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(tc_lds_hash_check)]
 pub use crate::byte_part::BytePart as DataPart;
 pub use crate::tlv::{Frames, Limits};
-use crate::{borrowed_span, span, status, DigestAlgorithm, Error};
-
-/// A remaining LDS work allowance. Storage checks, parsing and digest work
-/// charge this allowance, including work performed before a failure.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WorkBudget(usize);
-
-impl WorkBudget {
-    /// Create a budget measured in implementation work units.
-    pub const fn new(units: usize) -> Self {
-        Self(units)
-    }
-
-    /// Work units remaining after completed and failed operations.
-    pub const fn remaining(&self) -> usize {
-        self.0
-    }
-}
+pub use crate::WorkBudget;
+use crate::{borrowed_span, read_status, span, DigestAlgorithm, Error};
 
 /// A data-group number from 1 through 16.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,6 +77,8 @@ pub struct SecurityObject<'input> {
     digest_algorithm: DigestAlgorithm,
 }
 
+crate::opaque_debug!(['input] SecurityObject<'input>, SecurityObject);
+
 impl<'input> SecurityObject<'input> {
     /// Parse the complete DER LDSSecurityObject carried as CMS eContent.
     #[cfg(tc_capability = "lds-read")]
@@ -117,25 +106,18 @@ impl<'input> SecurityObject<'input> {
         let mut raw = MaybeUninit::uninit();
         // SAFETY: Exclusive scratch and output borrows keep the native inputs disjoint.
         let native = unsafe {
-            status(ffi::TC_LDS_read_content(
+            read_status(ffi::TC_LDS_read_content(
                 span(octets),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 crate::buffer(buffer),
                 raw.as_mut_ptr(),
             ))?;
             raw.assume_init()
         };
-        let span_in = |source: &'input [u8]| {
-            borrowed_span(
-                source,
-                ffi::TC_bytes {
-                    data: native.encoded.data,
-                    length: native.encoded.length,
-                },
-            )
-        };
+        let span_in =
+            |source: &'input [u8]| borrowed_span(source, crate::copy_span(&native.encoded));
         let encoded = span_in(octets).or_else(|_| span_in(buffer))?;
         Self::from_native(encoded, native)
     }
@@ -181,20 +163,20 @@ impl<'input> SecurityObject<'input> {
                 group.0.into(),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 digest.as_mut_ptr(),
             )
         };
         if result == ffi::TC_result_TC_RESULT_END {
             return Ok(None);
         }
-        status(result)?;
+        read_status(result)?;
         // SAFETY: Only a successful lookup initializes the span. Check its range before slicing.
         borrowed_span(self.encoded, unsafe { digest.assume_init() }).map(Some)
     }
 
     /// Compare the digest of ordered data pieces with the declared group digest.
-    /// `None` means the group is absent. `Some(false)` means its digest differs.
+    /// `None` means the group is absent. `Some(Verdict::Fail)` means its digest differs.
     #[cfg(tc_lds_hash_check)]
     pub fn check_group<const N: usize>(
         &self,
@@ -203,7 +185,7 @@ impl<'input> SecurityObject<'input> {
         limits: Limits,
         frames: &mut Frames<N>,
         work: &mut WorkBudget,
-    ) -> Result<Option<bool>, Error> {
+    ) -> Result<Option<crate::Verdict>, Error> {
         let mut matched = 0;
         // SAFETY: The part descriptors keep their immutable byte slices alive for this call.
         let result = unsafe {
@@ -214,15 +196,15 @@ impl<'input> SecurityObject<'input> {
                 parts.len(),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 &mut matched,
             )
         };
         if result == ffi::TC_result_TC_RESULT_END {
             return Ok(None);
         }
-        status(result)?;
-        Ok(Some(matched != 0))
+        read_status(result)?;
+        Ok(Some(crate::Verdict::from_bool(matched != 0)))
     }
 
     #[cfg(any(
@@ -246,11 +228,11 @@ impl<'input> SecurityObject<'input> {
         let mut output = MaybeUninit::uninit();
         // SAFETY: The decoder initializes the object on success and retains no scratch pointer.
         let native = unsafe {
-            status(parse(
+            read_status(parse(
                 span(input),
                 &limits.into(),
                 frames.native(),
-                &mut work.0,
+                &mut work.remaining,
                 output.as_mut_ptr(),
             ))?;
             output.assume_init()
@@ -266,13 +248,7 @@ impl<'input> SecurityObject<'input> {
             input: &'input [u8],
             bytes: &ffi::TC_bytes,
         ) -> Result<&'input str, Error> {
-            let bytes = borrowed_span(
-                input,
-                ffi::TC_bytes {
-                    data: bytes.data,
-                    length: bytes.length,
-                },
-            )?;
+            let bytes = borrowed_span(input, crate::copy_span(bytes))?;
             core::str::from_utf8(bytes).map_err(|_| Error::NativeFailure)
         }
         let version = match native.version {
@@ -315,7 +291,7 @@ pub fn check_group_hash<const N: usize>(
     limits: Limits,
     frames: &mut Frames<N>,
     work: &mut WorkBudget,
-) -> Result<Option<bool>, Error> {
+) -> Result<Option<crate::Verdict>, Error> {
     SecurityObject::from_der(input, limits, frames, work, ffi::tc_lds_read)?
         .check_group(group, parts, limits, frames, work)
 }

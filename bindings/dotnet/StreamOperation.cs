@@ -5,18 +5,20 @@ using System.Threading;
 
 namespace OpenPhysical.TinyCryptoNet;
 
-// A visitor can call back directly or wait for a worker. Reject both kinds of reentry
-// before reading, changing or disposing the native workspace.
+// One instance serves one call at a time. A callback can call back directly or wait for a worker,
+// so both kinds of overlap are rejected before the native workspace is read, changed or disposed.
+// Blocking here would deadlock the second kind.
 internal readonly ref struct StreamOperation
 {
-    private readonly NativeWorkspaceStorage storage;
+    private readonly object target;
 
-    internal StreamOperation(NativeWorkspaceStorage storage)
+    internal StreamOperation(object target)
     {
-        if (Monitor.IsEntered(storage) || !Monitor.TryEnter(storage))
-            throw new InvalidOperationException("A stream operation is already in progress.");
-        this.storage = storage;
+        if (Monitor.IsEntered(target) || !Monitor.TryEnter(target))
+            throw new InvalidOperationException(
+                "This object is in use. Calls on one instance must not overlap or reenter it.");
+        this.target = target;
     }
 
-    public void Dispose() => Monitor.Exit(storage);
+    public void Dispose() => Monitor.Exit(target);
 }

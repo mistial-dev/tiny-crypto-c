@@ -27,17 +27,17 @@ public static unsafe class TwicCcl
         fixed (byte* p = line)
         fixed (byte* output = bytes)
             Check(NativeCrypto.TC_FFI_twic_ccl_read(new(p, line.Length),
-                new() { Data = output, Capacity = (nuint)bytes.Length }));
+                new(output, bytes.Length)));
         return new TwicCclRecord(bytes);
     }
 
-    internal static void Check(int status, Exception? cause = null)
+    internal static void Check(int status)
     {
         if (status == FfiStatus.Stale)
             throw new TwicCclStaleException();
         if (status is FfiStatus.SourceError or FfiStatus.SinkError)
             throw new InvalidOperationException(status == FfiStatus.SourceError
-                ? "CCL key source failed." : "CCL visitor rejected a record.", cause);
+                ? "CCL key source failed." : "CCL visitor rejected a record.");
         FfiStatus.CheckEncoding(status, "TWIC list");
     }
 
@@ -79,8 +79,8 @@ public static unsafe class TwicCcl
         fixed (byte* id = fascn)
         {
             uint listed;
-            int status = NativeCrypto.TC_FFI_twic_ccl_contains(rows, (nuint)csv.Length,
-                id, (nuint)fascn.Length, (nuint)maxRecords, &listed);
+            int status = NativeCrypto.TC_FFI_twic_ccl_contains(new NativeBytes(rows, csv.Length),
+                new NativeBytes(id, fascn.Length), (nuint)maxRecords, &listed);
             return status switch
             {
                 FfiStatus.Ok => listed != 0,
@@ -121,8 +121,7 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_twic_ccl_contains(byte* csv, nuint csvLength, byte* fascn,
-        nuint fascnLength, nuint maxRecords, uint* listed);
+    internal static partial int TC_FFI_twic_ccl_contains(NativeBytes csv, NativeBytes fascn, nuint maxRecords, uint* listed);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

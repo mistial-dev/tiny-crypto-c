@@ -1,4 +1,5 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Shared hash and HMAC operations (FIPS 180-4, RFC 1321, FIPS 198-1). The
@@ -9,6 +10,10 @@
 #if TC_HASH_CORE_ENABLED
 #include <string.h>
 #include "internal.h"
+#include "little_endian_internal.h"
+#if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
+#include <tiny_crypto/crypto_hal.h>
+#endif
 
 /* Streaming arguments: a live context and a data or digest span that does not
  * overlap it or wrap the address space. */
@@ -101,10 +106,9 @@ void tc_hash_store_be64_words(uint8_t* digest, const void* state, size_t words)
 void tc_hash_store_le32_words(uint8_t* digest, const void* state, size_t words)
 {
   const uint32_t* value = (const uint32_t*)state;
-  size_t i, byte;
+  size_t i;
   for (i = 0; i < words; ++i)
-    for (byte = 0; byte < 4; ++byte)
-      digest[4u * i + byte] = (uint8_t)(value[i] >> (8u * byte));
+    tc_internal_store_le32(digest + 4u * i, value[i]);
 }
 #endif
 
@@ -245,6 +249,29 @@ TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* worksp
   return status;
 }
 
+#if TC_SHA256_HARDWARE_DIGEST || TC_SHA512_HARDWARE_DIGEST
+TC_status tc_hash_core_offload_digest(TC_status (*offload)(TC_bytes data, uint8_t* digest),
+                                      const tc_hash_algorithm_info* stored, void* workspace,
+                                      TC_bytes data, uint8_t* staging, uint8_t* digest)
+{
+  tc_hash_algorithm_info local;
+  const tc_hash_algorithm_info* info = load_info(stored, &local);
+  if (!digest || !tc_internal_span_valid(data.data, data.length) ||
+      (uint64_t)data.length > info->max_message_bytes)
+    return TC_ERROR;
+  const size_t length = info->digest_bytes;
+  TC_status status = offload(data, staging);
+  if (status == TC_RESULT_UNSUPPORTED)
+    status = tc_hash_core_digest(stored, workspace, data, staging);
+  else if (status != TC_OK)
+    status = TC_ERROR;
+  if (status == TC_OK)
+    memcpy(digest, staging, length);
+  TC_secure_zero(staging, length);
+  return status;
+}
+#endif
+
 #endif
 
 /*****************************************************************************/
@@ -357,27 +384,41 @@ TC_status tc_hmac_core_final(const tc_hash_algorithm_info* stored, void* context
                         (tc_hash_length_encoding)info->length_encoding, info->compress);
   info->digest_out(hmac.outer_state, tag);
 
+  /* Multipart callers rely on successful finalization consuming the whole context. */
   TC_secure_zero(hmac.context, hmac.size);
   return TC_OK;
 }
+
+#if TC_HMAC_NEED_MULTIPART || TC_HMAC_NEED_RESUME_PARTS
+/* AVR spills the arguments and keeps a second frame without inlining. */
+#if defined(__AVR__) && defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline TC_status hmac_finish_parts(TC_status status, const tc_hash_algorithm_info* info,
+                                          void* context, const TC_bytes* parts, size_t count,
+                                          uint8_t* tag)
+{
+  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
+  for (; status == TC_OK && count; --count, ++parts)
+    status = tc_hmac_core_update(info, context, parts->data, parts->length);
+  if (status == TC_OK)
+    status = tc_hmac_core_final(info, context, full);
+  if (status == TC_OK)
+    memcpy(tag, full, tc_hash_core_digest_bytes(info));
+  else
+    tc_hmac_core_clear(info, context);
+  TC_secure_zero(full, sizeof full);
+  return status;
+}
+#endif
 
 #if TC_HMAC_NEED_MULTIPART
 TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, const uint8_t* key,
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag)
 {
-  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   TC_status status = tc_hmac_core_init(info, context, key, key_length);
-  for (size_t i = 0; status == TC_OK && i < count; ++i)
-    status = tc_hmac_core_update(info, context, parts[i].data, parts[i].length);
-  if (status == TC_OK)
-    status = tc_hmac_core_final(info, context, full);
-  if (status == TC_OK)
-    memcpy(tag, full, tc_hash_core_digest_bytes(info));
-  tc_hmac_core_clear(info, context);
-  TC_secure_zero(full, sizeof full);
-  return status;
+  return hmac_finish_parts(status, info, context, parts, count, tag);
 }
-
 #endif
 
 #if TC_HMAC_NEED_KEYED_SNAPSHOT
@@ -409,22 +450,10 @@ TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const 
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag)
 {
-  tc_hash_algorithm_info local;
-  const tc_hash_algorithm_info* info = load_info(stored, &local);
-  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   if (keyed == NULL || context == NULL)
     return TC_ERROR;
   tc_hmac_core_restore(stored, context, keyed);
-  TC_status status = TC_OK;
-  for (size_t i = 0; status == TC_OK && i < count; ++i)
-    status = tc_hmac_core_update(stored, context, parts[i].data, parts[i].length);
-  if (status == TC_OK)
-    status = tc_hmac_core_final(stored, context, full);
-  if (status == TC_OK)
-    memcpy(tag, full, info->digest_bytes);
-  tc_hmac_core_clear(stored, context);
-  TC_secure_zero(full, sizeof full);
-  return status;
+  return hmac_finish_parts(TC_OK, stored, context, parts, count, tag);
 }
 
 #endif
@@ -461,6 +490,29 @@ static TC_status tc_hmac_compute_tag(const tc_hash_algorithm_info* stored, void*
                  : tag_length < minimum) ||
       (message.length != 0 && message.data == NULL))
     return TC_ERROR;
+#if TC_HMAC_SHA256_HARDWARE_DIGEST || TC_HMAC_SHA512_HARDWARE_DIGEST
+  if (!tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_span_valid(message.data, message.length))
+    return TC_ERROR;
+  const tc_hmac_view view = info->hmac_view(workspace);
+  if (tc_internal_init_input_inside(view.context, view.size, key.data, key.length) ||
+      !tc_internal_ranges_disjoint(view.context, view.size, message.data, message.length))
+    return TC_ERROR;
+  TC_secure_zero(view.context, view.size);
+  status = TC_RESULT_UNSUPPORTED;
+#if TC_HMAC_SHA256_HARDWARE_DIGEST
+  if (stored == &tc_sha256_info)
+    status = TC_crypto_hal_hmac_sha256(key, message, full);
+#endif
+#if TC_HMAC_SHA512_HARDWARE_DIGEST
+  if (stored == &tc_sha512_info)
+    status = TC_crypto_hal_hmac_sha512(key, message, full);
+#endif
+  if (status == TC_OK)
+    return TC_OK;
+  if (status != TC_RESULT_UNSUPPORTED)
+    return TC_ERROR;
+#endif
   status = tc_hmac_core_init(stored, workspace, key.data, key.length);
   if (status == TC_OK)
     status = tc_hmac_core_update(stored, workspace, message.data, message.length);

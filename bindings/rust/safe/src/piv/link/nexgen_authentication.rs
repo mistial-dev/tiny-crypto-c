@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Authenticate a NEXGEN credential on the TWIC application.
 
-#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
-use super::{accepted, CardError};
 use super::{
     key_proof::{NexgenAlgorithm, NexgenRequest, NexgenRoute, Workspace as ProofWorkspace},
+    transaction::transaction_policy,
     twic_authentication::{finish, unix, validate_retained, CheckedCredential, Trust},
     Link, Transport,
 };
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+use super::{transaction::accepted, CardError};
 use crate::{
-    cms::path::trust::Options as CmsOptions,
     piv::certificate_profile::Profile,
-    x509::{trust::Context, PublicKey, SignatureBudget, SignatureInput, UtcTime},
+    x509::{PublicKey, SignatureBudget, SignatureInput, UtcTime},
     Entropy, Error,
 };
 
@@ -25,16 +25,13 @@ mod live;
 #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
 pub use live::*;
 
-/// Caller-selected trust sources, content verification policy and proof algorithm.
-pub struct Policy<'input> {
-    /// Trust context for the card authentication certificate.
-    pub card: &'input Context<'input>,
-    /// Trust policy for signed card content.
-    pub content: &'input Context<'input>,
-    /// Verification policy for CMS signatures.
-    pub cms: CmsOptions,
-    /// Proof algorithm expected from the NEXGEN card.
-    pub algorithm: NexgenAlgorithm,
+transaction_policy! {
+    /// Caller-selected trust sources, content verification policy and proof algorithm.
+    #[derive(Clone)]
+    pub struct Policy<'input> {
+        /// Proof algorithm expected from the NEXGEN card.
+        pub algorithm: NexgenAlgorithm,
+    }
 }
 
 impl<'input> Policy<'input> {

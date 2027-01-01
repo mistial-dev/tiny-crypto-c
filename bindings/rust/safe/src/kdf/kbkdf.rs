@@ -210,6 +210,9 @@ macro_rules! prf {
         pub struct $name;
 
         #[cfg(any(tc_capability = $counter, tc_capability = $feedback, tc_capability = $pipeline))]
+        crate::opaque_debug!([] $name, $name);
+
+        #[cfg(any(tc_capability = $counter, tc_capability = $feedback, tc_capability = $pipeline))]
         impl $name {
             #[cfg(tc_capability = $counter)]
             /// Derive key bytes with the counter between `before` and `after`.

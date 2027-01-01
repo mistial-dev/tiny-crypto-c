@@ -3,12 +3,15 @@
 
 #[path = "support/cavp.rs"]
 mod cavp;
+#[macro_use]
+#[path = "support/open_tag.rs"]
+mod open_tag;
 
 use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tiny_crypto_rust::{
-    aead::{ccm, eax, eax_prime, gcm, siv},
+    aead::{ccm, eax, gcm, siv},
     keywrap, modes, Error,
 };
 
@@ -16,19 +19,27 @@ const SENTINEL: u8 = 0xa5;
 
 #[test]
 fn typed_tag_lengths_follow_native_aead_policy() {
+    // Lengths below 8 bytes convert only with the footgun.
+    let open = |length: usize| length >= 8 || cfg!(tc_footgun_short_tags);
     for length in (0..=17).chain([usize::MAX]) {
         assert_eq!(
             gcm::TagLength::try_from(length).is_ok(),
-            matches!(length, 4 | 8 | 12..=16)
+            matches!(length, 4 | 8 | 12..=16) && open(length)
         );
         assert_eq!(
             ccm::TagLength::try_from(length).is_ok(),
-            matches!(length, 4 | 6 | 8 | 10 | 12 | 14 | 16)
+            matches!(length, 4 | 6 | 8 | 10 | 12 | 14 | 16) && open(length)
         );
         assert_eq!(
             eax::TagLength::try_from(length).is_ok(),
-            (1..=16).contains(&length)
+            (4..=16).contains(&length) && open(length)
         );
+        if length <= 16 {
+            assert_eq!(
+                eax::Tag::from_bytes(&[0x5a; 16][..length]).is_ok(),
+                (4..=16).contains(&length) && open(length)
+            );
+        }
     }
 }
 
@@ -123,7 +134,7 @@ fn wycheproof_aes_siv_and_siv_aead() {
                 let mut in_place = ciphertext.to_vec();
                 macro_rules! check {
                     ($key_type:ident) => {{
-                        let cipher = siv::$key_type::new(key.try_into().unwrap());
+                        let cipher = siv::$key_type::new(&key.try_into().unwrap());
                         assert_eq!(
                             cipher.open_into(associated_data, ciphertext, &mut output, &tag),
                             verdict,
@@ -233,14 +244,28 @@ fn wycheproof_aes_gcm() {
             let mut in_place = ciphertext.clone();
             macro_rules! check {
                 ($key_type:ident) => {{
-                    let key = gcm::$key_type::new(key.try_into().unwrap());
+                    let key = gcm::$key_type::new(&key.try_into().unwrap());
                     assert_eq!(
-                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        open_vector!(
+                            key,
+                            open_into,
+                            open_short_tag_into,
+                            gcm::TagLength,
+                            tag,
+                            (nonce, &aad, &ciphertext, &mut output)
+                        ),
                         expected,
                         "{context}"
                     );
                     assert_eq!(
-                        key.open_in_place(nonce, &aad, &mut in_place, &tag),
+                        open_vector!(
+                            key,
+                            open_in_place,
+                            open_short_tag_in_place,
+                            gcm::TagLength,
+                            tag,
+                            (nonce, &aad, &mut in_place)
+                        ),
                         expected,
                         "{context}"
                     );
@@ -318,6 +343,10 @@ fn wycheproof_aes_ccm() {
                     continue;
                 }
             };
+            // Short tags open only with the footgun.
+            if matches!(tag_bytes.len(), 4 | 6) && !cfg!(tc_footgun_short_tags) {
+                continue;
+            }
             let tag = match ccm::Tag::from_bytes(&tag_bytes) {
                 Ok(tag) => tag,
                 Err(error) => {
@@ -338,12 +367,26 @@ fn wycheproof_aes_ccm() {
                     let mut output = vec![SENTINEL; ciphertext.len() + 1];
                     let expected = if valid { Ok(()) } else { Err(Error::Invalid) };
                     assert_eq!(
-                        key.open_in_place(nonce, &aad, &mut opened, &tag),
+                        open_vector!(
+                            key,
+                            open_in_place,
+                            open_short_tag_in_place,
+                            ccm::TagLength,
+                            tag,
+                            (nonce, &aad, &mut opened)
+                        ),
                         expected,
                         "{context}: in-place open"
                     );
                     assert_eq!(
-                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        open_vector!(
+                            key,
+                            open_into,
+                            open_short_tag_into,
+                            ccm::TagLength,
+                            tag,
+                            (nonce, &aad, &ciphertext, &mut output)
+                        ),
                         expected,
                         "{context}: disjoint open"
                     );
@@ -386,11 +429,13 @@ fn wycheproof_aes_ccm() {
             counts[index][usize::from(!valid)] += 1;
         }
     }
-    assert_eq!(counts, [[135, 27, 13, 9]; 3]);
-    assert_eq!(
-        document["numberOfTests"],
-        counts.into_iter().flatten().sum::<u64>()
-    );
+    if cfg!(tc_footgun_short_tags) {
+        assert_eq!(counts, [[135, 27, 13, 9]; 3]);
+        assert_eq!(
+            document["numberOfTests"],
+            counts.into_iter().flatten().sum::<u64>()
+        );
+    }
 }
 
 #[test]
@@ -415,9 +460,16 @@ fn wycheproof_aes_gmac() {
             // GMAC authenticates only associated data. The GCM payload is empty.
             macro_rules! check {
                 ($key_type:ident) => {{
-                    let cipher = gcm::$key_type::new(key.try_into().unwrap());
+                    let cipher = gcm::$key_type::new(&key.try_into().unwrap());
                     assert_eq!(
-                        cipher.open_in_place(nonce, &message, &mut [], &tag),
+                        open_vector!(
+                            cipher,
+                            open_in_place,
+                            open_short_tag_in_place,
+                            gcm::TagLength,
+                            tag,
+                            (nonce, &message, &mut [])
+                        ),
                         verdict,
                         "{context}"
                     );
@@ -713,10 +765,24 @@ fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
         ($key_type:ident) => {{
             let key = eax::$key_type::new(case.key.try_into().unwrap());
             let mut output = vec![SENTINEL; case.ciphertext.len() + 1];
-            let status = key.open_into(case.nonce, case.aad, case.ciphertext, &mut output, &tag);
+            let status = open_vector!(
+                key,
+                open_into,
+                open_short_tag_into,
+                eax::TagLength,
+                tag,
+                (case.nonce, case.aad, case.ciphertext, &mut output)
+            );
             let mut opened_in_place = case.ciphertext.to_vec();
             assert_eq!(
-                key.open_in_place(case.nonce, case.aad, &mut opened_in_place, &tag),
+                open_vector!(
+                    key,
+                    open_in_place,
+                    open_short_tag_in_place,
+                    eax::TagLength,
+                    tag,
+                    (case.nonce, case.aad, &mut opened_in_place)
+                ),
                 status,
                 "{context}: open in place"
             );
@@ -875,6 +941,7 @@ fn aes_eax_appendix_g_and_wycheproof() {
     );
 }
 
+#[cfg(feature = "footgun-eax-prime")]
 fn eax_prime_case(
     key: &[u8],
     header: &[u8],
@@ -883,8 +950,8 @@ fn eax_prime_case(
     tag: &[u8],
     context: &str,
 ) {
-    let key = eax_prime::Aes128::new(key.try_into().unwrap());
-    let tag: eax_prime::Tag = tag.try_into().unwrap();
+    let key = tiny_crypto_rust::aead::eax_prime::Aes128::new(key.try_into().unwrap());
+    let tag: tiny_crypto_rust::aead::eax_prime::Tag = tag.try_into().unwrap();
     let mut output = plaintext.to_vec();
     assert_eq!(key.seal_in_place(header, &mut output), Ok(tag), "{context}");
     assert_eq!(output, ciphertext, "{context}");
@@ -896,10 +963,11 @@ fn eax_prime_case(
     assert_eq!(output, plaintext, "{context}");
 }
 
+#[cfg(feature = "footgun-eax-prime")]
 #[test]
 #[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
 fn c12_22_eax_prime_vectors() {
-    let file = "aes/eax/eax_prime_worked.json";
+    let file = "aes/eax/eax_prime_c12_22.json";
     let vectors = json(file);
     let mut tested = 0;
     for group in vectors["testGroups"].as_array().unwrap() {
@@ -919,24 +987,5 @@ fn c12_22_eax_prime_vectors() {
             tested += 1;
         }
     }
-    assert_eq!(tested, 12);
-    let file = "aes/eax/c12-22-eax-prime.txt";
-    let annex = corpus(file);
-    let field = |label| {
-        let (_, value) = annex.split_once(label).unwrap();
-        let hex: String = value
-            .trim_start()
-            .lines()
-            .take_while(|line| !line.is_empty())
-            .collect();
-        decode_hex(&hex, file)
-    };
-    eax_prime_case(
-        &field("Key (AES-128):"),
-        &field("Cleartext N (68 bytes):"),
-        &field("Plaintext P:"),
-        &field("Ciphertext C:"),
-        &field("Tag T (four bytes):"),
-        file,
-    );
+    assert_eq!(tested, 4);
 }

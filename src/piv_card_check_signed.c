@@ -16,25 +16,6 @@
 #include "piv_security_internal.h"
 #include <string.h>
 
-/* Record a signer result and the REVOCATION entry beside it: VALID passes
- * the check and the revocation entry reports the evidence, UNAVAILABLE and
- * REVOKED apply to both, and other results leave revocation dependent.
- * Returns 0 when the run aborted. */
-static int signer_result(tc_piv_check_run* run, TC_credential_status status, uint8_t checked,
-                         TC_PIV_check* check, TC_PIV_check* revocation)
-{
-  if (!tc_piv_check_status(run, check, status))
-    return 0;
-  if (status == TC_CREDENTIAL_VALID)
-    return tc_piv_check_status(run, revocation,
-                               checked ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_UNAVAILABLE);
-  if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
-      status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
-    return tc_piv_check_status(run, revocation, status);
-  tc_piv_check_not_checkable(revocation, TC_PIV_REASON_DEPENDENCY);
-  return 1;
-}
-
 void tc_piv_check_chuid(tc_piv_check_run* run)
 {
   if (run->result != TC_PIV_OK)
@@ -43,8 +24,8 @@ void tc_piv_check_chuid(tc_piv_check_run* run)
   const TC_PIV_object* object = tc_piv_check_object(run->request->inventory, TC_PIV_KIND_CHUID, 0);
   if (!object)
     return;
-  TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_CHUID, object->info->container, 0);
-  TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, object->info->container, 0);
+  TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_CHUID, object->info.container, 0);
+  TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, object->info.container, 0);
   if (object->state != TC_PIV_OBJECT_PRESENT) {
     tc_piv_check_unread(run, &check, object, 0);
     tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
@@ -66,7 +47,7 @@ void tc_piv_check_chuid(tc_piv_check_run* run)
         &report->card,   &report->card_expiration};
     const TC_credential_status status =
         TC_PIV_CHUID_validate(&request, run->request->content, run->work, &report->chuid);
-    if (!signer_result(run, status, report->chuid.revocation_checked, &check, &revocation))
+    if (!tc_piv_check_signer(run, status, report->chuid.revocation_checked, &check, &revocation))
       return;
     report->has_chuid = status == TC_CREDENTIAL_VALID;
   }
@@ -83,9 +64,11 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned gro
   const TC_PIV_inventory* inventory = run->request->inventory;
   const TC_PIV_link_info* link = &inventory->link;
   const TC_PIV_object* object = TC_PIV_inventory_find(inventory, container);
+  TC_PIV_object_info target;
   if (!authenticated)
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
-  else if (!object || !tc_piv_catalog_digest_target(link->application, link->profile, container))
+  else if (!object ||
+           !tc_piv_catalog_digest_target(link->application, link->profile, container, &target))
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_UNSUPPORTED);
   else if (object->state != TC_PIV_OBJECT_PRESENT)
     tc_piv_check_unread(run, &check, object, 1);
@@ -99,6 +82,29 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned gro
       return;
   }
   tc_piv_check_add(run, &check);
+}
+
+/* The CCC and the Printed Information object are unsigned, so only the
+ * Security Object protects them (SP 800-73-5 Part 1 section 3.1.7). One that
+ * the card returned and the authenticated map omits has no evidence. */
+static void unmapped_checks(tc_piv_check_run* run, const TC_PIV_security_object* map)
+{
+  static const uint16_t unsigned_containers[] = {0xdb00 /* CCC */, 0x3001 /* printed */};
+  const TC_PIV_inventory* inventory = run->request->inventory;
+  const TC_PIV_link_info* link = &inventory->link;
+  for (size_t i = 0; i < sizeof unsigned_containers / sizeof *unsigned_containers; ++i) {
+    const uint16_t container = unsigned_containers[i];
+    const TC_PIV_object* object = TC_PIV_inventory_find(inventory, container);
+    unsigned group = 0;
+    TC_PIV_object_info target;
+    if (run->result != TC_PIV_OK || !object || object->state != TC_PIV_OBJECT_PRESENT ||
+        !tc_piv_catalog_digest_target(link->application, link->profile, container, &target) ||
+        tc_piv_security_group_find(map, container, &group) != TC_TLV_END)
+      continue;
+    TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_SECURITY_DIGEST, container, 0);
+    tc_piv_check_not_checkable(&check, TC_PIV_REASON_NO_EVIDENCE);
+    tc_piv_check_add(run, &check);
+  }
 }
 
 /* Report one SECURITY_DIGEST per mapping record in card order, including a
@@ -121,13 +127,15 @@ static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, in
     tc_piv_security_mapping_entry entry;
     const TC_TLV_result read = tc_piv_security_mapping_at(map->mapping, i, &entry);
     if (read == TC_TLV_END)
-      return;
+      break;
     if (read != TC_TLV_OK) {
       run->result = TC_PIV_INVALID;
       return;
     }
     digest_check(run, entry.container, entry.group, authenticated);
   }
+  if (authenticated)
+    unmapped_checks(run, map);
 }
 
 void tc_piv_check_security(tc_piv_check_run* run)
@@ -140,8 +148,8 @@ void tc_piv_check_security(tc_piv_check_run* run)
   if (!object)
     return;
   TC_PIV_check check =
-      tc_piv_check_make(TC_PIV_CHECK_SECURITY_SIGNATURE, object->info->container, 0);
-  TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, object->info->container, 0);
+      tc_piv_check_make(TC_PIV_CHECK_SECURITY_SIGNATURE, object->info.container, 0);
+  TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, object->info.container, 0);
   if (object->state != TC_PIV_OBJECT_PRESENT) {
     tc_piv_check_unread(run, &check, object, 0);
     tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
@@ -157,7 +165,7 @@ void tc_piv_check_security(tc_piv_check_run* run)
                                                       run->workspace->lds_content.capacity};
     const TC_credential_status status = TC_PIV_security_authenticate(
         &request, run->request->content, &lds, run->work, &report->security);
-    if (!signer_result(run, status, report->security.revocation_checked, &check, &revocation))
+    if (!tc_piv_check_signer(run, status, report->security.revocation_checked, &check, &revocation))
       return;
     report->has_security = status == TC_CREDENTIAL_VALID;
   }
@@ -172,15 +180,23 @@ static void biometric_check(tc_piv_check_run* run, uint8_t kind, TC_PIV_CBEFF_fo
     return;
   const TC_PIV_card_report* report = run->report;
   const TC_PIV_object* object = tc_piv_check_object(run->request->inventory, kind, 0);
-  if (!object)
+  /* An absent or empty optional object holds nothing to check. */
+  if (!object || (object->info.requirement != TC_PIV_MANDATORY &&
+                  (object->state == TC_PIV_OBJECT_ABSENT || object->state == TC_PIV_OBJECT_EMPTY)))
     return;
-  TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_BIOMETRIC, object->info->container, 0);
+  const uint16_t container = object->info.container;
+  TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_BIOMETRIC, container, 0);
+  TC_PIV_check revocation = tc_piv_check_make(TC_PIV_CHECK_REVOCATION, container, 0);
+  tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
   /* Iris records are unsupported. The TWIC application encrypts its
-   * biometrics with the TWIC Privacy Key (TWIC Part 2 v5 4.7). */
-  if (format == TC_PIV_CBEFF_IRIS_IMAGE || tc_twic_application(report->application))
-    tc_piv_check_not_checkable(&check, TC_PIV_REASON_UNSUPPORTED);
-  else if (object->state != TC_PIV_OBJECT_PRESENT)
+   * biometrics with the TWIC Privacy Key (TWIC Part 2 v5 4.7). Neither has a
+   * signer whose revocation could be reported. */
+  const int supported =
+      format != TC_PIV_CBEFF_IRIS_IMAGE && !tc_twic_application(report->application);
+  if (object->state != TC_PIV_OBJECT_PRESENT)
     tc_piv_check_unread(run, &check, object, 0);
+  else if (!supported)
+    tc_piv_check_not_checkable(&check, TC_PIV_REASON_UNSUPPORTED);
   else if (!report->has_chuid)
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
   else {
@@ -199,14 +215,16 @@ static void biometric_check(tc_piv_check_run* run, uint8_t kind, TC_PIV_CBEFF_fo
                                                            TC_PIV_CMS_BIOMETRIC,
                                                            format,
                                                            0};
-      TC_PIV_biometric_report result;
-      if (!tc_piv_check_status(
-              run, &check,
-              TC_PIV_biometric_validate(&request, run->request->content, run->work, &result)))
+      TC_PIV_biometric_report result = {0};
+      const TC_credential_status status =
+          TC_PIV_biometric_validate(&request, run->request->content, run->work, &result);
+      if (!tc_piv_check_signer(run, status, result.revocation_checked, &check, &revocation))
         return;
     }
   }
   tc_piv_check_add(run, &check);
+  if (supported)
+    tc_piv_check_add(run, &revocation);
 }
 
 void tc_piv_check_biometrics(tc_piv_check_run* run)
@@ -227,7 +245,7 @@ void tc_piv_check_printed(tc_piv_check_run* run)
       tc_piv_check_object(run->request->inventory, TC_PIV_KIND_PRINTED, 0);
   if (!object)
     return;
-  const uint16_t container = object->info->container;
+  const uint16_t container = object->info.container;
   TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_PRINTED_EXPIRATION, container, 0);
   if (tc_twic_application(report->application))
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_UNSUPPORTED);
@@ -257,7 +275,7 @@ void tc_piv_check_printed(tc_piv_check_run* run)
 static int integrity_proven(const tc_piv_check_run* run, const TC_PIV_object* object)
 {
   return run->report->has_security &&
-         tc_piv_check_passed(run->report, TC_PIV_CHECK_SECURITY_DIGEST, object->info->container);
+         tc_piv_check_passed(run->report, TC_PIV_CHECK_SECURITY_DIGEST, object->info.container);
 }
 
 /* DISCOVERY_CONSISTENCY: a nonempty BIT group needs the OCC bit of the
@@ -274,7 +292,7 @@ void tc_piv_check_discovery(tc_piv_check_run* run)
   const TC_PIV_object* bit_group = tc_piv_check_object(inventory, TC_PIV_KIND_BIT_GROUP, 0);
   if (!discovery || !bit_group)
     return;
-  const uint16_t container = discovery->info->container;
+  const uint16_t container = discovery->info.container;
   TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_DISCOVERY_CONSISTENCY, container, 0);
   if (discovery->state != TC_PIV_OBJECT_PRESENT)
     tc_piv_check_unread(run, &check, discovery, 0);

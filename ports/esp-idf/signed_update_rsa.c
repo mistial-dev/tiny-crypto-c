@@ -17,7 +17,7 @@ esp_err_t verify_rsa_signature_block(const ets_secure_boot_signature_t* signatur
 {
   struct verification {
     uint8_t modulus[384], signature[384], exponent[4];
-    TC_RSA_word words[9 * (3072 / TC_RSA_WORD_BITS) + 2];
+    TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   }* state;
   TC_RSA_result result;
   size_t first = 0;

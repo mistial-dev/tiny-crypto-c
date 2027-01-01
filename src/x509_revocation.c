@@ -5,6 +5,7 @@
  * resolution order, and TC_X509_path_check_revocation. */
 #include <tiny_crypto/x509.h>
 #if TC_X509_NEEDS_CRL_RESOLVE
+#include "x509_path_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
 #include "x509_time_internal.h"
@@ -35,7 +36,10 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
   TC_TLV_result result = tc_x509_crl_dependency_add(dependencies, target, work, &root);
   if (result != TC_TLV_OK)
     return result;
-  if (workspace->nodes[root].status == TC_X509_REVOCATION_GOOD) {
+  const int relies = (int)workspace->nodes[root].status == TC_X509_CRL_NODE_GOOD_UNCOVERED;
+  if (relies && workspace->uncovered_used)
+    *workspace->uncovered_used = 1;
+  if (relies || workspace->nodes[root].status == TC_X509_REVOCATION_GOOD) {
     /* A proven node already covers every revocation reason. */
     TC_X509_crl_evidence evidence = {0};
     evidence.reasons = TC_X509_CRL_ALL_REASONS;
@@ -44,14 +48,28 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
   }
   if ((int)workspace->nodes[root].status == TC_X509_CRL_NODE_UNCOVERED)
     return TC_TLV_END;
-  result = tc_x509_crl_nodes_resolve(workspace->nodes, workspace->node_capacity,
-                                     &dependencies->count, root, work, evaluate, context, out);
+  result =
+      tc_x509_crl_nodes_resolve(workspace->nodes, workspace->node_capacity, &dependencies->count,
+                                root, work, workspace->uncovered_used, evaluate, context, out);
   /* Keep nodes added by an unresolved target too. Their lookup links stay in
    * the table, and a later target of the held path (such as the member after
    * an OCSP delegate) must see them. LIMIT and ARGUMENT end the operation. */
   if (path && result != TC_TLV_LIMIT && result != TC_TLV_ARGUMENT)
     path->dependency_count = dependencies->count;
   return result;
+}
+
+TC_TLV_result tc_x509_crl_certificate_view(TC_bytes encoded, const TC_TLV_limits* limits,
+                                           const TC_X509_path_workspace* validation, size_t* work,
+                                           TC_X509_certificate* out)
+{
+  if (!validation || !work || !out)
+    return TC_TLV_ARGUMENT;
+  if (encoded.data && out->encoded.data == encoded.data && out->encoded.length == encoded.length)
+    return TC_TLV_OK;
+  TC_X509_workspace parser = tc_x509_path_parser(validation);
+  const TC_TLV_result result = tc_pki_work_charge(work, encoded.length);
+  return result == TC_TLV_OK ? tc_x509_read(encoded, limits, &parser, out) : result;
 }
 
 TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* dependencies,
@@ -63,13 +81,9 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
   if (!workspace->tree || !workspace->tree->work || !workspace->validation || !workspace->nodes ||
       dependencies->count > workspace->node_capacity || index >= dependencies->count)
     return TC_TLV_ARGUMENT;
-  const TC_bytes encoded = workspace->nodes[index].certificate;
-  TC_X509_workspace parser = {workspace->validation->frames, workspace->validation->oids,
-                              workspace->validation->oid_capacity};
-  TC_TLV_result result = tc_pki_work_charge(workspace->tree->work, encoded.length);
-  if (result != TC_TLV_OK)
-    return result;
-  return tc_x509_read(encoded, &dependencies->options->parsing, &parser, out);
+  return tc_x509_crl_certificate_view(workspace->nodes[index].certificate,
+                                      &dependencies->options->parsing, workspace->validation,
+                                      workspace->tree->work, out);
 }
 
 TC_TLV_result tc_x509_crl_dependency_add(tc_x509_crl_dependencies* dependencies,
@@ -199,8 +213,8 @@ static int crl_nodes_open(const TC_X509_revocation_node* nodes, size_t count, si
 
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,
                                         size_t* count, size_t root, size_t* work,
-                                        tc_x509_crl_node_evaluate evaluate, void* context,
-                                        TC_X509_crl_evidence* out)
+                                        uint8_t* uncovered_used, tc_x509_crl_node_evaluate evaluate,
+                                        void* context, TC_X509_crl_evidence* out)
 {
   if (!nodes || !count || !work || !evaluate || !out || *count > capacity || root >= *count)
     return TC_TLV_ARGUMENT;
@@ -219,7 +233,14 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
       TC_X509_crl_evidence evidence = {0};
       int stop = 0;
       const size_t before_work = *work, before_count = *count;
+      /* Measure what this node alone relies on, and keep the operation flag. */
+      const uint8_t relied_before = uncovered_used ? *uncovered_used : 0;
+      if (uncovered_used)
+        *uncovered_used = 0;
       TC_TLV_result result = evaluate(context, i, &evidence, &stop);
+      const uint8_t relies = uncovered_used ? *uncovered_used : 0;
+      if (uncovered_used)
+        *uncovered_used = relies | relied_before;
       if (*work > before_work) {
         *work = 0;
         return TC_TLV_ARGUMENT;
@@ -248,16 +269,20 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
         return result;
       if (status == TC_X509_REVOCATION_UNDETERMINED)
         continue;
+      const TC_X509_revocation_status node_status =
+          relies && status == TC_X509_REVOCATION_GOOD
+              ? (TC_X509_revocation_status)TC_X509_CRL_NODE_GOOD_UNCOVERED
+              : status;
       if (i == root) {
         if (status != TC_X509_REVOCATION_REVOKED || !crl_nodes_open(nodes, *count, root)) {
-          nodes[i].status = status;
+          nodes[i].status = node_status;
           *out = evidence;
           return TC_TLV_OK;
         }
         revoked = evidence;
         continue;
       }
-      nodes[i].status = status;
+      nodes[i].status = node_status;
       ++resolved;
     }
     if (!resolved && *count == previous_count) {
@@ -271,38 +296,24 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
   }
 }
 
-/* One validated CRL resolution with its storage preflight. Every target
- * resolved through it reuses the sealed write set, the anchor, the scope
- * groups and the scratch below, which the preflight covered. */
-typedef struct {
-  const tc_x509_crl_resolution* resolution;
-  const tc_x509_crl_resolution_workspace* workspace;
-  tc_x509_crl_held_path* path;
-  TC_bytes writes[CRL_SCOPE_WRITES];
-  TC_X509_store_anchor anchor;
-  /* Evidence and discarded signer path of the node being evaluated. */
-  TC_X509_crl_evidence pending;
-  TC_X509_search_report scratch;
-  int source_failed;
-} x509_crl_prepared;
-
-/* Validate the resolution and preflight its storage once. target is the
- * single target to resolve, or NULL for the members of path. out is that
- * target's evidence, or NULL with a path, whose result is recorded instead. */
-static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
-                                                  const tc_x509_crl_resolution* resolution,
-                                                  const tc_x509_crl_resolution_workspace* workspace,
-                                                  tc_x509_crl_held_path* path,
-                                                  TC_X509_crl_evidence* out,
-                                                  x509_crl_prepared* prepared)
+TC_NOINLINE TC_TLV_result tc_x509_crl_prepare(const TC_X509_certificate* target,
+                                              const tc_x509_crl_resolution* resolution,
+                                              const tc_x509_crl_resolution_workspace* workspace,
+                                              tc_x509_crl_held_path* path,
+                                              TC_X509_crl_evidence* out,
+                                              tc_x509_crl_prepared* prepared)
 {
   static const TC_X509_certificate no_target = {0};
-  if (!resolution || !workspace || !resolution->candidates || !!target == !!path ||
-      (target && (!out || !target->encoded.data || !target->encoded.length)))
+  if (!resolution || !workspace || !workspace->views || !resolution->candidates ||
+      !!target == !!path || (target && (!out || !target->encoded.data || !target->encoded.length)))
     return TC_TLV_ARGUMENT;
-  const tc_x509_crl_trust trust = {
-      resolution->source,    resolution->anchor_index, resolution->options, workspace->tree,
-      workspace->validation, workspace->search,        resolution->time};
+  const tc_x509_crl_trust trust = {.source = resolution->source,
+                                   .anchor_index = resolution->anchor_index,
+                                   .options = resolution->options,
+                                   .tree = workspace->tree,
+                                   .validation = workspace->validation,
+                                   .search = workspace->search,
+                                   .time = resolution->time};
   const tc_pki_distribution_point fallback = {0};
   const tc_x509_crl_query query = {target ? target : &no_target, &fallback, 0};
   if (!tc_x509_crl_index_arguments(resolution->index, &query, &trust, &prepared->scratch) ||
@@ -321,6 +332,9 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
                                              sizeof *workspace->nodes, &extra.nodes_storage);
   if (result == TC_TLV_OK && out)
     result = tc_pki_storage_span(out, 1, sizeof *out, &extra.output_storage);
+  if (result == TC_TLV_OK)
+    result = tc_pki_storage_span(workspace->views, TC_X509_REVOCATION_VIEWS,
+                                 sizeof *workspace->views, &extra.views_storage);
   if (result != TC_TLV_OK)
     return result;
   extra.inputs[CRL_EXTRA_RESOLUTION] = (TC_bytes){(const uint8_t*)resolution, sizeof *resolution};
@@ -331,23 +345,24 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
   prepared->path = path;
   prepared->pending = (TC_X509_crl_evidence){0};
   prepared->source_failed = 0;
-  const tc_x509_crl_scope_processing processing = {resolution->index,
-                                                   0,
-                                                   resolution->delta_policy,
-                                                   resolution->order_policy,
-                                                   &query,
-                                                   workspace->states,
-                                                   workspace->state_capacity,
-                                                   &prepared->pending,
-                                                   NULL,
-                                                   NULL,
-                                                   NULL,
-                                                   workspace->scopes,
-                                                   workspace->signer_cache};
+  prepared->target = (TC_bytes){NULL, 0};
+  prepared->blocked = TC_TLV_OK;
+  prepared->listed = (TC_bytes){NULL, 0};
+  const tc_x509_crl_scope_processing processing = {.index = resolution->index,
+                                                   .delta_policy = resolution->delta_policy,
+                                                   .order_policy = resolution->order_policy,
+                                                   .query = &query,
+                                                   .states = workspace->states,
+                                                   .capacity = workspace->state_capacity,
+                                                   .evidence = &prepared->pending,
+                                                   .scopes = workspace->scopes,
+                                                   .signer_cache = workspace->signer_cache};
   result = tc_x509_crl_scope_prepare(resolution->candidates, &processing, &trust, NULL, &extra,
                                      path, &prepared->scratch, prepared->writes);
   if (result != TC_TLV_OK)
     return result;
+  for (size_t view = 0; view < TC_X509_REVOCATION_VIEWS; ++view)
+    workspace->views[view] = (TC_X509_certificate){0};
   if (workspace->scopes) {
     result = tc_x509_crl_scopes_index(resolution->index, &resolution->options->parsing,
                                       workspace->tree, &workspace->validation->names,
@@ -361,7 +376,7 @@ static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* tar
 }
 
 typedef struct {
-  x509_crl_prepared* prepared;
+  tc_x509_crl_prepared* prepared;
   tc_x509_crl_dependencies* dependencies;
   const tc_x509_crl_path_check* check;
 } x509_crl_node_context;
@@ -384,11 +399,14 @@ static TC_NOINLINE TC_TLV_result x509_crl_uncovered_result(const TC_X509_certifi
  * the revocation step (RFC 9608 section 4). exempt is zero on every failure,
  * so no parser status can pass for an exemption. A certificate that RFC 9608
  * section 2 or 3 forbids is INVALID. */
-static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const x509_crl_prepared* prepared,
+static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const tc_x509_crl_prepared* prepared,
                                                    const TC_X509_certificate* certificate,
                                                    int* exempt)
 {
   *exempt = 0;
+  if (certificate->encoded.data && certificate->encoded.data == prepared->listed.data &&
+      certificate->encoded.length == prepared->listed.length)
+    return TC_TLV_OK;
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   const TC_TLV_limits* limits = &resolution->options->parsing;
   size_t* work = prepared->workspace->tree->work;
@@ -416,17 +434,23 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
                                             TC_X509_crl_evidence* evidence, int* stop)
 {
   const x509_crl_node_context* node = context;
-  x509_crl_prepared* prepared = node->prepared;
+  tc_x509_crl_prepared* prepared = node->prepared;
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   const tc_x509_crl_resolution_workspace* workspace = prepared->workspace;
-  TC_X509_certificate certificate;
-  TC_TLV_result result = tc_x509_crl_dependency_read(node->dependencies, index, &certificate);
+  TC_TLV_result result = TC_TLV_OK;
+  const TC_X509_certificate* certificate = &workspace->views[TC_X509_CRL_MEMBER_VIEW];
+  if (!tc_pki_equal(workspace->nodes[index].certificate, certificate->encoded)) {
+    /* Nodes are evaluated one at a time, so the view holds through the scopes. */
+    TC_X509_certificate* dependency = &workspace->views[TC_X509_CRL_DEPENDENCY_VIEW];
+    certificate = dependency;
+    result = tc_x509_crl_dependency_read(node->dependencies, index, dependency);
+  }
   if (result != TC_TLV_OK) {
     *stop = 1;
     return result;
   }
   int exempt;
-  result = x509_no_rev_avail(prepared, &certificate, &exempt);
+  result = x509_no_rev_avail(prepared, certificate, &exempt);
   if (result != TC_TLV_OK)
     return result;
   if (exempt) {
@@ -435,134 +459,148 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
     return TC_TLV_OK;
   }
   const tc_pki_distribution_point fallback = {0};
-  const tc_x509_crl_query query = {&certificate, &fallback, 0};
+  const tc_x509_crl_query query = {certificate, &fallback, 0};
   node->dependencies->evaluating = index;
   prepared->pending = (TC_X509_crl_evidence){0};
-  const tc_x509_crl_scope_processing processing = {resolution->index,
-                                                   0,
-                                                   resolution->delta_policy,
-                                                   resolution->order_policy,
-                                                   &query,
-                                                   workspace->states,
-                                                   workspace->state_capacity,
-                                                   &prepared->pending,
-                                                   node->check,
-                                                   NULL,
-                                                   NULL,
-                                                   workspace->scopes,
-                                                   workspace->signer_cache};
-  result = tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
-                                 &(tc_x509_crl_trust){resolution->source, resolution->anchor_index,
-                                                      resolution->options, workspace->tree,
-                                                      workspace->validation, workspace->search,
-                                                      resolution->time},
-                                 &(tc_x509_crl_scope_selection){NULL, 1, 1}, prepared->writes,
-                                 &prepared->source_failed, &prepared->scratch);
+  TC_TLV_result blocked = TC_TLV_OK;
+  const tc_x509_crl_scope_processing processing = {.index = resolution->index,
+                                                   .delta_policy = resolution->delta_policy,
+                                                   .order_policy = resolution->order_policy,
+                                                   .query = &query,
+                                                   .states = workspace->states,
+                                                   .capacity = workspace->state_capacity,
+                                                   .evidence = &prepared->pending,
+                                                   .check = node->check,
+                                                   .scopes = workspace->scopes,
+                                                   .signer_cache = workspace->signer_cache,
+                                                   .authenticated_block = &blocked};
+  result =
+      tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
+                            &(tc_x509_crl_trust){.source = resolution->source,
+                                                 .anchor_index = resolution->anchor_index,
+                                                 .options = resolution->options,
+                                                 .tree = workspace->tree,
+                                                 .validation = workspace->validation,
+                                                 .search = workspace->search,
+                                                 .time = resolution->time},
+                            &(tc_x509_crl_scope_selection){.from_certificate = 1, .all_scopes = 1},
+                            prepared->writes, &prepared->source_failed, &prepared->scratch);
   *stop = prepared->source_failed;
+  if (tc_pki_equal(certificate->encoded, prepared->target))
+    prepared->blocked = blocked;
   if (result == TC_TLV_OK)
     *evidence = prepared->pending;
   if (result == TC_TLV_END && !*stop)
-    result = x509_crl_uncovered_result(&certificate, &resolution->options->parsing,
+    result = x509_crl_uncovered_result(certificate, &resolution->options->parsing,
                                        workspace->tree->work);
   return result;
 }
 
-/* Resolve one target through a prepared resolution. The dependency table
- * guards the target bytes against the sealed writes before any use. */
-static TC_TLV_result x509_crl_resolve_target(x509_crl_prepared* prepared, TC_bytes target,
-                                             TC_X509_crl_evidence* out)
+TC_TLV_result tc_x509_crl_resolve_target(tc_x509_crl_prepared* prepared, TC_bytes target,
+                                         TC_X509_crl_evidence* out)
 {
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   tc_x509_crl_held_path* path = prepared->path;
-  tc_x509_crl_dependencies dependencies = {resolution->options,
-                                           resolution->anchor_index,
-                                           prepared->workspace,
-                                           &prepared->anchor,
-                                           prepared->writes,
-                                           CRL_SCOPE_WRITES,
-                                           path ? path->dependency_count : 0,
-                                           SIZE_MAX};
+  tc_x509_crl_dependencies dependencies = {.options = resolution->options,
+                                           .anchor_index = resolution->anchor_index,
+                                           .workspace = prepared->workspace,
+                                           .anchor = &prepared->anchor,
+                                           .writes = prepared->writes,
+                                           .write_count = CRL_SCOPE_WRITES,
+                                           .count = path ? path->dependency_count : 0,
+                                           .evaluating = SIZE_MAX};
   const tc_x509_crl_path_check check = {&dependencies, tc_x509_crl_dependencies_check};
   x509_crl_node_context node = {prepared, &dependencies, &check};
   prepared->source_failed = 0;
+  prepared->target = target;
+  prepared->blocked = TC_TLV_OK;
   return tc_x509_crl_resolve_dependencies(target, &dependencies, x509_crl_node_evaluate, &node,
                                           path, out);
 }
 
-TC_TLV_result tc_x509_crl_resolve(const TC_X509_certificate* target,
-                                  const tc_x509_crl_resolution* resolution,
-                                  const tc_x509_crl_resolution_workspace* workspace,
-                                  TC_X509_crl_evidence* out)
-{
-  x509_crl_prepared prepared;
-  if (!target)
-    return TC_TLV_ARGUMENT;
-  TC_TLV_result result = x509_crl_prepare(target, resolution, workspace, NULL, out, &prepared);
-  if (result != TC_TLV_OK)
-    return result;
-  result = x509_crl_resolve_target(&prepared, target->encoded, out);
-  return result == TC_TLV_END ? TC_TLV_UNSUPPORTED : result;
-}
-
-/* OCSP evidence for the members of one path check. writes is the preflight
- * plan of the validation workspace that OCSP verification modifies. The
- * prepared CRL resolution's write set, which also covers the search path,
- * guards the anchor and delegate candidates. */
-typedef struct {
+/* OCSP evidence for the members of one path check. The prepared CRL
+ * resolution's write set, which also covers the search path, guards the anchor
+ * and delegate candidates. */
+struct tc_x509_crl_ocsp_members {
   const TC_X509_revocation_options* options;
   const TC_bytes* chain;
-  TC_bytes writes[TC_X509_PATH_STORAGE_COUNT];
-} x509_ocsp_members;
+  /* Name and key of chain[described], kept while that member is viewed so the
+   * next member's response needs no second parse of its issuer. described is
+   * SIZE_MAX while empty. */
+  TC_X509_trust_anchor next_issuer;
+  size_t described;
+};
 
 typedef struct {
-  x509_crl_prepared* prepared;
-  const x509_ocsp_members* ocsp;
+  tc_x509_crl_prepared* prepared;
+  tc_x509_crl_ocsp_members* ocsp;
 } x509_crl_path_context;
 
 #if TC_X509_NEEDS_OCSP_VERIFY
-/* The issuer of chain[index] and the validated path above a delegate: the
- * selected anchor as issuer for the first member, otherwise the previous
- * member. The path holds the anchor and chain[0..index-1], so delegates are
- * validated under the anchor's path controls (RFC 5937 section 3.1). The
- * search path is free between scope runs and holds the delegate path. Every
- * span borrows stable input bytes. */
-static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t index,
-                                      TC_X509_trust_anchor* issuer, tc_x509_ocsp_issuer_path* above)
+/* Nonzero when the caller supplied an OCSP response for the member. */
+static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
 {
-  const x509_ocsp_members* ocsp = path->ocsp;
-  const tc_x509_crl_resolution_workspace* workspace = path->prepared->workspace;
-  const TC_X509_path_workspace* validation = workspace->validation;
-  size_t* work = workspace->tree->work;
-  *above = (tc_x509_ocsp_issuer_path){&path->prepared->anchor, ocsp->chain, index,
-                                      workspace->search->path, workspace->search->capacity};
+  return path->ocsp && index < path->ocsp->options->ocsp.count &&
+         path->ocsp->options->ocsp.responses[index].length;
+}
+
+static void x509_ocsp_describe(tc_x509_crl_ocsp_members* ocsp, size_t index,
+                               const TC_X509_certificate* certificate)
+{
+  ocsp->next_issuer.name = certificate->subject;
+  ocsp->next_issuer.public_key = certificate->public_key;
+  ocsp->described = index;
+}
+
+/* Describe chain[index] from the member view, when the next member has a
+ * response. */
+static void x509_ocsp_note_issuer(const x509_crl_path_context* path, size_t index)
+{
+  const TC_X509_certificate* view = &path->prepared->workspace->views[TC_X509_CRL_MEMBER_VIEW];
+  if (x509_ocsp_supplied(path, index + 1) && view->encoded.data == path->ocsp->chain[index].data &&
+      view->encoded.length == path->ocsp->chain[index].length)
+    x509_ocsp_describe(path->ocsp, index, view);
+}
+
+/* The issuer of chain[index]: the selected anchor for the first member,
+ * otherwise the previous member as described. A previous member without a
+ * description is read here. Every span borrows stable input bytes. */
+static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t index,
+                                      const TC_X509_trust_anchor** issuer)
+{
+  tc_x509_crl_prepared* prepared = path->prepared;
+  tc_x509_crl_ocsp_members* ocsp = path->ocsp;
   if (!index) {
-    *issuer = path->prepared->anchor.trust;
+    *issuer = &prepared->anchor.trust;
     return TC_TLV_OK;
   }
-  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
-  TC_X509_certificate certificate = {0};
-  const TC_bytes encoded = ocsp->chain[index - 1];
-  TC_TLV_result result = tc_pki_work_charge(work, encoded.length);
-  if (result == TC_TLV_OK)
-    result = tc_x509_read(encoded, &ocsp->options->signer_policy->parsing, &parser, &certificate);
-  if (result == TC_TLV_OK)
-    *issuer = (TC_X509_trust_anchor){certificate.subject, certificate.public_key};
-  return result;
+  if (ocsp->described != index - 1) {
+    TC_X509_certificate* previous = &prepared->workspace->views[TC_X509_CRL_DEPENDENCY_VIEW];
+    const TC_TLV_result result = tc_x509_crl_certificate_view(
+        ocsp->chain[index - 1], &ocsp->options->signer_policy->parsing,
+        prepared->workspace->validation, prepared->workspace->tree->work, previous);
+    if (result != TC_TLV_OK)
+      return result;
+    x509_ocsp_describe(ocsp, index - 1, previous);
+  }
+  *issuer = &ocsp->next_issuer;
+  return TC_TLV_OK;
 }
 
 /* Keep the delegate's three-state result. An unavailable delegate check may
  * not authorize GOOD, but it must not discard an authenticated REVOKED answer
  * about the target. */
 static TC_TLV_result x509_ocsp_delegate_status(const x509_crl_path_context* path, TC_bytes delegate,
+                                               TC_X509_crl_evidence* scratch,
                                                TC_X509_revocation_status* status)
 {
-  TC_X509_crl_evidence evidence = {0};
-  if (!status)
+  if (!scratch || !status)
     return TC_TLV_ARGUMENT;
+  *scratch = (TC_X509_crl_evidence){0};
   *status = TC_X509_REVOCATION_UNDETERMINED;
-  TC_TLV_result result = x509_crl_resolve_target(path->prepared, delegate, &evidence);
+  TC_TLV_result result = tc_x509_crl_resolve_target(path->prepared, delegate, scratch);
   if (result == TC_TLV_OK)
-    result = tc_x509_crl_evidence_status(&evidence, status);
+    result = tc_x509_crl_evidence_status(scratch, status);
   return result;
 }
 
@@ -575,9 +613,15 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   const TC_X509_revocation_options* options = path->ocsp->options;
   const TC_X509_path_workspace* validation = path->prepared->workspace->validation;
   size_t* work = path->prepared->workspace->tree->work;
-  TC_X509_trust_anchor issuer;
-  tc_x509_ocsp_issuer_path above;
-  TC_TLV_result result = x509_ocsp_issuer(path, index, &issuer, &above);
+  /* The validated path above a delegate holds the anchor and
+   * chain[0..index-1], so delegates are validated under the anchor's path
+   * controls (RFC 5937 section 3.1). The search path is free between scope runs
+   * and holds the delegate path. */
+  const tc_x509_crl_resolution_workspace* workspace = path->prepared->workspace;
+  const tc_x509_ocsp_issuer_path above = {&path->prepared->anchor, path->ocsp->chain, index,
+                                          workspace->search->path, workspace->search->capacity};
+  const TC_X509_trust_anchor* issuer;
+  const TC_TLV_result result = x509_ocsp_issuer(path, index, &issuer);
   if (result != TC_TLV_OK)
     return result;
   tc_pki_source_guard guard = {options->source, path->prepared->writes, CRL_SCOPE_WRITES};
@@ -585,7 +629,7 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   const TC_X509_ocsp_verify_request request = {options->ocsp.responses[index],
                                                certificate,
                                                {NULL, 0},
-                                               &issuer,
+                                               issuer,
                                                &delegates,
                                                options->time,
                                                options->ocsp.max_responses,
@@ -598,27 +642,24 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   return tc_x509_ocsp_response_verify_path(&request, &above, validation, work, verified);
 }
 
-/* Nonzero when the caller supplied an OCSP response for the member. */
-static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
-{
-  return path->ocsp && path->ocsp->options->ocsp.count &&
-         path->ocsp->options->ocsp.responses[index].length;
-}
-
 /* Verify the member's OCSP response and convert an accepted result to CRL
- * evidence with complete reason coverage. Any result other than OK leaves
- * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
- * ARGUMENT. REVOCATION_UNKNOWN reports an authenticated "unknown". */
+ * evidence with complete reason coverage. evidence also holds a delegate's CRL
+ * evidence while it is checked, so it is meaningful only on OK. The caller falls
+ * back to CRLs unless the result is LIMIT or ARGUMENT. REVOCATION_UNKNOWN
+ * reports an authenticated "unknown". */
 static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t index,
                                       TC_bytes certificate, TC_X509_crl_evidence* evidence)
 {
   TC_X509_ocsp_report verified;
   TC_TLV_result result = x509_ocsp_member_verify(path, index, certificate, &verified);
+  /* The response no longer needs this member's issuer, and the member view
+   * holds the member. */
+  x509_ocsp_note_issuer(path, index);
   if (result != TC_TLV_OK)
     return result;
   if (verified.responder_certificate.data && !verified.responder_nocheck) {
     TC_X509_revocation_status delegate = TC_X509_REVOCATION_UNDETERMINED;
-    result = x509_ocsp_delegate_status(path, verified.responder_certificate, &delegate);
+    result = x509_ocsp_delegate_status(path, verified.responder_certificate, evidence, &delegate);
     if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
       return result;
     if (result == TC_TLV_OK && delegate == TC_X509_REVOCATION_REVOKED)
@@ -654,7 +695,7 @@ static TC_TLV_result x509_unknown_member(const x509_crl_path_context* path, TC_b
   uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
   if (uncovered_used)
     *uncovered_used = 0;
-  TC_TLV_result result = x509_crl_resolve_target(path->prepared, encoded, evidence);
+  TC_TLV_result result = tc_x509_crl_resolve_target(path->prepared, encoded, evidence);
   if (result == TC_TLV_OK) {
     TC_X509_revocation_status status;
     result = tc_x509_crl_evidence_status(evidence, &status);
@@ -691,44 +732,46 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
         return TC_TLV_OK;
       }
       const uint8_t ocsp_uncovered = uncovered_used ? *uncovered_used : 0;
-      TC_X509_crl_evidence crl = {0};
-      result = x509_crl_resolve_target(path->prepared, encoded, &crl);
+      *evidence = (TC_X509_crl_evidence){0};
+      result = tc_x509_crl_resolve_target(path->prepared, encoded, evidence);
       if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
         return result;
-      if (result == TC_TLV_OK && crl.revocation.found)
-        *evidence = crl;
-      else {
-        /* Only the evidence used for this decision contributes coverage gaps. */
-        if (uncovered_used)
-          *uncovered_used = ocsp_uncovered;
-        *evidence = ocsp;
-      }
+      if (result == TC_TLV_OK && evidence->revocation.found)
+        return TC_TLV_OK;
+      if (path->prepared->blocked != TC_TLV_OK)
+        /* An authenticated CRL lists the member, conflicts or cannot be
+         * ranked, so GOOD cannot stand. */
+        return path->prepared->blocked;
+      /* Only the evidence used for this decision contributes coverage gaps. */
+      if (uncovered_used)
+        *uncovered_used = ocsp_uncovered;
+      *evidence = ocsp;
       return TC_TLV_OK;
     }
     if (uncovered_used)
       *uncovered_used = 0;
   }
 #endif
-  return x509_crl_resolve_target(path->prepared, encoded, evidence);
+  return tc_x509_crl_resolve_target(path->prepared, encoded, evidence);
 }
 
-/* Read one path member to decide whether noRevAvail exempts it. */
+/* Read one path member into the member view to decide whether noRevAvail
+ * exempts it. The view stays for the dependency node of the same certificate. */
 static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context* path,
                                                     TC_bytes encoded, int* exempt)
 {
-  const x509_crl_prepared* prepared = path->prepared;
-  const TC_X509_path_workspace* validation = prepared->workspace->validation;
-  TC_TLV_result result = tc_pki_storage_input(prepared->writes, CRL_SCOPE_WRITES, encoded,
-                                              prepared->workspace->tree->work);
-  if (result != TC_TLV_OK)
-    return result;
-  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
-  TC_X509_certificate certificate;
-  result = tc_pki_work_charge(prepared->workspace->tree->work, encoded.length);
+  tc_x509_crl_prepared* prepared = path->prepared;
+  size_t* work = prepared->workspace->tree->work;
+  TC_X509_certificate* member = &prepared->workspace->views[TC_X509_CRL_MEMBER_VIEW];
+  prepared->listed = (TC_bytes){NULL, 0};
+  TC_TLV_result result = tc_pki_storage_input(prepared->writes, CRL_SCOPE_WRITES, encoded, work);
   if (result == TC_TLV_OK)
-    result = tc_x509_read(encoded, &prepared->resolution->options->parsing, &parser, &certificate);
+    result = tc_x509_crl_certificate_view(encoded, &prepared->resolution->options->parsing,
+                                          prepared->workspace->validation, work, member);
   if (result == TC_TLV_OK)
-    result = x509_no_rev_avail(prepared, &certificate, exempt);
+    result = x509_no_rev_avail(prepared, member, exempt);
+  if (result == TC_TLV_OK && !*exempt)
+    prepared->listed = encoded;
   return result;
 }
 
@@ -773,28 +816,30 @@ static TC_TLV_result x509_crl_path_certificate(void* context, size_t index, TC_b
   TC_TLV_result result = x509_member_exempt(path, encoded, &unlisted);
   if (result != TC_TLV_OK)
     return result;
+#if TC_X509_NEEDS_OCSP_VERIFY
+  /* A member with a response takes its own issuer first and is described after
+   * verification. */
+  if (!x509_ocsp_supplied(path, index))
+    x509_ocsp_note_issuer(path, index);
+#endif
   if (unlisted)
     return x509_exempt_member(path, index, encoded, evidence, exempt);
-  TC_X509_crl_evidence found = {0};
-  result = x509_member_evidence(path, index, encoded, &found);
-  if (result == TC_TLV_OK && uncovered_used && *uncovered_used && !found.revocation.found)
+  /* evidence is read only on OK, and for a revoked member. */
+  result = x509_member_evidence(path, index, encoded, evidence);
+  if (result == TC_TLV_OK && uncovered_used && *uncovered_used && !evidence->revocation.found)
     return TC_TLV_END;
-  if (result == TC_TLV_OK)
-    *evidence = found;
   return result;
 }
 
-/* Prepare the resolution once for the whole held path, then resolve each
- * member. ocsp is NULL when no member carries a response. */
-static TC_TLV_result x509_crl_path_run(tc_x509_crl_held_path* held,
-                                       const tc_x509_crl_resolution* resolution,
-                                       const tc_x509_crl_resolution_workspace* workspace,
-                                       const x509_ocsp_members* ocsp)
+TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
+                                         const tc_x509_crl_resolution* resolution,
+                                         const tc_x509_crl_resolution_workspace* workspace,
+                                         tc_x509_crl_ocsp_members* ocsp)
 {
-  x509_crl_prepared prepared;
-  if (!held || !held->chain || !held->count || !held->out)
+  tc_x509_crl_prepared prepared;
+  if (!held || !held->chain || !held->count || !held->out || !workspace || !workspace->views)
     return TC_TLV_ARGUMENT;
-  TC_TLV_result result = x509_crl_prepare(NULL, resolution, workspace, held, NULL, &prepared);
+  TC_TLV_result result = tc_x509_crl_prepare(NULL, resolution, workspace, held, NULL, &prepared);
   if (result != TC_TLV_OK)
     return result;
   x509_crl_path_context context = {&prepared, ocsp};
@@ -802,23 +847,17 @@ static TC_TLV_result x509_crl_path_run(tc_x509_crl_held_path* held,
                                   held->report_uncovered, held->out);
 }
 
-TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
-                                         const tc_x509_crl_resolution* resolution,
-                                         const tc_x509_crl_resolution_workspace* workspace)
-{
-  return x509_crl_path_run(held, resolution, workspace, NULL);
-}
-
 /* Check the OCSP responses and the chain against the validation workspace
  * that OCSP verification writes. The CRL operation checks the other
  * workspace arrays against these inputs. */
-static TC_NOINLINE TC_TLV_result x509_ocsp_preflight(x509_ocsp_members* ocsp, size_t count,
+static TC_NOINLINE TC_TLV_result x509_ocsp_preflight(tc_x509_crl_ocsp_members* ocsp, size_t count,
                                                      const TC_X509_path_workspace* validation,
                                                      size_t* work)
 {
   const TC_X509_revocation_ocsp* responses = &ocsp->options->ocsp;
   tc_pki_storage_plan plan;
-  tc_pki_storage_plan_begin(&plan, ocsp->writes, TC_X509_PATH_STORAGE_COUNT, *work);
+  TC_bytes writes[TC_X509_PATH_STORAGE_COUNT];
+  tc_pki_storage_plan_begin(&plan, writes, TC_X509_PATH_STORAGE_COUNT, *work);
   tc_x509_path_storage_plan(&plan, validation);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, ocsp->options, 1);
@@ -837,7 +876,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
 {
   if (!options || !options->source || !options->signer_policy || !workspace ||
       !workspace->validation || !workspace->search || !workspace->scopes ||
-      !workspace->signer_path || !workspace->signer_policies || !work)
+      !workspace->signer_path || !workspace->signer_policies || !workspace->views || !work)
     return TC_TLV_ARGUMENT;
   /* CRL signer paths validate at signer_policy->at. Freshness and OCSP use
    * options->time.at. A single evaluation time keeps them consistent. */
@@ -851,7 +890,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   if (workspace->signer_path_capacity < workspace->search->capacity ||
       workspace->signer_policy_capacity < workspace->validation->policy_capacity)
     return TC_TLV_LIMIT;
-  x509_ocsp_members ocsp = {options, chain, {{NULL, 0}}};
+  tc_x509_crl_ocsp_members ocsp = {.options = options, .chain = chain, .described = SIZE_MAX};
   if (options->ocsp.count) {
     if (!chain)
       return TC_TLV_ARGUMENT;
@@ -861,39 +900,44 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   }
   const tc_pki_tree_workspace tree = {workspace->validation->frames.data,
                                       workspace->validation->frames.capacity, work};
-  tc_pki_store_candidates cursor = {options->source, options->signer_policy->parsing, 0,
-                                    options->source->candidate_count, options->max_candidate_bytes};
+  tc_pki_store_candidates cursor = {.source = options->source,
+                                    .limits = options->signer_policy->parsing,
+                                    .remaining = options->source->candidate_count,
+                                    .bytes_left = options->max_candidate_bytes};
   const TC_bytes candidate_metadata[] = {{(const uint8_t*)&cursor, sizeof cursor}};
   const tc_x509_crl_operation_source candidates = {
       {&cursor, options->source, tc_x509_crl_store_source_search},
       candidate_metadata,
       sizeof candidate_metadata / sizeof *candidate_metadata};
-  const tc_x509_crl_resolution resolution = {
-      &candidates,           options->index,
-      options->source,       options->signer_policy,
-      options->anchor_index, options->delta_policy,
-      options->order_policy, options->require_no_rev_avail_evidence,
-      &options->time};
-  tc_x509_crl_signer_cache signer_cache = {{0},
-                                           {0},
-                                           workspace->signer_path,
-                                           workspace->signer_path_capacity,
-                                           workspace->signer_policies,
-                                           workspace->signer_policy_capacity,
-                                           0};
+  const tc_x509_crl_resolution resolution = {.candidates = &candidates,
+                                             .index = options->index,
+                                             .source = options->source,
+                                             .options = options->signer_policy,
+                                             .anchor_index = options->anchor_index,
+                                             .delta_policy = options->delta_policy,
+                                             .order_policy = options->order_policy,
+                                             .require_no_rev_avail_evidence =
+                                                 options->require_no_rev_avail_evidence,
+                                             .time = &options->time};
+  tc_x509_crl_signer_cache signer_cache = {.path = workspace->signer_path,
+                                           .path_capacity = workspace->signer_path_capacity,
+                                           .policies = workspace->signer_policies,
+                                           .policy_capacity = workspace->signer_policy_capacity};
   uint8_t uncovered_used = 0;
-  const tc_x509_crl_resolution_workspace scratch = {&tree,
-                                                    workspace->validation,
-                                                    workspace->search,
-                                                    workspace->states,
-                                                    workspace->state_capacity,
-                                                    workspace->nodes,
-                                                    workspace->node_capacity,
-                                                    1,
-                                                    workspace->scopes,
-                                                    workspace->scope_capacity,
-                                                    &signer_cache,
-                                                    report_uncovered ? &uncovered_used : NULL};
+  const tc_x509_crl_resolution_workspace scratch = {.tree = &tree,
+                                                    .validation = workspace->validation,
+                                                    .search = workspace->search,
+                                                    .states = workspace->states,
+                                                    .state_capacity = workspace->state_capacity,
+                                                    .nodes = workspace->nodes,
+                                                    .node_capacity = workspace->node_capacity,
+                                                    .indexed_dependencies = 1,
+                                                    .scopes = workspace->scopes,
+                                                    .scope_capacity = workspace->scope_capacity,
+                                                    .signer_cache = &signer_cache,
+                                                    .uncovered_used =
+                                                        report_uncovered ? &uncovered_used : NULL,
+                                                    .views = workspace->views};
   tc_x509_crl_held_path held = {0};
   held.chain = chain;
   held.count = count;
@@ -903,7 +947,8 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   held.ocsp = options->ocsp.responses;
   held.ocsp_count = options->ocsp.count;
   held.report_uncovered = (uint8_t)report_uncovered;
-  return x509_crl_path_run(&held, &resolution, &scratch, options->ocsp.count ? &ocsp : NULL);
+  return tc_x509_crl_path_operation(&held, &resolution, &scratch,
+                                    options->ocsp.count ? &ocsp : NULL);
 }
 
 TC_TLV_result TC_X509_path_check_revocation(const TC_bytes* chain, size_t count,
@@ -937,14 +982,10 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
   int unresolved = 0;
   for (size_t i = 0; i < path->count; ++i) {
     size_t index;
-    TC_TLV_result result = tc_pki_storage_input(writes, write_count, path->path[i], work);
-    if (result != TC_TLV_OK)
-      return tc_x509_path_status(result);
-    result = workspace->indexed_dependencies
-                 ? tc_x509_crl_dependency_find_indexed(workspace->nodes, workspace->node_capacity,
-                                                       count, path->path[i], work, &index)
-                 : tc_x509_crl_dependency_find(workspace->nodes, workspace->node_capacity, count,
-                                               path->path[i], work, &index);
+    tc_x509_crl_dependencies dep = {
+        .workspace = workspace, .count = *count, .writes = writes, .write_count = write_count};
+    TC_TLV_result result = tc_x509_crl_dependency_add(&dep, path->path[i], work, &index);
+    *count = dep.count;
     if (result != TC_TLV_OK)
       return tc_x509_path_status(result);
     switch ((int)workspace->nodes[index].status) {
@@ -959,6 +1000,7 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
       break;
     case TC_X509_REVOCATION_GOOD:
       break;
+    case TC_X509_CRL_NODE_GOOD_UNCOVERED:
     case TC_X509_CRL_NODE_UNCOVERED:
       /* Accepted only when the caller reports uncovered members. */
       if (workspace->uncovered_used)

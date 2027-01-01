@@ -18,6 +18,7 @@ use tiny_crypto_c_sys as sys;
 #[cfg(all(tc_cms_signed_data_path, tc_capability = "x509-trust-validate"))]
 pub mod trust;
 
+use crate::x509::SignedMessage;
 pub use crate::x509::{
     path::{DiscoveredPath, SearchWorkspace},
     source::{AnchorRecord, CandidateSource, CertificateDer},
@@ -41,6 +42,9 @@ pub struct SignerPathRequest<'input> {
     pub signer_certificate: Option<&'input [u8]>,
 }
 
+#[cfg(tc_cms_prehashed_signer_path)]
+crate::opaque_debug!(['input] SignerPathRequest<'input>, SignerPathRequest);
+
 #[cfg(tc_cms_signed_data_path)]
 pub use crate::x509::MessagePart;
 
@@ -60,6 +64,9 @@ pub struct SignedDataRequest<'input, 'parts> {
     /// Require this DER signer certificate. Other candidates may supply issuers.
     pub signer_certificate: Option<&'input [u8]>,
 }
+
+#[cfg(tc_cms_signed_data_path)]
+crate::opaque_debug!(['input, 'parts] SignedDataRequest<'input, 'parts>, SignedDataRequest);
 
 /// A SignedData request whose detached part descriptors live with the input.
 #[cfg(tc_cms_signed_data_path)]
@@ -90,6 +97,7 @@ impl SignedDataRequest<'_, '_> {
 }
 
 /// Signer path limits and compatibility policy.
+#[derive(Clone)]
 pub struct SignerPathOptions<'input> {
     /// Path validation settings for certificate checks.
     pub path: PathOptions<'input>,
@@ -101,11 +109,15 @@ pub struct SignerPathOptions<'input> {
     pub max_candidate_bytes: usize,
 }
 
+crate::opaque_debug!(['input] SignerPathOptions<'input>, SignerPathOptions);
+
 /// Index slots for X.509 candidates and scratch for the signed attributes digest.
 pub struct SignerWorkspace<const CANDIDATES: usize> {
     candidates: [MaybeUninit<sys::TC_bytes>; CANDIDATES],
     digest: [u8; sys::TC_CMS_SIGNED_DIGEST_BYTES as usize],
 }
+
+crate::opaque_debug!([const CANDIDATES: usize] SignerWorkspace<CANDIDATES>, SignerWorkspace);
 
 impl<const CANDIDATES: usize> SignerWorkspace<CANDIDATES> {
     /// Allocate fixed-size scratch storage for signer verification.
@@ -135,6 +147,8 @@ pub struct Workspace<'scratch, 'arena, const PATH: usize, const CANDIDATES: usiz
     pub signature: &'scratch mut [u8],
 }
 
+crate::opaque_debug!(['scratch, 'arena, const PATH: usize, const CANDIDATES: usize] Workspace<'scratch, 'arena, PATH, CANDIDATES>, Workspace);
+
 #[cfg(tc_cms_prehashed_signer_path)]
 /// Find the signer, authenticate its signature, and build a path to a configured anchor.
 ///
@@ -143,7 +157,8 @@ pub struct Workspace<'scratch, 'arena, const PATH: usize, const CANDIDATES: usiz
 /// digest as inputs. Embedded certificates precede external candidates.
 /// Only the supplied anchors confer trust. Check revocation separately.
 ///
-/// The verifier receives temporary CMS digest or certificate message views.
+/// The verifier receives temporary CMS digest, CMS message or certificate
+/// message views.
 /// Check the signature algorithm and key, and return `Error::Invalid` on a
 /// failed signature. Its budget covers every candidate and path attempt.
 pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
@@ -170,7 +185,8 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
 /// Check the SignedData envelope and content, authenticate its selected signer,
 /// and build a path to a supplied trust anchor. Check revocation separately.
 ///
-/// The verifier receives temporary CMS digest and certificate message views.
+/// The verifier receives temporary CMS digest, CMS message and certificate
+/// message views.
 #[cfg(tc_cms_signed_data_path)]
 pub fn validate_signed_data<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
     request: SignedDataRequest<'input, '_>,
@@ -193,6 +209,11 @@ pub fn validate_signed_data<'input, 'scratch, const PATH: usize, const CANDIDATE
 /// bytes must come from the source, options or request inputs that live for
 /// `'input`. The report cannot retain temporary scanner or detached descriptors.
 unsafe trait Request<'input> {
+    /// The complete SignedData encoding, or an empty slice for a lone SignerInfo.
+    fn signed_data(&self) -> &'input [u8] {
+        &[]
+    }
+
     fn build_path(
         self,
         source: &sys::TC_X509_store_source,
@@ -258,6 +279,10 @@ unsafe impl<'input> Request<'input> for SignerPathRequest<'input> {
 // SAFETY: The builder initializes the report on success. It retains certificate
 // and policy bytes for 'input and releases the detached-content descriptors.
 unsafe impl<'input> Request<'input> for SignedDataRequest<'input, '_> {
+    fn signed_data(&self) -> &'input [u8] {
+        self.encoded
+    }
+
     fn build_path(
         self,
         source: &sys::TC_X509_store_source,
@@ -297,6 +322,8 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
     ) -> Result<(), Error>,
 ) -> Result<DiscoveredPath<'input, 'scratch>, Error> {
     let mut budget = SignatureBudget::new(options.path.max_work);
+    let signed_data = request.signed_data();
+    let chunked = workspace.signature.as_ptr_range();
     find_path_with_budget(
         request,
         SourceRef::Array(source),
@@ -306,6 +333,11 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
         |_, _, _| Ok(()),
         |input, key, work| {
             let input = match input {
+                SignatureInput::Message(message)
+                    if is_signer_message(message, signed_data, &chunked) =>
+                {
+                    SignerPathSignature::CmsMessage(message)
+                }
                 SignatureInput::Message(message) => SignerPathSignature::Certificate(message),
                 SignatureInput::Digest(digest) => SignerPathSignature::Cms(digest),
             };
@@ -313,6 +345,26 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
         },
     )
     .map(|(path, _)| path)
+}
+
+/// Whether a message check belongs to the CMS signer. Signed attributes and
+/// segmented content arrive in several parts. A single part is the content of a
+/// signer without attributes: its signature is a SignerInfo OCTET STRING, so
+/// the preceding length byte is nonzero, or the joined copy of a chunked one. A
+/// certificate signature follows the zero unused-bits byte of a BIT STRING.
+fn is_signer_message(
+    message: &SignedMessage<'_>,
+    signed_data: &[u8],
+    chunked: &core::ops::Range<*const u8>,
+) -> bool {
+    let signature = message.signature.as_ptr();
+    if message.parts.len() > 1 || chunked.contains(&signature) {
+        return true;
+    }
+    (signature as usize)
+        .checked_sub(signed_data.as_ptr() as usize)
+        .filter(|&offset| offset > 0 && offset < signed_data.len())
+        .is_some_and(|offset| signed_data[offset - 1] != 0)
 }
 
 fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
@@ -392,4 +444,35 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
     }?;
     path.validation.work_used = work_used;
     Ok((path, anchor))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_signer_message, SignedMessage};
+    use crate::x509::{AlgorithmIdentifier, MessagePart};
+
+    #[test]
+    fn single_part_messages_are_classified_by_the_signature_header() {
+        // A BIT STRING signature at 4 and an OCTET STRING signature at 8.
+        let encoded = [0x03, 0x03, 0x00, 0xaa, 0xbb, 0x04, 0x02, 0x02, 0xcc, 0xdd];
+        let buffer = [0u8; 4];
+        let chunked = buffer.as_ptr_range();
+        let one = [MessagePart::new(b"content")];
+        let two = [MessagePart::new(b"1"), MessagePart::new(b"attributes")];
+        let classify = |parts, signature| {
+            let message = SignedMessage {
+                parts,
+                algorithm: AlgorithmIdentifier {
+                    oid: b"\x2b\x65\x70",
+                    parameters: None,
+                },
+                signature,
+            };
+            is_signer_message(&message, &encoded, &chunked)
+        };
+        assert!(!classify(&one, &encoded[3..5]));
+        assert!(classify(&one, &encoded[8..]));
+        assert!(classify(&one, &buffer));
+        assert!(classify(&two, &encoded[3..5]));
+    }
 }

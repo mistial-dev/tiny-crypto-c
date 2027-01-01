@@ -27,6 +27,8 @@ pub use super::CrlTarget as Target;
 #[repr(transparent)]
 pub struct State(MaybeUninit<sys::TC_X509_crl_storage>);
 
+crate::opaque_debug!([] State, State);
+
 impl State {
     /// Initialize fresh CRL preparation state.
     pub const fn new() -> Self {
@@ -58,6 +60,8 @@ impl Default for State {
 #[repr(transparent)]
 pub struct MatchSlot(MaybeUninit<sys::TC_X509_crl_match>);
 
+crate::opaque_debug!([] MatchSlot, MatchSlot);
+
 impl MatchSlot {
     /// Reserve storage for one CRL target match.
     pub const fn new() -> Self {
@@ -80,6 +84,8 @@ pub struct Storage<'a> {
     /// Storage for entries matching the requested certificates.
     pub matches: &'a mut [MatchSlot],
 }
+
+crate::opaque_debug!(['a] Storage<'a>, Storage);
 
 // Native preparation retains these pointers across incremental scan steps.
 // Store raw spans so moving the Rust job does not retag the original mutable
@@ -108,7 +114,10 @@ pub struct Scratch<'a, const DEPTH: usize, const OIDS: usize> {
     pub names: NameWorkspace<'a>,
 }
 
+crate::opaque_debug!(['a, const DEPTH: usize, const OIDS: usize] Scratch<'a, DEPTH, OIDS>, Scratch);
+
 /// Limits for one complete preparation.
+#[derive(Clone)]
 pub struct PrepareLimits {
     /// Limits for each metadata or revoked entry object.
     pub parsing: Limits,
@@ -121,6 +130,8 @@ pub struct PrepareLimits {
     /// Maximum number of entries to inspect.
     pub max_entries: u64,
 }
+
+crate::opaque_debug!([] PrepareLimits, PrepareLimits);
 
 /// Date and reason recorded for a matched certificate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -136,13 +147,6 @@ pub struct RevokedEntry {
 struct HeldState<'a> {
     job: *mut sys::TC_X509_crl_job,
     _storage: PhantomData<&'a mut [State]>,
-}
-
-fn copy_span(raw: &sys::TC_bytes) -> sys::TC_bytes {
-    sys::TC_bytes {
-        data: raw.data,
-        length: raw.length,
-    }
 }
 
 impl Drop for HeldState<'_> {
@@ -163,6 +167,8 @@ pub struct PreparedCrl<'a> {
     digest: sys::TC_bytes,
 }
 
+crate::opaque_debug!(['a] PreparedCrl<'a>, PreparedCrl);
+
 impl PreparedCrl<'_> {
     #[cfg(tc_capability = "x509-crl-index")]
     pub(super) fn native_record(&self) -> &sys::TC_X509_crl_record {
@@ -181,11 +187,11 @@ impl PreparedCrl<'_> {
     pub fn signature(&self) -> Result<(&[u8], AlgorithmIdentifier<'_>), Error> {
         let raw = &self.record.crl.signature_algorithm;
         let algorithm = sys::TC_DER_algorithm {
-            oid: copy_span(&raw.oid),
-            parameters: copy_span(&raw.parameters),
+            oid: crate::copy_span(&raw.oid),
+            parameters: crate::copy_span(&raw.parameters),
         };
         Ok((
-            borrowed_span(self.metadata, copy_span(&self.record.crl.signature))?,
+            borrowed_span(self.metadata, crate::copy_span(&self.record.crl.signature))?,
             AlgorithmIdentifier::from_native(self.metadata, algorithm)?,
         ))
     }
@@ -222,7 +228,7 @@ impl PreparedCrl<'_> {
 
     /// The complete DER issuer Name.
     pub fn issuer(&self) -> Result<&[u8], Error> {
-        borrowed_span(self.metadata, copy_span(&self.record.crl.issuer))
+        borrowed_span(self.metadata, crate::copy_span(&self.record.crl.issuer))
     }
 
     /// Time for which the issuer asserted this status.
@@ -328,7 +334,7 @@ fn prepared<'a>(
 ) -> Result<PreparedCrl<'a>, Error> {
     // SAFETY: A successful native prepare or finish initialized the record in held state.
     let evidence = unsafe { record.crl.prepared.as_ref() }.ok_or(Error::NativeFailure)?;
-    let digest = copy_span(&evidence.digest);
+    let digest = crate::copy_span(&evidence.digest);
     let digest_end = (digest.data as usize)
         .checked_sub(storage.state as usize)
         .and_then(|offset| offset.checked_add(digest.length))
@@ -374,8 +380,9 @@ pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
     limits: PrepareLimits,
     storage: Storage<'a>,
     scratch: &mut Scratch<'_, DEPTH, OIDS>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<PreparedCrl<'a>, Error> {
+    let work = &mut work.remaining;
     let storage = storage.into_lease();
     let workspace = storage.workspace(scratch);
     let mut record = MaybeUninit::uninit();

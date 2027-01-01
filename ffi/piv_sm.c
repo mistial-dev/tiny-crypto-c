@@ -105,11 +105,11 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_begin(const TC_FFI_workspace* session, uint32_
   if (!tc_internal_writes_disjoint(outputs, 2, inputs, 3))
     return TC_FFI_ARGUMENT;
   TC_PIV_SM_handshake handshake;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   const TC_random_source random = {ffi_entropy_fill, &source};
   if (TC_PIV_SM_begin(&s->channel, (TC_PIV_SM_suite)suite, host_id.data, random, &handshake,
                       &s->scratch) != TC_OK)
-    return TC_FFI_ENTROPY;
+    return ffi_random_status(&source, TC_FFI_ERROR);
   memcpy(public_key.data, handshake.public_key.data, handshake.public_key.length);
   return TC_FFI_OK;
 #else
@@ -157,6 +157,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_peer_matches(const TC_FFI_workspace* session,
   sm_storage* s = storage(session);
   if (!s || !ffi_workspace_disjoint(session, certificate.data, certificate.length))
     return TC_FFI_ARGUMENT;
+  /* Only a confirmed session holds a peer. */
+  const TC_PIV_SM_state phase = TC_PIV_SM_get_state(&s->channel);
+  if (phase != TC_PIV_SM_READY && phase != TC_PIV_SM_PENDING)
+    return TC_FFI_STATE;
   return TC_PIV_SM_peer_matches(&s->channel, ffi_bytes(certificate)) ? TC_FFI_OK : TC_FFI_INVALID;
 #else
   (void)session;

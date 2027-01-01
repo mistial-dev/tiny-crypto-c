@@ -533,6 +533,15 @@ static MunitResult chuid_binding(const MunitParameter params[], void* user_data)
   munit_assert_ptr_equal(biometric.signer.data, saved.signer.data);
   munit_assert_ptr_equal(biometric.metadata.creator.data, saved.metadata.creator.data);
 
+  /* A header that marks its record as encrypted is unsupported. */
+  const uint8_t security_options = state->fingerprint_plain[1];
+  state->fingerprint_plain[1] = 0x0f;
+  work = WORK;
+  munit_assert_int(TC_PIV_biometric_validate(&fingerprint, &state->context, &work, &biometric), ==,
+                   TC_CREDENTIAL_UNSUPPORTED);
+  state->fingerprint_plain[1] = security_options;
+  munit_assert_ptr_equal(biometric.record.data, saved.record.data);
+
   /* Work exhaustion after binding returns LIMIT and leaves the result unchanged. */
   work = 1;
   munit_assert_int(TC_PIV_biometric_validate(&fingerprint, &state->context, &work, &biometric), ==,

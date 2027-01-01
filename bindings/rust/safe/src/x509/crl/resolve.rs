@@ -19,6 +19,7 @@ pub use crate::byte_part::BytePart as OcspResponse;
 /// Optional DER OCSP responses in held path order, from the anchor-issued
 /// member to the leaf. Use an empty response for a member covered only by CRLs.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
+#[derive(Clone)]
 pub struct OcspEvidence<'a> {
     /// OCSP responses available for checking the path.
     pub responses: &'a [OcspResponse<'a>],
@@ -28,6 +29,9 @@ pub struct OcspEvidence<'a> {
     /// Use zero to accept only direct issuer responses.
     pub max_certificates: usize,
 }
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+crate::opaque_debug!(['a] OcspEvidence<'a>, OcspEvidence);
 
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 impl OcspEvidence<'_> {
@@ -58,6 +62,12 @@ pub struct LeafOcspEvidence<'der, 'scratch> {
     /// Use zero to accept only direct issuer responses.
     pub max_certificates: usize,
 }
+
+#[cfg(all(
+    tc_capability = "x509-revocation-ocsp",
+    tc_capability = "x509-trust-validate"
+))]
+crate::opaque_debug!(['der, 'scratch] LeafOcspEvidence<'der, 'scratch>, LeafOcspEvidence);
 
 #[cfg(all(
     tc_capability = "x509-revocation-ocsp",
@@ -94,6 +104,8 @@ pub struct HeldPath<'input, 'storage> {
     anchor: Option<CapturedAnchor<'input>>,
     at: UtcTime,
 }
+
+crate::opaque_debug!(['input, 'storage] HeldPath<'input, 'storage>, HeldPath);
 
 /// Discover a validated path and move its descriptors to caller-owned storage.
 ///
@@ -200,6 +212,8 @@ pub struct Options<'a> {
     pub require_no_rev_avail_evidence: bool,
 }
 
+crate::opaque_debug!(['a] Options<'a>, Options);
+
 /// Bounded storage used during revocation resolution.
 ///
 /// Reserve one `CRLS` entry per indexed CRL, one `NODES` entry per distinct
@@ -217,7 +231,10 @@ pub struct Workspace<
     nodes: [MaybeUninit<sys::TC_X509_revocation_node>; NODES],
     signer_path: [MaybeUninit<sys::TC_bytes>; DEPTH],
     signer_policies: [MaybeUninit<sys::TC_bytes>; POLICIES],
+    views: [MaybeUninit<sys::TC_X509_certificate>; sys::TC_X509_REVOCATION_VIEWS as usize],
 }
+
+crate::opaque_debug!([const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize] Workspace<CRLS, NODES, DEPTH, POLICIES>, Workspace);
 
 impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>
     Workspace<CRLS, NODES, DEPTH, POLICIES>
@@ -230,6 +247,7 @@ impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: 
             nodes: [const { MaybeUninit::uninit() }; NODES],
             signer_path: [const { MaybeUninit::uninit() }; DEPTH],
             signer_policies: [const { MaybeUninit::uninit() }; POLICIES],
+            views: [const { MaybeUninit::uninit() }; sys::TC_X509_REVOCATION_VIEWS as usize],
         }
     }
 }
@@ -260,7 +278,10 @@ pub struct Scratch<
     pub revocation: &'work mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
+crate::opaque_debug!(['work, 'arena, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize] Scratch<'work, 'arena, CRLS, NODES, DEPTH, POLICIES>, Scratch);
+
 /// An authenticated revocation decision for a validated path.
+#[must_use = "revocation is reported inside Ok"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     /// Every path member has complete reason coverage.
@@ -493,6 +514,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_path_capacity: DEPTH,
                 signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
                 signer_policy_capacity: POLICIES,
+                views: workspace.views.as_mut_ptr().cast(),
             };
             // SAFETY: Only scratch and the budget are writable. All evidence and the callback
             // stay live through this synchronous call. The report owns its fields.

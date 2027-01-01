@@ -3,6 +3,7 @@
 use super::{
     decode_hex,
     ffi::{TC_FFI_INVALID, TC_FFI_LIMIT, TC_FFI_MORE, TC_FFI_UNSUPPORTED},
+    parse::Verdict,
     piv_objects::{
         BitGroup, CardCapabilityContainer, CardProfile, Catalog, ContainerEncoding, Discovery,
         Error, ExpirationDate, KeyHistory, ObjectProfile, PinReference, PivAccess, PivApplication,
@@ -238,10 +239,12 @@ pub fn check_identifiers(card: &[u8], fascn: &[u8; 25], guid: &[u8; 16]) {
     assert_eq!(ids.uuid_urn, None);
     assert!(!ids
         .matches(fascn, guid, Policy::Strict, &mut limits.work)
-        .unwrap());
+        .unwrap()
+        .passed());
     assert!(ids
         .matches(fascn, guid, Policy::TwicReader, &mut limits.work)
-        .unwrap());
+        .unwrap()
+        .passed());
     let auth = Identifiers::authentication(&names, guid, Policy::TwicReader, &mut limits).unwrap();
     assert_eq!(auth.fascn, ids.fascn);
     assert!(Identifiers::authentication(&names, guid, Policy::Strict, &mut limits).is_err());
@@ -341,15 +344,15 @@ fn check_printed(full: bool) {
         assert_eq!(printed.expiration, date);
         assert_eq!(
             printed.expiration.check_expiration(b"20260910", last),
-            Ok(true)
+            Ok(Verdict::Pass)
         );
         assert_eq!(
             printed.expiration.check_expiration(b"20260910", after),
-            Ok(false)
+            Ok(Verdict::Fail)
         );
         assert_eq!(
             printed.expiration.check_expiration(b"20260911", last),
-            Ok(false)
+            Ok(Verdict::Fail)
         );
     }
     let invalid = Error(TC_FFI_INVALID);

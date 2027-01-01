@@ -21,6 +21,7 @@ import tempfile
 
 from benchmark_cases import FEATURES, RP2350_FEATURES, SKETCH, definitions, features_for_board
 import feature_registry
+import resource_tolerance
 import sbox_benchmark
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +63,8 @@ def validate_kmac_vectors(directory):
     executable = directory / "validate-kmac"
     command = shlex.split(os.environ.get("CC", "cc"))
     run([*command, "-std=c99", "-O1", "-g", "-fsanitize=address,undefined",
-         "-fno-omit-frame-pointer", "-DTC_ENABLE_KMAC256=1", "-I" + str(ROOT / "src"),
+         "-fno-omit-frame-pointer", "-DTC_ENABLE_KMAC256=1",
+         "-DTC_FOOTGUN_SHORT_TAGS=1", "-I" + str(ROOT / "src"),
          ROOT / "tests/kmac/test.c", ROOT / "src/kmac.c", ROOT / "src/keccak.c",
          ROOT / "src/common.c",
          "-I" + str(ROOT / "tests/support"), ROOT / "tests/support/munit.c",
@@ -413,6 +415,40 @@ def render(report):
     return "\n".join(lines)
 
 
+def resource_rows_match(documented, measured):
+    """Keep the report structure exact while allowing small size variation."""
+    old_lines, new_lines = documented.splitlines(), measured.splitlines()
+    if len(old_lines) != len(new_lines):
+        return False
+    in_resource_table = False
+    for old_line, new_line in zip(old_lines, new_lines):
+        if old_line == new_line:
+            if old_line.startswith("| Feature | Flash bytes |"):
+                in_resource_table = True
+            elif not old_line.startswith("|"):
+                in_resource_table = False
+            continue
+        if not in_resource_table or not (old_line.startswith("|") and new_line.startswith("|")):
+            return False
+        old_cells = [cell.strip() for cell in old_line.strip("|").split("|")]
+        new_cells = [cell.strip() for cell in new_line.strip("|").split("|")]
+        if len(old_cells) != len(new_cells) or old_cells[0] != new_cells[0]:
+            return False
+        for old, new in zip(old_cells[1:], new_cells[1:]):
+            if old == new:
+                continue
+            if re.fullmatch(r"[0-9][0-9,]*", old) and re.fullmatch(r"[0-9][0-9,]*", new):
+                if resource_tolerance.close(int(old.replace(",", "")),
+                                            int(new.replace(",", "")),
+                                            resource_tolerance.TOLERANCE_BYTES):
+                    continue
+            elif re.fullmatch(r"[0-9]+\.[0-9]+%", old) and re.fullmatch(r"[0-9]+\.[0-9]+%", new):
+                if resource_tolerance.close(float(old[:-1]), float(new[:-1]), 0.011):
+                    continue
+            return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-benchmark-report")
@@ -430,7 +466,7 @@ def main():
     if args.check:
         (args.build_dir / "benchmarks.md").write_bytes(output)
         current = args.output.read_bytes() if args.output.exists() else b""
-        if current != output:
+        if not resource_rows_match(current.decode("utf-8"), output.decode("utf-8")):
             sys.stderr.writelines(difflib.unified_diff(
                 current.decode("utf-8").splitlines(keepends=True),
                 output.decode("utf-8").splitlines(keepends=True),

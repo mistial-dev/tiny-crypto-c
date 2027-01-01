@@ -76,6 +76,13 @@ static inline uint16_t tc_drbg_hash_strength(TC_hash_algorithm hash)
 }
 #endif
 
+#define TC_DRBG_MARKER UINT32_C(0x44524247) /* "DRBG": instantiated */
+
+static inline int tc_drbg_instantiated(const TC_DRBG* drbg)
+{
+  return drbg != NULL && drbg->marker == TC_DRBG_MARKER && !drbg->failed;
+}
+
 /* Total length of parts, or SIZE_MAX when the sum overflows. */
 static inline size_t tc_drbg_parts_length(const TC_bytes* parts, size_t count)
 {

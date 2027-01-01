@@ -111,3 +111,17 @@ TEST_CASE("Inventory target count and certificate identity respect invalid reque
         TC_TLV_ARGUMENT);
   CHECK(work == 1000);
 }
+
+#if TC_ENABLE_PIV_KEY_PROOF
+TEST_CASE("PIV card key proofs need a started link")
+{
+  tiny_crypto::PIVLink link;
+  const tiny_crypto::piv_card_proof_request request{};
+  static TC_PIV_key_proof_workspace workspace;
+  static tiny_crypto::piv_card_report report;
+  TC_work_budget work{4096};
+  CHECK(tiny_crypto::piv_card_prove_keys(link, request, workspace, work, report) ==
+        TC_PIV_ARGUMENT);
+  CHECK(work.remaining == 4096);
+}
+#endif

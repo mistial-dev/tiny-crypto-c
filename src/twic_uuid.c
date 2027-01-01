@@ -6,13 +6,8 @@
 #include "pki_storage_internal.h"
 #include <string.h>
 
-enum {
-  PREFIX_BYTES = 10,
-  NUMBER_BYTES = 6,
-  MAX_AGENCY = 9999,
-  MAX_SYSTEM = 9999,
-  MAX_CREDENTIAL = 999999
-};
+enum { PREFIX_BYTES = 10, NUMBER_BYTES = 6, MAX_AGENCY = 9999, MAX_SYSTEM = 9999 };
+#define MAX_CREDENTIAL UINT32_C(999999)
 static const uint8_t prefix[PREFIX_BYTES] = {0x91, 0xbe, 0x20, 0x94, 0xf6,
                                              0xdc, 0x53, 0x49, 0x80, 0};
 static const uint64_t maximum_number = UINT64_C(99999999999999);

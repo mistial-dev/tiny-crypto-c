@@ -33,7 +33,7 @@ Select `x509-path-validate` in the application manifest. Set the validation
 time, DER limits, and work budget in `PathOptions`. Use `PathCapacity` to size
 a caller-owned slice of `PathStorage`, then bind it with `PathWorkspace::new`.
 
-Pass anchor-issued certificate first and target last to `x509::path::validate`.
+Pass the anchor-issued certificate first and the target last to `x509::path::validate`.
 The verifier closure receives each original TBSCertificate and its issuer
 key. Select `x509-signature-native-message` and the required key and hash
 profiles to use `NativeVerifier::verify_message` in that closure. A valid
@@ -118,7 +118,7 @@ constraints, partial wildcards and subtrees with a nondefault minimum or maximum
 
 ### otherName constraints
 
-A constraint on an otherName applies to names with the same type-id and to no others. A permitted
+A constraint on an otherName applies only to names with the same type-id. A permitted
 user principal name subtree therefore says nothing about a FASC-N in the same certificate.
 
 | Type-id | Name                                  | Result under a constraint of its type   |
@@ -128,11 +128,11 @@ user principal name subtree therefore says nothing about a FASC-N in the same ce
 
 An SRVName constraint is `_service.domain`, `_service` or `domain`. The service compares ignoring
 case and the domain holds its subdomains. RFC 5280 leaves otherName constraints undefined, and no
-published rule covers the Microsoft user principal name or the PIV and TWIC FASC-N, so the library
-does not guess one. The PIV and TWIC FASC-N type-ids, `2.16.840.1.101.3.6.6` and
-`1.3.6.1.4.1.29138.6.6`, count as one type (TWIC Part 2 v5 section 6). A subtree of either applies
-to a name of the other, with or without TWIC support, and gives `TC_X509_PATH_UNSUPPORTED`.
-SmtpUTF8Mailbox names are constrained through rfc822Name (RFC 9598).
+published rule covers the Microsoft user principal name or the PIV and TWIC FASC-N, so a constraint
+applied to them returns `TC_X509_PATH_UNSUPPORTED`. The PIV and TWIC FASC-N type-ids,
+`2.16.840.1.101.3.6.6` and `1.3.6.1.4.1.29138.6.6`, count as one type (TWIC Part 2 v5 section 6). A
+subtree of either applies to a name of the other, with or without TWIC support, and gives
+`TC_X509_PATH_UNSUPPORTED`. SmtpUTF8Mailbox names are constrained through rfc822Name (RFC 9598).
 
 ### Email constraints
 
@@ -140,25 +140,25 @@ An email constraint names a host (`example.com`) or a domain (`.example.com`). I
 rfc822Name, to SmtpUTF8Mailbox (RFC 9598) and, without a subjectAltName, to the subject
 emailAddress attribute.
 
-A constraint that names one mailbox, such as `user@example.com`, is not supported and will stay
-that way. RFC 9549 section 2.2 removed the form. When such a constraint meets an email name, a
-well-formed mailbox gives `TC_X509_PATH_UNSUPPORTED` and a malformed one, such as
-`a@b@example.com` or a zero-length constraint, gives `TC_X509_PATH_INVALID`.
+A constraint that names one mailbox, such as `user@example.com`, is permanently unsupported because
+RFC 9549 section 2.2 removed the form. When such a constraint meets an email name, a well-formed
+mailbox gives `TC_X509_PATH_UNSUPPORTED` and a malformed one, such as `a@b@example.com` or a
+zero-length constraint, gives `TC_X509_PATH_INVALID`.
 
 ### Wildcard names
 
-RFC 5280 does not say how a wildcard dNSName meets a name constraint. The library reads
+RFC 5280 leaves open how a wildcard dNSName meets a name constraint. The library reads
 `*.example.com` as every name one label below `example.com` (RFC 9525 section 6.3) and checks that
 whole set:
 
-- One permitted subtree must hold all of the names. `example.com` and `com` do.
-  `a.example.com` does not.
+- One permitted subtree must hold all of the names. `example.com` and `com` qualify. `a.example.com`
+  holds too few.
 - No excluded subtree may hold any of them. Excluding `a.example.com`, `example.com` or `com`
-  rejects the certificate. Excluding `a.b.example.com` does not, because the wildcard spans one
-  label.
+  rejects the certificate. Excluding `a.b.example.com` leaves it acceptable, because the wildcard
+  spans one label.
 
-This keeps a constrained CA from reaching, through a wildcard, a name it could not certify directly
-(CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
+This keeps a constrained CA from reaching, through a wildcard, a name it is barred from certifying
+directly (CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
 `f*.example.com` or `a.*.com` breaks the [profile](#certificate-profile). Under
 `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it is unsupported when a dNSName constraint applies. A `*`
 in a constraint is malformed. URI and email hosts take no wildcard.
@@ -170,11 +170,12 @@ extensions. Validation then requires:
 
 - a validity period that covers `at`, widened by `clock_skew_seconds`
 - a critical `basicConstraints` with `cA` TRUE when the certificate is version 3
-- `keyCertSign` when `keyUsage` is present, checked when the record is built
+- `keyCertSign` when `keyUsage` is present, checked when the record is built and again in the
+  anchor's extension lists, so a hand-filled record follows the same rule
 
 RFC 5280 section 4.2.1.9 requires that extension in version 3 CA certificates. Section 6.1.1(d)
 uses only an anchor's name and key, and section 6.2 lets an application add conditions such as
-these. A v1 or v2 root has no extensions, so installing it as an anchor is what makes it a CA. An
+these. A v1 or v2 root has no extensions, so installing it as an anchor makes it a CA. An
 anchor given as a name and key has no certificate to check.
 
 ### Certificate profile
@@ -252,8 +253,8 @@ sets `BaselineRequirements`. In the host clients it is a setting of the path pol
 trust for plain certificate validation. The anchor must be built from the root certificate, so an
 anchor given as a name and key returns `TC_X509_PATH_UNSUPPORTED`. So does a build without
 `TC_ENABLE_X509_BASELINE_REQUIREMENTS` (Cargo feature `x509-baseline-requirements`). That switch is
-on in the desktop profile and the `full` target. CRL signer paths and OCSP responder paths are not
-TLS server paths and stay outside the profile. CMS, card and credential validation in the host ABI
+on in the desktop profile and the `full` target. The profile covers TLS server paths, so CRL signer
+paths and OCSP responder paths stay outside it. CMS, card and credential validation in the host ABI
 reject the flag.
 
 | Certificates   | Rules checked                                                                                                                                                               | Sections              |
@@ -281,7 +282,7 @@ revocation checking of such a chain fails until you set
 `TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` in the signer policy flags or OCSP `path_flags`. The
 constraints still apply.
 
-Not checked:
+The profile leaves these unchecked:
 
 - Public suffixes. A wildcard directly under a two-label suffix such as `*.co.uk` passes, because
   the library ships no suffix list (section 3.2.2.6).
@@ -310,14 +311,20 @@ and SHA-1 signatures (Table 8). They apply to:
 
 DSA is deprecated here. FIPS 186-5 section 4 no longer approves it for generating signatures, and no
 build verifies a DSA signature. A certificate, CRL or OCSP response signed with DSA returns
-`UNSUPPORTED`. Key parsing still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a
-diagnostic. A DSA key below the strength limit gives `INVALID` by default.
+`UNSUPPORTED`. DSA with SHA-1 is `INVALID` unless `TC_X509_PATH_ALLOW_SHA1` is set. Key parsing
+still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a diagnostic. A DSA key below
+the strength limit gives `INVALID` by default.
 
 A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
 certificate's own signature is never checked, so its hash has no effect. A curve without a
 `TC_EC_curve` value is sized from its encoded point. A DSA key follows the RSA limit, and one with
-inherited parameters has no known size and is accepted as a target. Hashes other than SHA-1 are left
-to the signature provider.
+inherited parameters has no known size and is accepted as a target.
+
+`TC_X509_PATH_ALLOW_SHA1` covers every SHA-1 signature identifier the library lists, including
+DSA with SHA-1. MD2, MD4 and MD5 signatures are `INVALID` under every flag
+([RFC 6149](https://www.rfc-editor.org/rfc/rfc6149), [RFC 6150](https://www.rfc-editor.org/rfc/rfc6150),
+[RFC 6151](https://www.rfc-editor.org/rfc/rfc6151)). An unlisted signature algorithm reaches the
+application's provider, which owns its strength rules.
 
 ## Workspace
 
@@ -408,7 +415,7 @@ and CMS:
 - an RSA modulus of a size the build lacks, including a length in bits that is no multiple of 8.
   With the default [strength rule](#key-and-signature-strength), a modulus below 2048 bits is
   `INVALID` first.
-- a key under an algorithm identifier the library does not implement, such as id-ea-rsa (2.5.8.1.1).
+- a key under an unimplemented algorithm identifier, such as id-ea-rsa (2.5.8.1.1).
   [RFC 3279 section 2.3.1](https://www.rfc-editor.org/rfc/rfc3279#section-2.3.1) assigns
   rsaEncryption to RSA keys.
 

@@ -51,6 +51,9 @@ macro_rules! hasher {
         /// Dropping the hasher clears its native context.
         pub struct $name(sys::$context);
 
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream))]
+        crate::opaque_debug!([] $name, $name);
+
         #[cfg(all(tc_capability = $oneshot, not(tc_capability = $stream)))]
         $(#[$attribute])*
         pub struct $name {
@@ -112,6 +115,8 @@ macro_rules! hasher {
 hasher!(
     /// MD5 checksums for compatibility with existing formats.
     /// Use authenticated transport or an independent trust check for the input.
+    ///
+    /// Deprecated: MD5 collisions are practical (RFC 6151 section 2).
     "md5-oneshot",
     "md5-stream",
     Md5,
@@ -125,6 +130,8 @@ hasher!(
 );
 hasher!(
     /// SHA-1 digests for compatibility with existing formats and protocols.
+    ///
+    /// Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP 800-131A Rev. 2 section 9).
     "sha1-oneshot",
     "sha1-stream",
     Sha1,

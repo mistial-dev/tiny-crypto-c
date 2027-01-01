@@ -104,9 +104,8 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
     const TC_bytes encoded = path_encoded(input, i);
     if (!encoded.data || !encoded.length)
       return TC_TLV_ARGUMENT;
-    if (encoded.length > input->max_input - total)
+    if (!tc_pki_length_add(&total, encoded.length, input->max_input))
       return TC_TLV_LIMIT;
-    total += encoded.length;
     if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     for (j = 0; j < i; ++j) {
@@ -638,8 +637,16 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
       return result;
     if (!applied)
       return TC_TLV_UNSUPPORTED;
-    if (id == TC_PKI_EXT_KEY_USAGE)
+    if (id == TC_PKI_EXT_KEY_USAGE) {
+      /* RFC 5280 section 4.2.1.3, as the anchor record builder requires. */
+      uint16_t usage;
+      result = tc_x509_key_usage_read(extension.value, limits, &usage);
+      if (result != TC_TLV_OK)
+        return result;
+      if (!(usage & TC_KEY_USAGE_CERT_SIGN))
+        return TC_TLV_INVALID;
       ca->key_usage = 1;
+    }
     if (id == TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER)
       ca->subject_key = 1;
     if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
@@ -652,16 +659,24 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
 }
 
 /* Caller options checked at the entry, before any work is charged: a valid
- * validation time, and initial policies and a purpose with well-formed OID
- * contents (X.690 section 8.19). bytes receives the OID bytes examined, which
+ * validation time, initial policies and a purpose with well-formed OID
+ * contents (X.690 section 8.19), known keyUsage bits, a purpose beside
+ * REQUIRE_EXTENDED_KEY_USAGE and at most one SCP11 role. bytes receives the OID bytes examined, which
  * validation charges once the storage checks pass. The caller has bounded
  * initial_policy_count by the parsing element limit. */
 static int path_options_valid(const TC_X509_path_options* options, size_t* bytes)
 {
   size_t i, examined = 0;
   if (tc_x509_time_check(&options->at) != TC_TLV_OK ||
-      (options->initial_policy_count && !options->initial_policies))
+      (options->initial_policy_count && !options->initial_policies) ||
+      (options->key_usage & ~(unsigned)TC_KEY_USAGE_ALL) ||
+      ((options->flags & TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE) && !options->purpose.length) ||
+      (options->purpose.length && !options->purpose.data))
     return 0;
+#if TC_SCP_ENABLE_11
+  if ((options->flags & TC_X509_PATH_SCP11_OCE) && (options->flags & TC_X509_PATH_SCP11_SD))
+    return 0;
+#endif
   for (i = 0; i < options->initial_policy_count; ++i) {
     const TC_bytes oid = options->initial_policies[i];
     if (tc_der_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
@@ -797,9 +812,8 @@ static TC_X509_path_status path_chain_check(const path_validation* v, size_t opt
       return TC_X509_PATH_LIMIT;
     if (!v->chain[i].length)
       return TC_X509_PATH_INVALID;
-    if (v->chain[i].length > v->options->max_input - total)
+    if (!tc_pki_length_add(&total, v->chain[i].length, v->options->max_input))
       return TC_X509_PATH_LIMIT;
-    total += v->chain[i].length;
   }
   if (tc_pki_work_charge(v->work, option_bytes) != TC_TLV_OK)
     return TC_X509_PATH_LIMIT;

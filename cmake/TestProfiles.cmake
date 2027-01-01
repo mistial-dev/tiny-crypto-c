@@ -45,7 +45,20 @@ endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/NullGuard.cmake)
 
+# Test libraries cover the footgun features, so they turn every switch on. The
+# shipped library keeps the configured switches, and so does a test library that
+# follows its definitions.
+set(tc_footgun_definitions
+  TC_FOOTGUN_SHORT_TAGS=1 TC_FOOTGUN_SINGLE_DES=1 TC_FOOTGUN_DES_WEAK_KEYS=1
+  TC_FOOTGUN_RSA_RAW=1 TC_FOOTGUN_EAX_PRIME=1 TC_FOOTGUN_CITE_TEST_OIDS=1
+  TC_FOOTGUN_UNSIGNED_CHUID=1 TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE=1)
+
 function(tc_add_test_library name)
+  tc_add_configured_test_library(${name} ${ARGN})
+  target_compile_definitions(${name} PUBLIC ${tc_footgun_definitions})
+endfunction()
+
+function(tc_add_configured_test_library name)
   add_library(${name} STATIC ${ARGN})
   target_include_directories(${name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
   tc_warnings(${name})
@@ -70,11 +83,32 @@ function(tc_add_linked_test target library)
   add_test(NAME ${target} COMMAND ${target})
 endfunction()
 
+# These helpers include only standard and test-support headers. Keep library
+# feature definitions on the test cases. Null guards force-include a header
+# that depends on each test's definitions, so those builds stay per-target.
+set(tc_munit_sources tests/support/cavp.c tests/support/test_util.c tests/support/munit.c)
+if(NOT TINY_CRYPTO_TEST_NULL_GUARD)
+  add_library(tc_munit_support OBJECT ${tc_munit_sources})
+  tc_warnings(tc_munit_support)
+  if(MSVC)
+    target_compile_definitions(tc_munit_support PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
+  if(tc_sanitize_flags)
+    target_compile_options(tc_munit_support PRIVATE ${tc_sanitize_flags})
+  endif()
+endif()
+
 # Builds a munit executable without registering a CTest entry. Callers that
 # split one executable into several CTest shards register each shard.
+# Use LOCAL_SUPPORT for a different C standard or target-specific runner flags.
 function(tc_add_c_test_executable target library)
-  tc_add_test_executable(${target} ${ARGN}
-    tests/support/cavp.c tests/support/test_util.c tests/support/munit.c)
+  cmake_parse_arguments(PARSE_ARGV 2 test "LOCAL_SUPPORT" "" "")
+  tc_add_test_executable(${target} ${test_UNPARSED_ARGUMENTS})
+  if(test_LOCAL_SUPPORT OR TINY_CRYPTO_TEST_NULL_GUARD)
+    target_sources(${target} PRIVATE ${tc_munit_sources})
+  else()
+    target_link_libraries(${target} PRIVATE tc_munit_support)
+  endif()
   target_link_libraries(${target} PRIVATE ${library})
   target_include_directories(${target} PRIVATE tests/support)
 endfunction()
@@ -173,7 +207,7 @@ tc_add_linked_test(test_scp03_exchange_runtime_sbox tiny-crypto-c-test-aes-runti
   examples/scp03_exchange.c)
 
 # The opt-in S-box modes run the whole AES suite with the default key size.
-foreach(sbox_mode packed runtime-words)
+foreach(sbox_mode packed runtime-words fast)
   string(TOUPPER ${sbox_mode} sbox_macro)
   string(REPLACE "-" "_" sbox_macro ${sbox_macro})
   tc_add_test_library(tiny-crypto-c-test-aes-${sbox_mode}
@@ -188,7 +222,7 @@ foreach(sbox_mode packed runtime-words)
     TC_AES_ENABLE_EAX=1 TC_AES_ENABLE_EAX_PRIME=0 TC_AES_ENABLE_SIV=1
     TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1
     TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_${sbox_macro} TC_AES_GCM_GHASH_MODE=0
-    TC_AES_WIDE_OPS=0 TC_AES_TINY=0 TC_AES_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>
+    TC_AES_WIDE_OPS=$<STREQUAL:${sbox_mode},fast> TC_AES_TINY=0 TC_AES_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>
     TC_KDF_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>)
 endforeach()
 

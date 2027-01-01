@@ -217,14 +217,14 @@ static TC_status schedule(family kind, cipher_state* state, TC_bytes key)
   }
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, const uint8_t* key,
-                                       size_t key_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, TC_FFI_bytes key,
+                                       const TC_FFI_workspace* workspace)
 {
   const cipher_entry* entry = find_cipher(mode, direction);
-  size_t size = entry ? state_size(entry, key_length) : 0;
+  size_t size = entry ? state_size(entry, key.length) : 0;
   if (!size)
     return TC_FFI_UNSUPPORTED;
-  if (!ffi_workspace_disjoint(workspace, key, key_length))
+  if (!ffi_workspace_disjoint(workspace, key.data, key.length))
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < HEADER + size)
     return TC_FFI_LIMIT;
@@ -232,10 +232,10 @@ int32_t TC_FFI_CALL TC_FFI_cipher_init(uint32_t mode, uint32_t direction, const 
   TC_secure_zero(storage, workspace->capacity);
   cipher_state state;
   memset(&state, 0, sizeof state);
-  TC_status result = schedule(entry->kind, &state, (TC_bytes){key, key_length});
+  TC_status result = schedule(entry->kind, &state, ffi_bytes(key));
   if (result == TC_OK) {
     storage[0] = (uint8_t)(CIPHER_TAG + (entry - ciphers));
-    storage[1] = (uint8_t)key_length;
+    storage[1] = (uint8_t)key.length;
     memcpy(storage + HEADER, &state, size);
   }
   TC_secure_zero(&state, sizeof state);
@@ -353,6 +353,20 @@ static int32_t load_iv(const cipher_entry* entry, cipher_state* state, TC_bytes 
 #endif
 }
 
+/* A chaining or counter mode takes data once set_iv has started a message.
+ * Counter exhaustion keeps the native status. */
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+static int des_message_open(const struct TC_DES_ctx* ctx, uint32_t mode)
+{
+#if TC_DES_PUBLIC_CFB(64)
+  if (mode == TC_FFI_DES_CFB64 && ctx->cfb64_finished)
+    return 0;
+#endif
+  (void)mode;
+  return ctx->iv_loaded == 1;
+}
+#endif
+
 static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buffer data,
                          int partial, size_t bits)
 {
@@ -367,6 +381,10 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
   case AES:
     if (entry->mode == TC_FFI_AES_CBC && n % TC_AES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_AES && TC_AES_HAVE_IV
+    if (state->aes.iv_loaded != 1)
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.aes(&state->aes, data));
   case DYNAMIC: {
     dynamic_state* ctx = &state->dynamic;
@@ -378,7 +396,7 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
     if (n % TC_AES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
     if (!ctx->loaded)
-      return TC_FFI_ERROR;
+      return TC_FFI_STATE;
     TC_status result = entry->run.cbc(&ctx->key, (TC_buffer){ctx->iv, sizeof ctx->iv}, data);
     if (result != TC_OK)
       ctx->loaded = 0;
@@ -392,10 +410,18 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
     if ((entry->mode == TC_FFI_DES_CBC || entry->mode == TC_FFI_DES_CBC_INVERSE) &&
         n % TC_DES_BLOCKLEN)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+    if (!des_message_open(&state->des, entry->mode))
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.des(&state->des, data));
   case DES_BITS:
     if (partial ? bits / 8 + (bits % 8 != 0) > n : n > SIZE_MAX / 8)
       return TC_FFI_ARGUMENT;
+#if TC_ENABLE_DES && TC_DES_NEEDS_IV
+    if (!des_message_open(&state->des, entry->mode))
+      return TC_FFI_STATE;
+#endif
     return ffi_result(entry->run.bits(&state->des, data, partial ? bits : n * 8));
   case BLOWFISH:
 #if TC_ENABLE_BLOWFISH
@@ -403,7 +429,7 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
       if (n % TC_BLOWFISH_BLOCKLEN)
         return TC_FFI_ARGUMENT;
       if (!state->blowfish.loaded)
-        return TC_FFI_ERROR;
+        return TC_FFI_STATE;
       return ffi_result(TC_Blowfish_CBC_decrypt(
           &state->blowfish.key, (TC_buffer){state->blowfish.iv, sizeof state->blowfish.iv}, data));
     }
@@ -425,23 +451,29 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
       workspace->capacity < HEADER)
     return TC_FFI_ARGUMENT;
   uint8_t* storage = workspace->data;
+  if (!storage[0])
+    return TC_FFI_STATE;
   const cipher_entry* entry = NULL;
   size_t size;
 #if TC_ENABLE_CHACHA20 || TC_ENABLE_SALSA20
   if (storage[0] == STREAM_TAG) {
     size_t required = TC_FFI_stream_cipher_workspace_size(storage[1]);
-    if (iv || partial || !required)
+    if (!required)
+      return TC_FFI_STATE;
+    if (iv || partial)
       return TC_FFI_ARGUMENT;
     size = required - HEADER;
   } else
 #endif
   {
     if (storage[0] < CIPHER_TAG || storage[0] >= CIPHER_TAG + ENTRY_COUNT)
-      return TC_FFI_ARGUMENT;
+      return TC_FFI_STATE;
     entry = &ciphers[storage[0] - CIPHER_TAG];
     size = state_size(entry, storage[1]);
   }
-  if (!size || workspace->capacity < HEADER + size)
+  if (!size)
+    return TC_FFI_STATE;
+  if (workspace->capacity < HEADER + size)
     return TC_FFI_ARGUMENT;
   /* The foreign storage may be unaligned. Retain native cleanup on errors. */
   cipher_state state;
@@ -458,22 +490,21 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
   return result;
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_set_iv(const TC_FFI_workspace* workspace, const uint8_t* iv,
-                                         size_t iv_length)
+int32_t TC_FFI_CALL TC_FFI_cipher_set_iv(const TC_FFI_workspace* workspace, TC_FFI_bytes iv)
 {
-  return apply(workspace, &(TC_bytes){iv, iv_length}, (TC_buffer){NULL, 0}, 0, 0);
+  const TC_bytes value = ffi_bytes(iv);
+  return apply(workspace, &value, (TC_buffer){NULL, 0}, 0, 0);
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_update(const TC_FFI_workspace* workspace, uint8_t* data,
-                                         size_t length)
+int32_t TC_FFI_CALL TC_FFI_cipher_update(const TC_FFI_workspace* workspace, TC_FFI_buffer data)
 {
-  return apply(workspace, NULL, (TC_buffer){data, length}, 0, 0);
+  return apply(workspace, NULL, ffi_output(data), 0, 0);
 }
 
-int32_t TC_FFI_CALL TC_FFI_cipher_update_bits(const TC_FFI_workspace* workspace, uint8_t* data,
-                                              size_t capacity, size_t bit_length)
+int32_t TC_FFI_CALL TC_FFI_cipher_update_bits(const TC_FFI_workspace* workspace, TC_FFI_buffer data,
+                                              size_t bit_length)
 {
-  return apply(workspace, NULL, (TC_buffer){data, capacity}, 1, bit_length);
+  return apply(workspace, NULL, ffi_output(data), 1, bit_length);
 }
 
 int32_t TC_FFI_CALL TC_FFI_cipher_clear(const TC_FFI_workspace* workspace)

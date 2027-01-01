@@ -7,10 +7,12 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Selects a GlobalPlatform secure channel protocol using two-key TDEA.</summary>
 public enum ScpTdeaProtocol : uint
 {
-    /// <summary>Secure Channel Protocol 01.</summary>
-    Scp01 = 1,
-    /// <summary>Secure Channel Protocol 02.</summary>
-    Scp02 = 2,
+    /// <summary>Deprecated: SCP01 is deprecated.</summary>
+    [Obsolete("Deprecated: SCP01 is deprecated.", DiagnosticId = "TCDEP006")]
+    Scp01 = HostConstants.Scp01,
+    /// <summary>Deprecated: SCP02 is deprecated.</summary>
+    [Obsolete("Deprecated: SCP02 is deprecated.", DiagnosticId = "TCDEP007")]
+    Scp02 = HostConstants.Scp02,
 }
 
 /// <summary>Static key material and the implementation option for a TDEA secure channel.</summary>
@@ -37,7 +39,9 @@ public readonly ref struct ScpTdeaConfiguration
     /// <param name="mac">The 16-byte static MAC key.</param>
     /// <returns>Configuration that borrows the supplied key bytes.</returns>
     public static ScpTdeaConfiguration ForScp01(byte implementation, ReadOnlySpan<byte> encryption,
+#pragma warning disable TCDEP006
         ReadOnlySpan<byte> mac) => new(ScpTdeaProtocol.Scp01, implementation, encryption, mac, default);
+#pragma warning restore TCDEP006
 
     /// <summary>Configures SCP02 for the selected security domain.</summary>
     /// <param name="implementation">The domain's SCP02 implementation option byte.</param>
@@ -47,7 +51,9 @@ public readonly ref struct ScpTdeaConfiguration
     /// <returns>Configuration that borrows the supplied key bytes.</returns>
     public static ScpTdeaConfiguration ForScp02(byte implementation, ReadOnlySpan<byte> encryption,
         ReadOnlySpan<byte> mac, ReadOnlySpan<byte> dataEncryption) =>
+#pragma warning disable TCDEP007
         new(ScpTdeaProtocol.Scp02, implementation, encryption, mac, dataEncryption);
+#pragma warning restore TCDEP007
 }
 
 /// <summary>Fresh exchange values for a TDEA secure channel handshake.</summary>
@@ -101,20 +107,23 @@ public sealed class ScpTdeaException : InvalidOperationException
     internal ScpTdeaException(string operation, int status)
         : base($"{operation} returned tiny-crypto-c status {status}.")
     {
-        Status = status;
+        Status = (NativeStatus)status;
     }
 
-    /// <summary>The native FFI result. A value of 2 indicates a length or capacity limit.</summary>
-    public int Status { get; }
+    /// <summary>The native FFI result.</summary>
+    public NativeStatus Status { get; }
+
+    internal static Exception From(string operation, int status) => FfiStatus.ChannelFailure(status,
+        operation, static (operation, status) => new ScpTdeaException(operation, status));
 }
 
 /// <summary>Identifies the sender of a secure channel authentication proof.</summary>
 public enum ScpProof : uint
 {
     /// <summary>The host generated the proof.</summary>
-    Host = 1,
+    Host = HostConstants.ScpHost,
     /// <summary>The card generated the proof.</summary>
-    Card = 2,
+    Card = HostConstants.ScpCard,
 }
 
 /// <summary>Owns standalone SCP01 or SCP02 session keys. Dispose after checking the proofs.</summary>
@@ -139,7 +148,7 @@ public sealed class ScpTdeaKeys : IDisposable
     /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
     public byte[] Cryptogram(ScpProof sender, ScpTdeaChallenges challenges)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             ObjectDisposedException.ThrowIf(storage.IsClosed, this);
             byte[] result = new byte[8];
@@ -156,7 +165,7 @@ public sealed class ScpTdeaKeys : IDisposable
     /// <exception cref="ObjectDisposedException">The session keys have been disposed.</exception>
     public void Verify(ScpProof sender, ScpTdeaChallenges challenges, ReadOnlySpan<byte> proof)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             ObjectDisposedException.ThrowIf(storage.IsClosed, this);
             NativeScpTdea.Proof(storage, sender, challenges, proof, default);
@@ -166,7 +175,7 @@ public sealed class ScpTdeaKeys : IDisposable
     /// <summary>Wipes the keys and releases their storage.</summary>
     public void Dispose()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             storage.Dispose();
     }
 }
@@ -272,11 +281,11 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="securityLevel">The requested GlobalPlatform security-level byte.</param>
     /// <param name="output">The destination for the 16-byte data field.</param>
     /// <returns>The command header and its borrowed output data.</returns>
-    public ScpTdeaCommand BuildExternalAuthenticate(byte cla, byte securityLevel, Span<byte> output)
+    public ScpTdeaCommand BuildExternalAuthenticate(byte cla, ScpSecurityLevel securityLevel, Span<byte> output)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
-            var header = NativeScpTdea.BuildExternalAuthenticate(Storage(), cla, securityLevel, output);
+            var header = NativeScpTdea.BuildExternalAuthenticate(Storage(), cla, checked((byte)securityLevel), output);
             return new ScpTdeaCommand(header, output[..16]);
         }
     }
@@ -285,7 +294,7 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="command">The returned header and complete authenticated data field.</param>
     public void AcceptExternalAuthenticate(ScpTdeaCommand command)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.AcceptExternalAuthenticate(Storage(), command);
     }
 
@@ -293,7 +302,7 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="statusWord">The received status word.</param>
     public void FinishExternalAuthenticate(ushort statusWord)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.FinishExternalAuthenticate(Storage(), statusWord);
     }
 
@@ -303,7 +312,7 @@ public sealed class ScpTdeaSession : IDisposable
     /// <returns>The number of bytes written.</returns>
     public int ProtectCommand(ScpTdeaCommand command, Span<byte> output)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             return NativeScpTdea.ProtectCommand(Storage(), command, output);
     }
 
@@ -313,7 +322,7 @@ public sealed class ScpTdeaSession : IDisposable
     /// <returns>The decoded header and its borrowed plaintext.</returns>
     public ScpTdeaCommand UnprotectCommand(ReadOnlySpan<byte> apdu, Span<byte> plaintext)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             var header = NativeScpTdea.UnprotectCommand(Storage(), apdu, plaintext, out int written);
             return new ScpTdeaCommand(header, plaintext[..written]);
@@ -329,7 +338,7 @@ public sealed class ScpTdeaSession : IDisposable
     public int ProtectResponse(ScpTdeaCommand command, ushort statusWord,
         ReadOnlySpan<byte> response, Span<byte> output)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             return NativeScpTdea.ProtectResponse(Storage(), command, statusWord, response, output);
     }
 
@@ -342,15 +351,16 @@ public sealed class ScpTdeaSession : IDisposable
     public int UnprotectResponse(ScpTdeaCommand command, ReadOnlySpan<byte> response,
         Span<byte> plaintext, out ushort statusWord)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             return NativeScpTdea.UnprotectResponse(Storage(), command, response, plaintext, out statusWord);
     }
 
-    /// <summary>Enables SCP02 response MACs after protecting or accepting BEGIN R-MAC.</summary>
+    /// <summary>Enables SCP02 response MACs once BEGIN R-MAC has completed with 9000. Its response
+    /// carries no R-MAC, so response protection starts with the next command.</summary>
     /// <param name="command">The unprotected BEGIN R-MAC command.</param>
     public void BeginResponseMac(ScpTdeaCommand command)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.BeginResponseMac(Storage(), command);
     }
 
@@ -359,7 +369,7 @@ public sealed class ScpTdeaSession : IDisposable
     /// <param name="output">The destination for the eight-byte MAC.</param>
     public void EndResponseMac(ScpTdeaCommand command, Span<byte> output)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.EndResponseMac(Storage(), command, output);
     }
 
@@ -370,21 +380,21 @@ public sealed class ScpTdeaSession : IDisposable
     /// <remarks>A rejected response wipes the session keys.</remarks>
     public void FinishResponseMac(ScpTdeaCommand command, ushort statusWord, ReadOnlySpan<byte> received)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.FinishResponseMac(Storage(), command, statusWord, received);
     }
 
     /// <summary>Wipes session keys and rejects further messages.</summary>
     public void Abort()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             NativeScpTdea.Abort(Storage());
     }
 
     /// <summary>Wipes the session keys and scratch storage and releases the allocation.</summary>
     public void Dispose()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
             storage.Dispose();
     }
 

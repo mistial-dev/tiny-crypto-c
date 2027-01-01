@@ -26,7 +26,11 @@ if(TINY_CRYPTO_BUILD_BENCHMARKS)
   set(tc_benchmark_algorithms hash aes des kdf tlv ec piv_sm)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    list(APPEND tc_benchmark_algorithms pki)
+    list(APPEND tc_benchmark_algorithms pki crl)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/crl_fixtures.h
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/pki_fixtures.py
+        --crl --output ${CMAKE_CURRENT_BINARY_DIR}/generated/crl_fixtures.h
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/pki_fixtures.py VERBATIM)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/pki_fixtures.h
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/pki_fixtures.py
         --output ${CMAKE_CURRENT_BINARY_DIR}/generated/pki_fixtures.h
@@ -48,6 +52,8 @@ if(TINY_CRYPTO_BUILD_BENCHMARKS)
     list(APPEND tc_benchmark_commands COMMAND $<TARGET_FILE:benchmark_${algorithm}>)
   endforeach()
   if(TARGET benchmark_pki)
+    target_sources(benchmark_crl PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/crl_fixtures.h)
+    target_include_directories(benchmark_crl PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
     target_sources(benchmark_pki PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/pki_fixtures.h)
     target_include_directories(benchmark_pki PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
   endif()

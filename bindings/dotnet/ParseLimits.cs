@@ -36,3 +36,9 @@ internal static class ParsedFields
         => row[at] == nuint.MaxValue ? default
             : input.Slice(checked((int)row[at]), checked((int)row[at + 1]));
 }
+
+internal static class ValidationDefaults
+{
+    // Work allowance of the validation, card check and inventory calls when the caller gives none.
+    internal const int Work = HostConstants.ValidationWorkDefault;
+}

@@ -5,8 +5,9 @@
 #include <tiny_crypto/key_challenge.h>
 
 #if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
-/* Prepare an RSA/SHA-256 proof by drawing and hashing the supplied message
- * scratch. Scratch is wiped after use, including on entropy failure. */
+/* Prepare an RSA or ECDSA proof by filling the message scratch with random
+ * bytes and hashing it with options->signature.hash. The scratch is wiped
+ * after use, including on entropy failure. */
 TC_key_challenge_result tc_key_challenge_prepare_random_message(
     const TC_X509_public_key* key, const TC_key_challenge_options* options, TC_random_source random,
     TC_buffer message, TC_key_challenge_workspace* workspace, TC_work_budget* work, TC_bytes* out);

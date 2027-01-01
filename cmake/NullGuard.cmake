@@ -13,6 +13,7 @@ set(tc_null_guard_wrappers ${tc_null_guard_dir}/null_guard_wrappers.h)
 set(tc_null_guard_inventory ${tc_null_guard_dir}/inventory.txt)
 set(tc_null_guard_probe ${tc_null_guard_dir}/probe.c)
 set(tc_null_guard_report ${tc_null_guard_dir}/report.txt)
+set(tc_null_guard_ffi_probe ${tc_null_guard_dir}/ffi_probe.c)
 
 if(TINY_CRYPTO_TEST_NULL_GUARD)
   if(MSVC)
@@ -28,14 +29,17 @@ if(TINY_CRYPTO_TEST_NULL_GUARD)
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tiny_crypto/*.h)
   add_custom_command(
     OUTPUT ${tc_null_guard_wrappers} ${tc_null_guard_inventory} ${tc_null_guard_probe}
+      ${tc_null_guard_ffi_probe}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/null_guard/generate.py
       --clang ${tc_null_guard_clang} --output ${tc_null_guard_wrappers}
       --inventory ${tc_null_guard_inventory} --probe ${tc_null_guard_probe}
+      --ffi-probe ${tc_null_guard_ffi_probe}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/null_guard/generate.py
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/null_guard/nullable.txt
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/all_enabled_values.json
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/feature_registry.py
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/features.json ${tc_null_guard_headers}
+      ${CMAKE_CURRENT_SOURCE_DIR}/ffi/tiny_crypto/ffi.h
     COMMENT "Generating null-guard wrappers"
     VERBATIM)
   add_custom_target(tc_null_guard_wrappers DEPENDS ${tc_null_guard_wrappers} ${tc_null_guard_probe})
@@ -59,6 +63,18 @@ function(tc_add_null_guard_probe library)
     return()
   endif()
   tc_add_linked_test(test_null_guard_probe ${library} ${tc_null_guard_probe})
+endfunction()
+
+# Call every host ABI export with NULL arguments, against the shared library.
+function(tc_add_null_guard_ffi_probe)
+  if(NOT TINY_CRYPTO_TEST_NULL_GUARD OR NOT TARGET tiny-crypto-c-ffi)
+    return()
+  endif()
+  add_executable(test_null_guard_ffi_probe ${tc_null_guard_ffi_probe})
+  add_dependencies(test_null_guard_ffi_probe tc_null_guard_wrappers)
+  target_link_libraries(test_null_guard_ffi_probe PRIVATE tiny-crypto-c-ffi)
+  tc_use_test_sanitizers(test_null_guard_ffi_probe)
+  add_test(NAME test_null_guard_ffi_probe COMMAND test_null_guard_ffi_probe)
 endfunction()
 
 # Force-include the wrappers into the C sources of one test executable.

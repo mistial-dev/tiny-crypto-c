@@ -8,6 +8,7 @@ use super::{
 };
 
 const INVALID: Error = Error(ffi::TC_FFI_INVALID);
+const STATE: Error = Error(ffi::TC_FFI_STATE);
 const UNSUPPORTED: Error = Error(ffi::TC_FFI_UNSUPPORTED);
 const LIMIT: Error = Error(ffi::TC_FFI_LIMIT);
 const ARGUMENT: Error = Error(ffi::TC_FFI_ARGUMENT);
@@ -37,7 +38,13 @@ fn exchange(host: &mut Session<'_>, card: &mut Session<'_>) {
     assert_eq!(n, capacity);
     assert_eq!(host.response_ne(257), Err(ARGUMENT));
     assert_eq!(host.response_ne(256), Ok(256));
-    assert_eq!(card.response_ne(6), Err(INVALID));
+    assert_eq!(card.response_ne(6), Err(STATE));
+    let mut second = header;
+    assert_eq!(
+        host.protect_command(&mut second, query, &mut [0; 64]),
+        Err(STATE)
+    );
+    assert_eq!(second, header);
     let size = card
         .message_capacity(Operation::UnprotectCommand, 0, n)
         .unwrap();
@@ -122,7 +129,7 @@ fn check_03(enabled: bool) {
         card.end_rmac().unwrap();
     }
     host.abort().unwrap();
-    assert_eq!(host.begin_rmac(ResponseSecurity::Mac), Err(INVALID));
+    assert_eq!(host.begin_rmac(ResponseSecurity::Mac), Err(STATE));
     card.clear().unwrap();
 }
 
@@ -303,9 +310,9 @@ fn check_11(enabled: bool) {
         .derive_into(&[0x3c, 0x88, 16], &mut material, &mut work)
         .unwrap();
     assert!(work < u32::MAX);
-    assert!(transcript
+    transcript
         .verify_receipt(&material[..16], &response)
-        .unwrap());
+        .unwrap();
     let receipt = curve.parse_response(&response).unwrap().receipt;
     let mut sender = transcript
         .messaging(Role::Host, Mode::S8, &material, receipt, None)
@@ -358,14 +365,14 @@ fn check_11(enabled: bool) {
     );
     assert_eq!(
         card.protect_response(0x9000, b"denied", &mut wire),
-        Err(INVALID)
+        Err(STATE)
     );
     drop(card);
     assert_eq!(calls, 2);
     host.abort().unwrap();
     assert_eq!(
         host.protect_command(&mut header, b"deny", &mut wire),
-        Err(INVALID)
+        Err(STATE)
     );
 
     let auth = AuthCommand {

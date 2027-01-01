@@ -72,7 +72,7 @@ fn direct_chain_lends_the_exact_message_and_issuer() {
             &mut CertificateWorkspace::<24, 32>::new(),
         )
         .unwrap();
-        let mut work = WORK;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK);
         let mut points = KeyWorkspace::new();
         let mut calls = 0;
         let verified = Chain::direct(&card)
@@ -94,7 +94,7 @@ fn direct_chain_lends_the_exact_message_and_issuer() {
             )
             .unwrap();
         assert_eq!(calls, 1);
-        assert!(work < WORK);
+        assert!(work.remaining() < WORK);
         assert!(matches!(verified.certificate().subject, Subject::Card(_)));
         let wrong = [0; 16];
         assert!(matches!(
@@ -108,7 +108,7 @@ fn direct_chain_lends_the_exact_message_and_issuer() {
             ),
             Err(Error::Invalid)
         ));
-        work = 1;
+        work = tiny_crypto_rust::WorkBudget::new(1);
         assert!(matches!(
             Chain::direct(&card).verify(
                 TrustedSigner::for_validated_certificate(&signer),
@@ -161,7 +161,7 @@ fn intermediate_identity_precedes_verifier_and_lends_both_signing_keys() {
                 curve,
                 LIMITS,
                 &mut points,
-                &mut { WORK },
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
                 |_, _, _| panic!("unmatched intermediate identifier precedes signatures"),
             );
         assert!(matches!(rejected, Err(Error::Invalid)));
@@ -183,7 +183,7 @@ fn intermediate_identity_precedes_verifier_and_lends_both_signing_keys() {
                 curve,
                 LIMITS,
                 &mut points,
-                &mut { WORK },
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
                 |message, key, budget| {
                     if seen == 0 {
                         assert_eq!(*key, signer.public_key());
@@ -248,7 +248,7 @@ fn verifies_captured_direct_chains_with_native_signatures() {
                 curve,
                 LIMITS,
                 &mut points,
-                &mut { WORK },
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
                 |message, issuer, budget| native.verify_message(message, issuer, budget),
             )
             .unwrap();
@@ -259,7 +259,7 @@ fn verifies_captured_direct_chains_with_native_signatures() {
                 curve,
                 LIMITS,
                 &mut points,
-                &mut { WORK },
+                &mut tiny_crypto_rust::WorkBudget::new(WORK),
                 |message, issuer, budget| native.verify_message(message, issuer, budget),
             ),
             Err(Error::Invalid)

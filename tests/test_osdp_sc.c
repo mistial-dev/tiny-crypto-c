@@ -326,6 +326,13 @@ TC_TEST(wipes_authenticated_ciphertext_with_invalid_padding)
 int main(int argc, char* argv[])
 {
 #if TC_AES_SBOX_RUNTIME_TABLES
+  /* A missing S-box is a setup failure, reported apart from a wrong phase. */
+  static TC_OSDP_SC_session early;
+  static const uint8_t challenge[8] = {0};
+  const TC_OSDP_SC_key key = {TC_OSDP_SC_INSTALLATION, {NULL, 0}};
+  if (TC_OSDP_SC_acu_start(&early, &key, (TC_bytes){challenge, sizeof challenge}) !=
+      TC_OSDP_SC_ERROR)
+    return 1;
   TC_AES_init_sbox();
 #endif
   static MunitTest tests[] = {

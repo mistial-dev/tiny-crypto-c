@@ -110,19 +110,19 @@ public sealed unsafe partial class PivLink
     public bool ProveKey(ReadOnlySpan<byte> certificate, PivKeyPolicy policy, PivProofKey key,
         ParseLimits limits, DrbgEntropy? entropy = null)
     {
-        uint work = checked((uint)limits.Work);
+        uint work = (uint)Math.Min((ulong)limits.Work, uint.MaxValue);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 fixed (byte* input = certificate)
                 fixed (uint* settings = policy.Fields())
-                    return FfiStatus.TryResult(NativeCrypto.TC_FFI_piv_key_prove(&job,
+                    return FfiStatus.TryResult(CardOutcome(&job, descriptor.Returned(NativeCrypto.TC_FFI_piv_key_prove(&job,
                         new(input, certificate.Length), settings, key, limits.Native, &descriptor,
-                        &work), "PIV key proof");
+                        &work)), "PIV key proof"), "PIV key proof");
             }
             finally { Exit(); }
         }
@@ -140,18 +140,18 @@ public sealed unsafe partial class PivLink
     public bool ProveNexgenKey(ReadOnlySpan<byte> certificate, NexgenProofRoute route,
         NexgenProofAlgorithm algorithm, ParseLimits limits, DrbgEntropy? entropy = null)
     {
-        uint work = checked((uint)limits.Work);
+        uint work = (uint)Math.Min((ulong)limits.Work, uint.MaxValue);
         using var source = new Drbg.Source(entropy);
         var descriptor = source.Descriptor;
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var job = Enter();
             try
             {
                 fixed (byte* input = certificate)
-                    return FfiStatus.TryResult(NativeCrypto.TC_FFI_twic_nexgen_key_prove(&job,
+                    return FfiStatus.TryResult(CardOutcome(&job, descriptor.Returned(NativeCrypto.TC_FFI_twic_nexgen_key_prove(&job,
                         new(input, certificate.Length), route, algorithm, limits.Native, &descriptor,
-                        &work), "TWIC NEXGEN key proof");
+                        &work)), "TWIC NEXGEN key proof"), "TWIC NEXGEN key proof");
             }
             finally { Exit(); }
         }

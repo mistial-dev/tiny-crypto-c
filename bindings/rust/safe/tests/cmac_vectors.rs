@@ -19,25 +19,36 @@ struct Case<'a> {
 }
 
 fn run(case: Case<'_>, is_aes: bool, context: &str) {
+    // Tags below the minimum need the footgun. Both CMAC widths use 8 bytes.
+    if case.tag.len() < cmac::MIN_TAG_BYTES && !cfg!(tc_footgun_short_tags) {
+        return;
+    }
     macro_rules! cmac {
         ($algorithm:path, $min:expr) => {{
             let key = <$algorithm>::new(case.key.try_into().unwrap());
+            #[cfg(tc_footgun_short_tags)]
             let short = case.tag.len() < $min;
             if let Some(valid) = case.valid {
+                #[cfg(tc_footgun_short_tags)]
                 let actual = if short {
-                    key.verify_short(case.message, case.tag)
+                    key.verify_short_tag(case.message, case.tag)
                 } else {
                     key.verify(case.message, case.tag)
                 };
+                #[cfg(not(tc_footgun_short_tags))]
+                let actual = key.verify(case.message, case.tag);
                 let expected = if valid { Ok(()) } else { Err(Error::Invalid) };
                 assert_eq!(actual, expected, "{context}");
             } else {
                 let mut output = vec![0; case.tag.len()];
+                #[cfg(tc_footgun_short_tags)]
                 let result = if short {
-                    key.authenticate_short_into(case.message, &mut output)
+                    key.authenticate_short_tag(case.message, &mut output)
                 } else {
                     key.authenticate_into(case.message, &mut output)
                 };
+                #[cfg(not(tc_footgun_short_tags))]
+                let result = key.authenticate_into(case.message, &mut output);
                 assert_eq!(result, Ok(()), "{context}");
                 assert_eq!(output, case.tag, "{context}");
             }

@@ -104,6 +104,9 @@ pub struct Key {
 }
 
 #[cfg(tc_aes_dynamic_key)]
+crate::opaque_debug!([] Key, Key);
+
+#[cfg(tc_aes_dynamic_key)]
 impl Key {
     /// Storage occupied by the expanded key, in bytes.
     pub const BYTES: usize = size_of::<Self>();
@@ -129,7 +132,7 @@ impl Key {
         status(unsafe { sys::TC_AES_dynamic_key_init(state.as_mut_ptr(), span(key)) })?;
         Ok(Self {
             // SAFETY: The initializer succeeded and all backing bytes started at zero.
-            state: unsafe { state.assume_init() },
+            state: unsafe { crate::take_keyed(&mut state) },
             width,
         })
     }
@@ -241,6 +244,9 @@ let tag = mac.finalize()?;
 pub struct Cmac(sys::TC_AES_dynamic_CMAC);
 
 #[cfg(tc_aes_dynamic_cmac_generate)]
+crate::opaque_debug!([] Cmac, Cmac);
+
+#[cfg(tc_aes_dynamic_cmac_generate)]
 impl Cmac {
     /// Storage occupied by the stream, in bytes.
     pub const BYTES: usize = size_of::<Self>();
@@ -258,7 +264,7 @@ impl Cmac {
         // SAFETY: The native stream retains no borrow and writes only to its own state.
         status(unsafe { sys::TC_AES_dynamic_CMAC_init(state.as_mut_ptr(), span(key)) })?;
         // SAFETY: A successful initializer has keyed the state. Its backing bytes started at zero.
-        Ok(Self(unsafe { state.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut state) }))
     }
 
     /// Absorb the next chunk. An empty slice leaves the message unchanged.
@@ -273,6 +279,13 @@ impl Cmac {
         // SAFETY: The fixed-size output is separate from the stream.
         status(unsafe { sys::TC_AES_dynamic_CMAC_final(&mut self.0, buffer(&mut tag)) })?;
         Ok(tag)
+    }
+
+    /// Finish the stream and compare the full tag in constant time. A mismatch
+    /// returns [`Error::Invalid`].
+    pub fn finalize_verify(self, tag: &[u8; 16]) -> Result<(), Error> {
+        let mut computed = self.finalize()?;
+        crate::mac::finish_verify(&mut computed, tag, 16..=16)
     }
 }
 

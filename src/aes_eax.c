@@ -36,14 +36,15 @@ static TC_status tc_aes_eax_cmac(const tc_aes_block_key* key,
                      : tc_mac_cmac_parts(&cipher, initial, parts + 1, 1, &subkey, result);
 }
 
-/* CTR over the full 128-bit counter N', wrapping modulo 2^128. The shared
+/* CTR over the full 128-bit counter, wrapping modulo 2^128. EAX' first clears
+ * the top bit of bytes 12 and 14 (C12.22 mask FF..FF 7F FF 7F FF). The shared
  * loop in aes_mac.c explains why it stays apart from the SP 800-38A core. */
 static TC_status tc_aes_eax_ctr_xor(const tc_aes_block_key* key,
                                     const uint8_t initial[TC_AES_BLOCKLEN], const uint8_t* input,
                                     uint8_t* output, size_t length, int prime)
 {
   return tc_aes_mac_ctr_xor(key, initial, input, output, length,
-                            (tc_aes_mac_ctr_bits){1u, 3u, (uint8_t)prime});
+                            (tc_aes_mac_ctr_bits){12u, 14u, (uint8_t)prime});
 }
 
 #if TC_AES_ENABLE_EAX
@@ -68,12 +69,9 @@ static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonc
   TC_status status = TC_ERROR;
   uint8_t i;
 
-  if (key.data == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
-      !tc_internal_span_valid(aad.data, aad.length) || !tc_aes_text_ok(input_span, output_span) ||
-      (expected_tag == NULL && output_tag == NULL) || tag_len == 0 || tag_len > TC_AES_BLOCKLEN ||
-      !tc_internal_ranges_disjoint(output, input_len,
-                                   decrypt ? (const void*)expected_tag : (const void*)output_tag,
-                                   tag_len))
+  const TC_bytes tag = {decrypt ? expected_tag : output_tag, tag_len};
+  if (!tc_aes_aead_args_ok(key, nonce, aad, input_span, output_span, tag) || tag_len == 0 ||
+      tag_len > TC_AES_BLOCKLEN)
     return TC_ERROR;
 
   if (tc_aes_expand_variable(schedule, key) != TC_OK)
@@ -100,7 +98,7 @@ static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonc
     if (status == TC_OK)
       status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 0);
 #endif
-  } else {
+  } else if (output_tag != NULL) {
 #if TC_AES_EAX_SEAL_MASK
     memcpy(output_tag, st.message_mac, tag_len);
     status = TC_OK;
@@ -117,13 +115,19 @@ done:
   return status;
 }
 
-/* EAX tags are the leading 1..16 bytes of the OMAC sum. short_tag selects
- * the lengths below TC_MIN_TAG_LEN. */
+/* EAX tags are the leading bytes of the OMAC sum. The paper allows any length.
+ * The library sets a floor of 4 bytes (32 bits), the shortest CCM and GCM tag.
+ * short_tag selects the lengths below TC_MIN_TAG_LEN. */
+#define TC_AES_EAX_FLOOR_TAG_LEN 4u
+
 #if TC_AES_ENABLE_EAX
 int tc_aes_eax_tag_class(size_t length)
 {
   const int short_tag = length < TC_MIN_TAG_LEN;
-  return tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag) ? short_tag : -1;
+  if (length < TC_AES_EAX_FLOOR_TAG_LEN ||
+      !tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag))
+    return -1;
+  return short_tag;
 }
 #endif
 
@@ -172,19 +176,23 @@ TC_status TC_AES_EAX_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_byte
 #endif
 
 #if TC_AES_EAX_SEAL_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_EAX_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag)
 {
   return tc_aes_eax_encrypt_with_policy(key, nonce, aad, plaintext, ciphertext, tag, 1);
 }
 #endif
+#endif
 
 #if TC_AES_EAX_OPEN_MASK
+#if TC_FOOTGUN_SHORT_TAGS
 TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext)
 {
   return tc_aes_eax_decrypt_with_policy(key, nonce, aad, ciphertext, tag, plaintext, 1);
 }
+#endif
 #endif
 
 #endif /* EAX */
@@ -211,11 +219,15 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   uint8_t i;
   TC_status status = TC_ERROR;
 
-  if (key.data == NULL || !tc_internal_span_valid(cleartext.data, cleartext.length) ||
-      !tc_aes_text_ok(input_span, output_span) || (expected_tag == NULL && output_tag == NULL) ||
-      !tc_internal_ranges_disjoint(output, input_len,
-                                   decrypt ? (const void*)expected_tag : (const void*)output_tag,
-                                   TC_AES_EAX_PRIME_TAG_LEN))
+  const TC_bytes tag = {decrypt ? expected_tag : output_tag, TC_AES_EAX_PRIME_TAG_LEN};
+  /* Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of
+   * EAX-Prime" (FSE 2013): a cleartext of one block or less admits forgeries
+   * without the key. EAX' is proven secure when the cleartext is always longer
+   * than one block. */
+  if (cleartext.length <= TC_AES_BLOCKLEN)
+    return TC_ERROR;
+  /* The cleartext string is both the nonce and the header. */
+  if (!tc_aes_aead_args_ok(key, (TC_bytes){NULL, 0}, cleartext, input_span, output_span, tag))
     return TC_ERROR;
 
   if (tc_aes_expand_variable(schedule, key) != TC_OK)
@@ -229,12 +241,14 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
   if (!decrypt && tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1) != TC_OK)
     goto done;
 #endif
-  if (tc_aes_eax_cmac(&aes, st.q, -1, decrypt ? input : output, input_len, st.d, st.message_mac) !=
-      TC_OK)
+  /* C12.22 leaves the ciphertext MAC out of the tag of an empty message. */
+  memset(st.message_mac, 0, sizeof(st.message_mac));
+  if (input_len != 0 && tc_aes_eax_cmac(&aes, st.q, -1, decrypt ? input : output, input_len, st.d,
+                                        st.message_mac) != TC_OK)
     goto done;
-  /* EAX-prime takes the trailing four bytes in reverse order. */
+  /* The tag is the last four bytes of the sum, in order. */
   for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i) {
-    const size_t offset = TC_AES_BLOCKLEN - 1u - i;
+    const size_t offset = TC_AES_BLOCKLEN - TC_AES_EAX_PRIME_TAG_LEN + i;
     st.message_mac[i] = (uint8_t)(st.message_mac[offset] ^ st.nonce_mac[offset]);
   }
 
@@ -245,7 +259,7 @@ static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_byte
     if (status == TC_OK)
       status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1);
 #endif
-  } else {
+  } else if (output_tag != NULL) {
 #if TC_AES_EAX_PRIME_SEAL_MASK
     memcpy(output_tag, st.message_mac, TC_AES_EAX_PRIME_TAG_LEN);
     status = TC_OK;

@@ -21,7 +21,7 @@ static inline int tc_des_ctx_keylen_supported(size_t keylen)
   if (keylen == TC_DES_KEYLEN_3KEY)
     return 1;
 #endif
-  return keylen == TC_DES_KEYLEN;
+  return TC_FOOTGUN_SINGLE_DES && keylen == TC_DES_KEYLEN;
 }
 
 /* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */

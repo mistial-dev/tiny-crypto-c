@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! One-use proofs under an already validated DER SubjectPublicKeyInfo.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
+use super::parse::abi;
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     hashing::Algorithm,
     parse::{check, span, workspace, Error, Storage, BAD_LAYOUT},
@@ -31,6 +34,9 @@ pub struct Challenge {
     range: core::ops::Range<usize>,
 }
 
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for Challenge {}
+
 impl Challenge {
     /// Fill every entropy request with fresh cryptographic randomness or return false.
     pub fn prepare<F: FnMut(&mut [u8]) -> bool>(
@@ -40,6 +46,7 @@ impl Challenge {
         work: &mut u32,
         entropy: &mut F,
     ) -> Result<Self, Error> {
+        abi()?;
         if spki.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -56,10 +63,7 @@ impl Challenge {
             native,
             range: 0..0,
         };
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: std::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         let (kind, mgf, salt) = match scheme {
             Scheme::Ecdsa => (ffi::constants::SIGNATURE_ECDSA, 0, 0),
             Scheme::RsaV15 => (ffi::constants::SIGNATURE_RSA_V15, 0, 0),
@@ -106,6 +110,7 @@ impl Challenge {
 
     /// Consume one modulus-length RSA signature or one DER ECDSA signature.
     pub fn verify(self, signature: &[u8], work: &mut u32) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Consuming the owner ends all challenge borrows before the wipe.
         check(unsafe { ffi::TC_FFI_key_challenge_verify(&self.native, span(signature), work) })
     }

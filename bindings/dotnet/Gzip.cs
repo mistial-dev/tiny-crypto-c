@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public static unsafe class Gzip
 {
     /// <summary>Maximum DEFLATE Huffman code length in bits.</summary>
-    public const int CodeBits = 15;
+    public const int CodeBits = HostConstants.GzipCodeBits;
     /// <summary>Number of entries in the literal and length code table.</summary>
-    public const int LiteralCodes = 288;
+    public const int LiteralCodes = HostConstants.GzipLiteralCodes;
     /// <summary>Number of entries in the distance code table.</summary>
-    public const int DistanceCodes = 32;
+    public const int DistanceCodes = HostConstants.GzipDistanceCodes;
 
     /// <summary>
     /// Decode complete members into a separate destination and return their combined length.
@@ -36,7 +36,7 @@ public static unsafe class Gzip
         fixed (nuint* work = &remaining)
         {
             nuint written;
-            NativeWorkspace destination = new() { Data = data, Capacity = (nuint)output.Length };
+            NativeWorkspace destination = new(data, output.Length);
             int status = NativeCrypto.TC_FFI_gzip_decode(new NativeBytes(source, encoded.Length),
                 work, destination, &written);
             if (status == FfiStatus.Unsupported)

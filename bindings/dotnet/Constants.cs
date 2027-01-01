@@ -161,7 +161,7 @@ public static class NativeConstants
     public const int CmsSignerKeyUsageSigning = 0;
     /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
     public const int CmsSigningCertificateCheck = 0;
-    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    /// <summary>Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison. See <c>TC_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
     public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
@@ -453,6 +453,8 @@ public static class NativeConstants
     public const int OsdpScArgument = -4;
     /// <summary>Peer authentication failed. Discard the session. See <c>TC_OSDP_SC_AUTH</c>.</summary>
     public const int OsdpScAuth = -8;
+    /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_OSDP_SC_ERROR</c>.</summary>
+    public const int OsdpScError = -6;
     /// <summary>Use the default installation key SCBK-D with an empty key span. See <c>TC_OSDP_SC_INSTALLATION</c>.</summary>
     public const int OsdpScInstallation = 2;
     /// <summary>A resource limit was reached. Check capacities and the remaining work budget. See <c>TC_OSDP_SC_LIMIT</c>.</summary>
@@ -814,7 +816,7 @@ public static class NativeConstants
     /// <summary>Maximum number of spans authenticated together in PIV secure messaging. See <c>TC_PIV_SM_AUTHENTICATED_SPANS_MAX</c>.</summary>
     public const int PivSmAuthenticatedSpansMax = 8;
     /// <summary>Maximum card-verifiable certificate length in bytes during secure messaging setup. See <c>TC_PIV_SM_CARD_CVC_MAX_BYTES</c>.</summary>
-    public const int PivSmCardCvcMaxBytes = 275;
+    public const int PivSmCardCvcMaxBytes = 276;
     /// <summary>Select PIV secure messaging suite CS2 with P-256 and AES-128. See <c>TC_PIV_SM_CS2</c>.</summary>
     public const int PivSmCs2 = 39;
     /// <summary>Select PIV secure messaging suite CS7 with P-384 and AES-256. See <c>TC_PIV_SM_CS7</c>.</summary>
@@ -824,7 +826,7 @@ public static class NativeConstants
     /// <summary>No secure messaging session is established. See <c>TC_PIV_SM_IDLE</c>.</summary>
     public const int PivSmIdle = 0;
     /// <summary>Response buffer size in bytes for PIV secure messaging key establishment. See <c>TC_PIV_SM_KEY_RESPONSE_BYTES</c>.</summary>
-    public const int PivSmKeyResponseBytes = 326;
+    public const int PivSmKeyResponseBytes = 327;
     /// <summary>Maximum plaintext command bytes before secure messaging overhead. See <c>TC_PIV_SM_MAX_PLAIN_NC</c>.</summary>
     public const int PivSmMaxPlainNc = 65503;
     /// <summary>Process the response to the outstanding protected command before sending another. See <c>TC_PIV_SM_PENDING</c>.</summary>
@@ -1200,7 +1202,7 @@ public static class NativeConstants
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_VALIDATION_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int ValidationRevocationWhenAvailable = 1;
     /// <summary>The major component of the native library version. See <c>TC_VERSION_MAJOR</c>.</summary>
-    public const int VersionMajor = 4;
+    public const int VersionMajor = 5;
     /// <summary>The minor component of the native library version. See <c>TC_VERSION_MINOR</c>.</summary>
     public const int VersionMinor = 0;
     /// <summary>The patch component of the native library version. See <c>TC_VERSION_PATCH</c>.</summary>
@@ -1244,7 +1246,7 @@ public static class NativeConstants
     /// <summary>Number of borrowed extension values per certificate in the path workspace. See <c>TC_X509_EXTENSION_SUMMARY_VALUES</c>.</summary>
     public const int X509ExtensionSummaryValues = 5;
     /// <summary>Default work budget in units for native signature verification. See <c>TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK</c>.</summary>
-    public const int X509NativeDefaultSignatureWork = 32768;
+    public const int X509NativeDefaultSignatureWork = 33792;
     /// <summary>The OCSP responder reported an internal error. See <c>TC_X509_OCSP_INTERNAL_ERROR</c>.</summary>
     public const int X509OcspInternalError = 2;
     /// <summary>The OCSP responder rejected a malformed request. See <c>TC_X509_OCSP_MALFORMED_REQUEST</c>.</summary>
@@ -1315,6 +1317,8 @@ public static class NativeConstants
     public const int X509RevocationUndetermined = 0;
     /// <summary>An authenticated OCSP responder does not know the certificate. It is never good. See <c>TC_X509_REVOCATION_UNKNOWN</c>.</summary>
     public const int X509RevocationUnknown = 4;
+    /// <summary>Number of certificate views in a revocation workspace. See <c>TC_X509_REVOCATION_VIEWS</c>.</summary>
+    public const int X509RevocationViews = 2;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_SIGNATURE_ERROR</c>.</summary>
     public const int X509SignatureError = -6;
     /// <summary>The input failed validation under the selected rules. See <c>TC_X509_SIGNATURE_INVALID</c>.</summary>
@@ -1331,7 +1335,7 @@ public static class NativeConstants
 public static class HostConstants
 {
     /// <summary>Expected host ABI major version. Check it before sharing records. See <c>TC_FFI_ABI_VERSION</c>.</summary>
-    public const int AbiVersion = 4;
+    public const int AbiVersion = 5;
     /// <summary>Use the standard tag length range for the selected authenticated cipher. See <c>TC_FFI_AEAD_DEFAULT</c>.</summary>
     public const int AeadDefault = 0;
     /// <summary>Explicitly allow short authentication tags where supported. See <c>TC_FFI_AEAD_SHORT</c>.</summary>
@@ -1480,7 +1484,7 @@ public static class HostConstants
     public const int CmsSignerKeyUsageSigning = 0;
     /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
     public const int CmsSigningCertificateCheck = 0;
-    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    /// <summary>Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
     public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
@@ -1586,6 +1590,22 @@ public static class HostConstants
     public const int FascnBytes = 25;
     /// <summary>Number of fields in FASC-N. See <c>TC_FFI_FASCN_FIELDS</c>.</summary>
     public const int FascnFields = 9;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_CITE_TEST_OIDS. See <c>TC_FFI_FOOTGUN_CITE_TEST_OIDS</c>.</summary>
+    public const int FootgunCiteTestOids = 32;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_DES_WEAK_KEYS. See <c>TC_FFI_FOOTGUN_DES_WEAK_KEYS</c>.</summary>
+    public const int FootgunDesWeakKeys = 4;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_EAX_PRIME. See <c>TC_FFI_FOOTGUN_EAX_PRIME</c>.</summary>
+    public const int FootgunEaxPrime = 16;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_RSA_RAW. See <c>TC_FFI_FOOTGUN_RSA_RAW</c>.</summary>
+    public const int FootgunRsaRaw = 8;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_SHORT_TAGS. See <c>TC_FFI_FOOTGUN_SHORT_TAGS</c>.</summary>
+    public const int FootgunShortTags = 1;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_SINGLE_DES. See <c>TC_FFI_FOOTGUN_SINGLE_DES</c>.</summary>
+    public const int FootgunSingleDes = 2;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE. See <c>TC_FFI_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE</c>.</summary>
+    public const int FootgunUncheckedSigningCertificate = 128;
+    /// <summary>Bit of TC_FFI_footguns() for TC_FOOTGUN_UNSIGNED_CHUID. See <c>TC_FFI_FOOTGUN_UNSIGNED_CHUID</c>.</summary>
+    public const int FootgunUnsignedChuid = 64;
     /// <summary>Maximum DEFLATE Huffman code length in bits. See <c>TC_FFI_GZIP_CODE_BITS</c>.</summary>
     public const int GzipCodeBits = 15;
     /// <summary>Number of distance symbols in the DEFLATE workspace. See <c>TC_FFI_GZIP_DISTANCE_CODES</c>.</summary>
@@ -1642,6 +1662,8 @@ public static class HostConstants
     public const int KbkdfPipeline = 3;
     /// <summary>Maximum number of ordered input segments in one derivation. See <c>TC_FFI_KDF_MAX_PARTS</c>.</summary>
     public const int KdfMaxParts = 128;
+    /// <summary>Identify the buffer record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_BUFFER</c>.</summary>
+    public const int LayoutBuffer = 20;
     /// <summary>Identify the bytes record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_BYTES</c>.</summary>
     public const int LayoutBytes = 1;
     /// <summary>Identify the card certificate request record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_CARD_CERTIFICATE_REQUEST</c>.</summary>
@@ -1652,6 +1674,8 @@ public static class HostConstants
     public const int LayoutEntropy = 18;
     /// <summary>Identify the limits record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_LIMITS</c>.</summary>
     public const int LayoutLimits = 13;
+    /// <summary>Identify the PIV card evidence record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_PIV_CARD_EVIDENCE</c>.</summary>
+    public const int LayoutPivCardEvidence = 19;
     /// <summary>Identify the SCP03 challenges record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_SCP03_CHALLENGES</c>.</summary>
     public const int LayoutScp03Challenges = 8;
     /// <summary>Identify the SCP03 configuration record when checking the host ABI layout. See <c>TC_FFI_LAYOUT_SCP03_CONFIGURATION</c>.</summary>
@@ -1716,6 +1740,8 @@ public static class HostConstants
     public const int PivApplicationEntries = 12;
     /// <summary>Number of output entries in the PIV BIT group layout. See <c>TC_FFI_PIV_BIT_GROUP_ENTRIES</c>.</summary>
     public const int PivBitGroupEntries = 5;
+    /// <summary>Number of certificate slots a card check reports OCSP evidence for. See <c>TC_FFI_PIV_CARD_SLOTS</c>.</summary>
+    public const int PivCardSlots = 4;
     /// <summary>Number of output entries in the PIV catalog layout. See <c>TC_FFI_PIV_CATALOG_ENTRIES</c>.</summary>
     public const int PivCatalogEntries = 12;
     /// <summary>Number of output entries in the PIV CBEFF layout. See <c>TC_FFI_PIV_CBEFF_ENTRIES</c>.</summary>
@@ -1734,6 +1760,8 @@ public static class HostConstants
     public const int PivCivPolicyBytes = 12;
     /// <summary>Number of output entries in the PIV CMS layout. See <c>TC_FFI_PIV_CMS_ENTRIES</c>.</summary>
     public const int PivCmsEntries = 71;
+    /// <summary>Number of output entries in the PIV CVC layout. See <c>TC_FFI_PIV_CVC_LAYOUT_ENTRIES</c>.</summary>
+    public const int PivCvcLayoutEntries = 22;
     /// <summary>Number of output entries in the PIV discovery layout. See <c>TC_FFI_PIV_DISCOVERY_ENTRIES</c>.</summary>
     public const int PivDiscoveryEntries = 5;
     /// <summary>Number of output entries in the PIV face layout. See <c>TC_FFI_PIV_FACE_ENTRIES</c>.</summary>
@@ -1751,7 +1779,7 @@ public static class HostConstants
     /// <summary>Number of output fields per object in the card inventory. See <c>TC_FFI_PIV_OBJECT_FIELDS</c>.</summary>
     public const int PivObjectFields = 8;
     /// <summary>Output capacity in bytes for the peer response during secure messaging setup. See <c>TC_FFI_PIV_PEER_BYTES</c>.</summary>
-    public const int PivPeerBytes = 316;
+    public const int PivPeerBytes = 317;
     /// <summary>Output capacity in bytes for the application identifier and discovery policy. See <c>TC_FFI_PIV_POLICY_BYTES</c>.</summary>
     public const int PivPolicyBytes = 14;
     /// <summary>Number of output entries in the PIV printed layout. See <c>TC_FFI_PIV_PRINTED_ENTRIES</c>.</summary>
@@ -1890,6 +1918,8 @@ public static class HostConstants
     public const int TlvLayoutEntries = 8;
     /// <summary>Visitor event carrying bytes of a primitive value. See <c>TC_FFI_TLV_VALUE</c>.</summary>
     public const int TlvValue = 1;
+    /// <summary>Read the anchor records of a host trust record as TrustAnchorList encodings. See <c>TC_FFI_TRUST_ANCHOR_LISTS</c>.</summary>
+    public const int TrustAnchorLists = 131072;
     /// <summary>Packed record length in bytes for the FASC-N, big-endian year, month and day. See <c>TC_FFI_TWIC_CCL_RECORD_BYTES</c>.</summary>
     public const int TwicCclRecordBytes = 29;
     /// <summary>Decode the TWIC Privacy Key from the hexadecimal ZTA barcode field. See <c>TC_FFI_TWIC_TPK_BARCODE_HEX</c>.</summary>
@@ -1914,6 +1944,8 @@ public static class HostConstants
     public const int ValidationMaxCrls = 128;
     /// <summary>Maximum number of parts in a validation request. See <c>TC_FFI_VALIDATION_MAX_PARTS</c>.</summary>
     public const int ValidationMaxParts = 128;
+    /// <summary>Default work allowance of a validation, card check or inventory call. See <c>TC_FFI_VALIDATION_WORK_DEFAULT</c>.</summary>
+    public const int ValidationWorkDefault = 200000000;
     /// <summary>Number of output entries in the X.509 AKI layout. See <c>TC_FFI_X509_AKI_ENTRIES</c>.</summary>
     public const int X509AkiEntries = 8;
     /// <summary>Number of output entries in the X.509 basic layout. See <c>TC_FFI_X509_BASIC_ENTRIES</c>.</summary>
@@ -1974,8 +2006,28 @@ public static class HostConstants
     public const int X509NameX400Address = 3;
     /// <summary>Number of output entries in the X.509 OCSP response layout. See <c>TC_FFI_X509_OCSP_RESPONSE_ENTRIES</c>.</summary>
     public const int X509OcspResponseEntries = 25;
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate. See <c>TC_FFI_X509_PATH_BASELINE_REQUIREMENTS</c>.</summary>
+    public const int X509PathBaselineRequirements = 16384;
+    /// <summary>Inhibit use of anyPolicy during certificate policy processing. See <c>TC_FFI_X509_PATH_INHIBIT_ANY_POLICY</c>.</summary>
+    public const int X509PathInhibitAnyPolicy = 4;
+    /// <summary>Require an explicit purpose match when extended key usage is present. See <c>TC_FFI_X509_PATH_INHIBIT_ANY_PURPOSE</c>.</summary>
+    public const int X509PathInhibitAnyPurpose = 32;
+    /// <summary>Inhibit certificate policy mapping during path validation. See <c>TC_FFI_X509_PATH_INHIBIT_MAPPING</c>.</summary>
+    public const int X509PathInhibitMapping = 2;
+    /// <summary>Apply the requested extended key purpose only to the target certificate. See <c>TC_FFI_X509_PATH_PURPOSE_TARGET_ONLY</c>.</summary>
+    public const int X509PathPurposeTargetOnly = 64;
+    /// <summary>Require an acceptable explicit certificate policy on the path. See <c>TC_FFI_X509_PATH_REQUIRE_EXPLICIT_POLICY</c>.</summary>
+    public const int X509PathRequireExplicitPolicy = 1;
+    /// <summary>Require the extendedKeyUsage extension for the target certificate. See <c>TC_FFI_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE</c>.</summary>
+    public const int X509PathRequireExtendedKeyUsage = 16;
+    /// <summary>Require the keyUsage extension for the target certificate. See <c>TC_FFI_X509_PATH_REQUIRE_KEY_USAGE</c>.</summary>
+    public const int X509PathRequireKeyUsage = 8;
     /// <summary>Accept a critical CRL distribution points extension because revocation of the path is checked next. See <c>TC_FFI_X509_PATH_REVOCATION_FOLLOWS</c>.</summary>
     public const int X509PathRevocationFollows = 65536;
+    /// <summary>Validate the SCP11 path for an off-card entity and inspect the decoded restrictions. See <c>TC_FFI_X509_PATH_SCP11_OCE</c>.</summary>
+    public const int X509PathScp11Oce = 128;
+    /// <summary>Validate the SCP11 path for a security domain and inspect the decoded restrictions. See <c>TC_FFI_X509_PATH_SCP11_SD</c>.</summary>
+    public const int X509PathScp11Sd = 256;
     /// <summary>Number of output entries in the X.509 policy layout. See <c>TC_FFI_X509_POLICY_ENTRIES</c>.</summary>
     public const int X509PolicyEntries = 4;
     /// <summary>Number of output entries in the X.509 row layout. See <c>TC_FFI_X509_ROW_ENTRIES</c>.</summary>

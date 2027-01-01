@@ -1,10 +1,18 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Bounds for parsing borrowed data, algorithm identifiers and host errors.
+//!
+//! Host modules: `ffi`.
+// A standalone client compiles only the modules it needs, which leaves some of
+// these shared helpers unused.
+#![allow(dead_code, unused_imports, unused_macros)]
 
 use super::ffi;
 
-/// Inclusive input and value bytes, element count, nesting depth and work per call.
+/// Inclusive input and value bytes, element count, nesting depth and work.
+/// Operations taking `&mut ParseLimits` charge the work they use to `work`, so
+/// one value bounds a series of calls. Operations taking a value charge no work.
+/// The calls that borrow a policy structure holding limits charge it too.
 #[derive(Debug, Clone, Copy)]
 pub struct ParseLimits {
     /// Maximum input size in bytes.
@@ -35,9 +43,139 @@ pub(crate) fn field(input: &[u8], offset: usize, count: usize) -> Option<&[u8]> 
     input.get(offset..)?.get(..count)
 }
 
-/// Native ABI result code.
+/// The answer to a yes-or-no security check.
+///
+/// An `Ok` result only reports that the check ran, so read the verdict. Under
+/// `deny(unused_must_use)`, propagating the error alone is rejected:
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use tiny_crypto_host::asymmetric::{rsa_exponent_in_fips_range, Error};
+/// fn main() -> Result<(), Error> {
+///     rsa_exponent_in_fips_range(&[3])?;
+///     Ok(())
+/// }
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use = "the check ran and may still have answered Fail"]
+pub enum Verdict {
+    /// The checked property holds.
+    Pass,
+    /// The checked property does not hold.
+    Fail,
+}
+
+impl Verdict {
+    /// The verdict for a checked property.
+    pub const fn from_bool(holds: bool) -> Self {
+        if holds {
+            Self::Pass
+        } else {
+            Self::Fail
+        }
+    }
+
+    /// Whether the checked property holds.
+    #[must_use]
+    pub const fn passed(self) -> bool {
+        matches!(self, Self::Pass)
+    }
+}
+
+/// Footgun switches of the installed library as `ffi::TC_FFI_FOOTGUN_*` bits. Zero also reports a
+/// library whose ABI does not match this client.
+pub fn footguns() -> u32 {
+    if abi().is_err() {
+        return 0;
+    }
+    // SAFETY: scalar query without arguments.
+    unsafe { ffi::TC_FFI_footguns() }
+}
+
+/// Confirm once that the loaded library matches this client's ABI version and
+/// record layouts. Every safe call into the library starts here. Later calls
+/// read the cached answer.
+pub(crate) fn abi() -> Result<(), Error> {
+    static MATCHES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *MATCHES.get_or_init(ffi::layouts_match) {
+        Ok(())
+    } else {
+        Err(BAD_LAYOUT)
+    }
+}
+
+/// Decode a native 0 or 1 answer.
+pub(crate) fn verdict(value: usize) -> Result<Verdict, Error> {
+    flag(value).map(Verdict::from_bool)
+}
+
+/// Native ABI result code shared by every host module. The value is one of the
+/// `TC_FFI_*` status constants.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Error(pub i32);
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let text = match self.0 {
+            ffi::TC_FFI_ARGUMENT => "invalid argument",
+            ffi::TC_FFI_LIMIT => "resource limit reached",
+            ffi::TC_FFI_UNSUPPORTED => "operation or format unsupported",
+            ffi::TC_FFI_INVALID => "input failed validation",
+            ffi::TC_FFI_STATE => "operation not allowed in this state",
+            ffi::TC_FFI_AUTH => "peer authentication failed",
+            ffi::TC_FFI_IO => "transport read or write failed",
+            ffi::TC_FFI_END => "end of input",
+            ffi::TC_FFI_MORE => "more input is required",
+            ffi::TC_FFI_IN_PROGRESS => "operation in progress",
+            ffi::TC_FFI_CANCELLED => "operation cancelled",
+            ffi::TC_FFI_CARD_STATUS => "card returned an error status word",
+            ffi::TC_FFI_REFUSED => "request refused by policy or link state",
+            ffi::TC_FFI_ENTROPY => "randomness source failed",
+            ffi::TC_FFI_REVOKED => "certificate revoked",
+            ffi::TC_FFI_UNAVAILABLE => "required data is unavailable",
+            ffi::TC_FFI_STALE => "data or revision is stale",
+            ffi::TC_FFI_CHECKSUM_MISMATCH => "checksum mismatch",
+            ffi::TC_FFI_SINK_ERROR => "output callback failed",
+            ffi::TC_FFI_SOURCE_ERROR => "input callback failed",
+            ffi::TC_FFI_REVOCATION_UNKNOWN => "revocation status unknown",
+            _ => "native operation failed",
+        };
+        write!(out, "{text} (status {})", self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Named curve selecting the field size and encoded point length. Each module
+/// reports the curves its installed operations accept.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Curve {
+    /// NIST P-192, with 24-byte coordinates.
+    P192 = ffi::TC_FFI_P192,
+    /// NIST P-256, with 32-byte coordinates.
+    P256 = ffi::TC_FFI_P256,
+    /// NIST P-384, with 48-byte coordinates.
+    P384 = ffi::TC_FFI_P384,
+    /// NIST P-521, with 66-byte coordinates.
+    P521 = ffi::TC_FFI_P521,
+    /// Brainpool P256r1, with 32-byte coordinates.
+    BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
+    /// Brainpool P384r1, with 48-byte coordinates.
+    BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
+    /// Brainpool P512r1 with 64-byte coordinates.
+    BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
+}
+
+/// Select a complete tag 53 container or its inner fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum ContainerEncoding {
+    /// Parse only the contents of the data object.
+    Contents = ffi::constants::PIV_PRINTED_CONTENTS as u32,
+    /// Parse the complete data object including its outer tag and length.
+    Container = ffi::constants::PIV_PRINTED_CONTAINER as u32,
+}
 
 /// OID contents and optional encoded parameters.
 #[derive(Debug, Eq, PartialEq)]
@@ -94,6 +232,14 @@ pub(crate) fn span(input: &[u8]) -> ffi::TC_FFI_bytes {
     }
 }
 
+// Keep the destination borrowed exclusively through the native call.
+pub(crate) fn buffer(output: &mut [u8]) -> ffi::TC_FFI_buffer {
+    ffi::TC_FFI_buffer {
+        data: output.as_mut_ptr(),
+        capacity: output.len(),
+    }
+}
+
 // Keep the original slices alive through every use of these descriptors.
 pub(crate) fn spans(input: &[&[u8]]) -> Vec<ffi::TC_FFI_bytes> {
     input.iter().map(|bytes| span(bytes)).collect()
@@ -124,6 +270,37 @@ pub(crate) fn buffers(
         Some(bytes) => (bytes.as_ptr(), bytes.len(), dest, capacity),
         None => (dest.cast_const(), capacity, dest, capacity),
     }
+}
+
+/// Borrow bytes described by a native pointer and length. A zero length gives an
+/// empty slice. A null pointer with a length or an oversized length is a layout error.
+///
+/// # Safety
+/// A non-null `data` must address `length` initialized bytes that stay unchanged for `'a`.
+pub(crate) unsafe fn borrowed<'a>(data: *const u8, length: usize) -> Result<&'a [u8], Error> {
+    if length == 0 {
+        return Ok(&[]);
+    }
+    if data.is_null() || length > isize::MAX as usize {
+        return Err(BAD_LAYOUT);
+    }
+    // SAFETY: The checks above and the caller's contract cover the slice requirements.
+    Ok(unsafe { core::slice::from_raw_parts(data, length) })
+}
+
+/// Borrow a writable native window, with the checks of [borrowed].
+///
+/// # Safety
+/// A non-null `data` must address `length` initialized bytes exclusively lent for `'a`.
+pub(crate) unsafe fn borrowed_mut<'a>(data: *mut u8, length: usize) -> Result<&'a mut [u8], Error> {
+    if length == 0 {
+        return Ok(&mut []);
+    }
+    if data.is_null() || length > isize::MAX as usize {
+        return Err(BAD_LAYOUT);
+    }
+    // SAFETY: The checks above and the caller's contract cover the slice requirements.
+    Ok(unsafe { core::slice::from_raw_parts_mut(data, length) })
 }
 
 /// A fixed, aligned window into owned storage. Moving the owner keeps its address stable.

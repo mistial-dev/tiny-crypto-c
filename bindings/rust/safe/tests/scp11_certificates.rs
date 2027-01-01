@@ -76,13 +76,16 @@ fn check_one_gp_signature_with_an_explicit_issuer_and_work_limit() {
         Err(Error::Limit)
     );
     assert_eq!(
-        verify(&fixture, DigestAlgorithm::Sha1, u32::MAX),
+        verify(&fixture, DigestAlgorithm::Sha1, usize::MAX),
         Err(Error::Unsupported)
     );
-    assert_eq!(verify(&fixture, DigestAlgorithm::Sha256, u32::MAX), Ok(()));
+    assert_eq!(
+        verify(&fixture, DigestAlgorithm::Sha256, usize::MAX),
+        Ok(())
+    );
     fixture[6] ^= 1;
     assert_eq!(
-        verify(&fixture, DigestAlgorithm::Sha256, u32::MAX),
+        verify(&fixture, DigestAlgorithm::Sha256, usize::MAX),
         Err(Error::Invalid)
     );
 }
@@ -111,13 +114,20 @@ fn authorize_gp_leaf_and_borrow_its_public_key() {
         curve: Curve::P256,
     };
     let mut workspace = VerificationWorkspace::new();
-    let mut work = WorkBudget::new(u32::MAX);
+    let mut work = WorkBudget::new(usize::MAX);
     let leaf = store
         .authorize_gp(anchor, &[3], 20311231, &mut workspace, &mut work)
         .unwrap();
     assert_eq!(leaf.public_key(), issuer);
     assert_eq!(leaf.subject(), [3]);
     assert_eq!(leaf.serial(), [1]);
+    // An absent BF20 stays distinct from an empty one.
+    assert_eq!(leaf.authorizations(), None);
+    assert!(leaf.authorization_rules().unwrap().is_none());
+    assert_eq!(leaf.certificate().issuer(), [2]);
+    assert_eq!(leaf.certificate().usage(), GpUsage::KeyAgreement);
+    assert_eq!(leaf.certificate().effective_date(), None);
+    assert_eq!(leaf.certificate().key_parameter_reference(), &[0]);
     assert!(matches!(
         store.authorize_gp(anchor, &[3], 20320101, &mut workspace, &mut work),
         Err(Error::Invalid)

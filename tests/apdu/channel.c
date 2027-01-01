@@ -597,6 +597,19 @@ TC_TEST(extended_channel)
   munit_assert_int(run(&channel, &command, 386, &out), ==, TC_APDU_OK);
   munit_assert_size(out.data.length, ==, 272);
   assert_script_done();
+
+  /* The 6CXX correction stays within the same limit. */
+  static char lowered[2 * 98 + 5];
+  memcpy(lowered, repeat(0x44, 98), 2 * 98 + 1);
+  strcat(lowered, "9000");
+  const tc_script_step corrected[] = {{"00cb3fff055c035fc10210", "6c00", {0}, {0}, TC_OK, 0},
+                                      {"00cb3fff055c035fc10262", lowered, {0}, {0}, TC_OK, 0}};
+  const TC_APDU_channel_options capped = {TC_APDU_SHORT, 0, 8, 0, 100};
+  channel = start_options(corrected, 2, &capped);
+  command = get_data(0x00, 16);
+  munit_assert_int(run(&channel, &command, 386, &out), ==, TC_APDU_OK);
+  munit_assert_size(out.data.length, ==, 98);
+  assert_script_done();
   return MUNIT_OK;
 }
 

@@ -98,7 +98,7 @@ fn verify_host_receipt_and_clear_keys() {
         let mut keys = [0xa5; 80];
         let mut scratch = [0x5a; 67];
         let mut workspace = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let handshake = {
             let host_id = [];
             let mut parameters = Parameters::new(
@@ -135,6 +135,12 @@ fn verify_host_receipt_and_clear_keys() {
                 let mut storage = vec![0u64; storage_words(KeyWidth::Aes128).unwrap()];
                 use core::num::{NonZeroU32, NonZeroUsize};
 
+                // Short session storage is refused and keeps the stage.
+                let confirmed = match confirmed.activate(&mut storage[..1], Mode::S8) {
+                    Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+                    _ => panic!("short session storage should return the confirmed host"),
+                };
+                assert_ne!(confirmed.data_encryption_key(), [0; 16]);
                 let active = confirmed.activate(&mut storage, Mode::S8).unwrap();
                 let command = Command::new(0x80, 0xf2, [0x20, 0])
                     .with_data(&[0x4f, 0])
@@ -171,7 +177,9 @@ fn verify_host_receipt_and_clear_keys() {
                         assert_eq!(answer.status().to_bytes(), [0x90, 0]);
                         drop(active);
                     }
-                    Err(Error::Invalid) if bad_reply => assert_eq!(output, [0; 64]),
+                    Err(tiny_crypto_rust::TransitionError::Failed(Error::Invalid)) if bad_reply => {
+                        assert_eq!(output, [0; 64]);
+                    }
                     _ => panic!("unexpected secure response result"),
                 }
                 assert_eq!(channel.exchanges_left(), 1);
@@ -251,13 +259,25 @@ fn standalone_agreement_matches_all_five_scp11a_keys_and_wipes_storage() {
     ));
     assert_eq!(workspace.scratch, [0; 64]);
     assert_eq!(keys[..80], [0; 80]);
-    *workspace.budget = WorkBudget::new(u32::MAX);
+    *workspace.budget = WorkBudget::new(usize::MAX);
     let derived = agreement.derive(width, &mut keys, &mut workspace).unwrap();
     assert_eq!(derived.receipt_key(), &expected[..16]);
     assert_eq!(derived.encryption_key(), &expected[16..32]);
     assert_eq!(derived.command_mac_key(), &expected[32..48]);
     assert_eq!(derived.response_mac_key(), &expected[48..64]);
     assert_eq!(derived.data_encryption_key(), &expected[64..]);
+    // A refused activation returns the keys.
+    let derived = match derived.activate_host(
+        &mut [],
+        Mode::S8,
+        Variant::A,
+        KeyUsage::CommandAndResponseEncryption,
+        &[0; 16],
+    ) {
+        Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("empty session storage should return the derived keys"),
+    };
+    assert_eq!(derived.encryption_key(), &expected[16..32]);
     drop(derived);
     assert_eq!(keys[..80], [0; 80]);
     assert_eq!(keys[80], 0xa5);

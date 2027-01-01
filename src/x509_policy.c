@@ -9,10 +9,10 @@
 #include "pki_budget_internal.h"
 #include "string_internal.h"
 
-static const uint8_t any_oid[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+const uint8_t tc_x509_any_policy_oid[4] = {TC_X509_ANY_POLICY_OID_BYTES};
 static int is_any(TC_bytes oid)
 {
-  return tc_pki_equal(oid, (TC_bytes){any_oid, sizeof any_oid});
+  return tc_pki_equal(oid, (TC_bytes){tc_x509_any_policy_oid, sizeof tc_x509_any_policy_oid});
 }
 static TC_TLV_result equal(TC_bytes a, TC_bytes b, size_t* work, int* same)
 {
@@ -172,8 +172,8 @@ TC_TLV_result tc_x509_policy_graph_init(tc_x509_policy_graph* graph)
     return TC_TLV_ARGUMENT;
   graph->node_count = 1;
   graph->edge_count = graph->expected_count = graph->depth = 0;
-  graph->nodes[0].oid.data = any_oid;
-  graph->nodes[0].oid.length = sizeof any_oid;
+  graph->nodes[0].oid.data = tc_x509_any_policy_oid;
+  graph->nodes[0].oid.length = sizeof tc_x509_any_policy_oid;
   graph->nodes[0].depth = 0;
   graph->nodes[0].alive = 1;
   graph->nodes[0].mapped = 0;
@@ -262,7 +262,7 @@ TC_TLV_result tc_x509_policy_graph_map(tc_x509_policy_graph* graph,
       continue;
     }
     if (index == SIZE_MAX) {
-      TC_bytes oid = {any_oid, sizeof any_oid};
+      TC_bytes oid = {tc_x509_any_policy_oid, sizeof tc_x509_any_policy_oid};
       size_t wildcard, parent;
       result = find(graph, graph->depth, oid, work, &wildcard);
       if (result != TC_TLV_OK)
@@ -388,7 +388,7 @@ TC_TLV_result tc_x509_policy_graph_output(const tc_x509_policy_graph* graph,
   if (!initial_count)
     unrestricted = 1;
   if (anchor_set.data) {
-    const TC_bytes any = {any_oid, sizeof any_oid};
+    const TC_bytes any = {tc_x509_any_policy_oid, sizeof tc_x509_any_policy_oid};
     TC_TLV_result result =
         anchor_policy_contains(anchor_set, limits, any, work, &anchor_unrestricted);
     if (result != TC_TLV_OK)
@@ -426,19 +426,19 @@ TC_TLV_result tc_x509_policy_graph_output(const tc_x509_policy_graph* graph,
         int allowed = anchor_unrestricted;
         if (is_any(initial[j]))
           continue;
+        if (!wildcard) {
+          result = equal(node->oid, initial[j], work, &same);
+          if (result != TC_TLV_OK)
+            return result;
+          if (!same)
+            continue;
+        }
         if (!allowed) {
           result = anchor_policy_contains(anchor_set, limits, initial[j], work, &allowed);
           if (result != TC_TLV_OK)
             return result;
         }
         if (!allowed)
-          continue;
-        if (!wildcard) {
-          result = equal(node->oid, initial[j], work, &same);
-          if (result != TC_TLV_OK)
-            return result;
-        }
-        if (!same)
           continue;
         result = append_policy(initial[j], output, capacity, &used, work);
         if (result != TC_TLV_OK)

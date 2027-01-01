@@ -53,7 +53,7 @@ The native build selects which operations and key sizes are available.
 
 ## Quick Start
 
-From the 4.0.0 source root on Linux or macOS, use a C compiler, CMake 3.24+
+From the 5.0.0 source root on Linux or macOS, use a C compiler, CMake 3.24+
 and the .NET 8 SDK or newer. These commands create a temporary local package feed
 and console project.
 
@@ -65,7 +65,7 @@ cmake -S . -B "$work/native" -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$work/native" --target tiny-crypto-c-ffi
 dotnet pack bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj -c Release -o "$work/feed"
 dotnet new console -o "$work/demo" --no-restore
-dotnet add "$work/demo" package OpenPhysical.TinyCryptoNet --version 4.0.0 \
+dotnet add "$work/demo" package OpenPhysical.TinyCryptoNet --version 5.0.0 \
   --source "$work/feed" --package-directory "$work/packages"
 ```
 
@@ -107,10 +107,27 @@ BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD
 ```
 
 On Windows, place `tiny-crypto-c-ffi.dll` beside the application. The binding
-checks host ABI 4 and native record layouts on first use. A mismatch raises
+checks host ABI 5 and native record layouts on first use. A mismatch raises
 `PlatformNotSupportedException`.
 
+The package contains the managed assembly. Deploy a native library built for the target
+platform with your application. To keep it elsewhere, select it by absolute path before the
+first call:
+
+```csharp
+using System.IO;
+using OpenPhysical.TinyCryptoNet;
+
+const string path = "/opt/example/lib/libtiny-crypto-c-ffi.so";
+if (File.Exists(path))
+    NativeLibraryLocation.Use(path);
+```
+
 ## API Reference
+
+Use each stateful object from one thread at a time. A call that overlaps another on the same
+instance, including one made from its callback, throws `InvalidOperationException`. The trust and
+TWIC list stores serialize their own calls.
 
 The package includes `OpenPhysical.TinyCryptoNet.xml` with parameter, return value and
 exception documentation. See the
@@ -147,6 +164,96 @@ Certificate validation applies every default check. `PathExceptions` flags on
 `ValidationTrust.Exceptions`, `PathPolicy.Exceptions` or `VerifyOcsp` accept certificates the
 defaults reject, so set only what your certificates need. See
 [Exceptions](../../docs/x509-path.md#exceptions).
+
+`PathFlags` add requirements. `ValidationTrust.PolicyFlags` takes `RequireExplicitPolicy`,
+`InhibitMapping` and `InhibitAnyPolicy`, and `PathPolicy.Flags` takes every member. Set
+`RequireExplicitPolicy` to make `InitialPolicies` binding on every chain.
+`ValidationTrust.AnchorLists` reads each anchor as a DER TrustAnchorList and keeps its controls.
+
+### Card link, random bits and stores
+
+`PivLink` drives a card through a `PivTransmit` callback that writes response data followed by SW1
+and SW2. Select `PivApplication.Twic` for a TWIC application. `Validation.ValidateCardCertificate`
+takes the TWIC policy as a separate choice. A card status other than success raises
+`PivCardStatusException`. A retry floor that stops a PIN from being sent raises
+`PivRefusedException`. `Validation.CheckPivCard` and `PivLink.ProveKeys` take a `PivCardEvidence`
+with a content signer trust, objects read before secure messaging and stapled OCSP responses.
+
+`Drbg` is an SP 800-90A generator seeded by the system random source or your `DrbgEntropy` callback.
+`X509TrustStore` and `TwicCclStore` hold trust records and TWIC cancellation lists in fixed storage.
+Stage an update with `Prepare`, publish it against the revision you read, and take a `Reader` for
+each decision.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+using var rng = new Drbg();
+byte[] token = new byte[32];
+rng.Fill(token);
+
+using var cancelled = new TwicCclStore(slots: 2, recordsPerSlot: 16);
+byte[] listed = new byte[25];
+listed[24] = 1;
+using (var update = cancelled.Prepare(0, listed, publishedAt: 100, receivedAt: 101))
+    update.Publish(0);
+using var reader = cancelled.Acquire();
+Console.WriteLine(reader!.Contains(listed, maxReads: 8));
+```
+
+### Errors and callbacks
+
+Argument mistakes raise `ArgumentException`, exhausted work or capacity `OverflowException`, and
+operations the native build lacks `NotSupportedException`. A call the object is in no state for
+raises `InvalidOperationException`, and `PeerMatches` and `SmPeerMatches` return false while no
+peer is confirmed. Rejected RSA keys and failed OAEP
+checks raise `CryptographicException`. Channel classes raise `Scp03Exception`, `Scp11Exception`,
+`ScpTdeaException` or an OSDP exception for protocol failures. An exception thrown inside your
+transport, entropy or authorization callback reaches the caller unchanged.
+Protocol and validation exceptions report the host result as `NativeStatus`. Security levels use
+`ScpSecurityLevel`.
+
+## Footguns and deprecated algorithms
+
+Operations that are actively dangerous carry `[Experimental]`, so using one is a build error until
+the application suppresses that one diagnostic. The native library also needs the matching switch,
+and throws `NotSupportedException` without it. `Footguns.Enabled` reports the switches of the loaded
+library. [Footguns in .NET](../../docs/footguns-dotnet.md) shows each one.
+
+| Diagnostic | Surface                                       | Native switch                              |
+| ---------- | --------------------------------------------- | ------------------------------------------ |
+| `TCFG001`  | Tags below 8 bytes: the methods of `Footguns` | `TC_FOOTGUN_SHORT_TAGS`                    |
+| `TCFG004`  | `Rsa.RawPublic` and `RsaOperation.Private`    | `TC_FOOTGUN_RSA_RAW`                       |
+| `TCFG005`  | `AeadMode.EaxPrime`                           | `TC_FOOTGUN_EAX_PRIME`                     |
+| `TCFG007`  | `ChuidProfile.TwicUnsigned`                   | `TC_FOOTGUN_UNSIGNED_CHUID`                |
+| `TCFG008`  | `SigningCertificateRule.Unchecked`            | `TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE` |
+
+One-key DES keys, weak DES keys and CITE test identifiers have no separate members. The library
+accepts them only with `TC_FOOTGUN_SINGLE_DES`, `TC_FOOTGUN_DES_WEAK_KEYS` and
+`TC_FOOTGUN_CITE_TEST_OIDS`.
+
+```xml
+<PropertyGroup>
+  <!-- C12.22 EAX-prime, forgeable four-byte tag. -->
+  <NoWarn>$(NoWarn);TCFG005</NoWarn>
+</PropertyGroup>
+```
+
+Deprecated algorithms carry `[Obsolete]` with their own diagnostic ID.
+
+| Diagnostic | Algorithm            |
+| ---------- | -------------------- |
+| `TCDEP001` | SHA-1 and HMAC-SHA-1 |
+| `TCDEP002` | MD5                  |
+| `TCDEP003` | DES and TDEA         |
+| `TCDEP004` | Blowfish             |
+| `TCDEP005` | P-192                |
+| `TCDEP006` | SCP01                |
+| `TCDEP007` | SCP02                |
+
+1024-bit RSA is deprecated, and P-384, P-521, RSA-3072 and RSA-4096 are transitional. The
+[class table](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/configuration.md#footgun-switches-and-algorithm-classes)
+gives the reason and source for each.
 
 ## Comparison
 

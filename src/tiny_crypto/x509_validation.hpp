@@ -34,6 +34,9 @@
 #if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include <tiny_crypto/x509_ocsp.h>
 #endif
+#if TC_X509_NEEDS_STORE_SNAPSHOT
+#include <tiny_crypto/snapshot.hpp>
+#endif
 
 namespace tiny_crypto {
 namespace x509 {
@@ -236,97 +239,41 @@ result array_source(const store_array&&, store_source&) = delete;
 #endif
 
 #if TC_X509_NEEDS_STORE_SNAPSHOT
+namespace detail {
+/** Bind the C certificate snapshot store. */
+struct X509Snapshots {
+  using Store = ::TC_X509_store;
+  using Snapshot = ::TC_X509_store_snapshot;
+  static constexpr auto discard = ::TC_X509_store_discard;
+  static constexpr auto publish = ::TC_X509_store_publish;
+  static constexpr auto acquire = ::TC_X509_store_acquire;
+  static constexpr auto release = ::TC_X509_store_release;
+};
+} // namespace detail
+
 /** Serialize all store operations including reader destruction. Published
  * slots must outlive the store's current reference and any readers. */
-class StoreSlot {
-  friend class Store;
-  ::TC_X509_store_snapshot slot_{};
-
+class StoreSlot : public ::tiny_crypto::detail::SnapshotSlot<detail::X509Snapshots> {
 public:
-  StoreSlot() noexcept = default;
-  StoreSlot(const StoreSlot&) = delete;
-  StoreSlot& operator=(const StoreSlot&) = delete;
-
   /** Snapshot store. Serialize every call with the application's lock. */
   TC_CPP_NODISCARD result prepare(const store_source& source) noexcept
   {
     return ::TC_X509_store_prepare(&slot_, &source);
   }
-  /** Return a PREPARED slot without readers to FREE and clear its source descriptor. The
-   * caller owns the underlying record storage. */
-  TC_CPP_NODISCARD result discard() noexcept
-  {
-    return ::TC_X509_store_discard(&slot_);
-  }
-  /** Read the slot's publication state before preparing or retiring its contents. */
-  TC_CPP_NODISCARD ::TC_snapshot_state state() const noexcept
-  {
-    return slot_.state;
-  }
 };
 
 /** Pin a published snapshot for the lifetime of the reader. */
-class StoreReader {
-  friend class Store;
-  ::TC_X509_store_snapshot* held_ = nullptr;
-
+class StoreReader : public ::tiny_crypto::detail::SnapshotReader<detail::X509Snapshots> {
 public:
-  StoreReader() noexcept = default;
-  StoreReader(const StoreReader&) = delete;
-  StoreReader& operator=(const StoreReader&) = delete;
-  ~StoreReader() noexcept
-  {
-    if (held_)
-      ::TC_X509_store_release(held_);
-  }
-
   /** The source and all borrowed results expire on release or scope exit. */
   TC_CPP_NODISCARD const store_source* source() const noexcept
   {
     return held_ ? &held_->source : nullptr;
   }
-  /** Release one acquired reference. The last reader of a RETIRED slot returns it to FREE and
-   * clears its descriptor, so the caller can reclaim its context and record storage. */
-  TC_CPP_NODISCARD result release() noexcept
-  {
-    if (!held_)
-      return TC_TLV_ARGUMENT;
-    const result rc = ::TC_X509_store_release(held_);
-    if (rc == TC_OK)
-      held_ = nullptr;
-    return rc;
-  }
 };
 
 /** Publish prepared snapshots and retain earlier revisions while readers hold them. */
-class Store {
-  ::TC_X509_store store_{};
-
-public:
-  Store() noexcept = default;
-  Store(const Store&) = delete;
-  Store& operator=(const Store&) = delete;
-
-  /** Return the current publication revision for detecting concurrent updates. */
-  TC_CPP_NODISCARD size_t revision() const noexcept
-  {
-    return store_.revision;
-  }
-  /** Make slot CURRENT. Authorize and persist changes before publication. revision must equal
-   * the current store revision, which then increments. */
-  TC_CPP_NODISCARD result publish(size_t expected_revision, StoreSlot& slot) noexcept
-  {
-    return ::TC_X509_store_publish(&store_, expected_revision, &slot.slot_);
-  }
-  /** Add a reader to the current snapshot and write it to out. Each successful acquire needs
-   * one release, after all borrowed results expire. */
-  TC_CPP_NODISCARD result acquire(StoreReader& reader) noexcept
-  {
-    if (reader.held_)
-      return TC_TLV_ARGUMENT;
-    return ::TC_X509_store_acquire(&store_, &reader.held_);
-  }
-};
+typedef ::tiny_crypto::detail::SnapshotStore<detail::X509Snapshots> Store;
 #endif
 
 #if TC_X509_NEEDS_PATH_WORKSPACE

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! SCP11 authentication and transcript operations. Declare this module alongside
-//! `ffi`, `parse` and `scp_aes`. Authorize the peer's static key before starting.
+//! SCP11 authentication and transcript operations.
+//! Authorize the peer's static key before starting.
 //! Generate fresh ephemeral keys for each handshake and clear private bytes
 //! after use. Keep the exact command bytes until the receipt has been checked.
+//!
+//! Host modules: `ffi`, `parse`, `scp_aes`, `scp_tdea`.
 //!
 //! ```
 //! use tiny_crypto_host::scp11::{Error, HostKeys, Settings, Transcript};
@@ -18,10 +20,11 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, span, workspace as buffer, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, workspace as buffer, Storage, BAD_LAYOUT},
     scp_aes::{Mode, Protocol, Session},
 };
 use ffi::constants;
@@ -73,6 +76,7 @@ pub struct Authorizations<'a> {
 impl<'a> Authorizations<'a> {
     /// Decode the BF20 value without its outer tag and length.
     pub fn parse(value: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; 4];
         // SAFETY: The writable offsets are disjoint from the borrowed value.
         check(unsafe {
@@ -93,6 +97,7 @@ impl<'a> Authorizations<'a> {
 
     /// Require a matching prefix under the chosen rule.
     pub fn check_aid(&self, rule: AidRule, aid: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: All inputs stay readable throughout this call.
         check(unsafe {
             ffi::TC_FFI_scp11_authorizations_match_aid(
@@ -106,6 +111,7 @@ impl<'a> Authorizations<'a> {
 
     /// Check a validated three-byte privilege field against the registry template.
     pub fn check_privileges(&self, requested: [u8; 3]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Both inputs are borrowed only for this call.
         check(unsafe {
             ffi::TC_FFI_scp11_authorizations_check_privileges(span(self.registry), span(&requested))
@@ -118,6 +124,7 @@ impl<'a> Authorizations<'a> {
         kind: MemoryKind,
         effective_grant: Option<u32>,
     ) -> Result<(), Error> {
+        abi()?;
         let grant = effective_grant
             .as_ref()
             .map_or(std::ptr::null(), std::ptr::from_ref);
@@ -129,6 +136,7 @@ impl<'a> Authorizations<'a> {
 
     /// Require each item in the complete STORE DATA field to be permitted.
     pub fn check_store_data(&self, format: StoreDataFormat, data: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Neither borrowed input is retained by the native library.
         check(unsafe {
             ffi::TC_FFI_scp11_authorizations_store_data(span(self.system), format as u8, span(data))
@@ -139,23 +147,8 @@ impl<'a> Authorizations<'a> {
 /// The full SCP11 receipt.
 pub type Receipt = [u8; 16];
 
-/// Supported SCP11 point encodings, subject to the installed curve selection.
-#[derive(Clone, Copy, Debug)]
-#[repr(u32)]
-pub enum Curve {
-    /// NIST P-256, with 32-byte coordinates.
-    P256 = ffi::TC_FFI_P256,
-    /// NIST P-384, with 48-byte coordinates.
-    P384 = ffi::TC_FFI_P384,
-    /// NIST P-521, with 66-byte coordinates.
-    P521 = ffi::TC_FFI_P521,
-    /// Brainpool P256r1, with 32-byte coordinates.
-    BrainpoolP256 = ffi::TC_FFI_BRAINPOOL_P256,
-    /// Brainpool P384r1, with 48-byte coordinates.
-    BrainpoolP384 = ffi::TC_FFI_BRAINPOOL_P384,
-    /// Brainpool P512r1 with 64-byte coordinates.
-    BrainpoolP512 = ffi::TC_FFI_BRAINPOOL_P512,
-}
+/// SCP11 accepts every curve except P-192, subject to the installed curve selection.
+pub use super::parse::Curve;
 
 /// Unverified fields borrowing the original response without status bytes.
 pub struct Response<'a> {
@@ -168,6 +161,10 @@ pub struct Response<'a> {
 impl Curve {
     /// Required response body length in bytes, or zero if unavailable.
     pub fn response_size(self) -> usize {
+        if abi().is_err() {
+            return 0;
+        }
+        // SAFETY: The selector is passed by value.
         unsafe { ffi::TC_FFI_scp11_auth_response_size(self as u32) }
     }
 
@@ -178,7 +175,9 @@ impl Curve {
         receipt: &Receipt,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
+        // SAFETY: The inputs stay live and the output is exclusively borrowed.
         check(unsafe {
             ffi::TC_FFI_scp11_auth_response(
                 self as u32,
@@ -193,7 +192,9 @@ impl Curve {
 
     /// Parse framing only. Returned fields borrow the input.
     pub fn parse_response(self, input: &[u8]) -> Result<Response<'_>, Error> {
+        abi()?;
         let (mut offset, mut length, mut receipt) = (0, 0, 0);
+        // SAFETY: The input stays live and the three outputs are separate locals.
         check(unsafe {
             ffi::TC_FFI_scp11_auth_response_parse(
                 self as u32,
@@ -216,10 +217,15 @@ impl Curve {
 
 /// Fill disjoint key storage. Clear the secret and derived bytes after use.
 pub fn x963_sha256(secret: &[u8], info: &[u8], output: &mut [u8]) -> Result<(), Error> {
+    abi()?;
+    // SAFETY: The inputs stay live and the output is exclusively borrowed.
     check(unsafe { ffi::TC_FFI_scp11_x963_sha256(span(secret), span(info), buffer(output)) })
 }
 
-/// The local endpoint for key agreement or secure messaging.
+/// The local endpoint for key agreement or secure messaging. [Proof] names the
+/// sender of one cryptogram, so an endpoint of either role uses both proofs.
+///
+/// [Proof]: super::scp_tdea::Proof
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Role {
@@ -251,6 +257,7 @@ impl Agreement<'_> {
     /// Write five equal-width AES keys in receipt, ENC, MAC, RMAC, DEK order.
     /// Clear the destination after use.
     pub fn derive_into(&self, info: &[u8], output: &mut [u8], work: &mut u32) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Borrowed inputs outlive the call. Output and work are exclusive.
         check(unsafe {
             ffi::TC_FFI_scp11_derive_keys(
@@ -292,7 +299,9 @@ impl<'a> Transcript<'a> {
         sdin: &[u8],
         output: ffi::TC_FFI_workspace,
     ) -> Result<usize, Error> {
+        abi()?;
         let mut written = 0;
+        // SAFETY: The borrowed fields stay live and the output window is exclusively lent.
         check(unsafe {
             ffi::TC_FFI_scp11_shared_info(
                 self.curve as u32,
@@ -332,7 +341,9 @@ impl<'a> Transcript<'a> {
 
     /// Compute the full receipt using the negotiated key width and the card point.
     pub fn receipt(&self, key: &[u8], point: &[u8]) -> Result<Receipt, Error> {
+        abi()?;
         let mut tag = Receipt::default();
+        // SAFETY: The inputs stay live and the tag is a separate local.
         check(unsafe {
             ffi::TC_FFI_scp11_receipt(
                 self.curve as u32,
@@ -346,9 +357,12 @@ impl<'a> Transcript<'a> {
         Ok(tag)
     }
 
-    /// Return false for an invalid transcript or mismatched receipt.
-    pub fn verify_receipt(&self, key: &[u8], response: &[u8]) -> Result<bool, Error> {
-        let status = unsafe {
+    /// Verify the card receipt. An invalid transcript or a mismatched receipt
+    /// returns an error.
+    pub fn verify_receipt(&self, key: &[u8], response: &[u8]) -> Result<(), Error> {
+        abi()?;
+        // SAFETY: All inputs stay live and the call writes nothing through them.
+        check(unsafe {
             ffi::TC_FFI_scp11_receipt_verify(
                 self.curve as u32,
                 self.key_version,
@@ -356,12 +370,7 @@ impl<'a> Transcript<'a> {
                 span(key),
                 span(response),
             )
-        };
-        match status {
-            ffi::TC_FFI_OK => Ok(true),
-            ffi::TC_FFI_INVALID => Ok(false),
-            other => Err(Error(other)),
-        }
+        })
     }
 }
 
@@ -400,6 +409,7 @@ pub struct AuthCommand<'a> {
 
 impl AuthCommand<'_> {
     fn write(&self, output: Option<&mut [u8]>) -> Result<usize, Error> {
+        abi()?;
         let request = ffi::TC_FFI_scp11_auth_command_request {
             curve: self.curve as u32,
             variant: self.variant as u32,
@@ -492,7 +502,7 @@ pub struct CardKeys<'a> {
 
 /// Decide whether an authenticated command may be dispatched. The data
 /// borrow lasts for this invocation. Rejection or a panic aborts the session.
-pub type Authorize<'a> = Box<dyn FnMut([u8; 4], &[u8]) -> bool + 'a>;
+pub type Authorize<'a> = Box<dyn FnMut([u8; 4], &[u8]) -> bool + Send + 'a>;
 
 // The native session retains both addresses. Rc keeps them stable when
 // Session moves. The callback can borrow application state for its lifetime.
@@ -500,6 +510,10 @@ pub(crate) struct Policy<'a> {
     descriptor: Rc<ffi::TC_FFI_scp11_policy>,
     _context: Rc<RefCell<Authorize<'a>>>,
 }
+
+// SAFETY: The reference counts never leave this value, so both allocations move
+// together, and the callback they hold is Send.
+unsafe impl Send for Policy<'_> {}
 
 impl<'a> Policy<'a> {
     fn new(callback: Authorize<'a>) -> Self {
@@ -528,17 +542,15 @@ unsafe extern "C" fn authorize(
     data: *const u8,
     length: usize,
 ) -> i32 {
-    if context.is_null() || (length != 0 && data.is_null()) || length > isize::MAX as usize {
+    if context.is_null() {
         return ffi::TC_FFI_INVALID;
     }
     // SAFETY: Policy owns this context through native session cleanup.
     // The C callback borrows authenticated bytes only during this call.
     let cell = unsafe { &*context.cast::<RefCell<Authorize<'_>>>() };
-    let body = if length == 0 {
-        &[][..]
-    } else {
-        // SAFETY: Native command data lies within the live plaintext output.
-        unsafe { core::slice::from_raw_parts(data, length) }
+    // SAFETY: Native command data lies within the live plaintext output.
+    let Ok(body) = (unsafe { borrowed(data, length) }) else {
+        return ffi::TC_FFI_INVALID;
     };
     let Ok(mut callback) = cell.try_borrow_mut() else {
         return ffi::TC_FFI_INVALID;
@@ -549,6 +561,9 @@ unsafe extern "C" fn authorize(
 impl Curve {
     /// EC workspace size and alignment in bytes, or `None` when disabled.
     pub fn ec_layout(self) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: Both selectors are passed by value.
         let (size, alignment) = unsafe {
             (
@@ -574,6 +589,7 @@ impl Transcript<'_> {
 
     /// Measure the scratch and reply sizes before handling any private keys.
     pub fn requirements(&self, settings: Settings<'_>) -> Result<Requirements, Error> {
+        abi()?;
         let (mut key_length, mut scratch_bytes, mut reply_bytes) = (0, 0, 0);
         // SAFETY: The command and identifiers remain live and the three
         // local outputs are distinct from the descriptors and each other.
@@ -603,6 +619,7 @@ impl Transcript<'_> {
         receipt: &Receipt,
         authorize: Option<Authorize<'a>>,
     ) -> Result<Session<'a>, Error> {
+        abi()?;
         if !matches!(material.len(), 80 | 120 | 160) {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -633,6 +650,7 @@ impl Transcript<'_> {
         settings: Settings<'_>,
         policy: Option<Authorize<'a>>,
     ) -> Result<(Session<'a>, Storage, Storage), Error> {
+        abi()?;
         let sizes = self.requirements(settings)?;
         let (bytes, alignment) = self
             .curve
@@ -654,6 +672,7 @@ impl Transcript<'_> {
         response: &[u8],
         status_word: u16,
     ) -> Result<Session<'static>, Error> {
+        abi()?;
         let (mut session, mut ec, mut scratch) = self.allocate(settings, None)?;
         let request = ffi::TC_FFI_scp11_host_request {
             status_word,
@@ -687,6 +706,7 @@ impl Transcript<'_> {
         authorize: Option<Authorize<'a>>,
         output: &mut [u8],
     ) -> Result<(Session<'a>, usize), Error> {
+        abi()?;
         let (mut session, mut ec, mut scratch) = self.allocate(settings, authorize)?;
         let request = ffi::TC_FFI_scp11_card_request {
             command: span(self.command),

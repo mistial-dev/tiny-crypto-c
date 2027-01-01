@@ -67,7 +67,7 @@ fn discovers_a_real_signed_chuid_from_external_and_embedded_certificates() {
     .signature
     .unwrap();
     let mut parse = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let envelope = read_signed_data_der(signature.cms, LIMITS, &mut parse, &mut work).unwrap();
     let mut signers = Signers::new(
         envelope.signers,
@@ -158,6 +158,7 @@ fn discovers_a_real_signed_chuid_from_external_and_embedded_certificates() {
                     certificate_checks += 1;
                     provider.verify_message(message, key, budget)
                 }
+                _ => Err(tiny_crypto_rust::Error::Invalid),
             },
         )?;
         assert_eq!(path.anchor_index, 0);

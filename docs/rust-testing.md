@@ -72,6 +72,11 @@ raw cipher family and confirm that a narrow CBC selection keeps the C
 context operations out of the archive. The unit test calls the raw modes,
 including inverse CBC and all three DES feedback widths.
 
+Run `python3 tests/rust/check_selector_warnings.py` to check every selector of
+the safe crate on its own with warnings denied. Name selectors on the command
+line to check a subset. CI runs it with the archive checks on release tags and
+prerelease runs.
+
 ### Check packaged crates
 
 Run `python3 tests/rust/check_packages.py` from a clean checkout with the locked

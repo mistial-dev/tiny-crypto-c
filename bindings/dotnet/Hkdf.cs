@@ -10,11 +10,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum HkdfOperation : uint
 {
     /// <summary>Extract a pseudorandom key.</summary>
-    Extract = 1,
+    Extract = HostConstants.HkdfExtract,
     /// <summary>Expand a pseudorandom key.</summary>
-    Expand = 2,
+    Expand = HostConstants.HkdfExpand,
     /// <summary>Extract and expand in one call.</summary>
-    Derive = 3,
+    Derive = HostConstants.HkdfDerive,
 }
 
 /// <summary>RFC 5869 HKDF. Keep each output span separate from every input.</summary>
@@ -46,8 +46,8 @@ public static unsafe class Hkdf
         fixed (byte* s = salt)
         fixed (byte* i = ikm)
         fixed (byte* p = prk)
-            Check(NativeCrypto.TC_FFI_hkdf_extract(algorithm, s, (nuint)salt.Length,
-                i, (nuint)ikm.Length, p, (nuint)prk.Length));
+            Check(NativeCrypto.TC_FFI_hkdf_extract(algorithm, new NativeBytes(s, salt.Length),
+                new NativeBytes(i, ikm.Length), new NativeBuffer(p, prk.Length)));
         return size;
     }
 
@@ -63,8 +63,8 @@ public static unsafe class Hkdf
         fixed (byte* p = prk)
         fixed (byte* context = info)
         fixed (byte* result = output)
-            Check(NativeCrypto.TC_FFI_hkdf_expand(algorithm, p, (nuint)prk.Length,
-                context, (nuint)info.Length, result, (nuint)output.Length));
+            Check(NativeCrypto.TC_FFI_hkdf_expand(algorithm, new NativeBytes(p, prk.Length),
+                new NativeBytes(context, info.Length), new NativeBuffer(result, output.Length)));
     }
 
     /// <summary>Extract and expand into the entire output span, from 1 byte to 255 digest lengths.</summary>
@@ -81,8 +81,8 @@ public static unsafe class Hkdf
         fixed (byte* i = ikm)
         fixed (byte* context = info)
         fixed (byte* result = output)
-            Check(NativeCrypto.TC_FFI_hkdf_derive(algorithm, s, (nuint)salt.Length,
-                i, (nuint)ikm.Length, context, (nuint)info.Length, result, (nuint)output.Length));
+            Check(NativeCrypto.TC_FFI_hkdf_derive(algorithm, new NativeBytes(s, salt.Length),
+                new NativeBytes(i, ikm.Length), new NativeBytes(context, info.Length), new NativeBuffer(result, output.Length)));
     }
 
     /// <summary>Extract one digest from up to MaxParts inputs, read in order without separators.
@@ -130,10 +130,10 @@ public static unsafe class Hkdf
         fixed (byte* result = output)
         {
             int status = extract
-                ? NativeCrypto.TC_FFI_hkdf_extract_parts(algorithm, s, (nuint)salt.Length,
-                    parts, (nuint)ikm.Length, result, (nuint)output.Length)
-                : NativeCrypto.TC_FFI_hkdf_derive_parts(algorithm, s, (nuint)salt.Length,
-                    parts, (nuint)ikm.Length, context, (nuint)info.Length, result, (nuint)output.Length);
+                ? NativeCrypto.TC_FFI_hkdf_extract_parts(algorithm, new NativeBytes(s, salt.Length),
+                    parts, (nuint)ikm.Length, new NativeBuffer(result, output.Length))
+                : NativeCrypto.TC_FFI_hkdf_derive_parts(algorithm, new NativeBytes(s, salt.Length),
+                    parts, (nuint)ikm.Length, new NativeBytes(context, info.Length), new NativeBuffer(result, output.Length));
             Check(status);
         }
     }
@@ -169,9 +169,7 @@ public static unsafe class Pbkdf2
         fixed (byte* p = password)
         fixed (byte* s = salt)
         fixed (byte* result = output)
-            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_pbkdf2_derive_bounded(algorithm, p,
-                (nuint)password.Length, s, (nuint)salt.Length, iterations, maxHmacCalls, result,
-                (nuint)output.Length), "PBKDF2");
+            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_pbkdf2_derive_bounded(algorithm, new NativeBytes(p, password.Length), new NativeBytes(s, salt.Length), iterations, maxHmacCalls, new NativeBuffer(result, output.Length)), "PBKDF2");
     }
 }
 
@@ -202,8 +200,7 @@ public static unsafe class Sskdf
         fixed (byte* z = secret)
         fixed (byte* context = info)
         fixed (byte* result = output)
-            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_sskdf_derive(algorithm, z,
-                (nuint)secret.Length, context, (nuint)info.Length, result, (nuint)output.Length),
+            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_sskdf_derive(algorithm, new NativeBytes(z, secret.Length), new NativeBytes(context, info.Length), new NativeBuffer(result, output.Length)),
                 "SSKDF");
     }
 
@@ -223,8 +220,7 @@ public static unsafe class Sskdf
         fixed (NativeBytes* parts = pins.Descriptors)
         fixed (byte* z = secret)
         fixed (byte* result = output)
-            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_sskdf_derive_parts(algorithm, z,
-                (nuint)secret.Length, parts, (nuint)info.Length, result, (nuint)output.Length),
+            NativeCrypto.CheckKdf(NativeCrypto.TC_FFI_sskdf_derive_parts(algorithm, new NativeBytes(z, secret.Length), parts, (nuint)info.Length, new NativeBuffer(result, output.Length)),
                 "SSKDF");
     }
 }
@@ -247,9 +243,8 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_pbkdf2_derive_bounded(DigestAlgorithm algorithm, byte* password,
-        nuint passwordLength, byte* salt, nuint saltLength, uint iterations, uint maxHmacCalls,
-        byte* output, nuint length);
+    internal static partial int TC_FFI_pbkdf2_derive_bounded(DigestAlgorithm algorithm, NativeBytes password, NativeBytes salt, uint iterations, uint maxHmacCalls,
+        NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -257,13 +252,11 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_sskdf_derive(DigestAlgorithm algorithm, byte* secret,
-        nuint secretLength, byte* info, nuint infoLength, byte* output, nuint length);
+    internal static partial int TC_FFI_sskdf_derive(DigestAlgorithm algorithm, NativeBytes secret, NativeBytes info, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_sskdf_derive_parts(DigestAlgorithm algorithm, byte* secret,
-        nuint secretLength, NativeBytes* info, nuint count, byte* output, nuint length);
+    internal static partial int TC_FFI_sskdf_derive_parts(DigestAlgorithm algorithm, NativeBytes secret, NativeBytes* info, nuint count, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -271,28 +264,23 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hkdf_extract(DigestAlgorithm algorithm, byte* salt,
-        nuint saltLength, byte* ikm, nuint ikmLength, byte* prk, nuint capacity);
+    internal static partial int TC_FFI_hkdf_extract(DigestAlgorithm algorithm, NativeBytes salt, NativeBytes ikm, NativeBuffer prk);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hkdf_expand(DigestAlgorithm algorithm, byte* prk,
-        nuint prkLength, byte* info, nuint infoLength, byte* output, nuint length);
+    internal static partial int TC_FFI_hkdf_expand(DigestAlgorithm algorithm, NativeBytes prk, NativeBytes info, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hkdf_derive(DigestAlgorithm algorithm, byte* salt,
-        nuint saltLength, byte* ikm, nuint ikmLength, byte* info, nuint infoLength,
-        byte* output, nuint length);
+    internal static partial int TC_FFI_hkdf_derive(DigestAlgorithm algorithm, NativeBytes salt, NativeBytes ikm, NativeBytes info,
+        NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hkdf_extract_parts(DigestAlgorithm algorithm, byte* salt,
-        nuint saltLength, NativeBytes* ikm, nuint count, byte* prk, nuint capacity);
+    internal static partial int TC_FFI_hkdf_extract_parts(DigestAlgorithm algorithm, NativeBytes salt, NativeBytes* ikm, nuint count, NativeBuffer prk);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_hkdf_derive_parts(DigestAlgorithm algorithm, byte* salt,
-        nuint saltLength, NativeBytes* ikm, nuint count, byte* info, nuint infoLength,
-        byte* output, nuint length);
+    internal static partial int TC_FFI_hkdf_derive_parts(DigestAlgorithm algorithm, NativeBytes salt, NativeBytes* ikm, nuint count, NativeBytes info,
+        NativeBuffer output);
 }

@@ -6,6 +6,8 @@ use tiny_crypto_c_sys::TC_bytes;
 #[repr(transparent)]
 pub struct BytePart<'a>(TC_bytes, PhantomData<&'a [u8]>);
 
+crate::opaque_debug!(['a] BytePart<'a>, BytePart);
+
 // SAFETY: Moving the descriptor preserves the lifetime of its shared byte slice.
 unsafe impl Send for BytePart<'_> {}
 // SAFETY: Sharing the descriptor only permits immutable reads of the slice.

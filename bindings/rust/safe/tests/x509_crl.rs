@@ -33,9 +33,9 @@ fn limits(input: &[u8]) -> Limits {
 #[cfg(tc_capability = "x509-crl-read")]
 fn crl_borrows_the_original_fields_and_charges_work() {
     let mut frames = Frames::<32>::new();
-    let mut work = 4096;
+    let mut work = tiny_crypto_rust::WorkBudget::new(4096);
     let read = read_revocation_list(CRL, limits(CRL), &mut frames, &mut work).unwrap();
-    let used = 4096 - work;
+    let used = 4096 - work.remaining();
     assert_eq!(read.encoded().as_ptr(), CRL.as_ptr());
     assert_eq!(read.signed_bytes().as_ptr(), CRL[2..].as_ptr());
     assert_eq!(read.issuer().as_ptr(), CRL[19..].as_ptr());
@@ -49,22 +49,38 @@ fn crl_borrows_the_original_fields_and_charges_work() {
     assert_eq!(read.next_update(), None);
     assert_eq!(read.revoked_certificates(), None);
     assert_eq!(read.extensions(), None);
-    let mut exact = used;
+    let mut exact = tiny_crypto_rust::WorkBudget::new(used);
     assert_eq!(
         read_revocation_list(CRL, limits(CRL), &mut frames, &mut exact),
         Ok(read)
     );
-    assert_eq!(exact, 0);
+    assert_eq!(exact.remaining(), 0);
     assert_eq!(
-        read_revocation_list(CRL, limits(CRL), &mut frames, &mut (used - 1)),
+        read_revocation_list(
+            CRL,
+            limits(CRL),
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(used - 1)
+        ),
         Err(Error::Limit)
     );
     assert_eq!(
-        read_revocation_list(&CRL[..CRL.len() - 1], limits(CRL), &mut frames, &mut 4096),
+        read_revocation_list(
+            &CRL[..CRL.len() - 1],
+            limits(CRL),
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
+        ),
         Err(Error::Truncated)
     );
     for cut in 0..CRL.len() - 1 {
-        assert!(read_revocation_list(&CRL[..cut], limits(CRL), &mut frames, &mut 4096).is_err());
+        assert!(read_revocation_list(
+            &CRL[..cut],
+            limits(CRL),
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(4096)
+        )
+        .is_err());
     }
 }
 
@@ -89,7 +105,7 @@ fn crl_native_der_corpora() {
     let mut frames = Frames::<32>::new();
     let mut check = |path: &Path, valid| {
         let input = fs::read(path).unwrap();
-        let mut work = (input.len() * 32).max(10_000_000);
+        let mut work = tiny_crypto_rust::WorkBudget::new((input.len() * 32).max(10_000_000));
         let result = read_revocation_list(&input, limits(&input), &mut frames, &mut work);
         if valid {
             let crl = result.unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
@@ -151,7 +167,7 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
             limits(number),
             &mut frames,
             &mut oids,
-            &mut 1024,
+            &mut tiny_crypto_rust::WorkBudget::new(1024),
         ),
         Err(Error::Truncated)
     );
@@ -160,7 +176,7 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
         limits(number),
         &mut frames,
         &mut oids,
-        &mut 1024,
+        &mut tiny_crypto_rust::WorkBudget::new(1024),
     )
     .unwrap();
     assert_eq!(extensions.number, Some(&number[13..]));
@@ -172,7 +188,7 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
             limits(number),
             &mut frames,
             &mut OidWorkspace::<0>::new(),
-            &mut 1024
+            &mut tiny_crypto_rust::WorkBudget::new(1024)
         ),
         Err(Error::Limit)
     );
@@ -182,7 +198,7 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
         limits(distribution),
         &mut frames,
         &mut oids,
-        &mut 1024,
+        &mut tiny_crypto_rust::WorkBudget::new(1024),
     )
     .unwrap();
     assert!(extensions.is_critical(CrlExtension::IssuingDistributionPoint));
@@ -196,7 +212,7 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
         limits(unknown),
         &mut frames,
         &mut oids,
-        &mut 1024,
+        &mut tiny_crypto_rust::WorkBudget::new(1024),
     )
     .unwrap();
     assert_eq!(extensions.unknown_critical_oid, Some(&unknown[6..8]));
@@ -208,14 +224,18 @@ fn crl_extension_decode_checks_syntax_and_duplicates() {
             limits(&duplicate),
             &mut frames,
             &mut oids,
-            &mut 1024
+            &mut tiny_crypto_rust::WorkBudget::new(1024)
         ),
         Err(Error::Invalid)
     );
-    assert!(
-        read_crl_extensions(None, limits(&[]), &mut frames, &mut oids, &mut 1024)
-            .unwrap()
-            .number
-            .is_none()
-    );
+    assert!(read_crl_extensions(
+        None,
+        limits(&[]),
+        &mut frames,
+        &mut oids,
+        &mut tiny_crypto_rust::WorkBudget::new(1024)
+    )
+    .unwrap()
+    .number
+    .is_none());
 }

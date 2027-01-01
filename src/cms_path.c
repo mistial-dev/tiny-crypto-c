@@ -106,9 +106,9 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
                                                             trust->search, trust->tree->work, out));
 }
 
-static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
-                                           const tc_cms_signer_search* search, unsigned hashes,
-                                           TC_X509_search_report* out)
+TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
+                                       const tc_cms_signer_search* search, unsigned hashes,
+                                       TC_X509_search_report* out)
 {
   if (!search || !search->signer || !search->path_source || !search->options ||
       !search->signature || !search->validation || !search->search || !search->content_type.data ||
@@ -124,15 +124,6 @@ static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
   return tc_x509_path_status(tc_cms_certificate_search(
       candidates, &checks, &search->options->parsing, search->tree, search->validation, out, NULL));
 }
-
-#if TC_ENABLE_CMS_VALIDATION
-TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
-                                       const tc_cms_signer_search* search,
-                                       TC_X509_search_report* out)
-{
-  return cms_signer_find(candidates, search, TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, out);
-}
-#endif
 
 enum { CMS_RESULT_WRITE = TC_CMS_PATH_WORKSPACE_WRITES, CMS_WORK_WRITE, CMS_PATH_WRITE_COUNT };
 
@@ -158,13 +149,14 @@ void tc_cms_credential_workspace_plan_writes(tc_pki_storage_plan* plan,
   TC_PKI_PLAN_WRITE(plan, workspace->scopes, workspace->scope_capacity);
   TC_PKI_PLAN_WRITE(plan, workspace->signer_path, workspace->signer_path_capacity);
   TC_PKI_PLAN_WRITE(plan, workspace->signer_policies, workspace->signer_policy_capacity);
+  TC_PKI_PLAN_WRITE(plan, workspace->views, TC_X509_REVOCATION_VIEWS);
 }
 
 TC_TLV_result tc_cms_credential_workspace_check(const TC_CMS_credential_workspace* workspace,
                                                 size_t crl_count)
 {
   if (!workspace || !workspace->path || !workspace->scopes || !workspace->signer_path ||
-      !workspace->signer_policies)
+      !workspace->signer_policies || !workspace->views)
     return TC_TLV_ARGUMENT;
   /* The same bounds TC_X509_path_check_revocation applies, checked here
    * before the path build spends work. */
@@ -274,8 +266,13 @@ static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_reques
   tc_cms_path_source context;
   TC_X509_store_source indexed;
   TC_TLV_result result;
-  tc_pki_source_guard guard = {source, writes, CMS_PATH_WRITE_COUNT};
-  TC_X509_store_source guarded = tc_pki_source_guard_bind(&guard);
+  /* A preflighted caller passes NULL writes and reads the source directly. */
+  tc_pki_source_guard guard;
+  TC_X509_store_source guarded = *source;
+  if (writes) {
+    guard = (tc_pki_source_guard){source, writes, CMS_PATH_WRITE_COUNT};
+    guarded = tc_pki_source_guard_bind(&guard);
+  }
   const tc_pki_tree_workspace tree = {workspace->validation.frames.data,
                                       workspace->validation.frames.capacity, work};
   const TC_CMS_signature_workspace signature = {workspace->validation.frames, workspace->signature,
@@ -316,7 +313,7 @@ static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_reques
                                        &workspace->search,
                                        &signed_attrs,
                                        message};
-  const TC_X509_path_status status = cms_signer_find(&candidates, &search, hashes, out);
+  const TC_X509_path_status status = tc_cms_signer_find(&candidates, &search, hashes, out);
   TC_secure_zero(workspace->signed_digest, TC_CMS_SIGNED_DIGEST_BYTES);
   return status;
 }
@@ -372,14 +369,16 @@ static TC_TLV_result cms_signed_content_digest(const TC_CMS_signed_data* data,
   return result;
 }
 
-/* prepared, when set, supplies views already read from request->encoded. */
+/* prepared, when set, supplies views already read from request->encoded.
+ * preflighted, when set, skips storage planning and source re-wrapping
+ * because the caller already validated and guarded all writable ranges. */
 static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_request* request,
                                                       const tc_cms_prepared_signed_data* prepared,
                                                       const TC_X509_store_source* source,
                                                       const TC_CMS_path_options* options,
                                                       const TC_CMS_path_workspace* workspace,
                                                       size_t* work, TC_X509_search_report* out,
-                                                      int select_hashes)
+                                                      int select_hashes, int preflighted)
 {
   if (!request)
     return TC_X509_PATH_ERROR;
@@ -389,12 +388,11 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
   const size_t detached_count = request->detached_count;
   const size_t signer_index = request->signer_index;
   const TC_bytes selected = request->signer_certificate;
-  enum { MAX_DIGEST_BYTES = 64 };
   TC_bytes writes[CMS_PATH_WRITE_COUNT];
   TC_CMS_signed_data data;
   TC_CMS_signer_info signer;
   TC_hash_algorithm algorithm;
-  uint8_t digest[MAX_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   TC_TLV_result result;
   TC_X509_path_status status;
   size_t initial_work;
@@ -403,17 +401,19 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
       !cms_path_arguments(source, options, workspace, work, out))
     return TC_X509_PATH_ERROR;
   initial_work = *work;
-  const TC_bytes spans[] = {encoded, expected_type, selected};
-  const cms_path_inputs inputs = {request,
-                                  sizeof *request,
-                                  prepared ? prepared->signer : NULL,
-                                  spans,
-                                  sizeof spans / sizeof *spans,
-                                  detached_content,
-                                  detached_count};
-  result = cms_path_storage(&inputs, source, options, workspace, work, out, writes, work);
-  if (result != TC_TLV_OK)
-    return tc_x509_path_status(result);
+  if (!preflighted) {
+    const TC_bytes spans[] = {encoded, expected_type, selected};
+    const cms_path_inputs inputs = {request,
+                                    sizeof *request,
+                                    prepared ? prepared->signer : NULL,
+                                    spans,
+                                    sizeof spans / sizeof *spans,
+                                    detached_content,
+                                    detached_count};
+    result = cms_path_storage(&inputs, source, options, workspace, work, out, writes, work);
+    if (result != TC_TLV_OK)
+      return tc_x509_path_status(result);
+  }
   const TC_TLV_limits* limits = &options->path.parsing;
   const TC_TLV_profile envelope = tc_cms_envelope_profile(options->verification);
   const tc_pki_tree_workspace tree = {workspace->validation.frames.data,
@@ -482,9 +482,9 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
     message = &content;
 #endif
   if (result == TC_TLV_OK)
-    status = cms_signer_path_build(&signer_request, source, options, workspace, work, out, writes,
-                                   select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS,
-                                   message);
+    status = cms_signer_path_build(
+        &signer_request, source, options, workspace, work, out, preflighted ? NULL : writes,
+        select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, message);
   else
     status = tc_x509_path_status(result);
   TC_secure_zero(digest, sizeof digest);
@@ -500,7 +500,7 @@ TC_X509_path_status TC_CMS_signed_data_path_build(const TC_CMS_validation_reques
                                                   size_t* work, TC_X509_search_report* out)
 {
   return cms_signed_data_path_build(request, NULL, source, options, workspace, work, out,
-                                    TC_ENABLE_CMS_SIGNED_DATA_PATH);
+                                    TC_ENABLE_CMS_SIGNED_DATA_PATH, 0);
 }
 #endif
 
@@ -517,6 +517,8 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                                   const tc_cms_revocation_evidence* evidence,
                                                   size_t* work)
 {
+  if (!path->count)
+    return TC_CREDENTIAL_ERROR;
   for (size_t i = 0; i < path->count; ++i)
     workspace->held_path[i] = path->path[i];
   /* Freshness uses the signer policy's time and clock skew, with no age
@@ -574,7 +576,8 @@ static TC_NOINLINE TC_X509_path_status cms_path_before_revocation(
 {
   TC_CMS_path_options checked = *options;
   checked.path.revocation_follows = 1;
-  return cms_signed_data_path_build(request, prepared, source, &checked, workspace, work, out, 0);
+  return cms_signed_data_path_build(request, prepared, source, &checked, workspace, work, out, 0,
+                                    1);
 }
 
 TC_credential_status tc_cms_credential_validate_internal(

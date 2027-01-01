@@ -51,7 +51,7 @@ fn validate(file: &str, verification: VerificationPolicy) -> Result<(), Error> {
     let message = vector(file);
     let anchors_der = vector("anchors.der");
     let mut parse = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let envelope = read_signed_data_der(&message, LIMITS, &mut parse, &mut work)?;
     let mut signers = Signers::new(
         envelope.signers,
@@ -125,6 +125,7 @@ fn validate(file: &str, verification: VerificationPolicy) -> Result<(), Error> {
             SignerPathSignature::Certificate(message) => {
                 provider.verify_message(message, key, budget)
             }
+            _ => Err(tiny_crypto_rust::Error::Invalid),
         },
     )?;
     Ok(())
@@ -133,10 +134,8 @@ fn validate(file: &str, verification: VerificationPolicy) -> Result<(), Error> {
 #[test]
 fn signer_key_usage_must_allow_signing() {
     let default = VerificationPolicy::default();
-    let opted_out = VerificationPolicy {
-        allow_any_signer_key_usage: true,
-        ..default
-    };
+    let mut opted_out = default;
+    opted_out.allow_any_signer_key_usage = true;
     assert_eq!(validate("signing.p7s", default), Ok(()));
     assert_eq!(validate("key-agreement.p7s", default), Err(Error::Invalid));
     assert_eq!(validate("key-agreement.p7s", opted_out), Ok(()));
@@ -145,15 +144,17 @@ fn signer_key_usage_must_allow_signing() {
 #[test]
 fn signed_attributes_must_match_the_signer() {
     let default = VerificationPolicy::default();
-    let unchecked = VerificationPolicy {
-        allow_unchecked_signing_certificate: true,
-        ..default
-    };
     assert_eq!(validate("bound.p7s", default), Ok(()));
     assert_eq!(
         validate("certificate-mismatch.p7s", default),
         Err(Error::Invalid)
     );
+}
+
+#[cfg(tc_footgun_unchecked_signing_certificate)]
+#[test]
+fn unchecked_signing_certificate_skips_the_comparison() {
+    let unchecked = VerificationPolicy::default().with_unchecked_signing_certificate();
     assert_eq!(validate("certificate-mismatch.p7s", unchecked), Ok(()));
     // RFC 6211 is compared under either policy.
     assert_eq!(

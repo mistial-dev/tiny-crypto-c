@@ -51,6 +51,8 @@ public sealed unsafe class TwicCclStore : IDisposable
     /// <param name="receivedAt">Local receipt time in Unix seconds.</param>
     /// <returns>A staged list. Publish it or dispose it to free the slot.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The slot index is negative.</exception>
+    /// <exception cref="ArgumentException">The slot is outside the store or the image is malformed.</exception>
+    /// <exception cref="OverflowException">The slot is occupied or the image exceeds its capacity.</exception>
     /// <exception cref="ObjectDisposedException">The store is closed.</exception>
     public Prepared Prepare(int slot, ReadOnlySpan<byte> image, ulong publishedAt, ulong receivedAt)
     {

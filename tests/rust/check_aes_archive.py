@@ -9,7 +9,10 @@ import subprocess
 import tomllib
 from tempfile import TemporaryDirectory
 
-from check_native_archive import assert_symbols, public_symbols, tested_archive_symbols
+from check_native_archive import (
+    EAX_PRIME, SHORT_TAGS, assert_symbols, gated, join, public_symbols, short_tag_cases,
+    tested_archive_symbols,
+)
 
 
 COMMON = {
@@ -70,8 +73,8 @@ DYNAMIC_OPERATIONS = {
 }
 
 
-def verify_archive(feature, operation, symbols):
-    assert_symbols(feature, public_symbols(symbols), COMMON | PUBLIC_OPERATIONS.get(operation, set()))
+def verify_archive(feature, operation, public, symbols):
+    assert_symbols(feature, public_symbols(symbols), COMMON | public)
     binding = BINDING_OPERATIONS.get(operation)
     expected = {"tc_aes_binding_key_init", binding[0]} if binding else set()
     helpers = {name for name in symbols if name.startswith(("tc_aes_binding_", "tc_aes_iv_"))}
@@ -159,15 +162,21 @@ def main():
     for width in args.width or WIDTHS:
         for operation in args.operation or operations:
             feature = f"aes{width}-{operation}"
-            print(feature, flush=True)
-            if capabilities[feature].get("cargo", True):
-                symbols = tested_archive_symbols(feature, "known_answers")
-            else:
-                with TemporaryDirectory() as temporary:
-                    profile = Path(temporary) / "selection.toml"
-                    profile.write_text("schema = 1\nselect = " + json.dumps([feature]) + "\n")
-                    symbols = tested_archive_symbols("", "known_answers", profile=profile)
-            verify_archive(feature, operation, symbols)
+            switch = EAX_PRIME if operation.startswith("eax-prime-") else ""
+            exports = PUBLIC_OPERATIONS.get(operation, set())
+            # Only an operation with a short-tag export needs the second build.
+            cases = (short_tag_cases(switch, exports) if gated(SHORT_TAGS, exports)
+                     else [(switch, exports)])
+            for switches, public in cases:
+                print(join(feature, switches), flush=True)
+                if capabilities[feature].get("cargo", True):
+                    symbols = tested_archive_symbols(join(feature, switches), "known_answers")
+                else:
+                    with TemporaryDirectory() as temporary:
+                        profile = Path(temporary) / "selection.toml"
+                        profile.write_text("schema = 1\nselect = " + json.dumps([feature]) + "\n")
+                        symbols = tested_archive_symbols(switches, "known_answers", profile=profile)
+                verify_archive(join(feature, switches), operation, public, symbols)
 
 
     if args.operation is None:
@@ -189,8 +198,10 @@ def main():
             with TemporaryDirectory() as temporary:
                 profile = Path(temporary) / "selection.toml"
                 profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
-                symbols = tested_archive_symbols("", "known_answers", profile=profile)
-            assert_symbols(f"mixed {name} selectors", public_symbols(symbols), COMMON | expected)
+                for switches, public in short_tag_cases("", expected):
+                    symbols = tested_archive_symbols(switches, "known_answers", profile=profile)
+                    assert_symbols(join(f"mixed {name} selectors", switches),
+                                   public_symbols(symbols), COMMON | public)
 
     if args.operation is None:
         check_dynamic_archives(capabilities, args.width or WIDTHS)

@@ -14,7 +14,7 @@ Seal a message when `aes128-siv-seal` is enabled.
 use tiny_crypto_rust::aead::siv::{Aes128, AssociatedData};
 
 # fn seal_message(key: [u8; 32], nonce: &[u8]) -> Result<(), tiny_crypto_rust::Error> {
-let key = Aes128::new(key);
+let key = Aes128::new(&key);
 let associated_data = [AssociatedData::new(b"header"), nonce.into()];
 let mut payload = *b"packet";
 let tag = key.seal_in_place(&associated_data, &mut payload)?;
@@ -26,7 +26,6 @@ assert_eq!(tag.len(), 16);
 "#
 )]
 
-use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
@@ -40,8 +39,9 @@ pub type Tag = [u8; sys::TC_AES_SIV_V_LEN as usize];
 /// order matters.
 pub use crate::byte_part::BytePart as AssociatedData;
 
-/// Fixed-length compound key material, cleared on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
+crate::key_material::key_wrapper! {
+    /// Fixed-length compound key material, cleared on drop.
+}
 
 fn validate_lengths(
     associated_count: usize,
@@ -109,10 +109,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the CMAC key followed by the CTR key.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg(tc_capability = $seal)]
             /// Write ciphertext into a distinct buffer and return its tag.

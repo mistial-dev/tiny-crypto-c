@@ -37,7 +37,9 @@ CertificateSet and takes revocation status from the caller's CRL index, ignoring
 RevocationInfoChoices.
 
 `TC_CMS_digest_algorithms_check` checks that a signer's digest algorithm appears in
-`digestAlgorithms` with valid parameters (RFC 5652 section 5.1) and returns the recognized hash. An
+`digestAlgorithms` with valid parameters (RFC 5652 section 5.1) and returns the recognized hash. The
+set is parsed under `signed_data->envelope`, which `TC_CMS_signed_data_read` records. A zeroed value
+selects DER. An
 unlisted digest returns `TC_TLV_INVALID` and an unknown selected digest `TC_TLV_UNSUPPORTED`. Other
 listed digests need only valid syntax, since they may belong to other signers. The signature-only
 verifiers leave this check to the caller.
@@ -169,11 +171,17 @@ signing, so replacing it needs a second preimage, and the signature hash rules d
 identifier. The same holds for an `ESSCertIDv2` whose `hashAlgorithm` names SHA-1. The comparison
 needs SHA-1 in the build, and a build without the identifier's hash returns unsupported.
 
-`TC_CMS_SIGNING_CERTIFICATE_UNCHECKED` skips the signing-certificate comparison. Another certificate
-for the same key, with another subject or usage, is then accepted, so select it only when the
-application compares the attribute. The other bindings name the opt-out
-`allow_unchecked_signing_certificate` (safe Rust, Rust FFI and Python) and
-`allowUncheckedSigningCertificate` (.NET). Algorithm protection is compared under either value.
+With the default `TC_CMS_SIGNING_CERTIFICATE_CHECK`, two kinds of message return unsupported: one
+that carries `signingCertificate` or `signingCertificateV2` and is verified with a key and no
+certificate, and one with an `ESSCertID` (SHA-1) identifier in a build without SHA-1.
+
+The [footgun](footguns.md) `TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE` adds
+`TC_CMS_SIGNING_CERTIFICATE_UNCHECKED`, which skips the comparison. Another certificate for the same
+key, with another subject or usage, is then accepted, so select it only when the application
+compares the attribute. With the Cargo feature `footgun-unchecked-signing-certificate`, safe Rust
+adds `VerificationPolicy::with_unchecked_signing_certificate` and the Rust host crate adds
+`_unchecked_signing_certificate` methods. Python has `footguns` functions and .NET has
+`SigningCertificateRule.Unchecked`. Algorithm protection is compared under either value.
 
 Allow 32 parser frames for signed attributes of this kind. The certificate issuer Name inside
 `issuerSerial` nests past 16 levels.
@@ -301,8 +309,8 @@ SignedData content type, given as OID contents. Hash the content value bytes wit
 headers, chunk headers and end markers, using the SignerInfo digest algorithm, and reuse each
 distinct digest across signers. The digest can come from the library or an external provider, and
 the comparison needs no hash support in the build. Enable a signed-attribute reader to use
-this check. Rust's `SignedAttributes::check_content_digest` returns `Ok(true)` for a match and
-`Ok(false)` for a mismatch.
+this check. Rust's `SignedAttributes::check_content_digest` returns `Verdict::Pass` for a match and
+`Verdict::Fail` for a mismatch.
 
 Check both the return status and `matched`. `TC_TLV_OK` with `matched == 0` means the content type
 or digest differs. Errors preserve `matched`, and `TC_TLV_LIMIT` is neither a match nor a mismatch.

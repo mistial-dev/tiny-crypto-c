@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /* AES modes, widths and implementations.
@@ -328,8 +329,10 @@
 #if TC_AES_ENABLE_EAX && !TC_AES_EAX_WIDTH_MASK
 #error "AES-EAX requires at least one seal or open key width"
 #endif
+/** Footgun (TC_FOOTGUN_EAX_PRIME): EAX' fixes a four-byte tag that can be forged.
+ * See docs/footguns-c.md. */
 #ifndef TC_AES_ENABLE_EAX_PRIME
-#define TC_AES_ENABLE_EAX_PRIME TC_PROFILE_VALUE(0, 0, 0, 1)
+#define TC_AES_ENABLE_EAX_PRIME TC_GATED(TC_FOOTGUN_EAX_PRIME, TC_PROFILE_VALUE(0, 0, 0, 1))
 #endif
 #ifndef TC_AES_EAX_PRIME_SEAL_WIDTHS
 #define TC_AES_EAX_PRIME_SEAL_WIDTHS 8
@@ -517,6 +520,42 @@
 #define TC_AES_SBOX_MODE_RUNTIME_WORDS 5
 #ifndef TC_AES_SBOX_MODE
 #define TC_AES_SBOX_MODE TC_AES_SBOX_MODE_CONSTANT_TIME
+#endif
+
+/* A platform may provide the optional AES block accelerator hook. The hook
+ * returns TC_RESULT_UNSUPPORTED before writing when it cannot handle a key. */
+#ifndef TC_AES_HARDWARE_BLOCK
+#define TC_AES_HARDWARE_BLOCK TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_AES_HARDWARE_CBC_ENCRYPT
+#define TC_AES_HARDWARE_CBC_ENCRYPT TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_AES_HARDWARE_CBC_MAC
+#define TC_AES_HARDWARE_CBC_MAC TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_AES_HARDWARE_DECRYPT_BLOCK
+#define TC_AES_HARDWARE_DECRYPT_BLOCK TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_AES_HARDWARE_CCM
+#define TC_AES_HARDWARE_CCM TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_AES_HARDWARE_CCM != 0 && TC_AES_HARDWARE_CCM != 1
+#error "TC_AES_HARDWARE_CCM must be 0 or 1"
+#endif
+#if TC_AES_HARDWARE_CCM && !TC_AES_ENABLE_CCM
+#error "TC_AES_HARDWARE_CCM requires AES-CCM"
+#endif
+#if TC_AES_HARDWARE_DECRYPT_BLOCK != 0 && TC_AES_HARDWARE_DECRYPT_BLOCK != 1
+#error "TC_AES_HARDWARE_DECRYPT_BLOCK must be 0 or 1"
+#endif
+#if TC_AES_HARDWARE_BLOCK != 0 && TC_AES_HARDWARE_BLOCK != 1
+#error "TC_AES_HARDWARE_BLOCK must be 0 or 1"
+#endif
+#if TC_AES_HARDWARE_CBC_ENCRYPT != 0 && TC_AES_HARDWARE_CBC_ENCRYPT != 1
+#error "TC_AES_HARDWARE_CBC_ENCRYPT must be 0 or 1"
+#endif
+#if TC_AES_HARDWARE_CBC_MAC != 0 && TC_AES_HARDWARE_CBC_MAC != 1
+#error "TC_AES_HARDWARE_CBC_MAC must be 0 or 1"
 #endif
 /* Both runtime modes build their tables in RAM through TC_AES_init_sbox. */
 #define TC_AES_SBOX_RUNTIME_TABLES                                                                 \

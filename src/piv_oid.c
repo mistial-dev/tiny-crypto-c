@@ -14,7 +14,7 @@
 static const uint8_t piv_root[] = {TC_OID_PIV_ROOT};
 
 /* SP 800-73 CMS, SAN, and CardAuth EKU OIDs shared across PIV, PIV-I, and CIV. */
-static const oid_row shared_piv_oids[] = {
+static const oid_row shared_piv_oids[] TC_FLASH_STORAGE = {
     {TC_PIV_OID_CHUID_CONTENT, 2, {6, 1, 0, 0}},
     {TC_PIV_OID_BIOMETRIC_CONTENT, 2, {6, 2, 0, 0}},
     {TC_PIV_OID_SIGNER_NAME, 2, {6, 5, 0, 0}},
@@ -49,7 +49,7 @@ static const uint8_t civ_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53};
 #define PIVI_COMMON_SIGNING_POLICY FPKI_POLICY(47, 85)
 
 /* Federal PIV policies, EKU, and NACI extension under piv_root. */
-static const oid_row piv_only_oids[] = {
+static const oid_row piv_only_oids[] TC_FLASH_STORAGE = {
     TC_OID_COMMON_ROW(FPKI_POLICY),
     TC_OID_DEVICES_ROW(FPKI_POLICY),
     TC_OID_AUTH_ROW(FPKI_POLICY),
@@ -61,7 +61,7 @@ static const oid_row piv_only_oids[] = {
 
 /* PIV-I policies (FBCA .18/.19/.20 and Common Policy .45/.46/.47) and
  * id-fpki-pivi-content-signing EKU (3.8.7) under piv_root. */
-static const oid_row pivi_oids[] = {
+static const oid_row pivi_oids[] TC_FLASH_STORAGE = {
     {TC_PIV_OID_POLICY_AUTHENTICATION, 4, {FPKI_POLICY(18, 78)}},
     {TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 4, {FPKI_POLICY(19, 79)}},
     {TC_PIV_OID_POLICY_CONTENT_SIGNING, 4, {PIVI_BRIDGE_SIGNING_POLICY}},
@@ -72,12 +72,12 @@ static const oid_row pivi_oids[] = {
 };
 
 /* CIV uses the PIV content-signing EKU from SP 800-73. */
-static const oid_row civ_piv_ekus[] = {
+static const oid_row civ_piv_ekus[] TC_FLASH_STORAGE = {
     TC_OID_SIGNING_ROW,
 };
 
 /* CertiPath CIV certificate policies under 1.3.6.1.4.1.24019.1.1.2. */
-static const oid_row civ_policy_oids[] = {
+static const oid_row civ_policy_oids[] TC_FLASH_STORAGE = {
     {TC_PIV_OID_POLICY_SOFTWARE, 4, {1, 1, 2, 1}},
     {TC_PIV_OID_POLICY_AUTHENTICATION, 4, {1, 1, 2, 2}},
     {TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 4, {1, 1, 2, 3}},

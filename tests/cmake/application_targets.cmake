@@ -32,9 +32,9 @@ foreach(profile micro mini desktop)
       message(FATAL_ERROR "${target}/${profile}: ${configure_errors}")
     endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --config Release --parallel
-      RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE errors)
+      RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
     if(result)
-      message(FATAL_ERROR "${target}/${profile}: ${errors}")
+      message(FATAL_ERROR "${target}/${profile}: ${output}\n${errors}")
     endif()
     execute_process(COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${BINARY_DIR}"
       -C Release --output-on-failure

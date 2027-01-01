@@ -189,8 +189,13 @@ int32_t TC_FFI_CALL TC_FFI_x509_verify_signature(TC_FFI_bytes certificate, TC_FF
                         (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT))
 static TC_CMS_signing_certificate ffi_signing_certificate(uint32_t value)
 {
-  return value == TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ? TC_CMS_SIGNING_CERTIFICATE_UNCHECKED
-                                                           : TC_CMS_SIGNING_CERTIFICATE_CHECK;
+#if TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE
+  if (value == TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED)
+    return TC_CMS_SIGNING_CERTIFICATE_UNCHECKED;
+#else
+  (void)value;
+#endif
+  return TC_CMS_SIGNING_CERTIFICATE_CHECK;
 }
 #endif
 
@@ -217,6 +222,8 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
       signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
       !tc_internal_writes_disjoint(&write, 1, reads, 5))
     return TC_FFI_ARGUMENT;
+  if (ffi_certificate_rule_gated(signing_certificate))
+    return TC_FFI_UNSUPPORTED;
   if ((kind == TC_FFI_CMS_INPUT_DIGEST && !TC_CMS_NEEDS_VERIFY_DIGEST) ||
       (kind != TC_FFI_CMS_INPUT_DIGEST && !TC_CMS_NEEDS_VERIFY_CONTENT))
     return TC_FFI_UNSUPPORTED;
@@ -291,7 +298,11 @@ enum {
   VALIDATION_MAX_INPUT = 4 * 1024 * 1024,
   VALIDATION_MAX_CANDIDATE_BYTES = 16 * 1024 * 1024,
   VALIDATION_MAX_ELEMENTS = 65536,
-  VALIDATION_WRITES = 3
+  FFI_POLICY_FLAGS = TC_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_X509_PATH_INHIBIT_MAPPING |
+                     TC_X509_PATH_INHIBIT_ANY_POLICY,
+  /* trust->path_flags bits of an operation that builds a target path. */
+  FFI_PATH_FLAGS = (int)TC_X509_PATH_EXCEPTIONS | (int)TC_FFI_TRUST_ANCHOR_LISTS,
+  FFI_TARGET_PATH_FLAGS = FFI_PATH_FLAGS | FFI_POLICY_FLAGS
 };
 typedef struct {
   TC_X509_store_anchor anchors[TC_FFI_VALIDATION_MAX_ANCHORS];
@@ -327,12 +338,12 @@ static int inputs_valid(const TC_bytes* writes, const TC_FFI_bytes* spans, size_
                         int allow_empty)
 {
   const TC_bytes descriptors = {(const uint8_t*)spans, count * sizeof *spans};
-  if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, &descriptors, 1))
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, &descriptors, 1))
     return 0;
   for (size_t i = 0; i < count; i++) {
     const TC_bytes bytes = {spans[i].data, spans[i].length};
     if ((!allow_empty && !bytes.length) ||
-        !tc_internal_writes_disjoint(writes, VALIDATION_WRITES, &bytes, 1))
+        !tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, &bytes, 1))
       return 0;
   }
   return 1;
@@ -358,9 +369,7 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   status = TC_validation_options_set_compatibility(options, trust->compatibility);
   if (status != TC_RESULT_OK)
     return status;
-  options->at =
-      (TC_X509_time){trust->year,          (uint8_t)trust->month,  (uint8_t)trust->day,
-                     (uint8_t)trust->hour, (uint8_t)trust->minute, (uint8_t)trust->second};
+  options->at = ffi_trust_time(trust);
   if (TC_X509_time_check(&options->at) != TC_TLV_OK)
     return TC_RESULT_ARGUMENT;
   options->parsing = (TC_TLV_limits){VALIDATION_MAX_INPUT, VALIDATION_MAX_INPUT,
@@ -375,37 +384,31 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
     options->certificate.flags |= TC_X509_PATH_REQUIRE_KEY_USAGE;
   if (trust->purpose.length)
     options->certificate.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
-  options->certificate.flags |= trust->path_flags;
+  const uint32_t exceptions = trust->path_flags & ~(uint32_t)TC_FFI_TRUST_ANCHOR_LISTS;
+  options->certificate.flags |= exceptions;
   options->certificate.max_depth = trust->max_depth;
   options->certificate.has_max_depth = (uint8_t)trust->has_max_depth;
   ffi_bytes_list(trust->initial_policies, trust->initial_policy_count, state->policies);
   options->certificate.initial_policies = state->policies;
   options->certificate.initial_policy_count = trust->initial_policy_count;
-  options->crl_signer.flags |= trust->path_flags;
+  /* Policy processing flags constrain the target path. CRL signer paths keep
+   * the default anyPolicy rules. */
+  options->crl_signer.flags |= exceptions & ~(uint32_t)FFI_POLICY_FLAGS;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
                         : trust->revocation == TC_FFI_REVOCATION_WHEN_AVAILABLE
                             ? TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
                             : TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
   options->signatures = signature_provider(&state->signatures);
-  for (size_t i = 0; i < trust->anchor_count; i++) {
-    TC_X509_certificate view;
-    const TC_bytes der = {trust->anchors[i].data, trust->anchors[i].length};
-    if (der.length > *work)
-      return TC_RESULT_LIMIT;
-    *work -= der.length;
-    status = TC_X509_read(der, &options->parsing, &parser, &view);
-    if (status != TC_RESULT_OK)
-      return status;
-    status = TC_X509_store_anchor_from_certificate(&view, &options->parsing, &parser,
-                                                   &state->anchors[i]);
-    if (status != TC_RESULT_OK)
-      return status;
-  }
+  size_t anchor_count;
+  status =
+      ffi_trust_anchors(trust, &options->parsing, &parser, work, state->anchors, &anchor_count);
+  if (status != TC_RESULT_OK)
+    return status;
   for (size_t i = 0; i < trust->candidate_count; i++)
     state->candidates[i] = (TC_bytes){trust->candidates[i].data, trust->candidates[i].length};
   state->array = (TC_X509_store_array){state->candidates, trust->candidate_count, state->anchors,
-                                       trust->anchor_count};
+                                       anchor_count};
   status = TC_X509_store_array_source(&state->array, &state->source);
   if (status != TC_RESULT_OK)
     return status;
@@ -481,10 +484,10 @@ static TC_result validate_card(const TC_PIV_card_certificate_request* request,
  * outputs before populating any scratch or charging the caller's budget. */
 static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust, int allow_cms,
                                  uint32_t path_flags, const TC_FFI_workspace* workspace,
-                                 TC_bytes writes[VALIDATION_WRITES], size_t* required)
+                                 TC_bytes writes[FFI_VALIDATION_WRITES], size_t* required)
 {
-  if (!trust || !trust->anchor_count || !writes[1].data || !encoded.length ||
-      !ffi_workspace_valid(workspace, TC_FFI_validation_alignment()) ||
+  if (!trust || !trust->anchor_count || !writes[1].data || !writes[FFI_WRITE_WORK].data ||
+      !encoded.length || !ffi_workspace_valid(workspace, TC_FFI_validation_alignment()) ||
       trust->key_usage > TC_KEY_USAGE_ALL ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
@@ -502,9 +505,9 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
   writes[0] = (TC_bytes){workspace->data, workspace->capacity};
   const TC_bytes inputs[] = {{(const uint8_t*)workspace, sizeof *workspace},
                              {(const uint8_t*)trust, sizeof *trust},
-                             {encoded.data, encoded.length},
+                             ffi_bytes(encoded),
                              {trust->purpose.data, trust->purpose.length}};
-  if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, inputs, 4) ||
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, inputs, 4) ||
       !inputs_valid(writes, trust->anchors, trust->anchor_count, 0) ||
       !inputs_valid(writes, trust->candidates, trust->candidate_count, 0) ||
       !inputs_valid(writes, trust->crls, trust->crl_count, 0) ||
@@ -538,12 +541,10 @@ static TC_result check_cms(validation_state* state, const TC_CMS_validation_requ
     return TC_RESULT_ARGUMENT;
   TC_result status;
   if (!path) {
-    uint8_t checked = 1;
-    if (state->options.revocation == TC_VALIDATION_REVOCATION_REQUIRED)
-      status = TC_CMS_credential_validate(request, &state->source, &options, &revocation,
-                                          state->context.workspace, work);
-    else
-      status = TC_CMS_validate(request, &state->context, work, &checked);
+    /* TC_CMS_validate applies every revocation mode and records whether CRL
+     * evidence covered the signer path. */
+    uint8_t checked = 0;
+    status = TC_CMS_validate(request, &state->context, work, &checked);
     if (status == TC_RESULT_OK)
       *report = (TC_FFI_validation_report){SIZE_MAX, *work, checked};
     return status;
@@ -584,20 +585,22 @@ static TC_result check_cms(validation_state* state, const TC_CMS_validation_requ
 
 static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
                         const TC_FFI_card_certificate_request* card, size_t* identifiers,
-                        const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
+                        const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* workspace,
                         TC_FFI_validation_report* report, const cms_path_output* path)
 {
 #if HOST_VALIDATION
   size_t size;
   TC_bytes writes[] = {{0},
                        {(const uint8_t*)report, sizeof *report},
-                       {(const uint8_t*)identifiers, card ? 8 * sizeof *identifiers : 0}};
+                       {(const uint8_t*)identifiers, card ? 8 * sizeof *identifiers : 0},
+                       ffi_counter(work),
+                       {0}};
   if (path)
     writes[2] = (TC_bytes){(const uint8_t*)path->members, path->capacity * sizeof *path->members};
   /* Only a plain certificate validation has a TLS server target. The library
    * drops the profile for CRL signers (x509_path.h). */
   const uint32_t path_flags =
-      TC_X509_PATH_EXCEPTIONS | (cms || card ? 0u : TC_X509_PATH_BASELINE_REQUIREMENTS);
+      FFI_TARGET_PATH_FLAGS | (cms || card ? 0u : TC_X509_PATH_BASELINE_REQUIREMENTS);
   int32_t checked =
       validation_inputs(encoded, trust, cms != NULL, path_flags, workspace, writes, &size);
   if (checked != TC_FFI_OK)
@@ -611,7 +614,7 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
     const TC_bytes inputs_card[] = {
         {(const uint8_t*)card, sizeof *card}, ffi_bytes(card->card_guid), ffi_bytes(card->ocsp)};
     if (!tc_piv_card_certificate_request_valid(&card_request) ||
-        !tc_internal_writes_disjoint(writes, VALIDATION_WRITES, inputs_card, 3) ||
+        !tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, inputs_card, 3) ||
         (card->key_reference == TC_FFI_CARD_KEY_PIV_AUTHENTICATION && trust->purpose.length))
       return TC_FFI_ARGUMENT;
   }
@@ -620,7 +623,7 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
   if (cms) {
     if (path) {
       const TC_bytes fields[] = {ffi_bytes(path->digest), ffi_bytes(path->certificates)};
-      if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, fields, 2) ||
+      if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, fields, 2) ||
           (path->digest.length ? cms->detached_count || cms->signer_index
                                : path->certificates.length != 0))
         return TC_FFI_ARGUMENT;
@@ -634,19 +637,21 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
                             &policy) ||
         cms->signer_key_usage > TC_FFI_CMS_SIGNER_KEY_USAGE_ANY ||
         cms->signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
-        !tc_internal_writes_disjoint(writes, VALIDATION_WRITES, message, 3) ||
+        !tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, message, 3) ||
         !inputs_valid(writes, cms->detached, cms->detached_count, 1))
       return TC_FFI_ARGUMENT;
+    if (ffi_certificate_rule_gated(cms->signing_certificate))
+      return TC_FFI_UNSUPPORTED;
     policy.signer_key_usage = cms->signer_key_usage == TC_FFI_CMS_SIGNER_KEY_USAGE_ANY
                                   ? TC_CMS_SIGNER_KEY_USAGE_ANY
                                   : TC_CMS_SIGNER_KEY_USAGE_SIGNING;
     policy.signing_certificate = ffi_signing_certificate(cms->signing_certificate);
   }
   validation_state* state = workspace->data;
-  TC_result result = prepare(state, size, trust, policy, &work);
+  TC_result result = prepare(state, size, trust, policy, work);
   if (result == TC_RESULT_OK && card) {
 #if TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
-    result = validate_card(&card_request, card, &state->context, &work, identifiers, report);
+    result = validate_card(&card_request, card, &state->context, work, identifiers, report);
 #else
     result = TC_RESULT_UNSUPPORTED;
 #endif
@@ -660,13 +665,13 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
                                                cms->detached_count,
                                                cms->signer.length ? ffi_bytes(cms->signer)
                                                                   : (TC_bytes){0}};
-    result = check_cms(state, &request, path, &work, report);
+    result = check_cms(state, &request, path, work, report);
   } else if (result == TC_RESULT_OK) {
     TC_X509_validation_report verified;
-    result = TC_X509_validate(ffi_bytes(encoded), &state->context, &work, &verified);
+    result = TC_X509_validate(ffi_bytes(encoded), &state->context, work, &verified);
     if (result == TC_RESULT_OK)
       *report =
-          (TC_FFI_validation_report){verified.anchor_index, work, verified.revocation_checked};
+          (TC_FFI_validation_report){verified.anchor_index, *work, verified.revocation_checked};
   }
   TC_secure_zero(state, size);
   return ffi_result(result);
@@ -685,13 +690,13 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
 }
 
 int32_t TC_FFI_CALL TC_FFI_x509_validate(TC_FFI_bytes encoded, const TC_FFI_trust* trust,
-                                         size_t work, const TC_FFI_workspace* workspace,
+                                         size_t* work, const TC_FFI_workspace* workspace,
                                          TC_FFI_validation_report* report)
 {
   return validate(encoded, NULL, NULL, NULL, trust, work, workspace, report, NULL);
 }
 int32_t TC_FFI_CALL TC_FFI_cms_validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* request,
-                                        const TC_FFI_trust* trust, size_t work,
+                                        const TC_FFI_trust* trust, size_t* work,
                                         const TC_FFI_workspace* workspace,
                                         TC_FFI_validation_report* report)
 {
@@ -704,7 +709,7 @@ int32_t TC_FFI_CALL TC_FFI_cms_validate(TC_FFI_bytes encoded, const TC_FFI_cms_r
 
 int32_t TC_FFI_CALL TC_FFI_cms_path_build(TC_FFI_bytes encoded, const TC_FFI_cms_request* request,
                                           TC_FFI_bytes digest, TC_FFI_bytes certificates,
-                                          const TC_FFI_trust* trust, size_t work,
+                                          const TC_FFI_trust* trust, size_t* work,
                                           const TC_FFI_workspace* workspace,
                                           TC_FFI_validation_report* report, TC_FFI_bytes* path,
                                           size_t capacity)
@@ -719,7 +724,7 @@ int32_t TC_FFI_CALL TC_FFI_cms_path_build(TC_FFI_bytes encoded, const TC_FFI_cms
 
 int32_t TC_FFI_CALL TC_FFI_piv_card_certificate_validate(
     TC_FFI_bytes encoded, const TC_FFI_card_certificate_request* request, size_t* identifiers,
-    size_t entries, const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
+    size_t entries, const TC_FFI_trust* trust, size_t* work, const TC_FFI_workspace* workspace,
     TC_FFI_validation_report* report)
 {
   if (!HOST_VALIDATION || !TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION)
@@ -745,27 +750,52 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_certificate_validate(
 
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_report_internal.h"
-int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
-                               const TC_FFI_workspace* validation, TC_bytes writes[3],
-                               const TC_FFI_workspace* job, uint32_t signing_certificate,
-                               size_t* work, const TC_validation_context** context)
+int32_t ffi_piv_report_inputs(TC_FFI_bytes input, const TC_FFI_trust* trust,
+                              const TC_FFI_workspace* validation,
+                              const TC_bytes writes[FFI_VALIDATION_WRITES],
+                              const TC_FFI_workspace* const others[2])
 {
 #if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
+  TC_bytes separate[FFI_VALIDATION_WRITES];
+  memcpy(separate, writes, sizeof separate);
   size_t size;
   const int32_t status =
-      validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, writes, &size);
+      validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, separate, &size);
   if (status != TC_FFI_OK)
     return status;
   if (trust->purpose.length || trust->key_usage)
     return TC_FFI_ARGUMENT;
-  if (job) {
-    TC_bytes link_writes[3] = {{0}, {job->data, job->capacity}, {0}};
-    const int32_t separate =
-        validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, link_writes, &size);
-    if (separate != TC_FFI_OK)
-      return separate;
+  for (size_t i = 0; i < 2; ++i) {
+    if (!others[i])
+      continue;
+    TC_bytes other_writes[FFI_VALIDATION_WRITES] = {{0},
+                                                    {others[i]->data, others[i]->capacity},
+                                                    {0},
+                                                    writes[FFI_WRITE_WORK],
+                                                    writes[FFI_WRITE_PROOF_WORK]};
+    const int32_t other =
+        validation_inputs(input, trust, 1, FFI_TARGET_PATH_FLAGS, validation, other_writes, &size);
+    if (other != TC_FFI_OK)
+      return other;
   }
+  return TC_FFI_OK;
+#else
+  (void)input;
+  (void)trust;
+  (void)validation;
+  (void)writes;
+  (void)others;
+  return TC_FFI_UNSUPPORTED;
+#endif
+}
+
+int32_t ffi_piv_report_context(const TC_FFI_trust* trust, const TC_FFI_workspace* validation,
+                               uint32_t signing_certificate, size_t* work,
+                               const TC_validation_context** context)
+{
+#if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
   validation_state* state = validation->data;
+  const size_t size = TC_FFI_validation_size();
   TC_CMS_verification_policy policy = {0};
   policy.signing_certificate = ffi_signing_certificate(signing_certificate);
   const TC_result result = prepare(state, size, trust, policy, work);
@@ -775,11 +805,8 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
     TC_secure_zero(state, size);
   return ffi_result(result);
 #else
-  (void)input;
   (void)trust;
   (void)validation;
-  (void)writes;
-  (void)job;
   (void)signing_certificate;
   (void)work;
   (void)context;
@@ -879,7 +906,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     uint32_t twic_reader_policy, TC_FFI_bytes biometric, uint32_t format, uint32_t signature_kind,
     uint32_t require_current, TC_FFI_bytes security, const uint16_t* containers,
     const TC_FFI_bytes* objects, size_t count, uint32_t single_digest, uint32_t unsigned_chuid,
-    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t* work,
     const TC_FFI_workspace* workspace, TC_FFI_validation_report* report)
 {
 #if HOST_CREDENTIAL
@@ -895,26 +922,28 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
       (single_digest && count != 1) || (unsigned_chuid && (single_digest || !count)) ||
       signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED)
     return TC_FFI_ARGUMENT;
+  if (ffi_certificate_rule_gated(signing_certificate))
+    return TC_FFI_UNSUPPORTED;
   if (!TC_ENABLE_TWIC && (unsigned_chuid || twic_reader_policy ||
                           profile == TC_FFI_CARD_TWIC_LEGACY || profile == TC_FFI_CARD_TWIC_NEXGEN))
     return TC_FFI_UNSUPPORTED;
-  TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}};
+  TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}, ffi_counter(work), {0}};
   size_t size;
   const int32_t validity =
-      validation_inputs(card, trust, 1, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
+      validation_inputs(card, trust, 1, FFI_TARGET_PATH_FLAGS, workspace, writes, &size);
   if (validity != TC_FFI_OK)
     return validity;
   const TC_bytes inputs[] = {ffi_bytes(chuid),
                              ffi_bytes(biometric),
                              ffi_bytes(security),
                              {(const uint8_t*)containers, count * sizeof *containers}};
-  if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, inputs, 4) ||
+  if (!tc_internal_writes_disjoint(writes, FFI_VALIDATION_WRITES, inputs, 4) ||
       !inputs_valid(writes, objects, count, 0) || trust->purpose.length || trust->key_usage)
     return TC_FFI_ARGUMENT;
   validation_state* state = workspace->data;
   TC_CMS_verification_policy policy = {0};
   policy.signing_certificate = ffi_signing_certificate(signing_certificate);
-  TC_result result = prepare(state, size, trust, policy, &work);
+  TC_result result = prepare(state, size, trust, policy, work);
   const TC_PIV_card_profile selected = ffi_card_profile(profile);
   const TC_PIV_card_certificate_request certificate = {ffi_bytes(card),
                                                        selected,
@@ -923,7 +952,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
                                                        {0}};
   credential_evidence evidence = {0};
   if (result == TC_RESULT_OK)
-    result = TC_PIV_card_certificate_validate(&certificate, &state->context, &work, &evidence.card);
+    result = TC_PIV_card_certificate_validate(&certificate, &state->context, work, &evidence.card);
   if (result == TC_RESULT_OK) {
     const TC_PIV_CHUID_profile type = schema == TC_FFI_CHUID_PIV ? TC_CHUID_PROFILE_PIV
                                       : schema == TC_FFI_CHUID_TWIC_SIGNED
@@ -937,7 +966,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
         (int)twic_reader_policy,
         &evidence.card.identifiers,
         &evidence.card.certificate.certificate.not_after};
-    result = TC_PIV_CHUID_validate(&request, &state->context, &work, &evidence.chuid);
+    result = TC_PIV_CHUID_validate(&request, &state->context, work, &evidence.chuid);
   }
   if (result == TC_RESULT_OK)
     evidence.checked =
@@ -952,16 +981,16 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
         (TC_PIV_CBEFF_format)format,
         (int)require_current};
     TC_PIV_biometric_report verified;
-    result = TC_PIV_biometric_validate(&request, &state->context, &work, &verified);
+    result = TC_PIV_biometric_validate(&request, &state->context, work, &verified);
     if (result == TC_RESULT_OK)
       evidence.checked &= verified.revocation_checked;
   }
   if (result == TC_RESULT_OK && security.length)
     result = validate_security(&evidence, &state->context, inputs[2], containers, objects, count,
-                               single_digest, unsigned_chuid, &work, &evidence.checked);
+                               single_digest, unsigned_chuid, work, &evidence.checked);
   if (result == TC_RESULT_OK)
     *report =
-        (TC_FFI_validation_report){evidence.card.certificate.anchor_index, work, evidence.checked};
+        (TC_FFI_validation_report){evidence.card.certificate.anchor_index, *work, evidence.checked};
   TC_secure_zero(state, size);
   return ffi_result(result);
 #else
@@ -991,38 +1020,38 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
 
 #if HOST_VALIDATION && TC_ENABLE_CREDENTIAL
 static int32_t signer_inputs(TC_FFI_bytes signer, uint32_t profile, const TC_FFI_trust* trust,
-                             const TC_FFI_workspace* workspace, TC_bytes writes[VALIDATION_WRITES],
-                             size_t* size)
+                             const TC_FFI_workspace* workspace,
+                             TC_bytes writes[FFI_VALIDATION_WRITES], size_t* size)
 {
   if (profile > TC_FFI_CARD_CIV)
     return TC_FFI_ARGUMENT;
   if (!TC_PIV_HAS_TWIC_SIGNER_OIDS &&
       (profile == TC_FFI_CARD_TWIC_LEGACY || profile == TC_FFI_CARD_TWIC_NEXGEN))
     return TC_FFI_UNSUPPORTED;
-  return validation_inputs(signer, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, size);
+  return validation_inputs(signer, trust, 0, FFI_TARGET_PATH_FLAGS, workspace, writes, size);
 }
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_piv_content_signer_validate(TC_FFI_bytes signer, uint32_t profile,
-                                                       const TC_FFI_trust* trust, size_t work,
+                                                       const TC_FFI_trust* trust, size_t* work,
                                                        const TC_FFI_workspace* workspace,
                                                        TC_FFI_validation_report* report)
 {
 #if HOST_VALIDATION && TC_ENABLE_CREDENTIAL
-  TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}};
+  TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}, ffi_counter(work), {0}};
   size_t size;
   int32_t checked = signer_inputs(signer, profile, trust, workspace, writes, &size);
   if (checked != TC_FFI_OK)
     return checked;
   validation_state* state = workspace->data;
-  TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, &work);
+  TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, work);
   if (result == TC_RESULT_OK) {
     TC_X509_validation_report verified;
     result = TC_PIV_content_signer_validate(ffi_bytes(signer), ffi_card_profile(profile),
-                                            &state->context, &work, &verified);
+                                            &state->context, work, &verified);
     if (result == TC_RESULT_OK)
       *report =
-          (TC_FFI_validation_report){verified.anchor_index, work, verified.revocation_checked};
+          (TC_FFI_validation_report){verified.anchor_index, *work, verified.revocation_checked};
   }
   TC_secure_zero(state, size);
   return ffi_result(result);
@@ -1038,11 +1067,10 @@ int32_t TC_FFI_CALL TC_FFI_piv_content_signer_validate(TC_FFI_bytes signer, uint
 }
 
 #if TC_ENABLE_PIV_CVC || HOST_CVC_CHAIN
-enum { CVC_ENTRIES = 22 };
 
 static TC_bytes cvc_output(size_t* layout)
 {
-  return (TC_bytes){(const uint8_t*)layout, CVC_ENTRIES * sizeof *layout};
+  return (TC_bytes){(const uint8_t*)layout, TC_FFI_PIV_CVC_LAYOUT_ENTRIES * sizeof *layout};
 }
 
 static void cvc_fields(TC_FFI_bytes card, const TC_PIV_CVC* view, size_t* layout)
@@ -1066,7 +1094,7 @@ static void cvc_fields(TC_FFI_bytes card, const TC_PIV_CVC* view, size_t* layout
 int32_t TC_FFI_CALL TC_FFI_piv_cvc_read(TC_FFI_bytes card, size_t* layout, size_t capacity)
 {
 #if TC_ENABLE_PIV_CVC
-  if (capacity < CVC_ENTRIES)
+  if (capacity < TC_FFI_PIV_CVC_LAYOUT_ENTRIES)
     return TC_FFI_LIMIT;
   const TC_bytes input = ffi_bytes(card);
   const TC_bytes output = cvc_output(layout);
@@ -1092,7 +1120,7 @@ static int32_t cvc_inputs(TC_FFI_bytes card, TC_FFI_bytes intermediate, TC_FFI_b
 {
   const TC_bytes inputs[] = {ffi_bytes(card), ffi_bytes(intermediate), ffi_bytes(expected_uuid),
                              ffi_bytes(signer)};
-  if (capacity < CVC_ENTRIES)
+  if (capacity < TC_FFI_PIV_CVC_LAYOUT_ENTRIES)
     return TC_FFI_LIMIT;
   if (!card.length || !signer.length || (expected_uuid.length && expected_uuid.length != 16) ||
       !tc_internal_writes_disjoint(writes, count, inputs, 4))
@@ -1157,13 +1185,13 @@ int32_t TC_FFI_CALL TC_FFI_piv_cvc_validate(TC_FFI_bytes card, TC_FFI_bytes inte
                                             size_t capacity)
 {
 #if HOST_VALIDATION && TC_ENABLE_CREDENTIAL && TC_ENABLE_PIV_CVC
-  TC_bytes writes[] = {{0}, {(const uint8_t*)work, sizeof *work}, cvc_output(layout)};
+  TC_bytes writes[] = {{0}, cvc_output(layout), {0}, ffi_counter(work), {0}};
   size_t size;
   int32_t checked = signer_inputs(signer, profile, trust, workspace, writes, &size);
   if (checked != TC_FFI_OK)
     return checked;
   checked = cvc_inputs(card, intermediate, expected_uuid, signer, curve, capacity, writes,
-                       VALIDATION_WRITES);
+                       FFI_VALIDATION_WRITES);
   if (checked != TC_FFI_OK)
     return checked;
   validation_state* state = workspace->data;
@@ -1259,35 +1287,40 @@ static TC_result resolve_chain(validation_state* state, const TC_FFI_bytes* chai
 int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
     const TC_FFI_bytes* chain, size_t count, size_t anchor, const TC_FFI_trust* trust,
     const TC_FFI_bytes* responses, size_t response_count, size_t max_responses,
-    size_t max_certificates, uint32_t delta, uint32_t skew, uint32_t max_age, size_t work,
+    size_t max_certificates, uint32_t delta, uint32_t skew, uint32_t max_age, size_t* work,
     const TC_FFI_workspace* workspace, size_t* row, size_t capacity)
 {
 #if HOST_VALIDATION && TC_X509_NEEDS_CRL_RESOLVE
-  if (!count || !trust || anchor >= trust->anchor_count ||
+  if (!count || !trust ||
       (trust->revocation != TC_FFI_REVOCATION_REQUIRED &&
        trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
       trust->initial_policy_count || trust->has_max_depth ||
       (response_count && (response_count != count || !max_responses)) ||
-      delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row)
+      delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row ||
+      /* DER anchors are counted before parsing. */
+      (!(trust->path_flags & TC_FFI_TRUST_ANCHOR_LISTS) && anchor >= trust->anchor_count))
     return TC_FFI_ARGUMENT;
   if (count > TC_FFI_VALIDATION_MAX_PARTS || capacity < 19)
     return TC_FFI_LIMIT;
   if (response_count && !TC_X509_NEEDS_OCSP_VERIFY)
     return TC_FFI_UNSUPPORTED;
   const TC_FFI_bytes input = {(const uint8_t*)chain, count * sizeof *chain};
-  TC_bytes writes[] = {{0}, {(const uint8_t*)row, capacity * sizeof *row}, {0}};
+  TC_bytes writes[] = {
+      {0}, {(const uint8_t*)row, capacity * sizeof *row}, {0}, ffi_counter(work), {0}};
   size_t size;
-  int32_t status =
-      validation_inputs(input, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
+  int32_t status = validation_inputs(input, trust, 0, FFI_PATH_FLAGS, workspace, writes, &size);
   if (status != TC_FFI_OK)
     return status;
   if (!inputs_valid(writes, chain, count, 0) || !inputs_valid(writes, responses, response_count, 1))
     return TC_FFI_ARGUMENT;
   validation_state* state = workspace->data;
-  TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, &work);
+  TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, work);
+  /* anchor indexes the loaded records, which a TrustAnchorList expands. */
+  if (result == TC_RESULT_OK && anchor >= state->array.anchor_count)
+    result = TC_RESULT_ARGUMENT;
   if (result == TC_RESULT_OK)
     result = resolve_chain(state, chain, count, anchor, responses, response_count, max_responses,
-                           max_certificates, delta, skew, max_age, &work, row);
+                           max_certificates, delta, skew, max_age, work, row);
   TC_secure_zero(state, size);
   return ffi_result(result);
 #else

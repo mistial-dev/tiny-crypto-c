@@ -48,15 +48,16 @@ impl SignedAttributes<'_> {
     /// Compare the content-type OID value and full digest with the signed
     /// attributes (RFC 5652 section 11.2). External digests are accepted.
     ///
-    /// A mismatch returns `Ok(false)`. An empty expected OID or wrong digest
+    /// A mismatch returns [`crate::Verdict::Fail`]. An empty expected OID or wrong digest
     /// length returns `Error::Argument`. Verify the signature and trust separately.
     pub fn check_content_digest(
         &self,
         expected_type_oid: &[u8],
         algorithm: crate::DigestAlgorithm,
         digest: &[u8],
-        work: &mut usize,
-    ) -> Result<bool, Error> {
+        work: &mut crate::WorkBudget,
+    ) -> Result<crate::Verdict, Error> {
+        let work = &mut work.remaining;
         // Only these two spans participate. All other fields are nullable
         // spans or integer fields that admit an empty zero value.
         let attributes = sys::TC_CMS_signed_attributes {
@@ -77,7 +78,7 @@ impl SignedAttributes<'_> {
                 &mut matched,
             )
         })?;
-        Ok(matched != 0)
+        Ok(crate::Verdict::from_bool(matched != 0))
     }
 }
 
@@ -96,8 +97,9 @@ pub fn read_signed_attributes<'input, const DEPTH: usize>(
     policy: AttributePolicy,
     limits: Limits,
     frames: &mut Frames<DEPTH>,
-    work: &mut usize,
+    work: &mut crate::WorkBudget,
 ) -> Result<SignedAttributes<'input>, Error> {
+    let work = &mut work.remaining;
     let mut output = MaybeUninit::uninit();
     // SAFETY: Scratch and output are exclusive, and input stays borrowed through conversion.
     status(unsafe {

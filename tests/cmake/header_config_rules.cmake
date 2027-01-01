@@ -9,7 +9,13 @@ file(MAKE_DIRECTORY "${BINARY_DIR}")
 # Compile a one-line translation unit that includes header under definitions.
 function(tc_header_probe name header definitions expected)
   set(probe "${BINARY_DIR}/${name}.c")
-  file(WRITE "${probe}" "#include <tiny_crypto/${header}>\nint tc_header_probe_${name};\n")
+  # VALUE also evaluates TC_PROBE_VALUE, to show that a declaration exists.
+  set(use "")
+  if("VALUE" IN_LIST ARGN)
+    set(use "int tc_header_value_${name} = TC_PROBE_VALUE;\n")
+  endif()
+  file(WRITE "${probe}"
+    "#include <tiny_crypto/${header}>\nint tc_header_probe_${name};\n${use}")
   set(flags)
   foreach(definition IN LISTS definitions)
     list(APPEND flags "-D${definition}")
@@ -53,7 +59,30 @@ tc_header_probe(sskdf_sha512_only sskdf.h
 tc_header_probe(sskdf_without_sha sskdf.h "TC_ENABLE_SSKDF=1;${no_sha}"
   "Single-step KDF requires an enabled SHA algorithm")
 
-tc_header_probe(piv_cite_test_oids piv_oid.h "TC_ENABLE_PIV_OIDS=1;TC_PIV_CITE_TEST_OIDS=1" "")
+tc_header_probe(piv_cite_test_oids piv_oid.h
+  "TC_ENABLE_PIV_OIDS=1;TC_PIV_CITE_TEST_OIDS=1;TC_FOOTGUN_CITE_TEST_OIDS=1" "")
+
+# A footgun feature without its switch stops with the switch's name.
+function(tc_footgun_probe name header definitions switch)
+  tc_header_probe(${name}_closed ${header} "${definitions}" "requires TC_FOOTGUN_${switch}=1")
+  tc_header_probe(${name}_open ${header} "${definitions};TC_FOOTGUN_${switch}=1" "")
+endfunction()
+tc_footgun_probe(cite_oids piv_oid.h "TC_ENABLE_PIV_OIDS=1;TC_PIV_CITE_TEST_OIDS=1"
+  CITE_TEST_OIDS)
+tc_footgun_probe(eax_prime aes.h "TC_AES_ENABLE_EAX_PRIME=1" EAX_PRIME)
+tc_footgun_probe(weak_keys des.h "TC_ENABLE_DES=1;TC_DES_REJECT_WEAK_KEYS=0" DES_WEAK_KEYS)
+tc_footgun_probe(single_des_cmac des.h
+  "TC_ENABLE_DES=1;TC_DES_ENABLE_CMAC=1;TC_DES_CMAC_DES_GENERATE=1" SINGLE_DES)
+tc_footgun_probe(raw_rsa rsa.h "TC_ENABLE_RSA=1;TC_RSA_RAW_PUBLIC_BITS=16" RSA_RAW)
+# An opt-out value that the switch gates is undeclared without it.
+set(unchecked_use "TC_PROBE_VALUE=TC_CMS_SIGNING_CERTIFICATE_UNCHECKED")
+tc_header_probe(unchecked_signing_certificate_open cms.h
+  "TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE=1;${unchecked_use}" "" VALUE)
+tc_header_probe(unchecked_signing_certificate_closed cms.h "${unchecked_use}"
+  "TC_CMS_SIGNING_CERTIFICATE_UNCHECKED" VALUE)
+tc_footgun_probe(unsigned_chuid common.h
+  "TC_ENABLE_TLV=1;TC_ENABLE_PIV_CHUID=1;TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED=1"
+  UNSIGNED_CHUID)
 tc_header_probe(piv_cite_invalid common.h "TC_PIV_CITE_TEST_OIDS=2"
   "TC_PIV_CITE_TEST_OIDS must be 0 or 1")
 

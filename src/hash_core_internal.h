@@ -130,6 +130,15 @@ const tc_hash_algorithm_info* tc_hash_core_lookup(TC_hash_algorithm algorithm);
 /* Sizes read from a stored descriptor. */
 size_t tc_hash_core_digest_bytes(const tc_hash_algorithm_info* info);
 
+#if TC_SHA256_HARDWARE_DIGEST || TC_SHA512_HARDWARE_DIGEST
+/* One-shot digest through a hardware adapter, with the software core when the
+ * adapter returns UNSUPPORTED. staging holds digest_bytes bytes, receives the
+ * result first and is wiped, so digest changes only on success. */
+TC_status tc_hash_core_offload_digest(TC_status (*offload)(TC_bytes data, uint8_t* digest),
+                                      const tc_hash_algorithm_info* info, void* workspace,
+                                      TC_bytes data, uint8_t* staging, uint8_t* digest);
+#endif
+
 /* Plain hashes. info points at a TC_HASH_INFO_STORAGE descriptor and context
  * at the matching public context type.
  *
@@ -180,6 +189,8 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag);
 #endif
 #if TC_HMAC_NEED_KEYED_SNAPSHOT
+/* Bytes of the keyed snapshot of an HMAC context type. */
+#define TC_HMAC_SNAPSHOT_BYTES(context_type) (2 * sizeof(((context_type*)0)->outer_state))
 /* Keyed snapshots. A freshly keyed HMAC context is described by its inner
  * and outer chaining states, 2 * state_bytes in all, which is twice the size
  * of the context's outer_state member. save copies them out of a context that
@@ -268,12 +279,12 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
     uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
     return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, full, 0);               \
   }                                                                                                \
-  TC_status TC_HMAC_##NAME##_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag)       \
-  {                                                                                                \
-    struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
-    return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, full, 1);               \
-  }
+  TC_IF_SHORT_TAGS(                                                                                \
+      TC_status TC_HMAC_##NAME##_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag) { \
+        struct TC_HMAC_##NAME##_ctx ctx;                                                           \
+        uint8_t full[TC_##NAME##_DIGESTLEN];                                                       \
+        return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, full, 1);           \
+      })
 
 #define TC_HMAC_DEFINE_VERIFY(NAME, name)                                                          \
   TC_status TC_HMAC_##NAME##_verify(TC_bytes key, TC_bytes message, TC_bytes tag)                  \
@@ -282,12 +293,12 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
     uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
     return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, full, 0);               \
   }                                                                                                \
-  TC_status TC_HMAC_##NAME##_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag)        \
-  {                                                                                                \
-    struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
-    return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, full, 1);               \
-  }
+  TC_IF_SHORT_TAGS(                                                                                \
+      TC_status TC_HMAC_##NAME##_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag) {  \
+        struct TC_HMAC_##NAME##_ctx ctx;                                                           \
+        uint8_t full[TC_##NAME##_DIGESTLEN];                                                       \
+        return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, full, 1);           \
+      })
 
 /* Serialize the leading words of a chaining state into digest. These are the
  * digest_out helpers: SHA-1/SHA-224/SHA-256 use big-endian 32-bit words,

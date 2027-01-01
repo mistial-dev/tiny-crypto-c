@@ -147,25 +147,33 @@ fn content_uses_only_the_selected_signer_digests() {
     };
     for &(selected, hash, algorithm, expected_digest) in cases {
         let mut output = [0xa5; 65];
-        let mut digest = |input: &[u8], output: &mut [u8], budget: &mut usize| {
-            tiny_crypto_rust::cms::content_digest(
-                input,
-                hash,
-                LIMITS,
-                workspace.frames,
-                budget,
-                output,
-            )
-            .map(|bytes| assert_eq!(bytes, expected_digest))
-        };
+        let mut digest =
+            |input: &[u8], output: &mut [u8], budget: &mut tiny_crypto_rust::WorkBudget| {
+                tiny_crypto_rust::cms::content_digest(
+                    input,
+                    hash,
+                    LIMITS,
+                    workspace.frames,
+                    budget,
+                    output,
+                )
+                .map(|bytes| assert_eq!(bytes, expected_digest))
+            };
         let input = b"\x04\x03abc";
-        let mut work = 4096;
+        let mut work = tiny_crypto_rust::WorkBudget::new(4096);
         if selected {
             assert_eq!(
                 digest(input, &mut output[..expected_digest.len() - 1], &mut work),
                 Err(Error::Limit)
             );
-            assert_eq!(digest(input, &mut output, &mut 0), Err(Error::Limit));
+            assert_eq!(
+                digest(
+                    input,
+                    &mut output,
+                    &mut tiny_crypto_rust::WorkBudget::new(0)
+                ),
+                Err(Error::Limit)
+            );
             assert_eq!(
                 digest(b"\x05\x00", &mut output, &mut work),
                 Err(Error::Invalid)
@@ -265,7 +273,7 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
     .unwrap();
     let security = SecurityObject::read(&security, ContainerEncoding::Container).unwrap();
     let mut frames = Frames::<24>::new();
-    let mut parse_work = 100_000;
+    let mut parse_work = tiny_crypto_rust::WorkBudget::new(100_000);
     let detached = read_signed_data_ber(chuid.cms, LIMITS, &mut frames, &mut parse_work).unwrap();
     let attached =
         read_signed_data_ber(security.cms, LIMITS, &mut frames, &mut parse_work).unwrap();
@@ -278,10 +286,8 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
     let mut certificate_scratch = CertificateWorkspace::<24, 24>::new();
     let certificate = read_certificate(certificate_der, LIMITS, &mut certificate_scratch).unwrap();
     let mut verifier = NativeVerifier::default();
-    let mut policy = VerificationPolicy {
-        signer: SignerEncoding::Ber,
-        ..VerificationPolicy::default()
-    };
+    let mut policy = VerificationPolicy::default();
+    policy.signer = SignerEncoding::Ber;
     policy.attributes.oids = AttributeOids::Piv;
 
     for (envelope, is_detached) in [(detached, true), (attached, false)] {
@@ -339,5 +345,117 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
                 Ok(())
             );
         }
+    }
+}
+
+/// One DER TLV with a definite length.
+#[cfg(tc_cms_verify_content)]
+fn tlv(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+    let body = parts.concat();
+    let length = u16::try_from(body.len()).unwrap().to_be_bytes();
+    let mut out = vec![tag];
+    match body.len() {
+        0..=127 => out.push(length[1]),
+        128..=255 => out.extend([0x81, length[1]]),
+        _ => out.extend([0x82, length[0], length[1]]),
+    }
+    out.extend(body);
+    out
+}
+
+/// EdDSA and ML-DSA sign the attributes, which reach the callback as the SET
+/// tag followed by the received contents (RFC 8419, RFC 9882).
+#[cfg(tc_cms_verify_content)]
+#[test]
+fn message_schemes_lend_signed_attributes_in_two_parts() {
+    use tiny_crypto_rust::x509::SignatureInput;
+
+    const SHA512_ABC: [u8; 64] = [
+        0xdd, 0xaf, 0x35, 0xa1, 0x93, 0x61, 0x7a, 0xba, 0xcc, 0x41, 0x73, 0x49, 0xae, 0x20, 0x41,
+        0x31, 0x12, 0xe6, 0xfa, 0x4e, 0x89, 0xa9, 0x7e, 0xa2, 0x0a, 0x9e, 0xee, 0xe6, 0x4b, 0x55,
+        0xd3, 0x9a, 0x21, 0x92, 0x99, 0x2a, 0x27, 0x4f, 0xc1, 0xa8, 0x36, 0xba, 0x3c, 0x23, 0xa3,
+        0xfe, 0xeb, 0xbd, 0x45, 0x4d, 0x44, 0x23, 0x64, 0x3c, 0xe8, 0x0e, 0x2a, 0x9a, 0xc9, 0x4f,
+        0xa5, 0x4c, 0xa4, 0x9f,
+    ];
+    const SHA512: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x03";
+    let attribute = |id: u8, value: Vec<u8>| {
+        let oid = tlv(0x06, &[b"\x2a\x86\x48\x86\xf7\x0d\x01\x09", &[id]]);
+        tlv(0x30, &[&oid, &tlv(0x31, &[&value])])
+    };
+    let attributes = [
+        attribute(3, tlv(0x06, &[DATA])),
+        attribute(4, tlv(0x04, &[&SHA512_ABC])),
+    ]
+    .concat();
+    let cases: &[(&[u8], PublicKeyKind<'_>, usize, usize)] = &[
+        #[cfg(feature = "ed25519")]
+        (b"\x2b\x65\x70", PublicKeyKind::Ed25519, 32, 64),
+        #[cfg(feature = "ml-dsa-44")]
+        (
+            b"\x60\x86\x48\x01\x65\x03\x04\x03\x11",
+            PublicKeyKind::MlDsa44,
+            1312,
+            2420,
+        ),
+    ];
+    for &(oid, kind, key_bytes, signature_bytes) in cases {
+        let signature = vec![0x5a; signature_bytes];
+        let signer_info = tlv(
+            0x30,
+            &[
+                b"\x02\x01\x03\x80\x01\xaa",
+                &tlv(0x30, &[SHA512]),
+                &tlv(0xa0, &[&attributes]),
+                &tlv(0x30, &[&tlv(0x06, &[oid])]),
+                &tlv(0x04, &[&signature]),
+            ],
+        );
+        let encoded_key = vec![0x21; key_bytes];
+        let request = SignerVerification {
+            signer_info: &signer_info,
+            content_type_oid: DATA,
+            key: PublicKey {
+                algorithm: AlgorithmIdentifier {
+                    oid,
+                    parameters: None,
+                },
+                kind,
+                encoded_key: &encoded_key,
+                bits: None,
+            },
+            signer_certificate: None,
+            policy: VerificationPolicy::default(),
+            limits: LIMITS,
+        };
+        let mut frames = Frames::<24>::new();
+        let mut workspace = SignatureWorkspace {
+            frames: &mut frames,
+            signature: &mut [],
+        };
+        let mut calls = 0;
+        request
+            .verify_content_with_messages(
+                tiny_crypto_rust::cms::Content::Bytes(b"abc"),
+                &mut workspace,
+                &mut SignatureBudget::new(65_536),
+                |input, _, _| {
+                    let SignatureInput::Message(message) = input else {
+                        return Err(Error::Invalid);
+                    };
+                    calls += 1;
+                    assert_eq!(message.parts.len(), 2);
+                    let joined: Vec<u8> = message
+                        .parts
+                        .iter()
+                        .flat_map(|part| part.as_bytes())
+                        .copied()
+                        .collect();
+                    assert_eq!(joined, tlv(0x31, &[&attributes]));
+                    assert_eq!(message.signature, signature);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(calls, 1);
     }
 }

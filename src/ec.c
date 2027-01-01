@@ -1,8 +1,12 @@
 /* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-FileCopyrightText: The CORE Group
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "ec_internal.h"
 #include "internal.h"
 #if TC_ENABLE_EC
+#if TC_EC_HARDWARE_ECDH || TC_EC_HARDWARE_ECDSA_VERIFY
+#include <tiny_crypto/crypto_hal.h>
+#endif
 #include <tiny_crypto/hash.h>
 #include "hash_core_internal.h"
 #define TC_MP_WORD_BITS TC_EC_WORD_BITS
@@ -29,8 +33,8 @@ enum { EC_POINT_VALIDATION_WORK = 1, P521_BITS = 521, P521_BYTES = (P521_BITS + 
 
 static size_t operation_bytes(TC_EC_curve curve, unsigned mask)
 {
-  const ec_curve_info* info = curve_info(curve);
-  return info && (mask & info->bit) ? info->bytes : 0;
+  ec_curve_info info;
+  return curve_info(curve, &info) && (mask & info.bit) ? info.bytes : 0;
 }
 
 #if TC_SCP_ENABLE_11
@@ -43,19 +47,19 @@ size_t tc_ec_scp11_coordinate_bytes(TC_EC_curve curve)
 #if TC_EC_PUBLIC_OPERATIONS
 size_t TC_EC_coordinate_bytes(TC_EC_curve curve)
 {
-  const ec_curve_info* info = curve_info(curve);
-  return info ? info->bytes : 0;
+  ec_curve_info info;
+  return curve_info(curve, &info) ? info.bytes : 0;
 }
 
 /* Work units per operation. A scalar multiplication or an inversion costs one
  * unit per curve bit. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
 {
-  const ec_curve_info* info = curve_info(curve);
-  if (!info)
+  ec_curve_info info;
+  if (!curve_info(curve, &info))
     return 0;
-  const uint32_t bits = (uint32_t)info->bits;
-  const unsigned bit = info->bit;
+  const uint32_t bits = (uint32_t)info.bits;
+  const unsigned bit = info.bit;
   switch (operation) {
   case TC_EC_OPERATION_PUBLIC_KEY:
     return bit & TC_EC_PUBLIC_MASK ? 2 * bits : 0; /* multiplication and affine conversion */
@@ -236,7 +240,6 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
                               TC_EC_workspace* workspace, TC_work_budget* work)
 {
   const size_t bytes = operation_bytes(curve, TC_EC_PUBLIC_MASK);
-  uint8_t point[1 + 2 * TC_EC_MAX_BYTES];
   const TC_bytes spans[] = {private_key,
                             {public_key.data, public_key.capacity},
                             {(const uint8_t*)workspace, sizeof *workspace},
@@ -253,11 +256,8 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
   TC_EC_result status = charge(curve, TC_EC_OPERATION_PUBLIC_KEY, work);
   if (status != TC_EC_OK)
     return status;
-  status = key_operation(curve, private_key.data, NULL, point, workspace);
-  if (status == TC_EC_OK)
-    memcpy(public_key.data, point, 1 + 2 * bytes);
-  TC_secure_zero(point, sizeof point);
-  return status;
+  /* spans checks disjointness and key_operation writes output only on success. */
+  return key_operation(curve, private_key.data, NULL, public_key.data, workspace);
 }
 #endif
 
@@ -267,7 +267,6 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 {
   const size_t bytes = operation_bytes(curve, TC_EC_GENERATE_MASK);
   uint8_t candidate[TC_EC_MAX_BYTES];
-  uint8_t point[1 + 2 * TC_EC_MAX_BYTES];
   const TC_bytes spans[] = {{private_key.data, private_key.capacity},
                             {public_key.data, public_key.capacity},
                             {(const uint8_t*)workspace, sizeof *workspace},
@@ -291,18 +290,48 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
 #if TC_EC_GENERATE_MASK & TC_EC_CURVE_P521_BIT
     mask_random_scalar(curve, candidate);
 #endif
-    /* SEC 1 3.2.1: an out-of-range draw is discarded. */
-    status = key_operation(curve, candidate, NULL, point, workspace);
+    /* SEC 1 3.2.1: an out-of-range draw is discarded. key_operation writes
+     * the public key only on success. */
+    status = key_operation(curve, candidate, NULL, public_key.data, workspace);
     if (status == TC_EC_OK) {
       memcpy(private_key.data, candidate, bytes);
-      memcpy(public_key.data, point, 1 + 2 * bytes);
       break;
     }
     status = TC_EC_LIMIT;
   }
   TC_secure_zero(candidate, sizeof candidate);
-  TC_secure_zero(point, sizeof point);
   return status;
+}
+#endif
+
+#if TC_EC_HARDWARE_ECDH || TC_EC_HARDWARE_ECDSA_VERIFY
+/* Adapters receive only public keys on the curve, and private scalars in
+ * [1, n - 1]. scalar is NULL for verification. The workspace is wiped. */
+static TC_EC_result validate_hardware_inputs(TC_EC_curve curve, const uint8_t* scalar,
+                                             const uint8_t* point, TC_EC_workspace* workspace)
+{
+  ec_state s;
+  int valid = 1;
+  initialize(&s, workspace, curve);
+#if TC_EC_HARDWARE_ECDH
+  if (scalar) {
+    import_value(&s, EC_FIELD(&s, EC_SCALAR), scalar);
+    valid = scalar_valid(&s, EC_FIELD(&s, EC_SCALAR));
+    TC_TEST_DECLASSIFY(valid);
+  }
+#else
+  (void)scalar;
+#endif
+  valid = valid && point[0] == 4 && import_affine(&s, point, s.bytes);
+  TC_secure_zero(workspace, sizeof *workspace);
+  return valid ? TC_EC_OK : TC_EC_INVALID;
+}
+
+/* Keep an adapter inside the result set of the operation. */
+static TC_EC_result hardware_result(TC_status status)
+{
+  return status == TC_OK || status == TC_MISMATCH || status == TC_RESULT_UNSUPPORTED ? status
+                                                                                     : TC_EC_ERROR;
 }
 #endif
 
@@ -335,6 +364,19 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
   TC_EC_result status = charge(curve, TC_EC_OPERATION_ECDH, work);
   if (status != TC_EC_OK)
     return status;
+#if TC_EC_HARDWARE_ECDH
+  status = validate_hardware_inputs(curve, private_key.data, peer_public_key.data, workspace);
+  if (status != TC_EC_OK)
+    return status;
+  status = hardware_result(TC_crypto_hal_ecdh(curve, private_key, peer_public_key, secret));
+  if (status != TC_EC_UNSUPPORTED) {
+    if (status == TC_EC_OK)
+      memcpy(shared_secret.data, secret, bytes);
+    TC_secure_zero(secret, sizeof secret);
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+#endif
   status = key_operation(curve, private_key.data, peer_public_key.data, secret, workspace);
   if (status == TC_EC_OK)
     memcpy(shared_secret.data, secret, bytes);
@@ -425,6 +467,18 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
   TC_EC_result status = charge(curve, TC_EC_OPERATION_VERIFY, work);
   if (status != TC_EC_OK)
     return status;
+#if TC_EC_HARDWARE_ECDSA_VERIFY
+  status = validate_hardware_inputs(curve, NULL, public_key.data, &workspace->ec);
+  if (status != TC_EC_OK) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+  status = hardware_result(TC_crypto_hal_ecdsa_verify(curve, public_key, digest, signature));
+  if (status != TC_EC_UNSUPPORTED) {
+    TC_secure_zero(workspace, sizeof *workspace);
+    return status;
+  }
+#endif
   return verify(curve, bytes, public_key.data, digest.data, digest.length, signature.data,
                 workspace);
 }

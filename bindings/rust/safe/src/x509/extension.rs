@@ -7,7 +7,6 @@
 #[cfg(any(
     tc_capability = "x509-extension-subject-key-id",
     tc_capability = "x509-extension-iterate",
-    tc_capability = "x509-extension-name-constraints",
     tc_capability = "x509-extension-policy-mappings",
     tc_capability = "x509-extension-policies",
     tc_capability = "x509-extension-policy-qualifiers",
@@ -189,19 +188,16 @@ pub struct ExtendedKeyUsage<'input, 'scratch> {
 }
 
 #[cfg(tc_capability = "x509-extension-extended-key-usage")]
+crate::opaque_debug!(['input, 'scratch] ExtendedKeyUsage<'input, 'scratch>, ExtendedKeyUsage);
+
+#[cfg(tc_capability = "x509-extension-extended-key-usage")]
 impl<'input> ExtendedKeyUsage<'input, '_> {
     /// Iterate over the OID contents in their encoded order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Result<&'input [u8], Error>> + '_ {
         self.oids.iter().map(|oid| {
             // SAFETY: Only the successfully populated prefix of the OID scratch is retained.
             let oid = unsafe { oid.assume_init_ref() };
-            borrowed_span(
-                self.input,
-                sys::TC_bytes {
-                    data: oid.data,
-                    length: oid.length,
-                },
-            )
+            borrowed_span(self.input, crate::copy_span(oid))
         })
     }
 }

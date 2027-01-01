@@ -35,6 +35,15 @@ LIMITS = {
     "p256-verify": (4608, 4, 1216, 2048),
     "desfire": (7680, 4, 576, 3328),
 }
+# Test variants of shipped presets. Keep their budgets separate from the defaults.
+# Each row contains scalar and wide fast AES limits, in that order.
+FAST_LIMITS = {
+    "aes128-ecb": ((2048, 4, 304, 640), (2560, 4, 304, 608)),
+    "aes128-decrypt": ((1664, 4, 256, 512), (1920, 4, 256, 480)),
+    "aes128-cbc": ((2688, 4, 336, 848), (3200, 4, 336, 800)),
+    "aes128-cmac": ((2624, 4, 304, 2176), (2752, 4, 304, 2176)),
+    "desfire": ((8064, 4, 576, 3328), (8576, 4, 576, 3328)),
+}
 METRICS = ("flash", "static RAM", "largest frame", "frame sum")
 
 
@@ -58,17 +67,31 @@ def stack_usage(objects):
     return max(frames), sum(size for size, _ in frames)
 
 
-def measure(name, build, cc, size, host):
-    run([*SELECT, "--preset", name, "--output-dir", build])
+def measure(name, build, cc, size, host, wide=None):
+    decrypt = name == "aes128-decrypt"
+    preset = "aes128-ecb" if decrypt else name
+    command = [*SELECT, "--preset", preset, "--output-dir", build]
+    if wide is not None:
+        command.extend(["--define", "TC_AES_SBOX_MODE=fast", "--define", f"TC_AES_WIDE_OPS={wide}"])
+    if decrypt:
+        command.extend(["--define", "TC_AES_ENABLE_ECB=OFF", "--define", "TC_AES_ENABLE_ECB_ENCRYPT=OFF"])
+    run(command)
     manifest = json.loads((build / "manifest.json").read_text())
-    if manifest["preset"] != name:
+    if manifest["preset"] != preset:
         raise SystemExit(f"{name}: unexpected generated preset")
+    if wide is not None:
+        defines = manifest["defines"]
+        if defines["TC_AES_SBOX_MODE"] != 3 or defines["TC_AES_WIDE_OPS"] != wide:
+            raise SystemExit(f"{name}: unexpected fast AES configuration")
     options = ["-I", build, "-I", PROBE]
     # The SCons manifest escapes quotes for shell use. GCC receives argv directly.
     for key, value in manifest["cdefines"]:
         options.append(f"-D{key}=" + value.replace(r'\"', '"'))
-    entry = build / "entry.c"
-    entry.write_text('#include "tc_probe.h"\nint main(void) { return tc_probe() != TC_OK; }\n')
+    if decrypt:
+        entry = ROOT / "tests/flipper/aes_decrypt.c"
+    else:
+        entry = build / "entry.c"
+        entry.write_text('#include "tc_probe.h"\nint main(void) { return tc_probe() != TC_OK; }\n')
     sources = [*manifest["sources"], entry]
 
     # A failed known answer invalidates the corresponding resource measurement.
@@ -92,12 +115,22 @@ def measure(name, build, cc, size, host):
     return (text + data, data + bss, peak, total), function
 
 
+def cases():
+    for name, limits in LIMITS.items():
+        yield name, (name, None, limits)
+    for name, variants in FAST_LIMITS.items():
+        for wide, limits in enumerate(variants):
+            suffix = "wide" if wide else "scalar"
+            yield f"{name}-fast-{suffix}", (name, wide, limits)
+
+
 def main():
+    profiles = dict(cases())
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-j", type=int, default=2, help="parallel preset builds")
     parser.add_argument("--cc", default="arm-none-eabi-gcc", help="Arm GCC executable")
     parser.add_argument("--host-cc", default="cc")
-    parser.add_argument("--preset", choices=LIMITS, help="check one preset (default: all)")
+    parser.add_argument("--preset", choices=profiles, help="check one preset (default: all)")
     parser.add_argument("--output-dir", type=Path, help="keep ELF files and stack reports")
     args = parser.parse_args()
     if args.j < 1:
@@ -112,18 +145,19 @@ def main():
     presets = set(run([*SELECT, "--list-presets"]).splitlines())
     if presets != set(LIMITS):
         parser.error(f"preset and budget mismatch: {sorted(presets ^ set(LIMITS))}")
-    print("preset          flash   RAM   frame   sum   largest frame owner")
+    print("preset                     flash   RAM   frame   sum   largest frame owner")
     failures = []
     with tempfile.TemporaryDirectory() as temporary, ThreadPoolExecutor(args.j) as pool:
         base = (args.output_dir or Path(temporary)).resolve()
-        names = [args.preset] if args.preset else list(LIMITS)
-        builds = {name: pool.submit(measure, name, base / name, cc, size, args.host_cc)
-                  for name in names}
+        builds = {}
+        for name, (preset, wide, _) in profiles.items():
+            if not args.preset or name == args.preset:
+                builds[name] = pool.submit(measure, preset, base / name, cc, size, args.host_cc, wide)
         for name, build in builds.items():
             values, function = build.result()
-            print(f"{name:<15} {values[0]:5} {values[1]:5} {values[2]:5} {values[3]:5}   {function}",
+            print(f"{name:<26} {values[0]:5} {values[1]:5} {values[2]:5} {values[3]:5}   {function}",
                   flush=True)
-            for label, actual, limit in zip(METRICS, values, LIMITS[name]):
+            for label, actual, limit in zip(METRICS, values, profiles[name][2]):
                 if actual > limit:
                     failures.append(f"{name}: {label} {actual} exceeds {limit} bytes")
     if failures:

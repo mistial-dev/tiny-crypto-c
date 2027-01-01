@@ -6,6 +6,7 @@
 #include "../../examples/cms_reader.h"
 #include "../../examples/credential_object.h"
 #include "../../examples/credential_workflow.h"
+#include "../../src/cms_binding_internal.h"
 #include "../../src/cms_internal.h"
 #include "../../src/pki_tree_internal.h"
 #include "../../src/source_internal.h"
@@ -98,8 +99,9 @@ static void path_sources_init(path_fixture* f, const tc_pki_tree_workspace* tree
                               tc_cms_candidates* candidates, tc_cms_path_source* context,
                               TC_X509_store_source* indexed)
 {
-  munit_assert_int(tc_cms_candidates_init(f->container.certificates, &f->external, INDEX_CAPACITY,
-                                          CMS_CAPACITY, &f->limits, tree, candidates),
+  munit_assert_int(tc_cms_candidates_init_profile(f->container.certificates, &f->external,
+                                                  TC_TLV_BER, INDEX_CAPACITY, CMS_CAPACITY,
+                                                  &f->limits, tree, candidates),
                    ==, TC_TLV_OK);
   munit_assert_int(
       tc_cms_path_source_init(candidates, tree, f->index, INDEX_CAPACITY, context, indexed), ==,
@@ -314,7 +316,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
     munit_assert_size(found.anchor_index, ==, 0);
@@ -331,7 +333,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(work, ==, 0);
   }
@@ -339,7 +341,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
 }
 
 /* Context validation with the result, a CRL record or the CMS work counter
- * placed inside the scopes, signer_path or signer_policies scratch. Each
+ * placed inside the scopes, signer_path, signer_policies or certificate view scratch. Each
  * overlap is ERROR before any work, with the result and storage unchanged. */
 static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
                                         const TC_X509_store_source* source,
@@ -347,9 +349,18 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
                                         const TC_CMS_revocation_policy* revocation,
                                         const TC_CMS_validation_request* request, TC_bytes leaf)
 {
-  enum { SCOPES, SIGNER_PATH, SIGNER_POLICIES, AREA_COUNT };
+  enum { SCOPES, SIGNER_PATH, SIGNER_POLICIES, MEMBER, AREA_COUNT };
   TC_validation_options options;
+  TC_CMS_revocation_policy strict = *revocation;
+  strict.require_no_rev_avail_evidence = 1;
+  munit_assert_int(example_validation_options(path, &strict, &options), ==, TC_RESULT_OK);
+  munit_assert_int(options.revocation, ==, TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL);
+  TC_CMS_path_options skewed = *path;
+  skewed.path.clock_skew_seconds = 1;
+  munit_assert_int(example_validation_options(&skewed, revocation, &options), ==,
+                   TC_RESULT_ARGUMENT);
   munit_assert_int(example_validation_options(path, revocation, &options), ==, TC_RESULT_OK);
+  munit_assert_int(options.revocation, ==, TC_VALIDATION_REVOCATION_REQUIRED);
   TC_CMS_path_workspace cms = example_cms_path_workspace(&storage->cms);
   const TC_CMS_credential_workspace workspace = example_cms_credential_workspace(storage, &cms);
   const TC_validation_trust trust = {source, revocation->index};
@@ -359,7 +370,8 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
   TC_X509_validation_report accepted;
   size_t work = WORK_BUDGET;
   munit_assert_int(TC_X509_validate(leaf, &context, &work, &accepted), ==, TC_CREDENTIAL_VALID);
-  void* const arrays[] = {storage->scopes, storage->signer_path, storage->signer_policies};
+  void* const arrays[] = {storage->scopes, storage->signer_path, storage->signer_policies,
+                          storage->views};
   for (unsigned area = 0; area < AREA_COUNT; ++area) {
     /* The result shares its first bytes with one scratch array. */
     union {
@@ -367,6 +379,7 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
       TC_X509_revocation_scope scopes[EXAMPLE_CMS_CRL_CAPACITY];
       TC_bytes signer_path[EXAMPLE_X509_PATH_CAPACITY];
       TC_bytes signer_policies[EXAMPLE_X509_POLICY_CAPACITY];
+      TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
     } shared;
     TC_CMS_credential_workspace result_alias = workspace;
     if (area == SCOPES)
@@ -375,6 +388,8 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
       result_alias.signer_path = shared.signer_path;
     if (area == SIGNER_POLICIES)
       result_alias.signer_policies = shared.signer_policies;
+    if (area == MEMBER)
+      result_alias.views = shared.views;
     TC_validation_context result_context;
     munit_assert_int(TC_validation_context_init(&trust, &options, &result_alias, &result_context),
                      ==, TC_RESULT_OK);
@@ -413,6 +428,27 @@ static void validation_context_aliasing(ExampleCMSCredentialWorkspace* storage,
     munit_assert_size(work, ==, WORK_BUDGET);
     munit_assert_memory_equal(sizeof *storage, storage, saved_storage);
   }
+  /* The result lies in the second certificate view. */
+  union {
+    TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
+    struct {
+      TC_X509_certificate first;
+      TC_X509_validation_report result;
+    } second;
+  } shared;
+  TC_CMS_credential_workspace view_alias = workspace;
+  view_alias.views = shared.views;
+  TC_validation_context view_context;
+  munit_assert_int(TC_validation_context_init(&trust, &options, &view_alias, &view_context), ==,
+                   TC_RESULT_OK);
+  uint8_t saved_views[sizeof shared];
+  memset(&shared, 0xa5, sizeof shared);
+  memcpy(saved_views, &shared, sizeof shared);
+  work = WORK_BUDGET;
+  munit_assert_int(TC_X509_validate(leaf, &view_context, &work, &shared.second.result), ==,
+                   TC_CREDENTIAL_ERROR);
+  munit_assert_size(work, ==, WORK_BUDGET);
+  munit_assert_memory_equal(sizeof shared, &shared, saved_views);
 }
 
 /* Missing or undersized revocation scratch is rejected at both credential
@@ -428,6 +464,7 @@ static void credential_workspace_bounds(ExampleCMSCredentialWorkspace* storage,
     NO_SCOPES,
     NO_SIGNER_PATH,
     NO_SIGNER_POLICIES,
+    NO_MEMBER,
     NO_SCOPES_OR_CAPACITY,
     NO_NODES,
     FEW_SCOPES,
@@ -449,6 +486,8 @@ static void credential_workspace_bounds(ExampleCMSCredentialWorkspace* storage,
       workspace.signer_path = NULL;
     if (bound == NO_SIGNER_POLICIES)
       workspace.signer_policies = NULL;
+    if (bound == NO_MEMBER)
+      workspace.views = NULL;
     if (bound == NO_SCOPES_OR_CAPACITY) {
       workspace.scopes = NULL;
       workspace.scope_capacity = 0;
@@ -577,7 +616,8 @@ static MunitResult credential_workflow(const MunitParameter params[], void* user
                                                      credential.signer_path,
                                                      EXAMPLE_X509_PATH_CAPACITY,
                                                      credential.signer_policies,
-                                                     EXAMPLE_X509_POLICY_CAPACITY};
+                                                     EXAMPLE_X509_POLICY_CAPACITY,
+                                                     credential.views};
         uint8_t saved[sizeof aliased];
         memset(&aliased, 0, sizeof aliased);
         aliased.request = request;
@@ -1535,7 +1575,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
-            &found),
+            TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
     munit_assert_size(found.anchor_index, ==, 0);
@@ -1614,7 +1654,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                   (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                   &source, &checked, &tree, &signature, &validation, &search, NULL, NULL},
-              &found),
+              TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
           ==, failures[i].status);
       munit_assert_memory_equal(sizeof found, &found, &saved);
       if (failures[i].kind == BAD_CONTENT)
@@ -1659,8 +1699,9 @@ static MunitResult signer_retries(const MunitParameter params[], void* user)
     const TC_X509_store_source records_source = {&records_context, 2, 0, read_candidate, NULL};
     tc_cms_candidates retries, before;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &records_source, 2,
-                                            2 * CERT_CAPACITY, &limits, &tree, &retries),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &records_source,
+                                                    TC_TLV_BER, 2, 2 * CERT_CAPACITY, &limits,
+                                                    &tree, &retries),
                      ==, TC_TLV_OK);
     memcpy(&before, &retries, sizeof before);
     const TC_X509_signature_result retry_results[] = {
@@ -1682,7 +1723,7 @@ static MunitResult signer_retries(const MunitParameter params[], void* user)
                     (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                     &indexed, &checked, &tree, &signature, &validation, &search, NULL, NULL},
-                &found),
+                TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS, &found),
             ==,
             retry_results[i] == TC_X509_SIGNATURE_ERROR ? TC_X509_PATH_ERROR : TC_X509_PATH_VALID);
         munit_assert_memory_equal(sizeof retries, &retries, &before);
@@ -2443,7 +2484,8 @@ static MunitResult distribution_points(const MunitParameter params[], void* user
                                                credential.signer_path,
                                                EXAMPLE_X509_PATH_CAPACITY,
                                                credential.signer_policies,
-                                               EXAMPLE_X509_POLICY_CAPACITY};
+                                               EXAMPLE_X509_POLICY_CAPACITY,
+                                               credential.views};
   TC_X509_search_report found;
   work = WORK_BUDGET;
   munit_assert_int(TC_X509_path_build((TC_bytes){f->leaf_der, f->leaf_length}, &complete,
@@ -2452,6 +2494,69 @@ static MunitResult distribution_points(const MunitParameter params[], void* user
   munit_assert_int(
       TC_CMS_credential_validate(&request, &complete, &settings, &revocation, &scratch, &work), ==,
       TC_CREDENTIAL_VALID);
+  return MUNIT_OK;
+}
+
+static MunitResult issuer_serial_malformed(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  const TC_bytes leaf = {f->leaf_der, f->leaf_length};
+  tc_x509_prefix cert_prefix;
+  munit_assert_int(tc_x509_prefix_read(leaf, &f->limits, &cert_prefix), ==, TC_TLV_OK);
+  munit_assert_size(cert_prefix.issuer.length, <, 120);
+
+  /* Malformed IssuerSerial.serialNumber INTEGER encodings: empty and
+   * non-minimal leading zero. */
+  static const uint8_t empty_serial[] = {0x02, 0x00};
+  static const uint8_t nonminimal_serial[] = {0x02, 0x02, 0x00, 0x01};
+  const TC_bytes bad_serials[] = {{empty_serial, sizeof empty_serial},
+                                  {nonminimal_serial, sizeof nonminimal_serial}};
+  const TC_TLV_profile profiles[] = {TC_TLV_DER, TC_TLV_BER};
+  uint8_t der[256];
+  for (size_t s = 0; s < sizeof bad_serials / sizeof bad_serials[0]; ++s) {
+    const size_t dir_len = cert_prefix.issuer.length;
+    const size_t gn_len = 2 + dir_len;
+    const size_t body_len = 2 + gn_len + bad_serials[s].length;
+    munit_assert_size(2 + body_len, <=, sizeof der);
+    munit_assert_size(body_len, <, 128);
+    size_t pos = 0;
+    der[pos++] = TC_ASN1_SEQUENCE;
+    der[pos++] = (uint8_t)body_len;
+    der[pos++] = TC_ASN1_SEQUENCE;
+    der[pos++] = (uint8_t)gn_len;
+    der[pos++] = 0xa4;
+    der[pos++] = (uint8_t)dir_len;
+    memcpy(der + pos, cert_prefix.issuer.data, dir_len);
+    pos += dir_len;
+    memcpy(der + pos, bad_serials[s].data, bad_serials[s].length);
+    pos += bad_serials[s].length;
+    for (size_t p = 0; p < sizeof profiles / sizeof profiles[0]; ++p) {
+      size_t work = WORK_BUDGET;
+      const tc_pki_tree_workspace tree = {f->frames, FRAME_CAPACITY, &work};
+      int matched = 1;
+      munit_assert_int(tc_cms_issuer_serial_check((TC_bytes){der, pos}, leaf, profiles[p],
+                                                  &f->limits, &tree, &matched),
+                       ==, TC_TLV_INVALID);
+    }
+  }
+  return MUNIT_OK;
+}
+
+static MunitResult revocation_empty_path(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  const TC_X509_search_report empty_path = {0};
+  const TC_X509_store_source empty_source = {0};
+  const TC_CMS_revocation_policy revocation = {.signer_policy = &f->options};
+  const TC_CMS_credential_workspace workspace = {0};
+  static const uint8_t ocsp_stub[] = {0x30};
+  const tc_cms_revocation_evidence evidence = {.ocsp = {ocsp_stub, sizeof ocsp_stub}};
+  size_t work = WORK_BUDGET;
+  munit_assert_int(tc_cms_path_revocation_check(&empty_path, &empty_source, &revocation, &workspace,
+                                                &evidence, &work),
+                   ==, TC_CREDENTIAL_ERROR);
   return MUNIT_OK;
 }
 
@@ -2485,6 +2590,10 @@ int main(int argc, char** argv)
                        {"/algorithm-protection", algorithm_protection, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/distribution-points", distribution_points, path_setup, path_teardown,
+                        MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/issuer-serial-malformed", issuer_serial_malformed, path_setup,
+                        path_teardown, MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/revocation-empty-path", revocation_empty_path, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

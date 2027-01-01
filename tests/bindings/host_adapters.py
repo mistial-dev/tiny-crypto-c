@@ -66,20 +66,21 @@ def shims(exposed, definitions, load=functions):
                      "TC_DRBG* drbg = state->data;",
                      "const TC_random_source random = TC_DRBG_random_source(drbg);",
                      "TC_status result = random.fill(random.context, output.data, output.capacity);",
-                     "return finish(drbg, result == TC_OK ? TC_RESULT_OK : TC_RESULT_ERROR);")):
+                     "return finish(drbg, &source, result == TC_OK ? TC_RESULT_OK : TC_RESULT_ERROR);")):
         verified.add("TC_DRBG_random")
 
-    # Command size has a second proprietary mode on the host. Its standard
-    # branch must forward caller data, Ne, CLA and format, and publish on OK.
+    # Command size has a second proprietary mode on the host. Both branches
+    # forward caller data, Ne, CLA, format and the size output.
     size = "if (result == TC_APDU_OK) *size = form.size;"
-    if (check("src/apdu_encode.c", "TC_APDU_command_size", "tc_apdu_command_check",
-              "tc_apdu_command_check(command, format, &form, 0)", size)
-            and host("apdu", "apdu_command_size", "tc_apdu_command_check",
+    if (check("src/apdu_encode.c", "TC_APDU_command_size", "command_check",
+              "return command_size(command, format, size, 0);")
+            and check("src/apdu_encode.c", "command_size", "command_check",
+                      "command_check(command, format, &form, proprietary)", size)
+            and host("apdu", "apdu_command_size", "TC_APDU_command_size",
                      "{ffi_bytes(data), ne, cla, 0, 0, 0}",
-                     "if (kind == TC_FFI_APDU_STANDARD) return ffi_result("
-                     "TC_APDU_command_size(&command, command_format(format), size));",
-                     "tc_apdu_command_check(&command, command_format(format), &form, 1)",
-                     size, "return ffi_result(result);")):
+                     "return ffi_result(kind == TC_FFI_APDU_STANDARD"
+                     "? TC_APDU_command_size(&command, command_format(format), size)"
+                     ": TC_APDU_proprietary_command_size(&command, command_format(format), size));")):
         verified.add("TC_APDU_command_size")
 
     # Host clients drive the same split exchange as safe Rust. The initial
@@ -156,6 +157,45 @@ def shims(exposed, definitions, load=functions):
                 and check("src/blowfish.c", "TC_Blowfish_clear", "TC_secure_zero",
                           "TC_secure_zero(ctx, sizeof *ctx);")):
             verified.add("TC_Blowfish_clear")
+
+    # The host runs one work budget across parsing and policy checks, so it
+    # calls the functions that the public path entry points wrap with their own
+    # budget from the options.
+    path_check = host("x509_path", "x509_path_check", "checked_path",
+                      "options.max_work = *work;",
+                      "checked_path(state, trust, ffi_bytes(target), ffi_bytes(bare_spki), build, "
+                      "&options, work, &report)")
+    for public, source, core, call, adapter in (
+            ("TC_X509_path_build", "x509_search", "tc_x509_path_build_work",
+             "return tc_x509_path_build_work(target, source, options, validation, search, "
+             "&work, out);",
+             "return tc_x509_path_build_work(target, &source, options, &state->validation, "
+             "&search, work, report);"),
+            ("TC_X509_path_validate", "x509_path", "tc_x509_path_validate_budget",
+             "return tc_x509_path_validate_budget(chain, count, anchor, options, workspace, "
+             "&work, out);",
+             "return tc_x509_path_validate_budget(state->candidates, count + 1, &bare, options, "
+             "&state->validation, work, &report->validation);"),
+            ("TC_X509_path_validate_with_anchor", "x509_path", "tc_x509_path_validate_anchor",
+             "return tc_x509_path_validate_anchor(chain, count, anchor, options, workspace, 0, "
+             "&work, out);",
+             "return tc_x509_path_validate_anchor(state->candidates, count + 1, state->anchors, "
+             "options, &state->validation, 0, work, &report->validation);")):
+        if (path_check
+                and check(f"src/{source}.c", public, core, "work = options->max_work;", call)
+                and check("ffi/x509_path.c", "checked_path", core, adapter)):
+            verified.add(public)
+
+    # TC_CMS_validate and the public credential check share one implementation.
+    graph = {**load("src/cms_path.c", definitions)[0], **load("src/validation.c", definitions)[0]}
+    for _, public, adapters, cores in reviewed_routes():
+        if (public == "TC_CMS_credential_validate"
+                and host("validation", "cms_validate", "check_cms")
+                and check("ffi/validation.c", "check_cms", "TC_CMS_validate",
+                          "status = TC_CMS_validate(request, &state->context, work, &checked);")
+                and {public, *adapters} <= graph.keys()
+                and set(cores) <= reachable(graph, public) & reachable(graph, *adapters)):
+            verified.add(public)
 
     # Both the session and its scratch must belong to the allocation wiped
     # by the common TDEA clear operation.

@@ -428,14 +428,22 @@ TC_TEST(signature_oid_classification)
     tc_pki_signature_kind kind;
     TC_hash_algorithm hash;
   } cases[] = {
-      {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 2}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
+      {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 2},
+       9,
+       TC_PKI_SIGNATURE_BROKEN_DIGEST,
+       TC_HASH_UNKNOWN},
       {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 5}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA1},
+      {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 4},
+       9,
+       TC_PKI_SIGNATURE_BROKEN_DIGEST,
+       TC_HASH_UNKNOWN},
+      {{0x2b, 0x0e, 3, 2, 29}, 5, TC_PKI_SIGNATURE_UNKNOWN, TC_HASH_SHA1},
       {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 10},
        9,
        TC_PKI_SIGNATURE_RSA_PSS,
        TC_HASH_UNKNOWN},
       {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 14}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA224},
-      {{0x2a, 0x86, 0x48, 0xce, 0x38, 4, 3}, 7, TC_PKI_SIGNATURE_DSA, TC_HASH_UNKNOWN},
+      {{0x2a, 0x86, 0x48, 0xce, 0x38, 4, 3}, 7, TC_PKI_SIGNATURE_DSA, TC_HASH_SHA1},
       {{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 4}, 8, TC_PKI_SIGNATURE_ECDSA, TC_HASH_SHA512},
       {{0x2b, 0x65, 112}, 3, TC_PKI_SIGNATURE_ED25519, TC_HASH_UNKNOWN},
       {{0x2b, 0x65, 113}, 3, TC_PKI_SIGNATURE_ED448, TC_HASH_UNKNOWN}};
@@ -447,8 +455,10 @@ TC_TEST(signature_oid_classification)
     if (cases[i].kind != TC_PKI_SIGNATURE_RSA_PSS) {
       TC_DER_algorithm algorithm = {{cases[i].oid, cases[i].length}, {NULL, 0}};
       TC_signature_algorithm parsed;
-      const TC_TLV_result expected =
-          cases[i].hash == TC_HASH_UNKNOWN ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
+      const int resolvable = cases[i].hash != TC_HASH_UNKNOWN &&
+                             cases[i].kind != TC_PKI_SIGNATURE_DSA &&
+                             cases[i].kind != TC_PKI_SIGNATURE_UNKNOWN;
+      const TC_TLV_result expected = resolvable ? TC_TLV_OK : TC_TLV_UNSUPPORTED;
       munit_assert_int(tc_pki_signature_algorithm_read(&algorithm, TC_TLV_DER, NULL, NULL, &parsed),
                        ==, expected);
       if (expected == TC_TLV_OK)

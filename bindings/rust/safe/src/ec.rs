@@ -2,14 +2,23 @@
 //! Short Weierstrass keys, ECDH, and prehashed ECDSA.
 //! Key bytes use big-endian scalars and SEC 1 uncompressed points.
 
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_ec_sign_random,
+    tc_ec_sign_rfc6979
+))]
+use crate::buffer;
 use crate::Error;
 
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 use crate::execution::with_entropy;
-#[cfg(tc_ec_enabled)]
-pub use crate::execution::WorkBudget;
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 pub use crate::execution::{Entropy, EntropyError};
+#[cfg(tc_ec_enabled)]
+pub use crate::WorkBudget;
 use core::mem::{size_of, MaybeUninit};
 use tiny_crypto_c_sys as sys;
 
@@ -18,6 +27,8 @@ use tiny_crypto_c_sys as sys;
 /// Construction checks the uncompressed-point prefix. Use a curve operation
 /// such as `validate_public_key` to check that the point is valid for a curve.
 pub struct PublicKey<const N: usize>([u8; N]);
+
+crate::opaque_debug!([const N: usize] PublicKey<N>, PublicKey);
 
 impl<const N: usize> PublicKey<N> {
     /// Store a point encoded with the SEC 1 uncompressed-point prefix.
@@ -38,10 +49,13 @@ impl<const N: usize> PublicKey<N> {
 /// Elliptic-curve scalar or point bytes, cleared when dropped.
 pub struct Secret<const N: usize>([u8; N]);
 
+crate::opaque_debug!([const N: usize] Secret<N>, Secret);
+
 impl<const N: usize> Secret<N> {
-    /// Store secret bytes. Curve operations validate inputs before use.
-    pub fn from_bytes(bytes: [u8; N]) -> Self {
-        Self(bytes)
+    /// Copy secret bytes. Curve operations validate inputs before use. The
+    /// caller owns and clears its own copy.
+    pub fn from_bytes(bytes: &[u8; N]) -> Self {
+        Self(*bytes)
     }
 
     /// Borrow the encoded secret.
@@ -99,6 +113,16 @@ pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
+crate::opaque_debug!([] KeyWorkspace, KeyWorkspace);
+
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_validate,
+    tc_ec_ecdh,
+    tc_ec_point,
+    tc_ec_generate,
+    tc_piv_cvc_verify
+))]
 impl KeyWorkspace {
     /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_EC_workspace>();
@@ -137,6 +161,9 @@ impl Default for KeyWorkspace {
 pub struct VerificationWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
 
 #[cfg(tc_ec_verify)]
+crate::opaque_debug!([] VerificationWorkspace, VerificationWorkspace);
+
+#[cfg(tc_ec_verify)]
 impl VerificationWorkspace {
     /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_ECDSA_workspace>();
@@ -165,24 +192,12 @@ impl Default for VerificationWorkspace {
     }
 }
 
-#[cfg(any(
-    tc_ec_public,
-    tc_ec_ecdh,
-    tc_ec_point,
-    tc_ec_generate,
-    tc_ec_sign_random,
-    tc_ec_sign_rfc6979
-))]
-fn buffer(bytes: &mut [u8]) -> sys::TC_buffer {
-    sys::TC_buffer {
-        data: bytes.as_mut_ptr(),
-        capacity: bytes.len(),
-    }
-}
-
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
 /// Caller-owned scratch for one ECDSA signing operation at a time.
 pub struct SigningWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
+
+#[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
+crate::opaque_debug!([] SigningWorkspace, SigningWorkspace);
 
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
 impl SigningWorkspace {
@@ -232,11 +247,28 @@ macro_rules! deterministic_signing {
                     span(digest),
                     buffer(&mut signature),
                     workspace.0.as_mut_ptr(),
-                    &mut budget.0,
+                    &mut *budget.steps(),
                 )
             })?;
             Ok(signature)
         }
+    };
+}
+
+/// The class label of a curve, empty for an ordinary one.
+#[allow(unused_macros)]
+macro_rules! class_doc {
+    (p192) => {
+        "Deprecated: P-192 is legacy, for verification only (NIST SP 800-131A Rev. 2 section 3)."
+    };
+    (p384) => {
+        "Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA PP-26-4956 Appendix)."
+    };
+    (p521) => {
+        "Transitional: a CNSA 1.0 parameter with a published end in the move to CNSA 2.0 (NSA PP-26-4956 Appendix)."
+    };
+    ($other:ident) => {
+        ""
     };
 }
 
@@ -250,13 +282,19 @@ macro_rules! curve {
                   tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                   tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
         /// Curve-specific scalar and point operations.
+        #[doc = class_doc!($module)]
         pub mod $module {
             use super::*;
             #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
                       tc_capability = $points, tc_capability = $verify,
                       tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
                       tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
-            use crate::{span, status};
+            use crate::span;
+            #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
+                      tc_capability = $points, tc_capability = $verify,
+                      tc_capability = $sha1, tc_capability = $sha224, tc_capability = $sha256,
+                      tc_capability = $sha384, tc_capability = $sha512))]
+            use crate::status;
             const CURVE: sys::TC_EC_curve = sys::$curve;
             /// Bytes in one big-endian coordinate or private scalar.
             pub const COORDINATE_BYTES: usize = $scalar;
@@ -286,7 +324,7 @@ macro_rules! curve {
             /// Return the work-budget cost for an operation on this curve.
             ///
             /// Returns `None` when the linked build does not support the operation.
-            pub fn work_units(operation: Operation) -> Option<u32> {
+            pub fn work_units(operation: Operation) -> Option<usize> {
                 let operation = match operation {
                     Operation::DerivePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_PUBLIC_KEY,
                     Operation::ValidatePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_VALIDATE,
@@ -300,7 +338,7 @@ macro_rules! curve {
                 };
                 // SAFETY: Both enumerators come from the linked native headers.
                 let units = unsafe { sys::TC_EC_operation_work(CURVE, operation) };
-                (units != 0).then_some(units)
+                (units != 0).then_some(units as usize)
             }
 
             #[cfg(tc_capability = $public)]
@@ -320,7 +358,7 @@ macro_rules! curve {
                         span(key.as_bytes()),
                         buffer(&mut point),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })?;
                 PublicKey::from_sec1(point)
@@ -339,7 +377,7 @@ macro_rules! curve {
                         CURVE,
                         span(key.as_sec1()),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })
             }
@@ -358,7 +396,7 @@ macro_rules! curve {
                 status(unsafe {
                     sys::TC_EC_point_add(
                         CURVE, span(left), span(right), buffer(&mut sum.0),
-                        workspace.0.as_mut_ptr(), &mut budget.0,
+                        workspace.0.as_mut_ptr(), &mut *budget.steps(),
                     )
                 })?;
                 Ok(sum)
@@ -378,7 +416,7 @@ macro_rules! curve {
                 status(unsafe {
                     sys::TC_EC_point_multiply(
                         CURVE, span(scalar.as_bytes()), span(base), buffer(&mut product.0),
-                        workspace.0.as_mut_ptr(), &mut budget.0,
+                        workspace.0.as_mut_ptr(), &mut *budget.steps(),
                     )
                 })?;
                 Ok(product)
@@ -403,7 +441,7 @@ macro_rules! curve {
                         span(peer.as_sec1()),
                         buffer(&mut secret.0),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })?;
                 Ok(secret)
@@ -428,7 +466,7 @@ macro_rules! curve {
                         span(digest),
                         span(signature),
                         workspace.0.as_mut_ptr(),
-                        &mut budget.0,
+                        &mut *budget.steps(),
                     )
                 })
             }

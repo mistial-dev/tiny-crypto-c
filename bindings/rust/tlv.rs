@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! TLV framing and definite-length encoding with the installed host ABI.
-//! Declare this module beside `ffi` and `parse`. The readers use the byte,
+//! The readers use the byte,
 //! element and depth limits in [`ParseLimits`]. They charge no work units.
 //! Use typed DER readers to check the content of an ASN.1 value.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! Collect the value of an octet string arriving in two chunks. Only
 //! accept the result after the decoder confirms the field is complete.
@@ -30,10 +32,12 @@
 //! # }
 //! ```
 
+use super::parse::abi;
+use super::parse::buffer;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi,
-    parse::{check, span, wipe, workspace, Storage, BAD_LAYOUT},
+    parse::{borrowed, check, span, wipe, workspace, Storage, BAD_LAYOUT},
 };
 
 use core::{ffi::c_void, iter::FusedIterator};
@@ -150,12 +154,14 @@ impl Profile {
     /// Inspect the first header before its payload arrives. A partial header
     /// returns `TC_FFI_MORE`.
     pub fn read_header(self, input: &[u8], limits: ParseLimits) -> Result<Header<'_>, Error> {
+        abi()?;
         let (header, _, _) = self.decode(input, limits, ffi::TC_FFI_tlv_header_read)?;
         Ok(header)
     }
 
     /// Read the first definite-length element without inspecting nested tags.
     pub fn read(self, input: &[u8], limits: ParseLimits) -> Result<Element<'_>, Error> {
+        abi()?;
         self.element(input, limits, ffi::TC_FFI_tlv_read)
     }
 
@@ -163,6 +169,7 @@ impl Profile {
     /// scratch holds up to 32 levels regardless of the requested depth.
     /// For a single-object message also require `element.encoded.len() == input.len()`.
     pub fn read_tree(self, input: &[u8], limits: ParseLimits) -> Result<Element<'_>, Error> {
+        abi()?;
         self.element(input, limits, ffi::TC_FFI_tlv_read_tree)
     }
 
@@ -204,16 +211,11 @@ impl Profile {
 
     /// Return the complete element size in bytes for an already encoded tag.
     pub fn encoded_size(self, tag: &[u8], value_length: usize) -> Result<usize, Error> {
+        abi()?;
         let mut size = 0;
         // SAFETY: The tag stays borrowed and the output count is separate.
         let status = unsafe {
-            ffi::TC_FFI_tlv_encoded_size(
-                self as u32,
-                tag.as_ptr(),
-                tag.len(),
-                value_length,
-                &mut size,
-            )
+            ffi::TC_FFI_tlv_encoded_size(self as u32, span(tag), value_length, &mut size)
         };
         check(status)?;
         Ok(size)
@@ -226,17 +228,15 @@ impl Profile {
         value: &[u8],
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: Exclusive output and the local count are disjoint from the borrowed inputs.
         let status = unsafe {
             ffi::TC_FFI_tlv_encode(
                 self as u32,
-                tag.as_ptr(),
-                tag.len(),
-                value.as_ptr(),
-                value.len(),
-                output.as_mut_ptr(),
-                output.len(),
+                span(tag),
+                span(value),
+                buffer(output),
                 &mut written,
             )
         };
@@ -258,6 +258,7 @@ pub struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn read_next(&mut self) -> Result<Option<Element<'a>>, Error> {
+        abi()?;
         let previous = self.state[0];
         // SAFETY: Input remains borrowed. The state array carries the offset and
         // count from the preceding call for this same immutable field.
@@ -333,6 +334,14 @@ pub enum EventKind<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SinkError;
 
+impl core::fmt::Display for SinkError {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("the event sink rejected the message")
+    }
+}
+
+impl std::error::Error for SinkError {}
+
 struct Visitor<F> {
     visit: F,
     panic: Option<Box<dyn std::any::Any + Send>>,
@@ -352,13 +361,9 @@ impl<F: FnMut(Event<'_>) -> Result<(), SinkError>> Visitor<F> {
         // No reference to the visitor or event can escape the invocation.
         let visitor = unsafe { &mut *context.cast::<Self>() };
         let result = catch_unwind(AssertUnwindSafe(|| {
-            let bytes = if length == 0 {
-                &[]
-            } else {
-                // SAFETY: The ABI lends a contiguous chunk or buffered header
-                // until this callback returns.
-                unsafe { core::slice::from_raw_parts(data, length) }
-            };
+            // SAFETY: The ABI lends a contiguous chunk or buffered header
+            // until this callback returns.
+            let bytes = unsafe { borrowed(data, length) }.map_err(|_| SinkError)?;
             let event_kind = match kind {
                 ffi::TC_FFI_TLV_BEGIN => {
                     // SAFETY: BEGIN supplies an aligned, complete header layout.
@@ -428,6 +433,7 @@ impl Profile {
 
     /// Check framing for the entire field, including every root and child.
     pub fn validate(self, input: &[u8], limits: ParseLimits) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Input remains live and there is no callback or context.
         check(unsafe {
             ffi::TC_FFI_tlv_walk(
@@ -449,6 +455,7 @@ impl Profile {
         limits: ParseLimits,
         visit: impl FnMut(Event<'_>) -> Result<(), SinkError>,
     ) -> Result<(), Error> {
+        abi()?;
         check(Visitor::run(visit, |callback, context| {
             // SAFETY: The input and visitor remain borrowed for this synchronous walk.
             unsafe {
@@ -459,6 +466,7 @@ impl Profile {
 
     /// Start an incremental decoder. All chunks share the supplied limits.
     pub fn stream(self, limits: ParseLimits) -> Result<Stream, Error> {
+        abi()?;
         let mut stream = Stream {
             storage: Storage::new(Stream::workspace_size(), 1)?,
         };
@@ -492,6 +500,9 @@ pub struct Stream {
 impl Stream {
     /// Native state size in bytes, zero if the library omits stream decoding.
     pub fn workspace_size() -> usize {
+        if abi().is_err() {
+            return 0;
+        }
         // SAFETY: Constant size query.
         unsafe { ffi::TC_FFI_tlv_stream_size() }
     }
@@ -504,6 +515,7 @@ impl Stream {
         chunk: &[u8],
         visit: impl FnMut(Event<'_>) -> Result<(), SinkError>,
     ) -> Result<Progress, Error> {
+        abi()?;
         let work = workspace(self.storage.as_mut_slice());
         let status = Visitor::run(visit, |callback, context| {
             // SAFETY: The exclusive decoder borrow prevents reentry. The ABI
@@ -519,6 +531,7 @@ impl Stream {
 
     /// Consume the decoder at end of input. A partial element fails validation.
     pub fn finish(mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The decoder owns the initialized state until this call completes.
         check(unsafe { ffi::TC_FFI_tlv_stream_finish(&workspace(self.storage.as_mut_slice())) })
     }

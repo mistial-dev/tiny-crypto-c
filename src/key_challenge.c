@@ -12,7 +12,7 @@
 #include "hash_dispatch_internal.h"
 #endif
 
-enum { KEY_CHALLENGE_ACTIVE = 0x4b455943u };
+#define KEY_CHALLENGE_ACTIVE UINT32_C(0x4b455943)
 
 static size_t challenge_digest_length(TC_hash_algorithm hash)
 {
@@ -218,9 +218,12 @@ TC_key_challenge_result tc_key_challenge_prepare_random_message(
     const TC_X509_public_key* key, const TC_key_challenge_options* options, TC_random_source random,
     TC_buffer message, TC_key_challenge_workspace* workspace, TC_work_budget* work, TC_bytes* out)
 {
-  if (!options || !message.data || !message.capacity ||
-      message.capacity > (UINT32_MAX - TC_KEY_CHALLENGE_MAX_SALT_BYTES) / 2u)
+  if (!options || !message.data || !message.capacity)
     return TC_KEY_CHALLENGE_ARGUMENT;
+#if SIZE_MAX > UINT32_MAX / 2u
+  if (message.capacity > (UINT32_MAX - TC_KEY_CHALLENGE_MAX_SALT_BYTES) / 2u)
+    return TC_KEY_CHALLENGE_ARGUMENT;
+#endif
   return key_challenge_prepare(key, options, random, message, workspace, work, out);
 }
 #endif

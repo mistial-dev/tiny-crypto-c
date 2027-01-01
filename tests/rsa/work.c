@@ -647,6 +647,58 @@ TC_TEST(output_capacity)
   return MUNIT_OK;
 }
 
+/* A rejected call must leave the caller's workspace unchanged. The guard words
+ * sit past each short capacity, where a cleanup sized for the key would write. */
+TC_TEST(rejected_verification_workspace)
+{
+  const test_key* fixture = key_fixture();
+  static TC_RSA_word scratch[WORDS], expected[WORDS], cache[BYTES / sizeof(TC_RSA_word)];
+  const TC_RSA_public_key* key = &fixture->key.public_key;
+  const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
+  const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, SHA256_BYTES};
+  const uint8_t digest_bytes[SHA256_BYTES] = {0}, signature_bytes[BYTES + 1] = {0};
+  const TC_bytes digest = {digest_bytes, sizeof digest_bytes};
+  const size_t required = TC_RSA_VERIFY_WORKSPACE_WORDS(BITS);
+  TC_RSA_prepared_public_key setup;
+  TC_work_budget work = {UINT32_MAX};
+  munit_assert_int(TC_RSA_prepare_public_key(
+                       &setup, key, &(TC_RSA_workspace){cache, sizeof cache / sizeof *cache},
+                       &(TC_RSA_workspace){scratch, WORDS}, &work),
+                   ==, TC_RSA_OK);
+  const struct {
+    size_t capacity, signature_length;
+    uint32_t work;
+    TC_RSA_result expected;
+  } cases[] = {{1, BYTES, UINT32_MAX, TC_RSA_LIMIT},
+               {required - 1, BYTES, UINT32_MAX, TC_RSA_LIMIT},
+               {required, BYTES, 0, TC_RSA_LIMIT},
+               {1, BYTES + 1, UINT32_MAX, TC_RSA_INVALID},
+               {required, BYTES + 1, UINT32_MAX, TC_RSA_INVALID}};
+  memset(expected, 0xa5, sizeof expected);
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    const TC_RSA_workspace workspace = {scratch, cases[i].capacity};
+    const TC_bytes signature = {signature_bytes, cases[i].signature_length};
+    for (unsigned form = 0; form < 4; ++form) {
+      TC_RSA_result result;
+      memset(scratch, 0xa5, sizeof scratch);
+      work.remaining = cases[i].work;
+      if (form == 0)
+        result = TC_RSA_verify_pss_digest(key, &pss, digest, signature, &workspace, &work);
+      else if (form == 1)
+        result = TC_RSA_verify_pss_prepared(&setup, &pss, digest, signature, &workspace, &work);
+      else if (form == 2)
+        result = TC_RSA_verify_v15_digest(key, &v15, digest, signature, &workspace, &work);
+      else
+        result = TC_RSA_verify_v15_prepared(&setup, &v15, digest, signature, &workspace, &work);
+      munit_logf(MUNIT_LOG_DEBUG, "case %zu, form %u", i, form);
+      munit_assert_int(result, ==, cases[i].expected);
+      munit_assert_memory_equal(sizeof scratch, scratch, expected);
+      munit_assert_uint32(work.remaining, ==, cases[i].work);
+    }
+  }
+  return MUNIT_OK;
+}
+
 /* NULL and overlapping storage outrank every data check. Key and parameter
  * problems outrank received-data checks, and all of them outrank limits. */
 TC_TEST(argument_order)
@@ -815,6 +867,50 @@ TC_TEST(crt_derive_preflight_limit)
   return MUNIT_OK;
 }
 
+/* Unit factors p == 1 or q == 1 are odd but produce a zero divisor in
+ * p - 1 or q - 1. Both validation and derivation must reject them. */
+TC_TEST(crt_unit_factor_rejected)
+{
+  const test_key* fixture = key_fixture();
+  static const uint8_t one_byte[] = {1};
+  static const uint8_t three_byte[] = {3};
+  static const uint8_t five_byte[] = {5};
+  const TC_bytes one = {one_byte, sizeof one_byte};
+  const TC_bytes three = {three_byte, sizeof three_byte};
+  const TC_bytes five = {five_byte, sizeof five_byte};
+  const TC_RSA_crt unit_crt = {three, three, one};
+  const TC_RSA_private_key cases[] = {
+      {fixture->key.public_key, three, five, one, NULL},
+      {fixture->key.public_key, three, one, five, NULL},
+  };
+  TC_RSA_word crt_words[TC_RSA_CRT_WORKSPACE_WORDS(BITS)];
+  uint8_t dp_out[PRIME_BYTES], dq_out[PRIME_BYTES], qinv_out[PRIME_BYTES];
+  const TC_RSA_crt_output crt_output = {
+      {dp_out, sizeof dp_out}, {dq_out, sizeof dq_out}, {qinv_out, sizeof qinv_out}};
+  const TC_RSA_workspace crt_ws = {crt_words, sizeof crt_words / sizeof *crt_words};
+
+  for (size_t case_idx = 0; case_idx < sizeof cases / sizeof *cases; ++case_idx) {
+    TC_work_budget validate_budget = {UINT32_MAX};
+    memset(crt_words, 0xa5, sizeof crt_words);
+    munit_assert_int(TC_RSA_validate_crt(&cases[case_idx], &unit_crt, &crt_ws, &validate_budget),
+                     ==, TC_RSA_INVALID);
+    munit_assert_true(all_bytes((const uint8_t*)crt_words, sizeof crt_words, 0));
+
+    TC_work_budget derive_budget = {UINT32_MAX};
+    memset(crt_words, 0xa5, sizeof crt_words);
+    memset(dp_out, 0x5a, sizeof dp_out);
+    memset(dq_out, 0x5a, sizeof dq_out);
+    memset(qinv_out, 0x5a, sizeof qinv_out);
+    munit_assert_int(TC_RSA_derive_crt(&cases[case_idx], &crt_output, &crt_ws, &derive_budget), ==,
+                     TC_RSA_INVALID);
+    munit_assert_true(all_bytes((const uint8_t*)crt_words, sizeof crt_words, 0));
+    munit_assert_true(all_bytes(dp_out, sizeof dp_out, 0x5a));
+    munit_assert_true(all_bytes(dq_out, sizeof dq_out, 0x5a));
+    munit_assert_true(all_bytes(qinv_out, sizeof qinv_out, 0x5a));
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -826,9 +922,13 @@ int main(int argc, char** argv)
       {"/padded-components", padded_components, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/rejected-blinding", rejected_blinding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/output-capacity", output_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/rejected-verification-workspace", rejected_verification_workspace, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/argument-order", argument_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/crt-derive-preflight-limit", crt_derive_preflight_limit, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
+      {"/crt-unit-factor-rejected", crt_unit_factor_rejected, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/rsa/work", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

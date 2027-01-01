@@ -19,13 +19,30 @@ internal unsafe struct NativeBytes(byte* data, int length)
 {
     internal byte* Data = data;
     internal nuint Length = (nuint)length;
+
+    internal NativeBytes(byte* data, nuint length)
+        : this(data, 0) => Length = length;
+}
+
+/// <summary>Writable bytes passed by value to the native library.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeBuffer(byte* data, int capacity)
+{
+    internal byte* Data = data;
+    internal nuint Capacity = (nuint)capacity;
+
+    internal NativeBuffer(byte* data, nuint capacity)
+        : this(data, 0) => Capacity = capacity;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeWorkspace
+internal unsafe struct NativeWorkspace(void* data, int capacity)
 {
-    internal void* Data;
-    internal nuint Capacity;
+    internal void* Data = data;
+    internal nuint Capacity = (nuint)capacity;
+
+    internal NativeWorkspace(void* data, nuint capacity)
+        : this(data, 0) => Capacity = capacity;
 }
 
 internal static unsafe partial class NativeAbi
@@ -60,7 +77,7 @@ internal static unsafe partial class NativeAbi
                 (nuint)fields.Length) == 1;
     }
 
-    internal const uint AbiVersion = 4;
+    internal const uint AbiVersion = HostConstants.AbiVersion;
 
     private static readonly Lazy<bool> LayoutsMatch = new(() =>
         TC_FFI_abi_version() == AbiVersion &&
@@ -86,7 +103,14 @@ internal static unsafe partial class NativeAbi
             nameof(CmsRequest.Detached), nameof(CmsRequest.DetachedCount), nameof(CmsRequest.SignerIndex),
             nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes),
             nameof(CmsRequest.SignerKeyUsage), nameof(CmsRequest.SigningCertificate)) &&
-        CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)));
+        CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)) &&
+        CheckLayout<NativePivCardEvidence>(19, nameof(NativePivCardEvidence.ContentTrust),
+            nameof(NativePivCardEvidence.ContentValidation), nameof(NativePivCardEvidence.PlainResponses),
+            nameof(NativePivCardEvidence.PlainData), nameof(NativePivCardEvidence.PlainCount),
+            nameof(NativePivCardEvidence.OcspResponses), nameof(NativePivCardEvidence.OcspMaxResponses),
+            nameof(NativePivCardEvidence.OcspMaxCertificates)) &&
+        CheckLayout<NativeBuffer>(HostConstants.LayoutBuffer, nameof(NativeBuffer.Data),
+            nameof(NativeBuffer.Capacity)));
 
     internal static void CheckAbi()
     {
@@ -125,7 +149,7 @@ internal sealed unsafe class NativeWorkspaceStorage : SafeHandleZeroOrMinusOneIs
     }
 
     internal NativeWorkspace View() =>
-        new() { Data = (void*)DangerousGetHandle(), Capacity = capacity };
+        new((void*)DangerousGetHandle(), capacity);
 
     protected override bool ReleaseHandle()
     {
@@ -137,32 +161,32 @@ internal sealed unsafe class NativeWorkspaceStorage : SafeHandleZeroOrMinusOneIs
 
 internal interface ISecureChannelPolicy : IDisposable
 {
-    Exception TakeFailure();
+    void ThrowPending();
 }
 
 /// <summary>Selects the command or response operation whose output capacity to measure.</summary>
 public enum SecureMessageOperation : uint
 {
     /// <summary>Host protection of a clear command body.</summary>
-    ProtectCommand = 1,
+    ProtectCommand = HostConstants.ScpCommandProtect,
     /// <summary>Card authentication and decryption of a received command body.</summary>
-    UnprotectCommand,
+    UnprotectCommand = HostConstants.ScpCommandUnprotect,
     /// <summary>Card protection of a clear response body.</summary>
-    ProtectResponse,
+    ProtectResponse = HostConstants.ScpResponseProtect,
     /// <summary>Host authentication and decryption of a received response body.</summary>
-    UnprotectResponse,
+    UnprotectResponse = HostConstants.ScpResponseUnprotect,
 }
 
 internal sealed unsafe class SecureChannelSession(
     NativeWorkspaceStorage storage, string ownerName, string protocol,
-    Func<string, int, Exception, Exception> createError, ISecureChannelPolicy policy = null)
+    Func<string, int, Exception?, Exception> createError, ISecureChannelPolicy? policy = null)
     : IDisposable
 {
     internal delegate int CommandOperation(NativeWorkspace* workspace, byte* cla, byte ins,
-        byte p1, byte p2, byte* input, nuint length, byte* output, nuint capacity, nuint* written);
+        byte p1, byte p2, NativeBytes input, NativeBuffer output, nuint* written);
 
     internal delegate int ResponseOperation(NativeWorkspace* workspace, ushort statusWord,
-        byte* input, nuint length, byte* output, nuint capacity, nuint* written);
+        NativeBytes input, NativeBuffer output, nuint* written);
 
     internal delegate int SessionOperation(NativeWorkspace* workspace);
 
@@ -172,7 +196,7 @@ internal sealed unsafe class SecureChannelSession(
     {
         ArgumentOutOfRangeException.ThrowIfNegative(clearNe);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(clearNe, 256);
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             uint result;
@@ -188,7 +212,7 @@ internal sealed unsafe class SecureChannelSession(
         CapacityOperation measure)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(inputLength);
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             nuint required;
@@ -198,18 +222,9 @@ internal sealed unsafe class SecureChannelSession(
         }
     }
 
-    private bool inNativeCall;
-
-    private void CheckReentry()
-    {
-        if (inNativeCall)
-            throw new InvalidOperationException($"Cannot reenter an {protocol} session during authorization.");
-    }
-
     // Callers hold this monitor once the session is visible to other threads.
     internal NativeWorkspace GetWorkspace()
     {
-        CheckReentry();
         ObjectDisposedException.ThrowIf(storage.IsClosed, ownerName);
         return storage.View();
     }
@@ -219,15 +234,15 @@ internal sealed unsafe class SecureChannelSession(
         // Native code borrows pointers into both handles through the end of the call.
         GC.KeepAlive(storage);
         GC.KeepAlive(policy);
+        policy?.ThrowPending();
         if (status != FfiStatus.Ok)
-            throw createError(operation, status, policy?.TakeFailure());
+            throw createError(operation, status, null);
     }
 
     public void Dispose()
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
-            CheckReentry();
             storage.Dispose();
             policy?.Dispose();
         }
@@ -235,7 +250,7 @@ internal sealed unsafe class SecureChannelSession(
 
     internal void Control(SessionOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             Check(operation(&workspace), description);
@@ -245,24 +260,16 @@ internal sealed unsafe class SecureChannelSession(
     internal int ProcessCommand(ref ApduCommandHeader header, ReadOnlySpan<byte> input,
         Span<byte> output, CommandOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             byte cla = header.Cla;
             nuint written;
             fixed (byte* data = input, result = output)
             {
-                int status;
-                inNativeCall = true;
-                try
-                {
-                    status = operation(&workspace, &cla, header.Ins, header.P1, header.P2,
-                        data, (nuint)input.Length, result, (nuint)output.Length, &written);
-                }
-                finally
-                {
-                    inNativeCall = false;
-                }
+                int status = operation(&workspace, &cla, header.Ins, header.P1, header.P2,
+                    new NativeBytes(data, input.Length),
+                    new NativeBuffer(result, output.Length), &written);
                 Check(status, description);
             }
             header = header with { Cla = cla };
@@ -273,13 +280,13 @@ internal sealed unsafe class SecureChannelSession(
     internal int ProcessResponse(ushort statusWord, ReadOnlySpan<byte> input, Span<byte> output,
         ResponseOperation operation, string description)
     {
-        lock (this)
+        using (new StreamOperation(this))
         {
             var workspace = GetWorkspace();
             nuint written;
             fixed (byte* data = input, result = output)
-                Check(operation(&workspace, statusWord, data, (nuint)input.Length,
-                    result, (nuint)output.Length, &written), description);
+                Check(operation(&workspace, statusWord, new NativeBytes(data, input.Length),
+                    new NativeBuffer(result, output.Length), &written), description);
             return checked((int)written);
         }
     }

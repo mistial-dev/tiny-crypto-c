@@ -7,6 +7,8 @@
 Tiny-Crypto-Python lets Python 3.9+ scripts verify signatures, hash files and
 exchange smart card commands using the Tiny-Crypto family's native library.
 Install the `tiny-crypto-python` distribution and import `tiny_crypto`.
+The package ships type annotations, so type checkers cover calls through `Crypto`
+and the protocol modules such as `tiny_crypto.scp11`.
 
 [Tiny-Crypto family](https://tiny-crypto.mistial.dev/#choose-a-language) ·
 [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/) ·
@@ -17,13 +19,13 @@ Install the `tiny-crypto-python` distribution and import `tiny_crypto`.
 
 Activate a virtual environment and run these commands from the repository root.
 Choose a C toolchain that targets the same architecture as your Python interpreter.
-This build enables SHA-256 and P-256 verification.
+This build enables SHA-256 and P-256 verification, signing and key generation.
 
 ```sh
 cmake -S . -B build-ffi-python -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
   -DTINY_CRYPTO_ENABLE_SHA256=ON -DTINY_CRYPTO_ENABLE_EC=ON \
-  -DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF -DCMAKE_INSTALL_LIBDIR=lib
+  -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DCMAKE_INSTALL_LIBDIR=lib
 cmake --build build-ffi-python --config Release
 cmake --install build-ffi-python --config Release --prefix build-ffi-python/install
 python -m pip install ./bindings/python
@@ -36,7 +38,7 @@ For additional features, see [host builds](ffi.md#build-and-install).
 
 Save this as `verify.py` at the checkout root and run `python verify.py`. It verifies the
 P-256 signature from RFC 6979, Appendix A.2.5. `Crypto` takes the absolute path of the
-trusted library and checks ABI 4 and the workspace layout.
+trusted library and checks ABI 5 and the workspace layout.
 
 ```python
 import sys
@@ -50,7 +52,7 @@ library = {
     "win32": "bin/tiny-crypto-c-ffi.dll",
 }[sys.platform]
 
-key = bytes.fromhex(
+public_key = bytes.fromhex(
     "04"
     "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6"
     "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
@@ -62,7 +64,7 @@ signature = bytes.fromhex(
 try:
     crypto = Crypto(str(prefix / library))
     digest = crypto.digest(Digest.SHA256, b"sample")
-    if not crypto.verify_ecdsa(Curve.P256, key, digest, signature):
+    if not crypto.verify_ecdsa(Curve.P256, public_key, digest, signature):
         sys.exit("Invalid signature or key")
 except (OSError, RuntimeError) as error:
     sys.exit(str(error))
@@ -126,6 +128,11 @@ Each flag accepts paths the defaults reject. [Exceptions](x509-path.md#exception
 A valid result leaves the peer's identity to you. Finish the
 [checks that follow path validation](x509-path.md#after-path-validation).
 
+`PathFlags` add requirements. `Trust.policy_flags` takes `REQUIRE_EXPLICIT_POLICY`,
+`INHIBIT_MAPPING` and `INHIBIT_ANY_POLICY`, and `PathPolicy.flags` takes every member. Set
+`REQUIRE_EXPLICIT_POLICY` to make `initial_policies` binding on every chain. `Trust.anchor_lists`
+reads each anchor as a DER TrustAnchorList and keeps its controls.
+
 ## RSA verification
 
 Use the [full host build](ffi.md#net) and import `Crypto` and `Digest` from `tiny_crypto`.
@@ -157,7 +164,8 @@ RFC 9881. `X509PublicKey.type` reports `Native.KEY_ML_DSA_44`, `_65` or `_87`.
 
 Use a separate writable buffer for each key. A P-256 scalar occupies 32
 bytes. The public point contains a one-byte prefix and two 32-byte coordinates.
-This example uses one work budget for both operations.
+This example uses one work budget for both operations. It needs
+`TINY_CRYPTO_EC_ENABLE_KEYGEN=ON`, as set in [Install](#install).
 
 ```python
 from hashlib import sha256
@@ -311,24 +319,13 @@ Use `digest_size`, `mac_generate_size` and `mac_verify_size` for full output len
 in bytes. A zero result indicates an unavailable operation. For packet modes,
 `can_seal` and `can_open` take a mode and the key length in bytes.
 
-For C12.22 EAX-prime, pass the authenticated header as the nonce and
-empty AAD. Use the fixed four-byte tag in both directions.
-
-```python
-ciphertext, tag = crypto.seal(Aead.EAX_PRIME, key, header, b"", plaintext,
-                              tag_length=4, short_tag=True)
-plaintext = crypto.open(Aead.EAX_PRIME, key, header, b"", ciphertext, tag,
-                        short_tag=True)
-```
-
 For AES-GCM, `crypto.seal(Aead.GCM, key, nonce, aad, plaintext)` returns ciphertext
 and a 16-byte tag. For CCM or EAX, pass `Aead.CCM` or `Aead.EAX` instead.
 Choose a unique nonce for every message under a key. Check the protocol tag
 length before calling
 `crypto.open(Aead.GCM, key, nonce, aad, ciphertext, tag)`. A mismatch raises
-`ValueError`. The `tag_length` keyword selects the generation length.
-Short tags require `short_tag=True` in both directions and the limits in the
-[host API guide](ffi.md).
+`ValueError`. The `tag_length` keyword selects the generation length. Tags below 8 bytes
+are [footgun operations](#footguns).
 
 For incremental generation, query `crypto.mac_stream_size(algorithm)` for
 the full tag size in bytes. A zero result means streaming is unavailable.
@@ -353,14 +350,54 @@ Use `crypto.mac(Mac.HMAC_SHA256, key, data, 32)` to generate a tag. Check its
 protocol length before calling `crypto.verify_mac(Mac.HMAC_SHA256, key, data, tag)`.
 A mismatched tag returns `False`. A length outside the selected range raises
 `ValueError`. The same methods support AES-CMAC and legacy DES/TDEA-CMAC.
-Use `short_tag=True` only for a protocol with an explicit short-tag length
-and a limit on verification attempts per key.
 
 `Digest` covers SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512. `Curve` covers P-192,
 P-256, P-384, P-521 and Brainpool P256r1, P384r1 and P512r1. Use `Digest.MD5` only for
 legacy checksums. Disabled operations raise `NotImplementedError`. Incorrect Python
 types raise `TypeError`. Other native failures raise `RuntimeError`. The binding borrows
 inputs for one call and clears temporary output and verification storage before return.
+
+## Footguns
+
+Short tags, raw RSA, EAX', the unsigned CHUID and the unchecked signing certificate are reached only
+through `tiny_crypto.footguns`, and the normal classes refuse them. Each function needs a library
+built with its switch and raises `NotImplementedError` otherwise. `footguns.enabled(crypto)` reports
+the switches of a loaded library. Every function takes the `Crypto` instance first.
+[Footguns in Python](footguns-python.md) shows each one.
+
+| Functions                                                         | Switch                                     |
+| ----------------------------------------------------------------- | ------------------------------------------ |
+| `mac`, `verify_mac`, `kmac256`, `verify_kmac256`, `iso9797`,      | `TC_FOOTGUN_SHORT_TAGS`                    |
+| `verify_iso9797`, `seal`, `open`, `open_into`, `gcm_sealer`,      |                                            |
+| `kmac256_digest`, `kmac256_digest_into`, the minimum size queries |                                            |
+| `rsa_raw_public`, `rsa_raw_private`, `rsa_raw_private_cost`       | `TC_FOOTGUN_RSA_RAW`                       |
+| `eax_prime_seal`, `eax_prime_open`                                | `TC_FOOTGUN_EAX_PRIME`                     |
+| `unsigned_chuid`                                                  | `TC_FOOTGUN_UNSIGNED_CHUID`                |
+| the `_unchecked_signing_certificate` functions                    | `TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE` |
+
+```python
+from tiny_crypto import footguns
+
+ciphertext, tag = footguns.eax_prime_seal(crypto, key, header, plaintext)
+plaintext = footguns.eax_prime_open(crypto, key, header, ciphertext, tag)
+```
+
+An EAX-prime header is the nonce and authenticated data, and must be longer than 16 bytes, since
+shorter headers admit forgeries ([EAX' header length](api.md#tag-lengths)). A shorter header raises
+`ValueError`.
+
+One-key DES keys, weak DES keys and CITE test identifiers have no separate functions. The library
+alone decides, through `TC_FOOTGUN_SINGLE_DES`, `TC_FOOTGUN_DES_WEAK_KEYS` and
+`TC_FOOTGUN_CITE_TEST_OIDS`. With a switch on, the normal classes accept the input, so
+`crypto.mac(Mac.DES_CMAC, ...)` with an 8-byte key runs one-key DES.
+
+## Deprecated and transitional algorithms
+
+Selecting SHA-1, MD5, Blowfish, DES or TDEA, P-192, SCP01 or SCP02 through an enum member raises a
+`DeprecationWarning` at the calling line. 1024-bit RSA is deprecated, and P-384, P-521, RSA-3072
+and RSA-4096 are transitional. The
+[class table](configuration.md#footgun-switches-and-algorithm-classes) gives the reason and source
+for each.
 
 ## KMAC256 and legacy ISO 9797-1
 
@@ -392,16 +429,18 @@ With `Iso9797Padding.NONE`, an empty or incomplete final block raises
 
 ## SCP01 and SCP02
 
-Use `tiny_crypto_scp_tdea` for existing cards that require TDEA. Select the
+Use `tiny_crypto.scp_tdea` for existing cards that require TDEA. Select the
 [implementation option](scp.md) and provisioned keys for the security domain.
 This local SCP02 example uses the [full host build](ffi.md#net) and ephemeral
 test keys. Both sessions close on exit, including after a native failure.
+The command uses the Linux library name. On macOS use the `.dylib` suffix, and on Windows
+`bin/tiny-crypto-c-ffi.dll`.
 
 ```sh
 PYTHONPATH=bindings/python python3 - "$PWD/build-ffi-full/install/lib/libtiny-crypto-c-ffi.so" <<'PY'
 import secrets
 import sys
-from tiny_crypto_scp_tdea import Challenges, Command, Configuration, Protocol, ScpTdea
+from tiny_crypto.scp_tdea import Challenges, Command, Configuration, Protocol, ScpTdea
 
 keys = [secrets.token_bytes(16) for _ in range(3)]
 config = Configuration(Protocol.SCP02, 0x35, *keys)
@@ -428,11 +467,11 @@ data encryption key. Use `derive_card_challenge` when the SCP02 option requires 
 pseudorandom challenge. For implicit SCP02 call `begin_implicit_host` or
 `begin_implicit_card` with the configuration, sequence counter, and application AID.
 
-`protect_command` returns the short APDU through the data field. Handle Le in the
-transport. Pass the original unprotected command to SCP02 `protect_response` and
-`unprotect_response`. The host receives `(data, status_word)`. Call `begin_rmac`
-on both ends, then use `end_rmac` on the card and `finish_rmac` on the host.
-[Exchange tests](../tests/ffi/smoke.py) show both modes and response authentication.
+`protect_command` returns the short APDU through the data field. Handle Le in the transport. Pass
+the original unprotected command to SCP02 `protect_response` and `unprotect_response`. The host
+receives `(data, status_word)`. BEGIN R-MAC succeeds with `9000` alone. Call `begin_rmac` on both
+ends once it has, then use `end_rmac` on the card and `finish_rmac` on the host. [Exchange
+tests](../tests/ffi/smoke.py) show both modes and response authentication.
 
 `ScpTdeaError.status` carries the [native ABI result](ffi.md#call-the-abi). The
 binding wipes native session storage and temporary output. The caller owns the
@@ -440,7 +479,7 @@ immutable Python input and result bytes, including the static keys.
 
 ## SCP03
 
-Import `Scp03` and `Configuration` from `tiny_crypto_scp03`. Load the native
+Import `Scp03` and `Configuration` from `tiny_crypto.scp03`. Load the native
 library with `Scp03` and create a `Configuration` with the implementation option
 and provisioned keys. On the card, `begin_card` takes the configuration
 and challenges and returns the session and cryptogram. On the host,
@@ -469,7 +508,7 @@ command and its response. Start with one after EXTERNAL AUTHENTICATE.
 
 ## SCP11
 
-Load the native library with `tiny_crypto_scp11.Scp11`. On the host,
+Load the native library with `tiny_crypto.scp11.Scp11`. On the host,
 call `prepare_host`, send its `command_data`, and pass the response body
 and status to `confirm` with the authorized card key.
 On the card, `card_reply` returns the reply body and
@@ -521,7 +560,7 @@ supplies its device key and handles [framing and transport](osdp-sc.md).
 PYTHONPATH=bindings/python python3 - "$PWD/build-ffi-full/install/lib/libtiny-crypto-c-ffi.so" <<'PY'
 import secrets
 import sys
-from tiny_crypto_osdp import KeySource, Osdp
+from tiny_crypto.osdp import KeySource, Osdp
 
 key = secrets.token_bytes(16)
 a, b = secrets.token_bytes(8), secrets.token_bytes(8)
@@ -548,3 +587,142 @@ clears the session. Exit the context and start a fresh exchange after failure.
 For explicit installation mode, pass `KeySource.INSTALLATION` and an empty key. Check
 `uses_installation_key` on an established session. Closing wipes native session storage.
 The caller owns all Python input and returned bytes, which are immutable and cannot be wiped.
+
+## Random bits
+
+`Crypto.drbg` creates an SP 800-90A generator seeded by `os.urandom` or by the `entropy`
+callable you supply. It selects HMAC_DRBG unless you pass a `DrbgMechanism`. Request fresh
+entropy with `reseed()`, and use one generator in one process. `os.fork()` copies the state,
+so calls in the child raise `RuntimeError`. Create a new generator there.
+
+```python
+def random_token(crypto):
+    token = bytearray(32)
+    with crypto.drbg(personalization=b"example session tokens") as rng:
+        rng.fill(token)
+    return token
+```
+
+## Password and counter-mode key derivation
+
+PBKDF2 stretches a password, single-step KDF (`sskdf_into`) derives from a shared secret, and
+KBKDF (`kbkdf_counter_into`, `kbkdf_feedback_into`, `kbkdf_pipeline_into`) derives from a key.
+Each writes into a `bytearray`. PBKDF2 takes an explicit ceiling on HMAC calls.
+
+```python
+import os
+from tiny_crypto import Digest, Mac
+
+def stretch_password(crypto):
+    salt = os.urandom(16)
+    derived = bytearray(32)
+    crypto.pbkdf2_into(Digest.SHA256, b"correct horse", salt, 10_000, 10_000, derived)
+    return salt, derived
+
+def derive_channel_key(crypto, key):
+    fixed = crypto.kbkdf_fixed_input(b"channel", b"door 4", 16)
+    derived = bytearray(16)
+    crypto.kbkdf_counter_into(Mac.HMAC_SHA256, key, 32, b"", fixed, derived)
+    return derived
+```
+
+## PIV and TWIC cards
+
+`Crypto.piv_link` drives a card through a `transmit(command, capacity)` callable that returns
+response data followed by SW1 and SW2. `select`, `get_data`, `verify_pin`, `discovery_get`,
+`sm_key_request`, `sm_authenticate_response`, `secure` and `vci_establish` share the link state.
+Select `PivApplication.TWIC` for a TWIC application. TWIC validation policy is a separate
+choice, made with `validate_card_certificate` and a `CardProfile`. A card status other than
+success raises `PivCardStatusError` with the status word. A retry floor that stops a PIN from
+being sent raises `PivRefusedError`. An exception raised by `transmit` reaches the caller
+unchanged.
+
+```python
+from tiny_crypto import PivApplication, PivCardStatusError
+
+APT = bytes.fromhex("612A4F0BA00000030800001000010079074F05A000000308500A49442D4F6E6520504956"
+                    "AC068001270601007F6608020203F802027FFF9000")
+
+def read_chuid(crypto):
+    def card(command, capacity):
+        # A stand-in for a PC/SC transmit call.
+        return APT if command[1] == 0xA4 else bytes.fromhex("53030102039000")
+
+    with crypto.piv_link(card, exchanges=8) as link:
+        link.select(PivApplication.PIV)
+        try:
+            return link.get_data(bytes.fromhex("5fc102"))
+        except PivCardStatusError as error:
+            print(f"card status {error.status_word:04x}")
+            return None
+```
+
+Authenticate every object before using it. `validate_card_certificate`, the CHUID methods and
+the `piv_` report methods check signed card data.
+
+`check_piv_card` and `PivLink.prove_keys` take `evidence=PivCardEvidence(...)` for a separate
+content signer trust, objects read before secure messaging and stapled OCSP responses.
+
+## TWIC cancellation lists
+
+A packed list holds sorted 25-byte FASC-Ns. `twic_ccl_index` owns one image. `twic_ccl_store`
+publishes replacements while earlier readers stay valid. Check the download time and the
+publication time with `twic_ccl_is_fresh` before publishing. A missing entry means absent from
+that list, and says nothing about certificate revocation.
+
+```python
+def cancellation_lookup(crypto):
+    listed, absent = bytes(24) + b"\x01", bytes(24) + b"\x02"
+    with crypto.twic_ccl_store(2, 16) as store:
+        with store.prepare(0, listed, published_at=100, received_at=101) as update:
+            update.publish(0)
+        with store.acquire() as reader:
+            return reader.contains(listed, 8), reader.contains(absent, 8)
+```
+
+A replaced list raises `StaleCclError` from a reader that still holds the older publication.
+Release it and acquire again.
+
+## Trust stores
+
+`Crypto.x509_store` holds trust records in fixed storage and wipes them on `close()`. Stage a
+`Trust` with `prepare`, publish it against the revision you read, and validate with the records a
+reader returns. Publishing against an older revision raises `StaleRevisionError`.
+
+```python
+from tiny_crypto import Trust
+
+def publish_trust(crypto):
+    anchor = bytes.fromhex("3000")  # Supply your DER root certificate.
+    store = crypto.x509_store(2, 4096)
+    with store.prepare(Trust(anchors=[anchor])) as update:
+        update.publish(0)
+    with store.acquire() as reader:
+        return reader.revision, len(reader.trust.anchors)
+```
+
+## Buffers and errors
+
+Exceptions this library defines derive from `TinyCryptoError`, so one handler covers native
+failures, card refusals, stale stores and channel errors.
+
+Methods whose results refer back to the input require `bytes`. Other inputs accept `bytes`,
+`bytearray` and `memoryview`, and methods ending in `_into` write secrets into a `bytearray`
+you can wipe. A failed `_into` call leaves the buffer unchanged.
+
+| Exception             | Meaning                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `TypeError`           | An argument has the wrong type.                                                        |
+| `ValueError`          | An argument is out of range, or data failed to parse or verify.                        |
+| `OverflowError`       | A work, size or capacity limit was reached.                                            |
+| `NotImplementedError` | The library build lacks the operation.                                                 |
+| `RuntimeError`        | The object is closed, busy or in the wrong state, or a native or callback step failed. |
+
+A call the object is in no state for raises `RuntimeError`, such as GCM associated data after
+the first update or input to a finished TLV stream. `peer_matches` and `sm_peer_matches` return
+`False` while no peer is confirmed.
+
+The channel classes raise `Scp03Error`, `Scp11Error`, `ScpTdeaError` and `OsdpError`. A
+failure caused by an argument also derives from `ValueError`, `OverflowError` or
+`NotImplementedError`, so either form of handler catches it. An exception raised inside your
+callback reaches the caller unchanged.

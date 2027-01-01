@@ -42,11 +42,8 @@ public readonly unsafe ref struct Scp11Transcript
     internal static void Check(string operation, int status)
     {
         if (status != FfiStatus.Ok)
-            throw new Scp11Exception(operation, status);
+            throw Scp11Exception.From(operation, status);
     }
-
-    private static NativeWorkspace Output(byte* data, int length) =>
-        new() { Data = data, Capacity = (nuint)length };
 
     /// <summary>Encoded response body size in bytes, or zero if unavailable.</summary>
     /// <param name="curve">Named curve that defines the scalar and coordinate widths.</param>
@@ -67,13 +64,14 @@ public readonly unsafe ref struct Scp11Transcript
         ReadOnlySpan<byte> receipt, Span<byte> destination)
     {
         Scp11Native.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, ResponseSize(curve), nameof(destination));
         nuint written;
         fixed (byte* point = sdPublic)
         fixed (byte* tag = receipt)
         fixed (byte* output = destination)
             Check("SCP11 response", Scp11Native.TC_FFI_scp11_auth_response(curve,
                 new(point, sdPublic.Length), new(tag, receipt.Length),
-                Output(output, destination.Length), &written));
+                new NativeWorkspace(output, destination.Length), &written));
         return checked((int)written);
     }
 
@@ -112,7 +110,7 @@ public readonly unsafe ref struct Scp11Transcript
             byte[] info = new byte[checked((int)size)];
             fixed (byte* output = info)
                 Check("SCP11 SharedInfo", Scp11Native.TC_FFI_scp11_shared_info(curve, keyVersion,
-                    input, identifier, sd, Output(output, info.Length), &size));
+                    input, identifier, sd, new NativeWorkspace(output, info.Length), &size));
             return info;
         }
     }
@@ -131,7 +129,7 @@ public readonly unsafe ref struct Scp11Transcript
         fixed (byte* info = sharedInfo)
         fixed (byte* output = destination)
             Check("SCP11 X9.63", Scp11Native.TC_FFI_scp11_x963_sha256(
-                new(key, secret.Length), new(info, sharedInfo.Length), Output(output, destination.Length)));
+                new(key, secret.Length), new(info, sharedInfo.Length), new NativeWorkspace(output, destination.Length)));
     }
 
     /// <summary>Write the 16-byte receipt into separate storage.</summary>
@@ -142,13 +140,14 @@ public readonly unsafe ref struct Scp11Transcript
         Span<byte> destination)
     {
         Scp11Native.CheckAbi();
+        FfiStatus.RequireRoom(destination.Length, 16, nameof(destination));
         fixed (byte* sent = command)
         fixed (byte* key = receiptKey)
         fixed (byte* point = sdPublic)
         fixed (byte* output = destination)
             Check("SCP11 receipt", Scp11Native.TC_FFI_scp11_receipt(curve, keyVersion,
                 new(sent, command.Length), new(key, receiptKey.Length), new(point, sdPublic.Length),
-                Output(output, destination.Length)));
+                new NativeWorkspace(output, destination.Length)));
     }
 
     /// <summary>Return false for an invalid transcript or a mismatched receipt.</summary>

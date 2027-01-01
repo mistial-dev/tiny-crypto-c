@@ -28,6 +28,9 @@ static int32_t reserve_index(const TC_FFI_workspace* workspace, size_t count, si
   if (!required || workspace->capacity < required || count > max_records)
     return TC_FFI_LIMIT;
   ccl_index* index = workspace->data;
+  /* A built index is kept until it is cleared. */
+  if (index->address == index)
+    return TC_FFI_STATE;
   *index = (ccl_index){.image = {(uint8_t*)(index + 1), count * TC_TWIC_CCL_FASCN_BYTES}};
   return TC_FFI_OK;
 }
@@ -141,7 +144,9 @@ int32_t TC_FFI_CALL TC_FFI_twic_ccl_index_contains(const TC_FFI_workspace* works
       workspace->capacity < sizeof(ccl_index) || !ffi_query_disjoint(workspace, fascn, listed))
     return TC_FFI_ARGUMENT;
   const ccl_index* index = workspace->data;
-  if (index->address != index || index->image.length > workspace->capacity - sizeof *index)
+  if (index->address != index)
+    return TC_FFI_STATE;
+  if (index->image.length > workspace->capacity - sizeof *index)
     return TC_FFI_ARGUMENT;
   int found;
   const TC_result result =

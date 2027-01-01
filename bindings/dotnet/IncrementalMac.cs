@@ -56,13 +56,13 @@ public sealed unsafe class IncrementalMac : IDisposable
             throw new NotSupportedException("ISO 9797 streaming configuration is unavailable.");
         state = IncrementalState.Create((algorithm, padding), Iso9797.TagLengthInBytes,
             NativeCrypto.TC_FFI_iso9797_workspace_size(), key,
-            static (config, data, length, ws) => NativeCrypto.TC_FFI_iso9797_init(
-                config.algorithm, config.padding, data, length, ws),
+            static (config, keyBytes, ws) => NativeCrypto.TC_FFI_iso9797_init(
+                config.algorithm, config.padding, keyBytes, ws),
             FinishTag, NativeCrypto.TC_FFI_mac_stream_clear);
     }
 
-    private static int FinishTag(NativeWorkspace* ws, uint _, byte* output, nuint capacity) =>
-        NativeCrypto.TC_FFI_mac_stream_final(ws, output, capacity);
+    private static int FinishTag(NativeWorkspace* ws, uint _, NativeBuffer output) =>
+        NativeCrypto.TC_FFI_mac_stream_final(ws, output);
 
     /// <summary>
     /// Set the CMAC chaining value before the first nonempty chunk. Omit this for standard CMAC.
@@ -119,20 +119,19 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_mac_stream_init(MacAlgorithm algorithm, byte* key,
-        nuint keyLength, NativeWorkspace* workspace);
+    internal static partial int TC_FFI_mac_stream_init(MacAlgorithm algorithm, NativeBytes key, NativeWorkspace* workspace);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_mac_stream_set_iv(NativeWorkspace* workspace, byte* iv, nuint length);
+    internal static partial int TC_FFI_mac_stream_set_iv(NativeWorkspace* workspace, NativeBytes iv);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_mac_stream_update(NativeWorkspace* workspace, byte* input, nuint length);
+    internal static partial int TC_FFI_mac_stream_update(NativeWorkspace* workspace, NativeBytes input);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_mac_stream_final(NativeWorkspace* workspace, byte* tag, nuint capacity);
+    internal static partial int TC_FFI_mac_stream_final(NativeWorkspace* workspace, NativeBuffer tag);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

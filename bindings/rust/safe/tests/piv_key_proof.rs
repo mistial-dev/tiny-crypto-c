@@ -285,6 +285,16 @@ mod captured {
         let parameters = request_policy.parameters(&certificate).unwrap();
         assert_eq!(parameters.algorithm, algorithm);
         assert_eq!(parameters.signature, signature);
+        // The retired RSA-1024 grant changes nothing for a current key.
+        #[cfg(tc_piv_key_proof_rsa1024)]
+        assert_eq!(
+            request_policy
+                .allow_retired_rsa1024()
+                .parameters(&certificate)
+                .unwrap()
+                .algorithm,
+            algorithm
+        );
         {
             let mut link = Link::new(
                 &mut link_workspace,

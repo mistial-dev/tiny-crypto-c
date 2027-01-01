@@ -90,7 +90,7 @@ public static unsafe class PivOids
     {
         NativeAbi.CheckAbi();
         fixed (byte* output = destination)
-            FfiStatus.Check(NativeCrypto.TC_FFI_piv_civ_content_signing_policy(output, (nuint)destination.Length),
+            FfiStatus.Check(NativeCrypto.TC_FFI_piv_civ_content_signing_policy(new NativeBuffer(output, destination.Length)),
                 "CIV content signing policy", outputLimit: true);
     }
 }
@@ -200,9 +200,9 @@ public sealed class PivObjectInfo
     /// <summary>Key reference for a certificate, otherwise null.</summary>
     public byte? KeyReference { get; }
     /// <summary>Catalog flags, including NativeConstants.PivObjectSecret.</summary>
-    public byte Flags { get; }
+    public PivCatalogFlags Flags { get; }
     /// <summary>Whether this object contains secret material.</summary>
-    public bool IsSecret => (Flags & NativeConstants.PivObjectSecret) != 0;
+    public bool IsSecret => (Flags & PivCatalogFlags.Secret) != 0;
     /// <summary>Container identifier, unique within the catalog.</summary>
     public ushort Container { get; }
     /// <summary>Minimum container capacity in bytes.</summary>
@@ -221,7 +221,7 @@ public sealed class PivObjectInfo
             Contactless = (PivAccess)row[6];
             Requirement = (PivRequirement)row[7];
             KeyReference = row[8] == 0 ? null : (byte)row[8];
-            Flags = (byte)row[9];
+            Flags = (PivCatalogFlags)checked((int)row[9]);
             Container = (ushort)row[10];
             MinimumCapacity = (ushort)row[11];
         }
@@ -541,7 +541,7 @@ public readonly unsafe ref struct PivCertificate
         fixed (nuint* work = &remaining)
         fixed (nuint* fields = row)
         {
-            NativeWorkspace der = new() { Data = output, Capacity = (nuint)destination.Length };
+            NativeWorkspace der = new(output, destination.Length);
             FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_piv_certificate_decode(new(input, container.Length),
                 profile, maxCertificateBytes, work, der, fields, (nuint)row.Length), "PIV certificate");
         }
@@ -740,7 +740,7 @@ internal static unsafe partial class NativeCrypto
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_piv_civ_content_signing_policy(byte* output, nuint capacity);
+    internal static partial int TC_FFI_piv_civ_content_signing_policy(NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

@@ -39,13 +39,7 @@ impl<'der> Certificate<'der> {
             issuer: span(self.issuer),
             subject: span(self.subject),
             spki: span(self.subject_public_key_info),
-            extensions: self.extensions.map_or(
-                sys::TC_bytes {
-                    data: core::ptr::null(),
-                    length: 0,
-                },
-                span,
-            ),
+            extensions: self.extensions.map_or(crate::EMPTY_SPAN, span),
             signature: span(self.signature),
             signature_algorithm: self.signature_algorithm.native(),
             public_key: self.public_key.native(),
@@ -126,11 +120,11 @@ impl<'der> Certificate<'der> {
         tc_capability = "x509-time-valid-at",
         tc_capability = "x509-certificate-read"
     ))]
-    pub fn valid_at(&self, at: UtcTime) -> Result<bool, Error> {
+    pub fn valid_at(&self, at: UtcTime) -> Result<crate::Verdict, Error> {
         let mut valid = 0;
         // SAFETY: The certificate and instant stay borrowed while C updates the local flag.
         crate::status(unsafe { sys::TC_X509_valid_at(&self.native(), &at.native(), &mut valid) })?;
-        Ok(valid != 0)
+        Ok(crate::Verdict::from_bool(valid != 0))
     }
 
     /// Return the version number from the certificate.
@@ -143,6 +137,19 @@ impl<'der> Certificate<'der> {
 ///
 /// Verify the signature, trust path, validity interval and applicable
 /// revocation policy before relying on a certificate.
+///
+/// The certificate borrows the DER, which has to outlive it.
+///
+/// ```compile_fail,E0597
+/// use tiny_crypto_rust::{tlv::Limits, x509::{read_certificate, CertificateWorkspace}};
+/// let limits = Limits { max_input: 1024, max_value: 1024, max_elements: 100, max_depth: 12 };
+/// let mut workspace = CertificateWorkspace::<12, 4>::new();
+/// let certificate = {
+///     let der = [0_u8; 16];
+///     read_certificate(&der, limits, &mut workspace)
+/// };
+/// let _ = certificate;
+/// ```
 #[cfg(any(tc_capability = "x509-certificate-read", tc_piv_key_proof))]
 pub fn read_certificate<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     der: &'a [u8],

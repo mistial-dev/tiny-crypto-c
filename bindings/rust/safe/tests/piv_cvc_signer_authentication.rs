@@ -169,7 +169,12 @@ fn authenticates_the_sm_signer_and_verifies_the_exact_card_cvc() {
     let mut slots = [RecordSlot::new()];
     let mut index = Index::new(&mut slots);
     index
-        .push_der(&crl, LIMITS, &mut parser, &mut { WORK })
+        .push_der(
+            &crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(WORK),
+        )
         .unwrap();
     let empty = Index::new(&mut []);
     let at = UtcTime::new(2026, 9, 29, 18, 0, 0).unwrap();

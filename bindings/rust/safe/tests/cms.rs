@@ -32,7 +32,7 @@ fn detached_fixture_preserves_spans_and_enforces_work_and_version() {
         return;
     };
     let mut frames = Frames::<8>::new();
-    let mut work = WORK_BUDGET;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
     let data = read(&encoded, LIMITS, &mut frames, &mut work).unwrap();
     assert_eq!(data.version, 1);
     assert_eq!(data.content, None);
@@ -41,14 +41,15 @@ fn detached_fixture_preserves_spans_and_enforces_work_and_version() {
     assert_eq!(data.content_type_oid.as_ptr(), encoded[26..].as_ptr());
     assert_eq!(data.signers.as_ptr(), encoded[35..].as_ptr());
     assert_eq!(data.encoded.as_ptr(), encoded.as_ptr());
-    for mut budget in 0..WORK_BUDGET - work {
+    for units in 0..WORK_BUDGET - work.remaining() {
+        let mut budget = tiny_crypto_rust::WorkBudget::new(units);
         assert_eq!(
             read(&encoded, LIMITS, &mut frames, &mut budget),
             Err(Error::Limit)
         );
     }
     encoded[19] = 3;
-    work = WORK_BUDGET;
+    work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
     assert_eq!(
         read(&encoded, LIMITS, &mut frames, &mut work),
         Err(Error::Invalid)
@@ -65,7 +66,7 @@ fn indefinite_envelope_follows_the_selected_profile() {
     let mut frames = Frames::<8>::new();
     #[cfg(tc_capability = "cms-signed-data-der")]
     {
-        let mut work = WORK_BUDGET;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
         assert_eq!(
             cms::read_signed_data_der(&encoded, LIMITS, &mut frames, &mut work),
             Err(Error::Invalid)
@@ -73,7 +74,7 @@ fn indefinite_envelope_follows_the_selected_profile() {
     }
     #[cfg(tc_capability = "cms-signed-data-ber")]
     {
-        let mut work = WORK_BUDGET;
+        let mut work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
         let data = cms::read_signed_data_ber(&encoded, LIMITS, &mut frames, &mut work).unwrap();
         assert_eq!(data.encoded, encoded);
         assert_eq!(data.content, None);
@@ -95,7 +96,7 @@ fn empty_embedded_content_retains_the_octet_string() {
     }
     encoded.splice(35..35, content);
     let mut frames = Frames::<8>::new();
-    let mut work = WORK_BUDGET;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
     let data = read(&encoded, LIMITS, &mut frames, &mut work).unwrap();
     assert_eq!(data.content, Some(&encoded[37..39]));
 }
@@ -115,13 +116,13 @@ fn signer_issuer_uses_the_native_structural_name_checks() {
         return;
     };
     let mut frames = Frames::<12>::new();
-    let mut work = WORK_BUDGET;
+    let mut work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
     let data = read(&encoded, limits, &mut frames, &mut work).unwrap();
     assert_eq!(data.signers, &encoded[48..]);
     #[cfg(tc_cms_signers)]
     check_signer_digest(&data, limits, &mut frames, &mut work);
     encoded[70] = 0xc0;
-    work = WORK_BUDGET;
+    work = tiny_crypto_rust::WorkBudget::new(WORK_BUDGET);
     assert_eq!(
         read(&encoded, limits, &mut frames, &mut work),
         Err(Error::Invalid)
@@ -147,7 +148,7 @@ fn certificate_bundle_borrows_certificate_collection() {
         max_depth: 24,
     };
     let mut frames = Frames::<24>::new();
-    let mut work = 100_000;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100_000);
     let data = read(&encoded, limits, &mut frames, &mut work).unwrap();
     assert_eq!(data.version, 1);
     assert_eq!(data.content, None);
@@ -162,7 +163,7 @@ fn check_signer_digest(
     data: &cms::SignedData<'_>,
     limits: Limits,
     frames: &mut Frames<12>,
-    work: &mut usize,
+    work: &mut tiny_crypto_rust::WorkBudget,
 ) {
     use tiny_crypto_rust::DigestAlgorithm;
     #[cfg(tc_capability = "cms-signers-der")]
@@ -172,10 +173,14 @@ fn check_signer_digest(
 
     let mut signers = cms::Signers::new(data.signers, encoding, limits, frames, work).unwrap();
     let signer = signers.next(frames, work).unwrap().unwrap();
-    let mut check =
-        |algorithm, work: &mut usize| data.check_digest_algorithm(algorithm, limits, frames, work);
+    let mut check = |algorithm, work: &mut tiny_crypto_rust::WorkBudget| {
+        data.check_digest_algorithm(algorithm, limits, frames, work)
+    };
     let mut digest = signer.digest_algorithm;
-    assert_eq!(check(digest, &mut 0), Err(Error::Limit));
+    assert_eq!(
+        check(digest, &mut tiny_crypto_rust::WorkBudget::new(0)),
+        Err(Error::Limit)
+    );
     assert_eq!(check(digest, work), Ok(DigestAlgorithm::Sha256));
     digest.parameters = Some(b"\x05\x00");
     assert_eq!(check(digest, work), Ok(DigestAlgorithm::Sha256));

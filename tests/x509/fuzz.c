@@ -581,8 +581,8 @@ static void fuzz_cms(const uint8_t* data, size_t length)
       memset(&other, 0xa5, sizeof other);
       memcpy(&previous, &other, sizeof previous);
       work = budgets[j];
-      result = tc_cms_other_format_read((TC_bytes){data, length}, (tc_cms_other_kind)kind, &limits,
-                                        &tree, &other);
+      result = tc_cms_other_format_read((TC_bytes){data, length}, (tc_cms_other_kind)kind,
+                                        TC_TLV_BER, &limits, &tree, &other);
       if (work > budgets[j])
         abort();
       if (result != TC_TLV_OK && memcmp(&other, &previous, sizeof other))

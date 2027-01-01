@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Check CMS envelopes and preserve the original card bytes for later verification.
 
+#[cfg(any(
+    tc_piv_biometric_authentication,
+    all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature)
+))]
+use crate::status;
 use crate::{
     borrowed_span,
     cms::{AttributeOids, VerificationPolicy},
-    read_status, span, status,
+    read_status, span,
     tlv::{Frames, Limits},
     Error,
 };
@@ -26,13 +31,28 @@ pub(super) fn check_digest_profile(
     profile: super::certificate_profile::Profile,
     oid: &[u8],
 ) -> Result<(), Error> {
-    if profile.is_twic()
-        // SAFETY: The policy query only reads this borrowed digest identifier.
-        && unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0
-    {
+    // SAFETY: The policy query only reads this borrowed digest identifier.
+    if unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0 {
         return Err(Error::Invalid);
     }
     Ok(())
+}
+
+/// The caller's verification policy with the card profile's identifier set.
+#[cfg(tc_capability = "piv-chuid-authenticate")]
+pub(super) fn profile_verification(
+    mut verification: VerificationPolicy,
+    profile: super::certificate_profile::Profile,
+) -> VerificationPolicy {
+    // SAFETY: The policy query receives only the selected profile by value.
+    let oids = unsafe { sys::tc_piv_profile_attribute_oids(profile.native()) };
+    verification.attributes.oids =
+        if oids == sys::TC_CMS_attribute_oids_TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC {
+            AttributeOids::PivTwic
+        } else {
+            AttributeOids::Piv
+        };
+    verification
 }
 
 /// A structurally checked CHUID ContentInfo and its embedded signer certificate.
@@ -54,8 +74,9 @@ impl<'input> ChuidCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, CHUID_KIND, policy, limits, frames, work)?.chuid()
     }
 
@@ -115,8 +136,9 @@ impl<'input> BiometricCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, signature.native(), policy, limits, frames, work)?.biometric()
     }
 
@@ -199,8 +221,9 @@ impl<'input> SecurityCms<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         ParsedCms::read(encoded, SECURITY_KIND, policy, limits, frames, work)?.security()
     }
 
@@ -232,6 +255,9 @@ pub struct ChuidEnvelope<'input> {
 }
 
 #[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
+crate::opaque_debug!(['input] ChuidEnvelope<'input>, ChuidEnvelope);
+
+#[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
 impl<'input> ChuidEnvelope<'input> {
     /// Read the selected CHUID profile and match the signed identifiers when present.
     pub fn read<const N: usize>(
@@ -241,8 +267,9 @@ impl<'input> ChuidEnvelope<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         // SAFETY: The typed workspace exclusively borrows its initialized capacity.
         unsafe {
             Self::read_with_frames(
@@ -334,6 +361,9 @@ pub struct SecurityEnvelope<'input> {
 }
 
 #[cfg(all(tc_capability = "piv-cms-security", tc_piv_security))]
+crate::opaque_debug!(['input] SecurityEnvelope<'input>, SecurityEnvelope);
+
+#[cfg(all(tc_capability = "piv-cms-security", tc_piv_security))]
 impl<'input> SecurityEnvelope<'input> {
     /// Match the outer Security Object format and the attached CMS envelope.
     /// The outer mapping requires a separate check against the signed LDS groups.
@@ -343,8 +373,9 @@ impl<'input> SecurityEnvelope<'input> {
         policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Self, Error> {
+        let work = &mut work.remaining;
         // SAFETY: The decoder borrows the caller's exclusive frame storage.
         unsafe { Self::read_with_frames(encoded, encoding, policy, limits, &frames.native(), work) }
     }
@@ -454,10 +485,7 @@ impl<'input> ParsedCms<'input> {
     fn digest_oid(&self) -> Result<&'input [u8], Error> {
         borrowed_span(
             self.input,
-            sys::TC_bytes {
-                data: self.raw.signer.digest_algorithm.oid.data,
-                length: self.raw.signer.digest_algorithm.oid.length,
-            },
+            crate::copy_span(&self.raw.signer.digest_algorithm.oid),
         )
     }
 

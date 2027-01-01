@@ -2,26 +2,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! PIV card verifiable certificates (CVCs) for secure messaging.
 //!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
+//!
 //! [Certificate::read] inspects the fields of a 7F21 container.
 //! [Chain::validate] authenticates the card key under a trusted signer.
 //! Complete key confirmation before sending protected commands.
+use super::parse::abi;
 use super::{
     ffi,
     parse::{check, span, Algorithm, Error, Layout, ParseLimits, BAD_LAYOUT},
     validation::{CardProfile, Trust},
 };
 
-type Row = [usize; 22];
+type Row = [usize; ffi::TC_FFI_PIV_CVC_LAYOUT_ENTRIES as usize];
 
-/// Choose the curve negotiated for secure messaging.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum Curve {
-    /// NIST P-256, with 32-byte coordinates.
-    P256 = ffi::TC_FFI_P256,
-    /// NIST P-384, with 48-byte coordinates.
-    P384 = ffi::TC_FFI_P384,
-}
+/// Card verifiable certificates name P-256 or P-384.
+pub use super::parse::Curve;
 
 /// The role determines the size and meaning of the subject identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -72,6 +70,7 @@ pub struct Certificate<'a> {
 impl<'a> Certificate<'a> {
     /// Parse one complete CVC. Use [Chain::validate] before trusting the key.
     pub fn read(encoded: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = Row::default();
         // SAFETY: encoded stays readable and row is an independent output of the advertised size.
         check(unsafe { ffi::TC_FFI_piv_cvc_read(span(encoded), row.as_mut_ptr(), row.len()) })?;
@@ -158,6 +157,7 @@ impl<'card> Chain<'card, '_> {
         signer: &[u8],
         limits: &mut ParseLimits,
     ) -> Result<Certificate<'card>, Error> {
+        abi()?;
         let (intermediate, uuid) = self.inputs()?;
         let mut row = Row::default();
         // SAFETY: self and signer keep the byte spans alive. The work counter and row are disjoint.
@@ -184,14 +184,14 @@ impl<'card> Chain<'card, '_> {
         &self,
         signer: &[u8],
         profile: CardProfile,
-        trust: &Trust<'_>,
+        trust: &mut Trust<'_>,
     ) -> Result<Validated<'card>, Error> {
+        abi()?;
         let (intermediate, uuid) = self.inputs()?;
         let mut row = Row::default();
-        let mut remaining = trust.work;
-        trust.with_native(|sources, scratch| {
+        trust.with_native(|sources, scratch, work| {
             // SAFETY: all input slices and trust records live through the call.
-            // Scratch, remaining and row each have their own writable storage.
+            // Scratch, work and row each have their own writable storage.
             unsafe {
                 ffi::TC_FFI_piv_cvc_validate(
                     span(self.card),
@@ -201,7 +201,7 @@ impl<'card> Chain<'card, '_> {
                     self.curve as u32,
                     profile as u32,
                     sources,
-                    &mut remaining,
+                    work,
                     scratch,
                     row.as_mut_ptr(),
                     row.len(),
@@ -210,7 +210,7 @@ impl<'card> Chain<'card, '_> {
         })?;
         Ok(Validated {
             certificate: Certificate::from_layout(self.card, &row)?,
-            remaining,
+            remaining: trust.work,
         })
     }
 }

@@ -10,6 +10,10 @@
  *   are unsupported at every size.
  * - Table 8: SHA-1 for digital signature verification.
  *
+ * MD2, MD4 and MD5 signatures are always rejected (RFC 6149, RFC 6150,
+ * RFC 6151). An algorithm the library does not list reaches the application's
+ * provider, which owns its strength.
+ *
  * TC_X509_PATH_ALLOW_WEAK_KEYS and TC_X509_PATH_ALLOW_SHA1 lift one rule each. */
 #ifndef TC_X509_STRENGTH_INTERNAL_H_
 #define TC_X509_STRENGTH_INTERNAL_H_

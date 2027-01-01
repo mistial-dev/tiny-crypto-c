@@ -32,7 +32,9 @@ TC_status example_card_random(void* context, uint8_t* out, size_t length)
   FILE* stream = fopen("/dev/urandom", "rb");
   if (!stream)
     return TC_ERROR;
-  int complete = fread(out, 1, length, stream) == length && !ferror(stream);
+  /* Unbuffered, so the random bytes reach out alone. */
+  int complete = !setvbuf(stream, NULL, _IONBF, 0) && fread(out, 1, length, stream) == length &&
+                 !ferror(stream);
   if (fclose(stream))
     complete = 0;
   if (!complete)

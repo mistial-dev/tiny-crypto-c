@@ -38,7 +38,7 @@ FAMILIES = (
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory", "piv_card_report", "piv_card_check",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
     "piv_biometric_authentication", "twic_legacy_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
-    "piv_federal_authentication",
+    "piv_federal_authentication", "scp",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -254,7 +254,7 @@ def expected_symbols(family, selector):
     if family == "key_challenge":
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
-        return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
+        return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_get", "TC_PIV_catalog_lookup"}
     if family == "piv_card_report":
         return COMMON | {"TC_PIV_card_report_find", "TC_PIV_card_report_accepts"}
     if family == "piv_inventory":
@@ -500,6 +500,9 @@ def main():
                 selected.extend((*CVC_TRUST, "piv-cvc-verify-p256"))
                 if selector.startswith("twic-"):
                     selected.append("piv-cvc-signer-authenticate")
+            # A dangerous capability is selected together with its footgun.
+            selected.extend(sorted({selectors[name]["footgun"] for name in selected
+                                    if "footgun" in selectors[name]}))
             selection = ", ".join(f'"{capability}"' for capability in selected)
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
@@ -671,7 +674,7 @@ def main():
                 assert_symbols(selector, symbols & unrelated, set())
             if card_object:
                 providers = {
-                    "tc_piv_container_contents", "tc_credential_hex_digit", "tc_tlv_read_definite",
+                    "tc_piv_container_contents", "tc_tlv_read_definite",
                     "tc_tlv_reader_init", "tc_tlv_walk", "tc_twic_aid_known", "tc_gzip_decode",
                     "tc_crc32_update",
                 }
@@ -685,8 +688,6 @@ def main():
                     required.add("tc_tlv_reader_init")
                     if selector != "piv-object-bit-group":
                         required.add("tc_piv_container_contents")
-                    if selector == "piv-object-key-history":
-                        required.add("tc_credential_hex_digit")
                 if "certificate-" in selector and selector.endswith("-decode"):
                     required.update(("tc_gzip_decode", "tc_crc32_update"))
                 assert_symbols(selector, symbols & providers, required)
@@ -897,6 +898,30 @@ def main():
                         "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                     }, check=True,
                 )
+        if args.family in {None, "scp"}:
+            apdu = ["apdu-command", "apdu-response", "apdu-channel"]
+            for role in ("host", "card"):
+                core = [f"scp03-{role}-core", *apdu]
+                assert_profile_rejected(profile, core, f"scp03-{role}-core requires a wire mode")
+                assert_profile_rejected(
+                    profile, [*core, "scp03-s8", "scp03-aes128-core"],
+                    "scp03-aes128-core requires an SCP03 role, aes128-dynamic-block-encrypt",
+                )
+                assert_profile_rejected(
+                    profile, [f"scp11-{role}-core", *apdu],
+                    f"scp11-{role}-core requires scp11-core and sha256-stream",
+                )
+                # A role core with its mode or variant, width and curve builds.
+                for selection in (
+                    [*core, "scp03-s8", "scp03-aes128"],
+                    [f"scp11-{role}-core", *apdu, "scp11-core", "sha256-stream", "scp11b",
+                     "scp11-p256", "scp11-aes128"],
+                ):
+                    profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                    subprocess.run(
+                        ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                        cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                    )
         if args.family in {None, "piv_vci"}:
             profile.write_text('schema = 1\nselect = ["piv-vci"]\n')
             rejected = subprocess.run(
@@ -1392,7 +1417,8 @@ def main():
             selection = [
                 *auth, "piv-credential-validation", "validation-workspace", "cms-validation",
                 "x509-certificate-read", "cms-verify-digest-sha256",
-                "twic-object-chuid-unsigned", "twic-object-decrypt", "twic-tpk-contents",
+                "twic-object-chuid-unsigned", "footgun-unsigned-chuid",
+                "twic-object-decrypt", "twic-tpk-contents",
                 "piv-cms-biometric", "piv-object-cbeff-format",
                 "piv-object-cbeff-metadata", "piv-cvc-read", "piv-cvc-verify-p256",
                 "piv-cvc-signer-authenticate", "piv-object-certificate-sm-signer-read",
@@ -1441,7 +1467,7 @@ def main():
         if args.family in {None, "piv_cms"}:
             profile.write_text(
                 'schema = 1\nselect = ["piv-cms-chuid", "piv-cms-security", "piv-cms-twic-oids", '
-                '"twic-object-chuid-signed", "twic-object-chuid-unsigned", "piv-object-security"]\n'
+                '"twic-object-chuid-signed", "twic-object-chuid-unsigned", "footgun-unsigned-chuid", "piv-object-security"]\n'
             )
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_cms",

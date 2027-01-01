@@ -11,9 +11,16 @@ native-test representation of the same cases.
 import json
 import os
 import subprocess
-from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
-from cryptography.hazmat.decrepit.ciphers import modes as decrepit_modes
-from cryptography.hazmat.primitives.ciphers import Cipher, modes
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+try:  # cryptography 43 moved TripleDES to the decrepit namespace.
+    from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+except ImportError:
+    TripleDES = algorithms.TripleDES
+try:  # cryptography 47 moved OFB and CFB there too.
+    from cryptography.hazmat.decrepit.ciphers import modes as feedback_modes
+except ImportError:
+    feedback_modes = modes
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,9 +41,9 @@ def pyca_encrypt(mode, key, iv, msg):
     mode_impl = {
         "ECB": modes.ECB(),
         "CBC": modes.CBC(iv),
-        "CFB64": decrepit_modes.CFB(iv),
-        "CFB8": decrepit_modes.CFB8(iv),
-        "OFB": decrepit_modes.OFB(iv),
+        "CFB64": feedback_modes.CFB(iv),
+        "CFB8": feedback_modes.CFB8(iv),
+        "OFB": feedback_modes.OFB(iv),
     }[mode]
     return Cipher(TripleDES(key), mode_impl).encryptor().update(msg)
 
@@ -214,7 +221,7 @@ def main():
     cases = build_cases()
     document = {
         "algorithm": "DES/3DES",
-        "generatorVersion": "tiny-crypto-c edge vectors 1",
+        "generatorVersion": "tiny-DES-c edge vectors 1",
         "notes": [
             "All cases are valid inputs; weak and parity-variant keys are intentional.",
             "CFB1 bitLength is MSB-first and unused low bits are preserved.",

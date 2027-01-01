@@ -7,6 +7,8 @@ use tiny_crypto_c_sys as sys;
 #[repr(transparent)]
 pub struct CrlTarget<'a>(sys::TC_X509_crl_target, PhantomData<&'a [u8]>);
 
+crate::opaque_debug!(['a] CrlTarget<'a>, CrlTarget);
+
 impl<'a> CrlTarget<'a> {
     /// DER INTEGER value octets, including sign padding.
     pub fn serial(&self) -> &'a [u8] {

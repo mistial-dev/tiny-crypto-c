@@ -525,9 +525,9 @@ TC_TEST(signed_data)
       TC_X509_certificate selected;
       TC_bytes selected_der = {NULL, 0};
       munit_assert_int(
-          tc_cms_candidates_init(container.certificates, &external, 3,
-                                 sizeof encoded + sizeof certificate_der + sizeof other_der,
-                                 &limits, &workspace, &candidates),
+          tc_cms_candidates_init_profile(container.certificates, &external, TC_TLV_BER, 3,
+                                         sizeof encoded + sizeof certificate_der + sizeof other_der,
+                                         &limits, &workspace, &candidates),
           ==, TC_TLV_OK);
       const tc_cms_candidates start = candidates;
       const size_t before_search = work;
@@ -565,8 +565,9 @@ TC_TEST(signed_data)
         TC_X509_store_source nonmatching = external;
         tc_cms_candidates no_match;
         nonmatching.candidate_count = 1;
-        munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &nonmatching, 1,
-                                                sizeof other_der, &limits, &workspace, &no_match),
+        munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &nonmatching,
+                                                        TC_TLV_BER, 1, sizeof other_der, &limits,
+                                                        &workspace, &no_match),
                          ==, TC_TLV_OK);
         munit_assert_int(tc_cms_signer_candidate_next(&no_match, &signer, TC_TLV_BER, &names,
                                                       &workspace, &parser, &selected,
@@ -1272,6 +1273,25 @@ static void credential_public_workflow(const credential_issuers* issuers,
                          ==, EXAMPLE_CREDENTIAL_UNAVAILABLE);
         request.required_objects &= ~EXAMPLE_CREDENTIAL_REQUIRE_IRIS;
         munit_assert_uint(proof.calls, ==, calls);
+        /* A lenient context accepts the card without a CRL. The workflow
+         * still requires evidence unless the request accepts its absence. */
+        TC_validation_options lenient = *card_context.options;
+        lenient.revocation = TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
+        TC_validation_context uncovered = card_context;
+        uncovered.options = &lenient;
+        uncovered.trust.crls = &no_crls;
+        ExampleCredentialValidationResult lenient_result;
+        work = WORK;
+        munit_assert_int(
+            example_credential_validate(&request, &uncovered, &content_context, &work, &unchanged),
+            ==, EXAMPLE_CREDENTIAL_UNAVAILABLE);
+        request.accept_unchecked_revocation = 1;
+        work = WORK;
+        munit_assert_int(example_credential_validate(&request, &uncovered, &content_context, &work,
+                                                     &lenient_result),
+                         ==, EXAMPLE_CREDENTIAL_VALID);
+        munit_assert_uint(lenient_result.card.revocation_checked, ==, 0);
+        request.accept_unchecked_revocation = 0;
         if (profile != TC_PIV_CARD) {
           request.profile = TC_TWIC_LEGACY_CARD;
           work = WORK;
@@ -1593,19 +1613,28 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             munit_assert_memory_equal(sizeof shared, &shared, saved_shared);
           }
           if (object_request.profile != TC_PIV_CARD) {
-            TC_validation_options alias_options = object_options;
-            alias_options.certificate.purpose =
+            /* A requested purpose is exact: the other content-signing OID
+             * passes only when the signer carries it too. An empty purpose
+             * takes the signer's own OID. */
+            const TC_bytes purposes[] = {
                 twic_purpose ? (TC_bytes){content_signing, sizeof content_signing}
-                             : (TC_bytes){twic_content_signing, sizeof twic_content_signing};
-            TC_validation_context alias_context;
-            munit_assert_int(TC_validation_context_init(&object_trust, &alias_options,
-                                                        &object_workspace, &alias_context),
-                             ==, TC_RESULT_OK);
-            TC_PIV_CHUID_report alias_result;
-            size_t alias_work = TRUST_WORK;
-            munit_assert_int(
-                TC_PIV_CHUID_validate(&object_request, &alias_context, &alias_work, &alias_result),
-                ==, TC_CREDENTIAL_VALID);
+                             : (TC_bytes){twic_content_signing, sizeof twic_content_signing},
+                {NULL, 0}};
+            const TC_credential_status expected[] = {
+                both_purposes ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_INVALID, TC_CREDENTIAL_VALID};
+            for (unsigned choice = 0; choice < 2; ++choice) {
+              TC_validation_options alias_options = object_options;
+              alias_options.certificate.purpose = purposes[choice];
+              TC_validation_context alias_context;
+              munit_assert_int(TC_validation_context_init(&object_trust, &alias_options,
+                                                          &object_workspace, &alias_context),
+                               ==, TC_RESULT_OK);
+              TC_PIV_CHUID_report alias_result;
+              size_t alias_work = TRUST_WORK;
+              munit_assert_int(TC_PIV_CHUID_validate(&object_request, &alias_context, &alias_work,
+                                                     &alias_result),
+                               ==, expected[choice]);
+            }
           }
           memset(&storage, 0, sizeof storage);
           munit_assert_memory_equal(accepted_chuid.signer.length, accepted_chuid.signer.data,
@@ -1617,8 +1646,8 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
           const size_t chuid_work = work;
           /* The CHUID accepted in this evaluation, as TC_PIV_CHUID_validate
            * reports it. Dependent objects take identifiers and the signer from it. */
-          TC_PIV_CHUID_report bound_chuid = {chuid, object.certificate, object_options.at,
-                                             object_request.profile, 1};
+          TC_PIV_CHUID_report bound_chuid = {
+              chuid, object.certificate, object_options.at, object_request.profile, 1, 0};
           TC_PIV_biometric_report biometric_result;
           {
             uint8_t security[OBJECT_BYTES];
@@ -1652,6 +1681,19 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             const uint8_t* cleared = (const uint8_t*)&security_storage;
             for (size_t i = 0; i < sizeof security_storage; ++i)
               munit_assert_uint(cleared[i], ==, 0);
+            /* A CHUID accepted under the TWIC reader policy binds only a PIV
+             * card profile. */
+            TC_PIV_CHUID_report reader_chuid = bound_chuid;
+            reader_chuid.twic_reader_policy = 1;
+            security_request.chuid = &reader_chuid;
+            work = TRUST_WORK;
+            munit_assert_int(example_validate_security(&security_request, held, &options,
+                                                       &revocation, &work, &security_storage),
+                             ==,
+                             TC_ENABLE_TWIC && object_request.profile == TC_PIV_CARD
+                                 ? TC_CREDENTIAL_VALID
+                                 : TC_CREDENTIAL_ERROR);
+            security_request.chuid = &bound_chuid;
             if (object_request.profile == TC_TWIC_NEXGEN_CARD) {
               static const uint8_t printed[] = {
                   0x01, 0x04, 'T', 'E', 'S', 'T', 0x02, 0x00, 0x04, 0x09, '0',

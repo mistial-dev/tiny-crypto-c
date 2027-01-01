@@ -3,6 +3,9 @@
 
 #[path = "support/cavp.rs"]
 mod cavp;
+#[macro_use]
+#[path = "support/open_tag.rs"]
+mod open_tag;
 
 use cavp::{corpus, records};
 use tiny_crypto_rust::{
@@ -154,9 +157,19 @@ fn hmac_cavp_generates_and_verifies_every_tag() {
             ($hmac:ty) => {{
                 let actual = <$hmac>::authenticate(&key, &message).unwrap();
                 assert_eq!(&actual[..tag.len()], tag, "{file}:{}", case.line);
+                #[cfg(tc_footgun_short_tags)]
                 let verify = if tag.len() < <$hmac>::MIN_TAG_BYTES {
                     <$hmac>::verify_short_tag
                 } else {
+                    <$hmac>::verify
+                };
+                #[cfg(not(tc_footgun_short_tags))]
+                let verify = {
+                    // A tag below half the digest can be shorter than 8 bytes only
+                    // through the footgun.
+                    if tag.len() < <$hmac>::MIN_TAG_BYTES {
+                        continue;
+                    }
                     <$hmac>::verify
                 };
                 assert_eq!(verify(&key, &message, &tag), Ok(()), "{file}:{}", case.line);
@@ -179,7 +192,9 @@ fn hmac_cavp_generates_and_verifies_every_tag() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 1575, "{file}");
+    if cfg!(tc_footgun_short_tags) {
+        assert_eq!(checked, 1575, "{file}");
+    }
 }
 
 fn gcm_tag_length(bytes: usize) -> gcm::TagLength {
@@ -202,12 +217,22 @@ fn gcm_cavp_checks_every_seal_and_open() {
                 let nonce = gcm::Nonce::new(&iv).unwrap();
                 let aad = case.bytes("AAD");
                 let mut ciphertext = case.bytes("CT");
+                if case.bytes("Tag").len() < 8 && !cfg!(tc_footgun_short_tags) {
+                    continue;
+                }
                 let tag = gcm::Tag::from_bytes(&case.bytes("Tag")).unwrap();
                 macro_rules! check {
                     ($aes:ty) => {{
-                        let cipher = <$aes>::new(key.try_into().unwrap());
+                        let cipher = <$aes>::new(&key.try_into().unwrap());
                         if open {
-                            let result = cipher.open_in_place(nonce, &aad, &mut ciphertext, &tag);
+                            let result = open_vector!(
+                                cipher,
+                                open_in_place,
+                                open_short_tag_in_place,
+                                gcm::TagLength,
+                                tag,
+                                (nonce, &aad, &mut ciphertext)
+                            );
                             if case.failed {
                                 failures += 1;
                                 assert!(
@@ -249,7 +274,9 @@ fn gcm_cavp_checks_every_seal_and_open() {
                     _ => unreachable!(),
                 }
             }
-            assert_eq!(failures, if open { expected_failures } else { 0 }, "{file}");
+            if cfg!(tc_footgun_short_tags) {
+                assert_eq!(failures, if open { expected_failures } else { 0 }, "{file}");
+            }
         }
     }
 }
@@ -471,6 +498,9 @@ fn ccm_cavp_checks_every_seal_and_open() {
                 if case.optional_field("Count").is_none() {
                     continue;
                 }
+                if tag_len < 8 && !cfg!(tc_footgun_short_tags) {
+                    continue;
+                }
                 let location = format!("{file}:{}", case.line);
                 let mut aad = case.bytes("Adata");
                 if aad_len == 0 {
@@ -496,7 +526,14 @@ fn ccm_cavp_checks_every_seal_and_open() {
                         let cipher = <$aes>::new(key.as_slice().try_into().unwrap());
                         if category == "DVPT" {
                             let mut ciphertext = expected_ciphertext.to_vec();
-                            let result = cipher.open_in_place(nonce, &aad, &mut ciphertext, &tag);
+                            let result = open_vector!(
+                                cipher,
+                                open_in_place,
+                                open_short_tag_in_place,
+                                ccm::TagLength,
+                                tag,
+                                (nonce, &aad, &mut ciphertext)
+                            );
                             match case.field("Result") {
                                 "Pass" => {
                                     assert_eq!(result, Ok(()), "{location}");
@@ -529,6 +566,8 @@ fn ccm_cavp_checks_every_seal_and_open() {
             }
         }
     }
-    assert_eq!(checked, 2880);
-    assert_eq!(failures, 480);
+    if cfg!(tc_footgun_short_tags) {
+        assert_eq!(checked, 2880);
+        assert_eq!(failures, 480);
+    }
 }

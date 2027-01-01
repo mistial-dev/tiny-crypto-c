@@ -362,7 +362,7 @@ dates `DDMMMYYYY`. After authenticating the Security Object and signed CHUID,
 evaluation times through the end of that day in UTC. The check is available with PIV objects
 or with a printed reader, a CHUID reader and X.509 time comparison together. In safe Rust,
 `PrintedInformation::check_expiration` takes the authenticated eight-byte date and a `UtcTime`.
-A mismatch or expired date returns `Ok(false)`. A malformed date returns an error.
+A mismatch or expired date returns `Verdict::Fail`. A malformed date returns an error.
 
 `TC_PIV_fingerprint_read` validates an INCITS 378-2004 minutiae record against the PIV card profile:
 the fixed header, two finger views, minutiae, dimensions, resolution, quality values and the
@@ -386,7 +386,8 @@ rule](x509-revocation.md#freshness). [Path revocation](x509-revocation.md) check
 with CRLs and optional OCSP responses, and [X.509 OCSP](x509-ocsp.md) verifies a single response.
 The CMS, X.509 and credential validators use CRL evidence only, under the [revocation evidence
 policy](validation.md#revocation-evidence-policy) that `TC_validation_options.revocation` selects at
-the application boundary.
+the application boundary. PIV card certificate validation and the card check also accept OCSP
+responses, through `TC_PIV_card_certificate_validate_with_ocsp` and `TC_PIV_card_check_ocsp`.
 
 ## Authenticated encryption
 
@@ -462,28 +463,37 @@ floor of SP 800-107 Rev. 1 section 5.3.3 and SP 800-185 section 8.4.2.
 | Mode       | Default entry points                                    | `_short_tag` entry points                      |
 | ---------- | ------------------------------------------------------- | ---------------------------------------------- |
 | CCM        | even lengths from `TC_MIN_TAG_LEN` to 16                | even lengths from 4 up to `TC_MIN_TAG_LEN - 1` |
-| EAX        | `TC_MIN_TAG_LEN`..16                                    | 1..`TC_MIN_TAG_LEN - 1`                        |
+| EAX        | `TC_MIN_TAG_LEN`..16                                    | 4..`TC_MIN_TAG_LEN - 1`                        |
 | AES-CMAC   | `TC_MIN_TAG_LEN`..16                                    | 1..`TC_MIN_TAG_LEN - 1`                        |
 | DES-CMAC   | `TC_MIN_TAG_LEN`..8                                     | 1..`TC_MIN_TAG_LEN - 1`                        |
-| GCM        | 12..16                                                  | 4 or 8 (SP 800-38D appendix C)                 |
+| GCM        | 8 and 12..16                                            | 4 (SP 800-38D appendix C)                      |
 | ISO 9797-1 | 8                                                       | 4..7                                           |
 | HMAC       | `TC_HMAC_MIN_TAG_LEN_FOR(digest length)`..digest length | 4..default minimum - 1                         |
 | KMAC256    | `TC_MIN_TAG_LEN`..`UINT64_MAX / 8`                      | 4..`TC_MIN_TAG_LEN - 1`                        |
 
 Each accepted length has exactly one entry point, and the other returns `TC_ERROR` with every output
-unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use
-the leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into
-the computation. Supply the protocol’s required length when generating or verifying those tags.
-Call a `_short_tag` form only when the protocol fixes that tag length and limits failed
-verifications per key. EAX' uses the 4-byte tag fixed by ANSI C12.22.
+unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use the
+leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into the
+computation. Supply the protocol’s required length when generating or verifying those tags. Call a
+`_short_tag` form only when the protocol fixes that tag length and limits failed verifications per
+key. EAX' uses the 4-byte tag fixed by ANSI C12.22: the last four bytes of its CMAC' sum. An empty
+message is tagged by the header MAC alone.
+
+EAX' requires a cleartext header longer than 16 bytes, one AES block. With a shorter header anyone
+can forge a message without the key. EAX' is proven secure when every header is longer than one
+block (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs of EAX-Prime", FSE 2013).
+Encrypt and decrypt return `TC_ERROR` for 16 bytes or fewer and write no output.
+
+CCM, EAX and GCM short tags are at least 4 bytes (32 bits). The EAX paper allows any length, and
+the library refuses 1 to 3 bytes because a forger would succeed too often.
 
 ### GCM short-tag limits
 
-Choose one tag length per key. Use `TC_AES_GCM_init_short_tag` or the one-shot
-`_short_tag` functions for the short lengths below. The library checks the combined
-ciphertext and associated data length. Count every authenticated decryption attempt,
-including failures, across all devices and processes sharing the key. Rotate the key
-before exceeding the limit. Restarting a process leaves the count in effect.
+Choose one tag length per key. The default functions take the 8-byte tag. A 4-byte tag needs
+`TC_FOOTGUN_SHORT_TAGS` and `TC_AES_GCM_init_short_tag` or the one-shot `_short_tag` functions.
+The library checks the combined ciphertext and associated data length. Count every authenticated
+decryption attempt, including failures, across all devices and processes sharing the key. Rotate
+the key before exceeding the limit. Restarting a process leaves the count in effect.
 
 | Tag bytes | Maximum combined bytes per packet | Maximum decryptions per key |
 | --------- | --------------------------------- | --------------------------- |
@@ -683,11 +693,14 @@ Some card protocols send data this way. The IV, chaining, length and failure rul
 Both are off by default. `TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds `<tiny_crypto/blowfish.h>` for
 reading existing data: single blocks and unpadded CBC decryption with a 1 to 56 byte key. Its
 `struct TC_Blowfish_ctx` takes about 4 KiB. S-box lookups depend on secret data, so run time can
-leak it through a data cache.
+leak it through a data cache. Padding stays in the CBC output. Check a MAC over the ciphertext
+before you use the plaintext. The 64-bit block limits how much data one key can protect, so use AES
+for new data.
 
 `TINY_CRYPTO_ENABLE_LRP=ON` (with AES) adds `<tiny_crypto/lrp.h>`, the NXP AN12304 primitives of
 NTAG 424 DNA and DESFire EV3: evaluation, LRICB over whole blocks and a 16-byte CMAC. The caller
-allocates counters, pads and truncates tags. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
+supplies counters, padding, message framing and tag truncation. Never reuse a counter value
+under one key. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
 a counter passes 2^32 - 1.
 
 Wipe each context with `TC_Blowfish_clear` or `TC_LRP_clear`. The headers give each failure state.
@@ -785,22 +798,6 @@ int main(void)
     return 0;
 }
 ```
-
-## Blowfish
-
-Enable `TINY_CRYPTO_ENABLE_BLOWFISH=ON` and include `<tiny_crypto/blowfish.h>` to read existing
-data. Set the key with `TC_Blowfish_init`, decrypt whole blocks with `TC_Blowfish_CBC_decrypt`, then
-wipe the context with `TC_Blowfish_clear`. Padding stays in the output. Check a MAC over the
-ciphertext before you use the plaintext. The S-box lookups can leak key data through a cache, and
-the 64-bit block limits how much data one key can protect. Use AES for new data.
-
-## NXP LRP
-
-Enable `TINY_CRYPTO_ENABLE_LRP=ON` and include `<tiny_crypto/lrp.h>` for NTAG 424 DNA and DESFire
-EV3 secure messaging. `TC_LRP_init` selects an updated key, `TC_LRP_LRICB_crypt` encrypts or
-decrypts whole blocks and `TC_LRP_CMAC` computes the full 16-byte tag. The caller supplies padding,
-message framing, tag truncation and the counter. Never reuse a counter value under one key. Wipe
-the context with `TC_LRP_clear` when you finish.
 
 ## Complete workflows
 

@@ -2,12 +2,14 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
 #if TC_GZIP_NEEDS_DECODER
+#include "progmem_internal.h"
 #include <string.h>
 
 static TC_GZIP_result dynamic_lengths(tc_inflate_bits* bits, TC_GZIP_workspace* tables,
                                       unsigned* literal_count, unsigned* distance_count)
 {
-  static const uint8_t order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+  static const uint8_t order[] TC_FLASH_STORAGE = {16, 17, 18, 0, 8,  7, 9,  6, 10, 5,
+                                                   11, 4,  12, 3, 13, 2, 14, 1, 15};
   unsigned code_count;
   TC_GZIP_result result = tc_inflate_bits_read(bits, 5, literal_count);
   if (result != TC_GZIP_OK)
@@ -34,7 +36,7 @@ static TC_GZIP_result dynamic_lengths(tc_inflate_bits* bits, TC_GZIP_workspace* 
     result = tc_inflate_bits_read(bits, 3, &length);
     if (result != TC_GZIP_OK)
       return result;
-    tables->lengths[order[i]] = (uint8_t)length;
+    tables->lengths[TC_FLASH_BYTE(&order[i])] = (uint8_t)length;
   }
   /* Reuse the literal table while decoding the two final length sequences. */
   result = tc_inflate_tree_build(tables->lengths, sizeof order, TC_INFLATE_COMPLETE_TREE,

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: The CORE Group
+# SPDX-License-Identifier: GPL-2.0-or-later
+import json
+from pathlib import Path
+
+app_root = Path(app_manifest_path).parent
+helper = app_root / "lib/tiny-crypto-c/ports/flipper/tc_flipper.fam"
+tc = {"Lib": Lib}
+exec(helper.read_text(encoding="utf-8"), tc)
+manifest = json.loads((app_root / "manifest.json").read_text(encoding="utf-8"))
+aes1 = manifest["defines"].get("TC_AES_HARDWARE_BLOCK") == 1
+tc_defines, tc_library = tc["tiny_crypto"](app_root, aes1=aes1)
+
+App(
+    appid="tc_aes_fallback",
+    name="Tiny Crypto AES Fallback",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="tc_aes_fallback_app",
+    fap_category="Tools",
+    fap_version="1.0",
+    stack_size=2048,
+    sources=["tc_aes_fallback.c"],
+    cdefines=tc_defines,
+    fap_private_libs=[tc_library],
+)

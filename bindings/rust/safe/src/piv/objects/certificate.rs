@@ -42,6 +42,7 @@ fn metadata(
 /// Structure rules for reading the container.
 #[cfg(tc_piv_certificate_read)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ReadProfile {
     /// PIV key-slot certificate.
     #[cfg(tc_capability = "piv-object-certificate-slot-read")]
@@ -123,6 +124,7 @@ pub fn read(
 /// Structure rules for decoding the container to DER.
 #[cfg(tc_piv_certificate_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum DecodeProfile {
     /// PIV key-slot certificate.
     #[cfg(tc_capability = "piv-object-certificate-slot-decode")]
@@ -218,7 +220,7 @@ pub fn decode<'input, 'output>(
             profile,
             max_encoded_bytes.get(),
             workspace.native(),
-            work.remaining_mut(),
+            &mut work.remaining,
             buffer(output),
             raw.as_mut_ptr(),
         )

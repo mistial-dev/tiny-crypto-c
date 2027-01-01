@@ -376,6 +376,17 @@ TC_TEST(malformed)
         TC_TLV_INVALID);
     munit_assert_memory_equal(sizeof parsed, &parsed, &saved);
   }
+  /* A version past 32 bits is INVALID like any other undefined value. */
+  fixture huge = make_crl(2, REVOKED);
+  memmove(huge.bytes + 11, huge.bytes + 7, huge.length - 7);
+  memset(huge.bytes + 7, 0, 4);
+  huge.bytes[5] = 5;
+  huge.bytes[1] = (uint8_t)(huge.bytes[1] + 4);
+  huge.bytes[3] = (uint8_t)(huge.bytes[3] + 4);
+  work = WORK_BUDGET;
+  munit_assert_int(
+      tc_x509_crl_read((TC_bytes){huge.bytes, huge.length + 4}, &limits, &tree, &parsed), ==,
+      TC_TLV_INVALID);
   fixture input = make_crl(2, REVOKED);
   limits.max_depth = 2;
   work = WORK_BUDGET;

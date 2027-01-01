@@ -31,6 +31,7 @@ RESULTS = {
 
 DETAILS = {
     "ABI_VERSION": "Expected host ABI major version. Check it before sharing records.",
+    "VALIDATION_WORK_DEFAULT": "Default work allowance of a validation, card check or inventory call.",
     "COMPAT_STRICT": "Use strict validation defaults for all compatibility options.",
     "COMPAT_CMS_BER_ATTRIBUTES": "Verify definite-length CMS signed attributes in their received order.",
     "COMPAT_CMS_BER_ENVELOPE": "Allow a BER CMS envelope independently of the signed attribute policy.",
@@ -41,6 +42,7 @@ DETAILS = {
     "PIV_CHECK_PASSED": "The individual card check succeeded. Inspect the other required checks separately.",
     "PIV_CHECK_FAILED": "The individual card check failed. Inspect its reason before proceeding.",
     "PIV_CHECK_NOT_CHECKABLE": "The check could not establish a result. Inspect the reason and dependencies.",
+    "X509_REVOCATION_VIEWS": "Number of certificate views in a revocation workspace.",
     "X509_PATH_PURPOSE_TARGET_ONLY": "Apply the requested extended key purpose only to the target certificate.",
     "APDU_MAX_NC": "Maximum number of command data bytes.",
     "APDU_MAX_NE": "Maximum expected response data length in bytes.",
@@ -171,7 +173,7 @@ DETAILS = {
     "CMS_SIGNER_KEY_USAGE_SIGNING": "Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.",
 "CMS_SIGNER_KEY_USAGE_ANY": "Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.",
 "CMS_SIGNING_CERTIFICATE_CHECK": "Compare signing-certificate attributes with the certificate that verified the signature.",
-"CMS_SIGNING_CERTIFICATE_UNCHECKED": "Opt out of the signing-certificate comparison. Compare the attribute yourself.",
+"CMS_SIGNING_CERTIFICATE_UNCHECKED": "Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): skip the signing-certificate comparison.",
 "CMS_OTHER_REJECT": "Report any attribute outside the selected identifier set as unsupported.",
     "CMS_INPUT_RAW": "Hash the supplied content bytes directly.",
     "CMS_INPUT_OCTETS": "Hash the value bytes of a BER OCTET STRING, joining fragments in order.",
@@ -242,6 +244,8 @@ DETAILS = {
     "PIV_CERTIFICATE_TWIC": "Read a certificate under the TWIC application profile.",
     "PIV_CERTIFICATE_SM_SIGNER": "Read the secure messaging signer certificate and optional intermediate CVC.",
     "PIV_CIV_POLICY_BYTES": "Byte length of the CIV content-signing policy OID contents.",
+    "PIV_CARD_SLOTS": "Number of certificate slots a card check reports OCSP evidence for.",
+    "TRUST_ANCHOR_LISTS": "Read the anchor records of a host trust record as TrustAnchorList encodings.",
     "PIV_PEER_BYTES": "Output capacity in bytes for the peer response during secure messaging setup.",
     "PIV_POLICY_BYTES": "Output capacity in bytes for the application identifier and discovery policy.",
     "PIV_SM_AUTHENTICATED_SPANS_MAX": "Maximum number of spans authenticated together in PIV secure messaging.",
@@ -653,4 +657,6 @@ def describe(name):
         return f"Identify a public key of type {label(value)}."
     if domain == "KEY" and value.startswith("ML_DSA_"):
         return f"Identify a public key of type ML-DSA-{value[7:]}."
+    if domain == "FOOTGUN":
+        return f"Bit of TC_FFI_footguns() for TC_FOOTGUN_{value}."
     raise ValueError(f"Missing public constant documentation for {name}")

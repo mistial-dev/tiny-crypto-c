@@ -23,9 +23,9 @@ PROBES = (
     ("hmac-drbg", "drbg-hmac-sha256", 2240),
     ("ctr-drbg", "drbg-ctr-aes128-no-df", 1728),
     P256_VERIFY,
-    ("rsa-public", "rsa2048-raw-public", 4608),
+    ("rsa-public", "rsa2048-raw-public,footgun-rsa-raw", 4608),
     ("rsa-v15-prepared", "rsa2048-pkcs1v15-verify-prepared-sha256", 4480),
-    ("rsa-private", "rsa2048-raw-private", 5376),
+    ("rsa-private", "rsa2048-raw-private,footgun-rsa-raw", 5376),
 )
 
 

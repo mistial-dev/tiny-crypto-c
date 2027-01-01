@@ -34,6 +34,9 @@ pub struct Envelope<'a> {
 }
 
 #[cfg(tc_capability = "piv-object-cbeff")]
+crate::opaque_debug!(['a] Envelope<'a>, Envelope);
+
+#[cfg(tc_capability = "piv-object-cbeff")]
 impl<'a> Envelope<'a> {
     /// Check the header version and block lengths and borrow the original bytes.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
@@ -134,10 +137,7 @@ impl FormatIdentifiers {
             created: empty_time(),
             valid_from: empty_time(),
             valid_until: empty_time(),
-            creator: ffi::TC_bytes {
-                data: core::ptr::null(),
-                length: 0,
-            },
+            creator: crate::EMPTY_SPAN,
             format_owner: self.format_owner,
             format_type: self.format_type,
             biometric_type: self.biometric_type,
@@ -177,6 +177,9 @@ pub struct Metadata<'a> {
     /// Whether the record marks its biometric data as encrypted.
     pub encrypted: bool,
 }
+
+#[cfg(tc_capability = "piv-object-cbeff-metadata")]
+crate::opaque_debug!(['a] Metadata<'a>, Metadata);
 
 #[cfg(tc_capability = "piv-object-cbeff-metadata")]
 impl<'a> Metadata<'a> {

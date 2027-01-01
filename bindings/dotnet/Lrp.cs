@@ -28,7 +28,7 @@ public static unsafe class Lrp
         fixed (byte* keyPtr = key, inputPtr = input, outputPtr = output)
             FfiStatus.Check(NativeCrypto.TC_FFI_lrp_eval(new NativeBytes(keyPtr, key.Length), index,
                 new NativeBytes(inputPtr, input.Length), (nuint)nibbles, finalize ? 1u : 0u,
-                outputPtr, (nuint)output.Length), "LRP evaluation");
+                new NativeBuffer(outputPtr, output.Length)), "LRP evaluation");
     }
 
     /// <summary>Transform whole blocks in place, starting at the supplied counter.</summary>
@@ -47,7 +47,7 @@ public static unsafe class Lrp
         NativeAbi.CheckAbi();
         fixed (byte* keyPtr = key, dataPtr = data)
             FfiStatus.Check(NativeCrypto.TC_FFI_lrp_crypt(new NativeBytes(keyPtr, key.Length),
-                index, counter, (uint)direction, dataPtr, (nuint)data.Length), "LRICB");
+                index, counter, (uint)direction, new NativeBuffer(dataPtr, data.Length)), "LRICB");
     }
 
     /// <summary>Write a full 16-byte LRP-CMAC.</summary>
@@ -64,7 +64,7 @@ public static unsafe class Lrp
         NativeAbi.CheckAbi();
         fixed (byte* keyPtr = key, dataPtr = data, outputPtr = output)
             FfiStatus.Check(NativeCrypto.TC_FFI_lrp_cmac(new NativeBytes(keyPtr, key.Length),
-                index, new NativeBytes(dataPtr, data.Length), outputPtr, (nuint)output.Length),
+                index, new NativeBytes(dataPtr, data.Length), new NativeBuffer(outputPtr, output.Length)),
                 "LRP-CMAC");
     }
 }
@@ -74,15 +74,15 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_lrp_eval(NativeBytes key, uint index, NativeBytes input,
-        nuint nibbles, uint finalize, byte* output, nuint capacity);
+        nuint nibbles, uint finalize, NativeBuffer output);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_lrp_crypt(NativeBytes key, uint index, uint counter,
-        uint direction, byte* data, nuint length);
+        uint direction, NativeBuffer data);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_lrp_cmac(NativeBytes key, uint index, NativeBytes message,
-        byte* output, nuint capacity);
+        NativeBuffer output);
 }

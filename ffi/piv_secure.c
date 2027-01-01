@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_link_ffi.h"
 #include "x509_internal.h"
+#include "piv_sm_apdu_internal.h"
 #include <tiny_crypto/piv_sm_authenticate.h>
 #include <tiny_crypto/piv_vci.h>
 #include <tiny_crypto/x509_crypto.h>
@@ -12,6 +13,11 @@
    TC_X509_NATIVE_SELECTED(MESSAGE))
 #if HOST_LINK_AUTHENTICATE
 #include "signature_internal.h"
+
+/* The retained answer holds these fields after the two four-byte TLV headers
+ * and before SW1 SW2, so the peer capacity checked on entry holds the copy. */
+typedef char peer_copy_fits
+    [TC_PIV_SM_KEY_RESPONSE_BYTES <= TC_FFI_PIV_PEER_BYTES + 8 + TC_APDU_STATUS_BYTES ? 1 : -1];
 #endif
 
 int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint32_t suite,
@@ -20,7 +26,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint3
 {
 #if TC_ENABLE_PIV_SM_APDU
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !entropy || !entropy->fill || host_id.length != 8 ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!entropy || !entropy->fill || host_id.length != 8 ||
       (suite != TC_FFI_PIV_SM_CS2 && suite != TC_FFI_PIV_SM_CS7))
     return TC_FFI_ARGUMENT;
   if (peer.capacity < TC_FFI_PIV_PEER_BYTES)
@@ -33,19 +41,15 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_key_request(const TC_FFI_workspace* job, uint3
                             {(const uint8_t*)job, sizeof *job}};
   if (!tc_internal_writes_disjoint(writes, 3, reads, 3))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy source = *entropy;
+  ffi_random source = {*entropy, 0};
   TC_PIV_SM_peer* response = ffi_piv_link_peer(job);
   TC_result result = TC_PIV_SM_key_request(
       link, ffi_piv_link_sm(job), (TC_PIV_SM_suite)suite, host_id.data,
       (TC_random_source){ffi_entropy_fill, &source}, ffi_piv_link_peer_buffer(job), response,
       ffi_piv_link_sm_workspace(job));
   if (result != TC_PIV_OK)
-    return ffi_result(result);
+    return ffi_random_status(&source, ffi_result(result));
   const size_t prefix = 1 + response->nonce.length + response->cryptogram.length;
-  if (prefix + response->certificate.length > peer.capacity) {
-    TC_PIV_link_unsecure(link);
-    return TC_FFI_LIMIT;
-  }
   uint8_t* bytes = peer.data;
   bytes[0] = response->card_control;
   memcpy(bytes + 1, response->nonce.data, response->nonce.length);
@@ -72,7 +76,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_sm_authenticate_response(const TC_FFI_workspace* 
                                                         TC_FFI_limits limits, size_t* work)
 {
 #if HOST_LINK_AUTHENTICATE
-  if (!ffi_piv_link(job) || !ffi_workspace_disjoint(job, work, sizeof *work) ||
+  if (!ffi_piv_link(job))
+    return ffi_piv_link_missing(job);
+  if (!ffi_workspace_disjoint(job, work, sizeof *work) ||
       (expected_uuid.length && expected_uuid.length != 16))
     return TC_FFI_ARGUMENT;
   const TC_bytes inputs[] = {ffi_bytes(signer), ffi_bytes(intermediate), ffi_bytes(expected_uuid)};
@@ -109,7 +115,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_link_secure(const TC_FFI_workspace* job)
 #if TC_ENABLE_PIV_SM_APDU
   TC_PIV_link* link = ffi_piv_link(job);
   if (!link)
-    return TC_FFI_ARGUMENT;
+    return ffi_piv_link_missing(job);
+  if (!tc_piv_link_secure_in_phase(link))
+    return TC_FFI_STATE;
   TC_result result =
       TC_PIV_link_secure(link, ffi_piv_link_sm_workspace(job), ffi_piv_link_sm_scratch(job));
 #if TC_ENABLE_PIV_VCI
@@ -129,7 +137,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_link_unsecure(const TC_FFI_workspace* job)
 #if TC_ENABLE_PIV_SM_APDU
   TC_PIV_link* link = ffi_piv_link(job);
   if (!link)
-    return TC_FFI_ARGUMENT;
+    return ffi_piv_link_missing(job);
   TC_PIV_link_unsecure(link);
   return TC_FFI_OK;
 #else
@@ -143,8 +151,13 @@ int32_t TC_FFI_CALL TC_FFI_piv_link_sm_peer_matches(const TC_FFI_workspace* job,
 {
 #if TC_ENABLE_PIV_SM_APDU
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !ffi_workspace_disjoint(job, certificate.data, certificate.length))
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!ffi_workspace_disjoint(job, certificate.data, certificate.length))
     return TC_FFI_ARGUMENT;
+  /* A link without a live secure messaging session has no peer to match. */
+  if (!(link->flags & TC_PIV_LINK_SECURED) || (link->flags & TC_PIV_LINK_SM_LOST))
+    return TC_FFI_STATE;
   return TC_PIV_link_sm_peer_matches(link, ffi_bytes(certificate)) ? TC_FFI_OK : TC_FFI_INVALID;
 #else
   (void)job;
@@ -158,8 +171,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_discovery_get(const TC_FFI_workspace* job, uint32
 {
 #if TC_ENABLE_PIV_VCI
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || profile > TC_PIV_DISCOVERY_TWIC ||
-      !ffi_workspace_disjoint(job, policy.data, policy.capacity))
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (profile > TC_PIV_DISCOVERY_TWIC || !ffi_workspace_disjoint(job, policy.data, policy.capacity))
     return TC_FFI_ARGUMENT;
   if (policy.capacity < TC_FFI_PIV_POLICY_BYTES)
     return TC_FFI_LIMIT;
@@ -188,7 +202,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_vci_establish(const TC_FFI_workspace* job, TC_FFI
 {
 #if TC_ENABLE_PIV_VCI
   TC_PIV_link* link = ffi_piv_link(job);
-  if (!link || !ffi_workspace_disjoint(job, mode, sizeof *mode) ||
+  if (!link)
+    return ffi_piv_link_missing(job);
+  if (!ffi_workspace_disjoint(job, mode, sizeof *mode) ||
       !ffi_workspace_disjoint(job, pairing_code.data, pairing_code.length) ||
       !tc_internal_ranges_disjoint(mode, sizeof *mode, pairing_code.data, pairing_code.length))
     return TC_FFI_ARGUMENT;

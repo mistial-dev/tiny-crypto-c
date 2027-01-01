@@ -319,45 +319,6 @@ TC_TLV_result tc_x509_crl_apply(const tc_x509_crl_selected* selected,
   return crl_selected_evidence(selected, query->certificate, coverage.reasons, decode, evidence);
 }
 
-TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* selected,
-                                                const TC_X509_certificate* signer,
-                                                const TC_X509_signature_provider* provider,
-                                                const tc_x509_crl_decode* decode)
-{
-  if (!decode)
-    return TC_TLV_ARGUMENT;
-  const TC_TLV_limits* limits = decode->limits;
-  const tc_pki_tree_workspace* tree = decode->tree;
-  const TC_X509_name_workspace* names = decode->names;
-  TC_TLV_result result;
-  if (selected->base_info->present & TC_X509_CRL_EXT_DELTA)
-    return TC_TLV_INVALID;
-  if (selected->delta) {
-    int compatible;
-    result = tc_x509_crl_delta_compatible(selected->base, selected->base_info, selected->delta,
-                                          selected->delta_info, decode, &compatible);
-    if (result != TC_TLV_OK)
-      return result;
-    if (!compatible || !(selected->delta_info->present & TC_X509_CRL_EXT_NUMBER))
-      return TC_TLV_INVALID;
-  } else {
-    result = tc_x509_crl_extension_policy(selected->base_info);
-    if (result != TC_TLV_OK)
-      return result;
-  }
-  /* Matching AKIDs alone do not prove that both signatures use the same key. */
-  const TC_X509_crl* crls[] = {selected->base, selected->delta};
-  for (size_t i = 0; i < sizeof crls / sizeof crls[0]; ++i) {
-    if (!crls[i])
-      continue;
-    result = tc_pki_signature_status(
-        tc_x509_crl_signer_check(crls[i], signer, provider, limits, names, tree->work));
-    if (result != TC_TLV_OK)
-      return result;
-  }
-  return TC_TLV_OK;
-}
-
 TC_TLV_result tc_x509_crl_selected_lookup(const tc_x509_crl_selected* selected,
                                           const TC_X509_certificate* certificate,
                                           const tc_x509_crl_decode* decode, TC_X509_crl_match* out)

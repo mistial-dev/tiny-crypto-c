@@ -77,7 +77,7 @@ public static unsafe partial class Validation
         ReadOnlySpan<ReadOnlyMemory<byte>> responses = default, nuint maxResponses = 0,
         nuint maxCertificates = 0, DeltaPolicy delta = DeltaPolicy.CompleteOnly, uint skewSeconds = 0,
         uint maxAgeSeconds = 0, ReadOnlySpan<byte> signerPurpose = default,
-        CertificateKeyUsage signerKeyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
+        CertificateKeyUsage signerKeyUsage = CertificateKeyUsage.None, nuint work = ValidationDefaults.Work,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
         bool requireNoRevAvailEvidence = false)
     {
@@ -122,6 +122,6 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_path_check_revocation(NativeBytes* chain, nuint count,
         nuint anchor, NativeTrust* trust, NativeBytes* responses, nuint responseCount, nuint maxResponses,
-        nuint maxCertificates, DeltaPolicy delta, uint skew, uint maxAge, nuint work,
+        nuint maxCertificates, DeltaPolicy delta, uint skew, uint maxAge, nuint* work,
         NativeWorkspace* workspace, nuint* row, nuint capacity);
 }

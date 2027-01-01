@@ -141,13 +141,14 @@ TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
   const TC_status status = tc_mac_cbc_block(cipher, mac, block);
   if (status == TC_OK)
     memcpy(tag, mac, width);
-  TC_secure_zero(k2, sizeof k2);
+  if (used != width)
+    TC_secure_zero(k2, sizeof k2);
   return status;
 }
 
-TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initial,
-                            const TC_bytes* parts, size_t count, const tc_mac_subkey* subkey,
-                            uint8_t* tag)
+static TC_status cmac_parts(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                            const uint8_t* initial, const TC_bytes* parts, size_t count,
+                            const tc_mac_subkey* subkey, uint8_t* tag)
 {
   uint8_t mac[TC_BLOCK_MAX] = {0}, block[TC_BLOCK_MAX] = {0};
   uint8_t used = 0;
@@ -155,7 +156,7 @@ TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initia
   if (initial)
     memcpy(mac, initial, cipher->block_size);
   for (size_t i = 0; status == TC_OK && i < count; ++i)
-    status = tc_mac_cbc_update(cipher, mac, block, &used, parts[i].data, parts[i].length, 1);
+    status = absorb(cipher, mac, block, &used, parts[i].data, parts[i].length, 1);
   if (status == TC_OK)
     status = tc_mac_cmac_final(cipher, mac, block, used, subkey, tag);
   TC_secure_zero(mac, sizeof mac);
@@ -163,8 +164,15 @@ TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initia
   return status;
 }
 
-TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
-                              TC_buffer tag, int short_tag)
+TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initial,
+                            const TC_bytes* parts, size_t count, const tc_mac_subkey* subkey,
+                            uint8_t* tag)
+{
+  return cmac_parts(cipher, tc_mac_cbc_update, initial, parts, count, subkey, tag);
+}
+
+static TC_status cmac_oneshot(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                              uint8_t reduction, TC_bytes msg, TC_buffer tag, int short_tag)
 {
   uint8_t k1[TC_BLOCK_MAX], full[TC_BLOCK_MAX];
   const tc_mac_subkey subkey = {k1, reduction, 0};
@@ -175,7 +183,7 @@ TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, 
     return TC_ERROR;
   status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, NULL);
   if (status == TC_OK)
-    status = tc_mac_cmac_parts(cipher, NULL, &msg, 1, &subkey, full);
+    status = cmac_parts(cipher, absorb, NULL, &msg, 1, &subkey, full);
   if (status == TC_OK)
     memcpy(tag.data, full, tag.capacity);
   TC_secure_zero(k1, sizeof k1);
@@ -183,15 +191,41 @@ TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, 
   return status;
 }
 
-TC_status tc_mac_cmac_verify(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
-                             TC_bytes tag, int short_tag)
+static TC_status cmac_verify(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                             uint8_t reduction, TC_bytes msg, TC_bytes tag, int short_tag)
 {
   uint8_t computed[TC_BLOCK_MAX];
   if (tag.data == NULL ||
       !tc_internal_tag_length_allowed(tag.length, cipher->block_size, short_tag))
     return TC_ERROR;
   return tc_internal_verify_tag(
-      tc_mac_cmac_oneshot(cipher, reduction, msg, (TC_buffer){computed, tag.length}, short_tag),
+      cmac_oneshot(cipher, absorb, reduction, msg, (TC_buffer){computed, tag.length}, short_tag),
       computed, sizeof computed, tag.data, tag.length);
 }
+
+TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
+                              TC_buffer tag, int short_tag)
+{
+  return cmac_oneshot(cipher, tc_mac_cbc_update, reduction, msg, tag, short_tag);
+}
+
+TC_status tc_mac_cmac_verify(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
+                             TC_bytes tag, int short_tag)
+{
+  return cmac_verify(cipher, tc_mac_cbc_update, reduction, msg, tag, short_tag);
+}
+
+#if TC_AES_HARDWARE_CBC_MAC
+TC_status tc_mac_cmac_oneshot_with(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                                   uint8_t reduction, TC_bytes msg, TC_buffer tag, int short_tag)
+{
+  return cmac_oneshot(cipher, absorb, reduction, msg, tag, short_tag);
+}
+
+TC_status tc_mac_cmac_verify_with(const tc_block_cipher* cipher, tc_mac_absorb_fn absorb,
+                                  uint8_t reduction, TC_bytes msg, TC_bytes tag, int short_tag)
+{
+  return cmac_verify(cipher, absorb, reduction, msg, tag, short_tag);
+}
+#endif
 #endif

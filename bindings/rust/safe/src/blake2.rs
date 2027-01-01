@@ -27,6 +27,8 @@ macro_rules! blake2 {
         /// Streaming hash state. Dropping the hasher wipes its native context.
         pub struct $name(sys::$ctx);
 
+        crate::opaque_debug!([] $name, $name);
+
         impl $name {
             /// Maximum digest length in bytes.
             pub const MAX_DIGEST_BYTES: usize = sys::$digest_bytes as usize;
@@ -51,27 +53,30 @@ macro_rules! blake2 {
 
             fn start(digest_length: usize, key: &[u8]) -> Result<Self, Error> {
                 let mut state = MaybeUninit::zeroed();
-                // SAFETY: key is borrowed for this call. Only its length and
-                // the requested digest length can fail native initialization.
-                status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) })
-                    .map_err(|_| Error::Argument)?;
+                // Only the key length and the requested digest length can fail
+                // native initialization.
+                let result =
+                    // SAFETY: key is borrowed for this call.
+                    status(unsafe { sys::$init(state.as_mut_ptr(), digest_length, span(key)) });
+                crate::caused(result, Error::Argument)?;
                 // SAFETY: successful initialization writes the whole context.
-                Ok(Self(unsafe { state.assume_init() }))
+                Ok(Self(unsafe { crate::take_keyed(&mut state) }))
             }
 
             /// Append a chunk. Exceeding the native byte counter returns
             /// [`Error::Limit`] and leaves the existing message intact.
             pub fn update(&mut self, chunk: &[u8]) -> Result<(), Error> {
                 // SAFETY: the owned context is active and separate from the input.
-                status(unsafe { sys::$update(&mut self.0, span(chunk)) }).map_err(|_| Error::Limit)
+                let result = status(unsafe { sys::$update(&mut self.0, span(chunk)) });
+                crate::caused(result, Error::Limit)
             }
 
             /// Consume the stream. A length different from the one selected
             /// at initialization returns [`Error::Argument`] and preserves the output.
             pub fn finalize_into(mut self, output: &mut [u8]) -> Result<(), Error> {
                 // SAFETY: output is exclusive and native code checks its length.
-                status(unsafe { sys::$final(&mut self.0, buffer(output)) })
-                    .map_err(|_| Error::Argument)
+                let result = status(unsafe { sys::$final(&mut self.0, buffer(output)) });
+                crate::caused(result, Error::Argument)
             }
         }
 

@@ -42,7 +42,9 @@ int main()
 
   DES des;
   uint8_t dblock[8] = {}, div[8] = {};
-  const uint8_t dkey[8] = {0x13, 0x34, 0x57, 0x79, 0x9b, 0xbc, 0xdf, 0xf1};
+  /* Two-key TDEA, which needs no footgun switch. */
+  const uint8_t dkey[16] = {0x13, 0x34, 0x57, 0x79, 0x9b, 0xbc, 0xdf, 0xf1,
+                            0x0e, 0x32, 0x92, 0x32, 0xea, 0x6d, 0x0d, 0x73};
   if (des.init(dkey) != TC_OK || des.decrypt_ecb(dblock) != TC_OK || des.set_iv(div) != TC_OK ||
       des.decrypt_cbc_inverse(dblock) != TC_OK || des.encrypt_cfb1(dblock, 3) != TC_OK ||
       des.decrypt_cfb8(dblock) != TC_OK || des.decrypt_cfb64(dblock) != TC_OK)

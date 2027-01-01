@@ -1,0 +1,49 @@
+{
+  "algorithm": "AES-EAX-PRIME",
+  "source": "EAX' Cipher Mode, NIST submission (May 2011), section V, reproducing ANSI C12.22-2008 Annex I",
+  "numberOfTests": 4,
+  "testGroups": [
+    {
+      "keySize": 128,
+      "tagSize": 32,
+      "tests": [
+        {
+          "tcId": 1,
+          "key": "01020304050607080102030405060708",
+          "cleartext": "a20c060a607c86f7540116001702a703020104a803020102ac0fa20da00ba109800102810448e99388be19281781159aa60d060b607c86f7540116001782110248e99388",
+          "msg": "54454d500b40000700051a00000200e4",
+          "ct": "4031cc957d4edf9a357f3db0fa9fe838",
+          "tag": "6555c029",
+          "result": "valid"
+        },
+        {
+          "tcId": 2,
+          "key": "01020304050607080102030405060708",
+          "cleartext": "a20c060a607c86f7540116007b02a703020104a803020102ac0fa20da00ba109800102810448f3d2f8be19281781159aa60d060b607c86f7540116007b82110248f3d2f8",
+          "msg": "54454d500b40000700051a00000200e4",
+          "ct": "8d2fbb7a0a8c4d40edaa10a46431c9b8",
+          "tag": "fec6d9e8",
+          "result": "valid"
+        },
+        {
+          "tcId": 3,
+          "key": "102030405060708090a0b0c0d0e0f000",
+          "cleartext": "a20e060c6086480186fc2f811caa4e01a806020439a00ebbac0fa20da00ba10980010081044bcee2c3be252823812188a60a06082b06010401828563004bcee2c3",
+          "msg": "17513030303030303030303030303030303030303030000003300001",
+          "ct": "9cf32c7ec24c250be7b0749feee71a220d0eee976ec23dbf0caa08ea",
+          "tag": "00543e66",
+          "result": "valid"
+        },
+        {
+          "tcId": 4,
+          "key": "6624c7e23034e4036fe5cb3a8b5dab44",
+          "cleartext": "a211060f2b060104018285638e7f85f1c24e01a80602042bc81aa1ac0fa20da00ba10980010081044b97d2ccbe392837813588a60906072b060104828563004b97d2cc",
+          "msg": "1751303030303030303030303030303030303030303000000330000103300078033000790330007a0330007b0330007d",
+          "ct": "beb0989fadb020eb72ba46353cc0a2ac2a007a101afebaf9680d3b9659f991121b865f254f6ac92cdd213d31e3c4d2ca",
+          "tag": "e6f89b6d",
+          "result": "valid"
+        }
+      ]
+    }
+  ]
+}

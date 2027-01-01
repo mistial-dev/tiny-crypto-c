@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
+using System.Collections.Generic;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -105,6 +106,68 @@ internal static unsafe partial class Program
             PivStatus.NotFound, "TWIC status");
         Require(PivPairingCode.Read(pairing).SequenceEqual(pairing.AsSpan(4, 8)), "Pairing field");
         RequireArgumentError(() => PivPairingCode.Read(pairing.AsSpan(1)));
+        CheckPivPinOutcomes();
+        CheckPivLinkFailures();
+    }
+
+    private static void CheckPivPinOutcomes()
+    {
+        byte[] template = Convert.FromHexString("61154F0BA00000030800001000010079064F04A00000039000");
+        ReadOnlySpan<byte> pin = "123456"u8;
+
+        PivLink Card(params string[] answers)
+        {
+            var responses = new Queue<byte[]>([template, .. Array.ConvertAll(answers, Convert.FromHexString)]);
+            var link = new PivLink((_, output) =>
+            {
+                var answer = responses.Dequeue();
+                answer.CopyTo(output);
+                return answer.Length;
+            }, 10);
+            link.Select(PivApplication.Piv, new byte[512]);
+            return link;
+        }
+
+        using (var link = Card("63C5", "9000"))
+        {
+            var result = link.VerifyPin(0x80, pin, 3);
+            Require(result.Verified && result.Submitted, "PIN accepted");
+        }
+        using (var link = Card("63C5", "63C4"))
+        {
+            try
+            {
+                link.VerifyPin(0x80, pin, 3);
+                throw new InvalidOperationException("Wrong PIN accepted.");
+            }
+            catch (PivCardStatusException error)
+            {
+                Require(error.StatusWord == 0x63c4 && error.Retries == 4, "Wrong PIN status");
+            }
+        }
+        using (var link = Card("63C2"))
+        {
+            try
+            {
+                link.VerifyPin(0x80, pin, 3);
+                throw new InvalidOperationException("Retry floor ignored.");
+            }
+            catch (PivRefusedException) { }
+        }
+    }
+
+    private static void CheckPivLinkFailures()
+    {
+        byte[] response = new byte[512];
+        Array.Fill(response, (byte)0xa5);
+        using var link = new PivLink((_, _) => -1, 4);
+        try
+        {
+            link.Select(PivApplication.Piv, response);
+            throw new ArgumentException("A failed transport selected an application.");
+        }
+        catch (InvalidOperationException) { }
+        Require(link.Info.Application == PivApplication.None, "Failed selection changed the link.");
     }
 
     private static void CheckPivIdentifiers(byte[] card, ReadOnlySpan<byte> fascn, ReadOnlySpan<byte> guid)
@@ -336,7 +399,7 @@ internal static unsafe partial class Program
             piv.Find([0x7f, 0x61])?.Kind == PivObjectKind.BitGroup, "PIV references or tag lengths.");
         Require(legacy.Find([0xdf, 0xc0, 1]) == null &&
             nexgen.Find([0xdf, 0xc0, 1])?.Requirement == PivRequirement.Optional &&
-            nexgen.Find([0xdf, 0xc1, 1]) is { IsSecret: true, Flags: NativeConstants.PivObjectSecret,
+            nexgen.Find([0xdf, 0xc1, 1]) is { IsSecret: true, Flags: PivCatalogFlags.Secret,
                 Contactless: PivAccess.Never },
             "TWIC catalog metadata.");
     }

@@ -13,6 +13,7 @@
 #include "credential_status_internal.h"
 #include "credential_policy_internal.h"
 #include "twic_profile_internal.h"
+#include "piv_chuid_bound_internal.h"
 
 static TC_TLV_result security_object_equals(const TC_PIV_security_report* security,
                                             uint16_t container, TC_bytes expected, size_t* work,
@@ -100,8 +101,7 @@ TC_TWIC_unsigned_CHUID_validate(const TC_TWIC_unsigned_CHUID_validation_request*
   if (!matched)
     return TC_CREDENTIAL_INVALID;
   TC_PIV_CHUID chuid;
-  parsed = TC_PIV_CHUID_read(request->encoded, request->encoding, TC_CHUID_PROFILE_TWIC_UNSIGNED,
-                             &chuid);
+  parsed = tc_piv_chuid_read_bound(request->encoded, request->encoding, &chuid);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
   int current;

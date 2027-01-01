@@ -52,7 +52,7 @@ profiles for a TWIC card's PIV application, where NEXGEN sends an empty `3D`.
 - **CIV (`TC_CIV_CARD`)** follows the Smart Card Alliance CIV specification and CertiPath OID Arc
   v4.0 (`TC_PIV_OIDS_CIV`). This library requires an RFC 4122 v1/v4/v5 Card UUID as the
   credential number. A non-federal FASC-N begins with fourteen 9 digits for its agency, system
-  and credential codes, so it may not identify the card. Enterprise SAN entries remain optional.
+  and credential codes, so it may fail to identify the card. Enterprise SAN entries remain optional.
   The GUID and any present FASC-N bind the certificate to the CHUID. Content signers require
   `id-PIV-content-signing` (`2.16.840.1.101.3.6.7`). With empty `initial_policies`, the signer
   and its path must carry CertiPath `id-civContentSigning` (`1.3.6.1.4.1.24019.1.1.2.4`,
@@ -123,6 +123,11 @@ All encoded inputs and trust sources are borrowed. Keep the certificate, CHUID, 
 snapshot and their storage unchanged until the decision ends. `ExampleCredentialValidationResult`
 holds views into them. Its `biometrics` array holds one `TC_PIV_biometric_report` per supplied
 biometric, in request order, with the authenticated record for a matcher.
+
+The workflow requires CRL evidence for the card certificate and every signed object. A report with
+`revocation_checked` 0 returns `EXAMPLE_CREDENTIAL_UNAVAILABLE`, including under
+`TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`. Set `accept_unchecked_revocation` to accept missing
+evidence.
 
 The typed verdict separates invalid credentials, revocation, cancellation, stale data, unavailable
 evidence, unsupported algorithms, exhausted limits and failed key possession.

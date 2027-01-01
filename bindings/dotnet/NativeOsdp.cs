@@ -72,7 +72,7 @@ internal static unsafe partial class NativeOsdp
                 new NativeBytes(keyPointer, key.Length),
                 new NativeBytes(acuRandomPointer, acuRandom.Length),
                 new NativeBytes(pdRandomPointer, pdRandom.Length),
-                Buffer(proofPointer, proof.Length));
+                new NativeWorkspace(proofPointer, proof.Length));
             GC.KeepAlive(storage);
             Check(result);
         }
@@ -91,7 +91,7 @@ internal static unsafe partial class NativeOsdp
             int result = TC_FFI_osdp_sc_acu_verify(&workspace,
                 new NativeBytes(randomPointer, random.Length),
                 new NativeBytes(peerProofPointer, peerProof.Length),
-                Buffer(proofPointer, proof.Length));
+                new NativeWorkspace(proofPointer, proof.Length));
             GC.KeepAlive(storage);
             Check(result);
         }
@@ -107,7 +107,7 @@ internal static unsafe partial class NativeOsdp
         {
             int result = TC_FFI_osdp_sc_pd_complete(&workspace,
                 new NativeBytes(proofPointer, proof.Length),
-                Buffer(rmacPointer, rmac.Length));
+                new NativeWorkspace(rmacPointer, rmac.Length));
             GC.KeepAlive(storage);
             Check(result);
         }
@@ -139,8 +139,8 @@ internal static unsafe partial class NativeOsdp
             int result = TC_FFI_osdp_sc_seal(&workspace,
                 new NativeBytes(prefixPointer, prefix.Length),
                 new NativeBytes(plaintextPointer, plaintext.Length),
-                Buffer(ciphertextPointer, ciphertext.Length),
-                Buffer(tagPointer, tag.Length));
+                new NativeWorkspace(ciphertextPointer, ciphertext.Length),
+                new NativeWorkspace(tagPointer, tag.Length));
             GC.KeepAlive(storage);
             Check(result);
         }
@@ -163,16 +163,13 @@ internal static unsafe partial class NativeOsdp
                 new NativeBytes(prefixPointer, prefix.Length),
                 new NativeBytes(ciphertextPointer, ciphertext.Length),
                 new NativeBytes(tagPointer, tag.Length),
-                Buffer(plaintextPointer, plaintext.Length),
+                new NativeWorkspace(plaintextPointer, plaintext.Length),
                 &written);
             GC.KeepAlive(storage);
             Check(result);
             return checked((int)written);
         }
     }
-
-    private static NativeWorkspace Buffer(byte* data, int capacity) =>
-        new() { Data = data, Capacity = (nuint)capacity };
 
     private static void Check(int result)
     {

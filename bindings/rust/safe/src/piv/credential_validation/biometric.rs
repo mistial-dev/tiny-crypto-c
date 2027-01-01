@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{span_descriptor, Profile, ValidatedChuid};
+use super::{Profile, ValidatedChuid};
 use crate::{
     borrowed_span,
     piv::{
@@ -15,6 +15,7 @@ use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 /// The BC field value after any outer TWIC privacy-key decryption.
+#[derive(Clone)]
 pub struct BiometricRequest<'input> {
     /// Signed biometric information in CBEFF format.
     pub cbeff: &'input [u8],
@@ -26,8 +27,11 @@ pub struct BiometricRequest<'input> {
     pub require_current: bool,
 }
 
+crate::opaque_debug!(['input] BiometricRequest<'input>, BiometricRequest);
+
 /// Authenticated CBEFF views and signer evidence. A successful signature
 /// check is separate from matching a biometric to a person.
+#[derive(Clone)]
 pub struct BiometricReport<'input> {
     /// Length encoding for command APDUs.
     pub format: Format,
@@ -44,6 +48,8 @@ pub struct BiometricReport<'input> {
     /// Whether revocation evidence was checked during validation.
     pub revocation_checked: bool,
 }
+
+crate::opaque_debug!(['input] BiometricReport<'input>, BiometricReport);
 
 impl ValidatedChuid<'_, '_> {
     /// Check the CBEFF record, CMS signature and card identifiers. An embedded
@@ -90,7 +96,7 @@ impl ValidatedChuid<'_, '_> {
                     ))?;
                     report.assume_init()
                 };
-                let signer = borrowed_span(self.signer, span_descriptor(&raw.signer))
+                let signer = borrowed_span(self.signer, crate::copy_span(&raw.signer))
                     .or_else(|_| borrowed_span(request.cbeff, raw.signer))?;
                 Ok(BiometricReport {
                     format: request.format,

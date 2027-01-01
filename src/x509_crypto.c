@@ -210,20 +210,25 @@ static TC_X509_signature_result native_storage(const TC_X509_native_workspace* w
   tc_pki_storage_plan_input_spans(&plan, algorithm_fields, field_count);
   tc_pki_storage_plan_input_spans(&plan, message, count);
   TC_TLV_result checked = tc_pki_storage_plan_finish(&plan, &budget);
+  if (checked == TC_TLV_LIMIT)
+    goto exhausted;
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
   /* Charge encoded bytes before parsing OIDs, PSS parameters and signatures. */
   for (size_t i = 0; i < field_count; ++i)
     if (tc_pki_work_charge(&budget, algorithm_fields[i].length) != TC_TLV_OK)
-      return TC_X509_SIGNATURE_LIMIT;
+      goto exhausted;
   for (size_t i = 0; i < count; ++i)
     if (tc_pki_work_charge(&budget, message[i].length) != TC_TLV_OK)
-      return TC_X509_SIGNATURE_LIMIT;
+      goto exhausted;
   for (size_t i = 0; i < sizeof fields / sizeof *fields; ++i)
     if (tc_pki_work_charge(&budget, fields[i].length) != TC_TLV_OK)
-      return TC_X509_SIGNATURE_LIMIT;
+      goto exhausted;
   *work = budget;
   return TC_X509_SIGNATURE_VALID;
+exhausted:
+  *work = 0;
+  return TC_X509_SIGNATURE_LIMIT;
 }
 
 #if TC_X509_NATIVE_SELECTED(DIGEST)
@@ -380,8 +385,7 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
   const TC_X509_native_workspace* workspace = context;
   TC_signature_algorithm selected;
   tc_hash_info hash;
-  enum { MAX_DIGEST_BYTES = 64 };
-  uint8_t digest[MAX_DIGEST_BYTES];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   TC_X509_signature_result result;
   TC_TLV_result checked;
   if (!algorithm)

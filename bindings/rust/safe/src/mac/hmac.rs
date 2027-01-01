@@ -121,13 +121,27 @@ fn validate_length(length: usize, ceiling: usize, short: bool) -> Result<(), Err
     }
 }
 
+/// The class label of a hash, empty for an ordinary one.
+macro_rules! class_doc {
+    (Sha1) => {
+        "\nDeprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP 800-131A Rev. 2 section 9)."
+    };
+    ($other:ident) => {
+        ""
+    };
+}
+
 macro_rules! algorithm {
     ($name:ident, $stream:ident, $bytes:literal, $oneshot:literal, $streaming:literal, $verify:literal,
      $ctx:ident, $init:ident, $update:ident, $final:ident, $clear:ident,
      $digest:ident, $digest_short:ident, $compare:ident, $compare_short:ident) => {
         #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
         #[doc = concat!("HMAC using ", stringify!($name), ".")]
+        #[doc = class_doc!($name)]
         pub struct $name(());
+
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
+        crate::opaque_debug!([] $name, $name);
 
         #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
         impl $name {
@@ -153,8 +167,12 @@ macro_rules! algorithm {
                 status(unsafe { sys::$digest(span(key), span(message), buffer(tag)) })
             }
 
+            #[cfg(tc_footgun_short_tags)]
             #[cfg(tc_capability = $oneshot)]
             /// Write a tag shorter than the regular minimum, for a protocol with short tags.
+            ///
+            /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+            /// See docs/footguns-rust.md.
             pub fn authenticate_short_tag(key: &[u8], message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, true)?;
                 // SAFETY: Key and message are readable and the tag is a separate writable slice.
@@ -168,7 +186,7 @@ macro_rules! algorithm {
                 // SAFETY: C consumes the key during this call into exclusive storage.
                 status(unsafe { sys::$init(state.as_mut_ptr(), span(key)) })?;
                 // SAFETY: The selected HMAC initializer returned a complete context.
-                Ok($stream(unsafe { state.assume_init() }))
+                Ok($stream(unsafe { crate::take_keyed(&mut state) }))
             }
 
             #[cfg(tc_capability = $verify)]
@@ -179,8 +197,12 @@ macro_rules! algorithm {
                 status(unsafe { sys::$compare(span(key), span(message), span(tag)) })
             }
 
+            #[cfg(tc_footgun_short_tags)]
             #[cfg(tc_capability = $verify)]
             /// Verify a tag shorter than the regular minimum, in constant time.
+            ///
+            /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+            /// See docs/footguns-rust.md.
             pub fn verify_short_tag(key: &[u8], message: &[u8], tag: &[u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, true)?;
                 // SAFETY: The three inputs are readable for the duration of the call.
@@ -191,6 +213,9 @@ macro_rules! algorithm {
         #[cfg(tc_capability = $streaming)]
         #[doc = concat!("Incremental HMAC-", stringify!($name), " state. Dropping it clears the keyed state.")]
         pub struct $stream(sys::$ctx);
+
+        #[cfg(tc_capability = $streaming)]
+        crate::opaque_debug!([] $stream, $stream);
 
         #[cfg(tc_capability = $streaming)]
         impl $stream {
@@ -209,6 +234,29 @@ macro_rules! algorithm {
                 // SAFETY: The tag has full digest capacity and lives outside the state.
                 status(unsafe { sys::$final(&mut self.0, tag.as_mut_ptr()) })?;
                 Ok(tag)
+            }
+
+            /// Finish the stream and compare a full or truncated tag in constant time.
+            ///
+            /// Returns [Error::Invalid] for a mismatch and [Error::Argument] for a
+            /// length outside the regular range of this algorithm.
+            pub fn finalize_verify(self, tag: &[u8]) -> Result<(), Error> {
+                let mut computed = self.finalize()?;
+                super::finish_verify(&mut computed, tag, $name::MIN_TAG_BYTES..=$bytes)
+            }
+
+            #[cfg(tc_footgun_short_tags)]
+            /// Finish the stream and compare a tag below the regular minimum.
+            ///
+            /// Footgun (`footgun-short-tags`): MAC and AEAD tags below 8 bytes can be forged by online guessing.
+            /// See docs/footguns-rust.md.
+            pub fn finalize_verify_short_tag(self, tag: &[u8]) -> Result<(), Error> {
+                let mut computed = self.finalize()?;
+                super::finish_verify(
+                    &mut computed,
+                    tag,
+                    SHORT_TAG_MIN_BYTES..=$name::MIN_TAG_BYTES - 1,
+                )
             }
         }
 

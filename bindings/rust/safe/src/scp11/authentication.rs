@@ -39,12 +39,15 @@ impl Implementation {
 }
 
 /// Borrowed response fields, excluding the APDU status word.
+#[derive(Clone)]
 pub struct AuthenticationResponse<'a> {
     /// Uncompressed SD public point, static for SCP11c and ephemeral for a/b.
     pub sd_public: &'a [u8],
     /// Card receipt authenticating the key agreement transcript.
     pub receipt: &'a [u8; 16],
 }
+
+crate::opaque_debug!(['a] AuthenticationResponse<'a>, AuthenticationResponse);
 
 impl<'a> AuthenticationResponse<'a> {
     /// Required response bytes for an enabled curve.
@@ -102,6 +105,7 @@ pub fn x963_sha256(secret: &[u8], info: &[u8], out: &mut [u8]) -> Result<(), Err
 }
 
 /// Receipt transcript. Preserve the command's exact A6 object and uncompressed points.
+#[derive(Clone)]
 pub struct ReceiptInput<'a> {
     /// Control reference template used in the transcript.
     pub crt: &'a [u8],
@@ -110,6 +114,8 @@ pub struct ReceiptInput<'a> {
     /// Security domain public point for this exchange.
     pub sd_public: &'a [u8],
 }
+
+crate::opaque_debug!(['a] ReceiptInput<'a>, ReceiptInput);
 impl ReceiptInput<'_> {
     /// Compute the full receipt with the handshake receipt key.
     pub fn receipt(&self, key: &[u8]) -> Result<[u8; 16], Error> {

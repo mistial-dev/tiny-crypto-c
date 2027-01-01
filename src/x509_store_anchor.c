@@ -127,7 +127,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
         return result;
       if (basic.has_path_length) {
         out->has_path_len = 1;
-        out->path_len = basic.path_length;
+        out->path_len = tc_x509_anchor_path_len(basic.path_length);
       }
       break;
     }

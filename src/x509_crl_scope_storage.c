@@ -43,6 +43,7 @@ void tc_x509_crl_scope_plan_outputs(tc_pki_storage_plan* plan,
   tc_pki_storage_plan_write_span(plan, extra ? extra->nodes_storage : (TC_bytes){NULL, 0});
   tc_pki_storage_plan_write_span(plan, extra ? extra->output_storage : (TC_bytes){NULL, 0});
   TC_PKI_PLAN_WRITE(plan, path ? path->out : NULL, path ? 1 : 0);
+  tc_pki_storage_plan_write_span(plan, extra ? extra->views_storage : (TC_bytes){NULL, 0});
 }
 
 void tc_x509_crl_extra_plan_inputs(tc_pki_storage_plan* plan,
@@ -179,7 +180,7 @@ void tc_x509_crl_index_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_
       TC_PKI_PLAN_INPUT(plan, prepared->targets, prepared->count);
       TC_PKI_PLAN_INPUT(plan, prepared->matches, prepared->count);
       tc_pki_storage_plan_input_span(plan, prepared->digest);
-      for (size_t target = 0; target < prepared->count; ++target) {
+      for (size_t target = 0; plan->status == TC_TLV_OK && target < prepared->count; ++target) {
         tc_pki_storage_plan_input_span(plan, prepared->targets[target].serial);
         tc_pki_storage_plan_input_span(plan, prepared->targets[target].issuer);
       }

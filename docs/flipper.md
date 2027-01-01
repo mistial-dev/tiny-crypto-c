@@ -1,5 +1,7 @@
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
 
+<!-- SPDX-FileCopyrightText: The CORE Group -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
 # Flipper Zero
@@ -71,6 +73,79 @@ The Flipper `desfire` preset selects the primitives dfc-core calls directly.
 It includes AES-128 CBC, DES and TDEA ECB, CBC and inverse CBC, AN10922 key
 diversification, and CRC-16 and CRC-32. The CMake `desfire` target also enables
 standalone AES ECB and AES/DES CMAC.
+
+### AES1 adapter
+
+The AES1 adapter is opt-in. It uses `furi_hal_crypto_load_key` and
+`furi_hal_crypto_unload_key` to hold the firmware's crypto mutex while it
+reconfigures AES1 for a raw AES-128 key. Consumers keep the firmware's NFC
+listener and receive callback. The inspected F7 firmware at commit
+`e459e2d939db7f292d7dcfe6935b8fb2641409e3` calls that callback from its
+NFC worker thread, where waiting for the crypto mutex is allowed.
+The app can use AES1 without its own NFC driver.
+
+To enable AES1 in an app:
+
+1. Select the AES block hook when generating the preset. Build the app and
+   library from the same generated headers and manifest.
+
+   ```sh
+   python3 "$CRYPTO_ROOT/tools/select_sources.py" --preset desfire \
+     --define TC_AES_HARDWARE_BLOCK=ON \
+     --define TC_AES_HARDWARE_CBC_ENCRYPT=ON \
+     --define TC_AES_HARDWARE_CBC_MAC=ON --output-dir .
+   ```
+
+1. In the app's `application.fam`, pass `aes1=True` to the helper. The
+   unmodified template calls `tiny_crypto(app_root)` and leaves AES1 off.
+
+   ```python
+   tc_defines, tc_library = tc["tiny_crypto"](app_root, aes1=True)
+   ```
+
+1. Keep `cdefines=tc_defines` and `fap_private_libs=[tc_library]` on every
+   `App` that links this library, including plugins. This links the AES1 source
+   and gives the app and library the same configuration. Regenerate the
+   manifest and headers together after changing the preset. A build with
+   a hardware hook enabled but no adapter source has an unresolved HAL symbol.
+
+Keep `nfc_start` and the app's current callback registration. Call the normal
+tiny-crypto-c AES, CBC and CMAC APIs inside that callback. The library dispatches
+to AES1 when the adapter can handle the operation. The app still owns NFC
+framing, DESFire session state, IV selection, padding and response deadlines.
+Never call the adapter from an ISR or a callback that cannot wait for a mutex,
+or while the same thread holds a `furi_hal_crypto` key session. If the app
+replaces the firmware NFC worker with an ISR-based path, keep AES1 off there
+or move the crypto work to a task that can wait.
+
+This integration depends on the firmware implementation of those two exported functions retaining
+the AES1 mutex across the pair. Check that implementation against the firmware version used on the
+device as well as the SDK used for APPCHK: `load_key` must acquire the crypto mutex and enable AES1,
+and `unload_key` must disable AES1 and release that mutex on the same thread. If this is unverified
+for a firmware version, leave `aes1=False` and regenerate the preset without the AES1 hardware
+switches. The adapter uses a complete, aligned dummy key for `load_key`, then writes the real
+AES-128 key directly to AES1. It clears the key and IV registers before `unload_key`. When
+`load_key` fails, for example on a busy mutex, the hook returns `TC_RESULT_UNSUPPORTED` and the
+library runs that operation in software. It supports single-block encryption, whole-buffer CBC
+encryption and CBC-MAC blocks for CMAC. AES-192/256 falls back to software when enabled. Other modes
+use the block hook or software fallback according to the caller's mode. Select the three AES1
+switches independently. A build with only `TC_AES_HARDWARE_BLOCK=ON` uses the library's CBC and CMAC
+code with AES1 for individual AES blocks and needs neither the whole-buffer nor the CBC-MAC hook.
+`load_key` waits indefinitely for the firmware mutex, so measure contention and the entire NFC
+response on the device before relying on a response deadline. Never call
+`furi_hal_bus_disable(FuriHalBusAES1)` to acquire AES1. It runs without the firmware crypto mutex
+and can reset another user's operation.
+
+Before shipping, run AES-128 ECB, CBC and CMAC known-answer tests on the device,
+then test a chained NFC exchange under crypto mutex contention. APPCHK verifies
+only symbol imports. The firmware HAL's `load_key` sets AES-256 and reads 32 key
+bytes, so it cannot load a raw AES-128 key. The adapter supplies its own full-size dummy
+buffer, then sets AES1 to AES-128 after taking the mutex. Never pass a 16-byte
+DESFire key directly to `furi_hal_crypto_load_key`.
+
+The [AES1 device probes](../ports/flipper/hardware_probe/README.md) provide
+repeatable known-answer, software fallback and 261-block timing checks. Their
+measured crypto path excludes NFC framing and mutex contention.
 
 For D40 chaining, the reader uses `TC_DES_CBC_encrypt_inverse` on send and
 `TC_DES_CBC_decrypt` on receive. The card uses `TC_DES_CBC_encrypt` on send and
@@ -197,6 +272,16 @@ Include `<tc_flipper_random.h>` and use
 `furi_hal_random_fill_buf` synchronously. The HAL has a void return type.
 A zero-length request succeeds without a HAL call. A nonempty request needs
 a writable buffer. The template clears its sample after use.
+
+For a software DRBG backed by the Flipper hardware RNG, select the
+`sha256-hmac` preset with `TC_ENABLE_DRBG=ON`, `TC_DRBG_ENABLE_HMAC=ON`, and
+`TC_DRBG_HMAC_SHA256=ON`. Pass `tc_flipper_random_source()` to
+`TC_DRBG_instantiate`, then use `TC_DRBG_generate` or
+`TC_DRBG_random_source`. Keep the DRBG context until all consumers finish and
+call `TC_DRBG_uninstantiate` to clear it. The [device probe](../ports/flipper/hardware_probe/README.md#hardware-rng-and-software-drbg)
+checks instantiate, generate and reseed with the hardware source.
+The Flipper HAL random call reports no status, so the adapter cannot report
+peripheral health or timeout failures through `TC_random_source`.
 
 ## Stack budget
 

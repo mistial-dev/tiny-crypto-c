@@ -10,6 +10,8 @@ pub struct Cursor<'input> {
     done: bool,
 }
 
+crate::opaque_debug!(['input] Cursor<'input>, Cursor);
+
 impl<'input> Cursor<'input> {
     pub(super) fn new(
         input: &'input [u8],

@@ -188,6 +188,7 @@ static TC_TLV_result crl_signer_scope(const TC_X509_crl_record* record, TC_bytes
                                                    NULL,
                                                    NULL,
                                                    NULL,
+                                                   NULL,
                                                    NULL};
   return tc_x509_crl_scope_execute(&candidates, &processing, trust,
                                    &(tc_x509_crl_scope_selection){NULL, 0, 0}, out);
@@ -204,12 +205,12 @@ static TC_TLV_result cms_crl_scope_check(const tc_cms_candidates* reader,
 {
   uint8_t states[8];
   munit_assert_size(index->count, <=, sizeof states);
-  return tc_cms_crl_scope_process(reader,
-                                  &(tc_x509_crl_scope_processing){index, reference, delta_policy,
-                                                                  TC_X509_CRL_ORDER_NUMBER, query,
-                                                                  states, sizeof states, evidence,
-                                                                  NULL, NULL, NULL, NULL, NULL},
-                                  trust, out);
+  return tc_cms_crl_scope_process(
+      reader,
+      &(tc_x509_crl_scope_processing){index, reference, delta_policy, TC_X509_CRL_ORDER_NUMBER,
+                                      query, states, sizeof states, evidence, NULL, NULL, NULL,
+                                      NULL, NULL, NULL},
+      trust, out);
 }
 
 static X509_CRL* make_partition_crl(X509_CRL* template, EVP_PKEY* key, uint16_t reasons,
@@ -511,9 +512,9 @@ static void crl_scope_init(revocation_fixture* f, const tc_pki_tree_workspace* t
   scope->external =
       (TC_X509_store_source){&scope->candidates, scope->candidates.count, 0, read_candidate, NULL};
   *tree->work = TRUST_WORK_BUDGET;
-  munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &scope->external,
-                                          scope->candidates.count, 4 * ENCODED_CAPACITY, &f->limits,
-                                          tree, &scope->reader),
+  munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, &scope->external, TC_TLV_BER,
+                                                  scope->candidates.count, 4 * ENCODED_CAPACITY,
+                                                  &f->limits, tree, &scope->reader),
                    ==, TC_TLV_OK);
   memcpy(&scope->before, &scope->reader, sizeof scope->before);
   scope->serial = 9;
@@ -695,10 +696,11 @@ static MunitResult signer_candidates(const MunitParameter params[], void* user)
     TC_X509_certificate candidate;
     TC_bytes selected = {NULL, 0}, previous;
     work = WORK_BUDGET;
-    munit_assert_int(tc_cms_candidates_init(container.certificates, &external, 3,
-                                            ENCODED_CAPACITY + ENCODED_CAPACITY + ENCODED_CAPACITY,
-                                            &limits, &tree, &reader),
-                     ==, TC_TLV_OK);
+    munit_assert_int(
+        tc_cms_candidates_init_profile(container.certificates, &external, TC_TLV_BER, 3,
+                                       ENCODED_CAPACITY + ENCODED_CAPACITY + ENCODED_CAPACITY,
+                                       &limits, &tree, &reader),
+        ==, TC_TLV_OK);
     start = reader;
     work = WORK_BUDGET;
     munit_assert_int(tc_cms_crl_signer_candidate_next(&reader, &parsed, &crl_info, &names, &tree,
@@ -1031,11 +1033,11 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
       tc_cms_candidates reader, before;
       options.signatures = provider;
       work = TRUST_WORK_BUDGET;
-      munit_assert_int(
-          tc_cms_candidates_init((TC_bytes){NULL, 0}, &external, candidates.count,
-                                 ENCODED_CAPACITY + ENCODED_CAPACITY + 2 * ENCODED_CAPACITY,
-                                 &limits, &tree, &reader),
-          ==, TC_TLV_OK);
+      munit_assert_int(tc_cms_candidates_init_profile(
+                           (TC_bytes){NULL, 0}, &external, TC_TLV_BER, candidates.count,
+                           ENCODED_CAPACITY + ENCODED_CAPACITY + 2 * ENCODED_CAPACITY, &limits,
+                           &tree, &reader),
+                       ==, TC_TLV_OK);
       memcpy(&before, &reader, sizeof before);
       work = TRUST_WORK_BUDGET;
       munit_assert_int(tc_cms_crl_signer_find(
@@ -1182,7 +1184,11 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                      {NO_MATCH, TC_TLV_INVALID},     {STALE, TC_TLV_END},
                      {RETRY_UNSUPPORTED, TC_TLV_OK}, {RETRY_ERROR, TC_TLV_ARGUMENT}};
         static const uint8_t malformed[] = {0x31, 0};
-        const TC_bytes bad_records[] = {{malformed, sizeof malformed}};
+        /* Each unreadable candidate is passed over, so all four are read. */
+        const TC_bytes bad_records[] = {{malformed, sizeof malformed},
+                                        {malformed, sizeof malformed},
+                                        {malformed, sizeof malformed},
+                                        {malformed, sizeof malformed}};
         const TC_bytes denied_records[] = {{denied_der, denied_length},
                                            {denied_der, denied_length},
                                            {denied_der, denied_length},
@@ -1190,29 +1196,31 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
         uint8_t signature_states[1];
         evidence = initial;
         work = TRUST_WORK_BUDGET;
-        munit_assert_int(tc_cms_crl_scope_process(
-                             &reader,
-                             &(tc_x509_crl_scope_processing){
-                                 &crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
-                                 TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
-                                 sizeof signature_states, &evidence, NULL, NULL, NULL, NULL, NULL},
-                             &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
-                                                  &(TC_X509_revocation_time){(&options)->at, 0, 0}},
-                             &found),
-                         ==, TC_TLV_OK);
+        munit_assert_int(
+            tc_cms_crl_scope_process(
+                &reader,
+                &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
+                                                TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
+                                                sizeof signature_states, &evidence, NULL, NULL,
+                                                NULL, NULL, NULL, NULL},
+                &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
+                                     &(TC_X509_revocation_time){(&options)->at, 0, 0}},
+                &found),
+            ==, TC_TLV_OK);
         const size_t scope_required = TRUST_WORK_BUDGET - work;
         evidence = initial;
         work = scope_required;
-        munit_assert_int(tc_cms_crl_scope_process(
-                             &reader,
-                             &(tc_x509_crl_scope_processing){
-                                 &crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
-                                 TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
-                                 sizeof signature_states, &evidence, NULL, NULL, NULL, NULL, NULL},
-                             &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
-                                                  &(TC_X509_revocation_time){(&options)->at, 0, 0}},
-                             &found),
-                         ==, TC_TLV_OK);
+        munit_assert_int(
+            tc_cms_crl_scope_process(
+                &reader,
+                &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
+                                                TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
+                                                sizeof signature_states, &evidence, NULL, NULL,
+                                                NULL, NULL, NULL, NULL},
+                &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
+                                     &(TC_X509_revocation_time){(&options)->at, 0, 0}},
+                &found),
+            ==, TC_TLV_OK);
         munit_assert_size(work, ==, 0);
         enum { COVERED_REASONS, OTHER_ISSUER, FILTER_CASES };
         static const uint8_t other_issuer[] = {0x30, 0x0c, 0x31, 0x0a, 0x30, 0x08, 0x06,
@@ -1239,7 +1247,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &filtered_query,
                                                   signature_states, sizeof signature_states,
-                                                  &evidence, NULL, NULL, NULL, NULL, NULL},
+                                                  &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &filtered_options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&filtered_options)->at, 0, 0}},
                   &found),
@@ -1256,7 +1264,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &filtered_query,
                                                   signature_states, sizeof signature_states,
-                                                  &evidence, NULL, NULL, NULL, NULL, NULL},
+                                                  &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &filtered_options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&filtered_options)->at, 0, 0}},
                   &found),
@@ -1270,7 +1278,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &filtered_query,
                                                   signature_states, sizeof signature_states,
-                                                  &evidence, NULL, NULL, NULL, NULL, NULL},
+                                                  &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &filtered_options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&filtered_options)->at, 0, 0}},
                   &found),
@@ -1302,7 +1310,6 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
             break;
           case MALFORMED:
             candidates.records = bad_records;
-            candidates.count = 1;
             break;
           case INCREASE_WORK:
             candidates.increase_work = 1;
@@ -1324,7 +1331,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
               &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                               TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
                                               sizeof signature_states, &evidence, NULL, NULL, NULL,
-                                              NULL, NULL},
+                                              NULL, NULL, NULL},
               &(tc_x509_crl_trust){&source, anchor_index, &checked, &tree, &validation, &search,
                                    &(TC_X509_revocation_time){(&checked)->at, 0, 0}},
               &found);
@@ -1341,8 +1348,9 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
             munit_assert_int(status, ==,
                              revoked ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD);
           }
-          if (cases[i].kind == SOURCE_ERROR || cases[i].kind == MALFORMED ||
-              cases[i].kind == INCREASE_WORK)
+          if (cases[i].kind == MALFORMED)
+            munit_assert_size(candidates.calls, ==, 4);
+          if (cases[i].kind == SOURCE_ERROR || cases[i].kind == INCREASE_WORK)
             munit_assert_size(candidates.calls, ==, 1);
           /* Freshness waits for delta selection, which follows the signer
              * path. The signer is the third record. */
@@ -1389,7 +1397,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &query,
                                                   (uint8_t*)state_overlaps[overlap], 1, &evidence,
-                                                  NULL, NULL, NULL, NULL, NULL},
+                                                  NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&options)->at, 0, 0}},
                   &found),
@@ -1416,7 +1424,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &query,
                                                   signature_states, sizeof signature_states,
-                                                  &evidence, NULL, NULL, NULL, NULL, NULL},
+                                                  &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&options)->at, 0, 0}},
                   &found),
@@ -1439,7 +1447,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                   &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                   TC_X509_CRL_ORDER_NUMBER, &query,
                                                   signature_states, sizeof signature_states,
-                                                  &evidence, NULL, NULL, NULL, NULL, NULL},
+                                                  &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&options)->at, 0, 0}},
                   &found),
@@ -1459,7 +1467,7 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
                 &(tc_x509_crl_scope_processing){&crl_index, 0, TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                 TC_X509_CRL_ORDER_NUMBER, &query, signature_states,
                                                 sizeof signature_states, &evidence, NULL, NULL,
-                                                NULL, NULL, NULL},
+                                                NULL, NULL, NULL, NULL},
                 &(tc_x509_crl_trust){&source, 1, &options, &partial_tree, &validation, &search,
                                      &(TC_X509_revocation_time){(&options)->at, 0, 0}},
                 &found),
@@ -1602,9 +1610,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
           TC_X509_crl_index index;
           uint8_t states[PARTITIONS];
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, PARTITIONS,
-                                                  PARTITIONS * ENCODED_CAPACITY, &limits, &tree,
-                                                  &rollover_candidates),
+          munit_assert_int(tc_cms_candidates_init_profile(
+                               (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, PARTITIONS,
+                               PARTITIONS * ENCODED_CAPACITY, &limits, &tree, &rollover_candidates),
                            ==, TC_TLV_OK);
           munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &rollover_records,
                                                    PARTITIONS, sizeof rollover_der, &limits, &tree,
@@ -1646,7 +1654,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                   &rollover_candidates,
                   &(tc_x509_crl_scope_processing){
                       &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                      states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                      states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &rollover_options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
               ==, expected_result);
@@ -1672,7 +1680,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &rollover_candidates,
                     &(tc_x509_crl_scope_processing){
                         &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -1690,8 +1698,8 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                   &rollover_options,       1,      TC_X509_CRL_COMPLETE_ONLY,
                   TC_X509_CRL_ORDER_NUMBER};
               const tc_x509_crl_resolution_workspace workspace = {
-                  &tree, &validation, &search, states, sizeof states, nodes,
-                  1,     0,           NULL,    0,      NULL,          NULL};
+                  &tree, &validation, &search, states, sizeof states, nodes, 1,
+                  0,     NULL,        0,       NULL,   NULL,          NULL};
               evidence = empty;
               work = TRUST_WORK_BUDGET;
               munit_assert_int(
@@ -1724,7 +1732,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                         &(tc_x509_crl_scope_processing){&index, 0, TC_X509_CRL_COMPLETE_ONLY,
                                                         TC_X509_CRL_ORDER_NUMBER, &query, states,
                                                         sizeof states, &evidence, &pending_check,
-                                                        NULL, NULL, NULL, NULL},
+                                                        NULL, NULL, NULL, NULL, NULL},
                         &(tc_x509_crl_trust){
                             &source, 1, &rollover_options, &tree, &validation, &search,
                             &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -1748,7 +1756,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                           &(tc_x509_crl_scope_processing){&index, 0, TC_X509_CRL_COMPLETE_ONLY,
                                                           TC_X509_CRL_ORDER_NUMBER, &query, states,
                                                           sizeof states, &evidence, &pending_check,
-                                                          NULL, NULL, NULL, NULL},
+                                                          NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 1, &rollover_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -1768,9 +1776,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                                                         read_candidate, NULL};
             tc_cms_candidates retry_candidates;
             work = TRUST_WORK_BUDGET;
-            munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &retry_records,
-                                                    retry_count, retry_count * ENCODED_CAPACITY,
-                                                    &limits, &tree, &retry_candidates),
+            munit_assert_int(tc_cms_candidates_init_profile(
+                                 (TC_bytes){NULL, 0}, &retry_records, TC_TLV_BER, retry_count,
+                                 retry_count * ENCODED_CAPACITY, &limits, &tree, &retry_candidates),
                              ==, TC_TLV_OK);
             unresolved_crl_probe unresolved = {{{NULL, 0}, 1, 0, TC_X509_PATH_VALID, 0, NULL, 0},
                                                signer_inputs[1],
@@ -1778,16 +1786,16 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
             const tc_x509_crl_path_check retry_check = {&unresolved, check_unresolved_crl_path};
             evidence = empty;
             work = TRUST_WORK_BUDGET;
-            munit_assert_int(
-                tc_cms_crl_point_process(
-                    &retry_candidates,
-                    &(tc_x509_crl_scope_processing){
-                        &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &retry_check, NULL, NULL, NULL, NULL},
-                    &(tc_x509_crl_trust){
-                        &source, 1, &rollover_options, &tree, &validation, &search,
-                        &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
-                ==, TC_TLV_OK);
+            munit_assert_int(tc_cms_crl_point_process(
+                                 &retry_candidates,
+                                 &(tc_x509_crl_scope_processing){
+                                     &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
+                                     &query, states, sizeof states, &evidence, &retry_check, NULL,
+                                     NULL, NULL, NULL, NULL},
+                                 &(tc_x509_crl_trust){
+                                     &source, 1, &rollover_options, &tree, &validation, &search,
+                                     &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
+                             ==, TC_TLV_OK);
             /* The second key's other certificate settles its CRL, and that
              * revocation stands whether its number ties the first key's
              * (issue #113). */
@@ -1802,7 +1810,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &rollover_candidates,
                     &(tc_x509_crl_scope_processing){
                         &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_THIS_UPDATE, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -1884,9 +1892,9 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
           TC_X509_crl_index index;
           uint8_t states[RECORDS];
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, PARTITIONS,
-                                                  PARTITIONS * ENCODED_CAPACITY, &limits, &tree,
-                                                  &pair_candidates),
+          munit_assert_int(tc_cms_candidates_init_profile(
+                               (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, PARTITIONS,
+                               PARTITIONS * ENCODED_CAPACITY, &limits, &tree, &pair_candidates),
                            ==, TC_TLV_OK);
           munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &pair_records, RECORDS,
                                                    RECORDS * ENCODED_CAPACITY, &limits, &tree,
@@ -1904,16 +1912,16 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
             probe.pairs = 0;
             evidence = (TC_X509_crl_evidence){0};
             work = TRUST_WORK_BUDGET;
-            munit_assert_int(tc_cms_crl_point_process(
-                                 &pair_candidates,
-                                 &(tc_x509_crl_scope_processing){&index, 0, policies[policy],
-                                                                 TC_X509_CRL_ORDER_NUMBER, &query,
-                                                                 states, sizeof states, &evidence,
-                                                                 &check, NULL, NULL, NULL, NULL},
-                                 &(tc_x509_crl_trust){
-                                     &source, 1, &rollover_options, &tree, &validation, &search,
-                                     &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
-                             ==, TC_TLV_OK);
+            munit_assert_int(
+                tc_cms_crl_point_process(
+                    &pair_candidates,
+                    &(tc_x509_crl_scope_processing){
+                        &index, 0, policies[policy], TC_X509_CRL_ORDER_NUMBER, &query, states,
+                        sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
+                    &(tc_x509_crl_trust){
+                        &source, 1, &rollover_options, &tree, &validation, &search,
+                        &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
+                ==, TC_TLV_OK);
             munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
             munit_assert_int(status, ==,
                              policies[policy] == TC_X509_CRL_COMPLETE_ONLY
@@ -1933,7 +1941,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &pair_candidates,
                     &(tc_x509_crl_scope_processing){
                         &index, 0, policies[policy], TC_X509_CRL_ORDER_NUMBER, &query, states,
-                        sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -1971,7 +1979,7 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &pair_candidates,
                     &(tc_x509_crl_scope_processing){
                         &index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
@@ -2071,9 +2079,9 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                     combined_candidate, combined_anchor};
       tc_cms_candidates signer_reader;
       work = TRUST_WORK_BUDGET;
-      munit_assert_int(tc_cms_candidates_init((TC_bytes){NULL, 0}, &signer_records, DEPENDENCIES,
-                                              sizeof issuer_der + ENCODED_CAPACITY, &limits, &tree,
-                                              &signer_reader),
+      munit_assert_int(tc_cms_candidates_init_profile(
+                           (TC_bytes){NULL, 0}, &signer_records, TC_TLV_BER, DEPENDENCIES,
+                           sizeof issuer_der + ENCODED_CAPACITY, &limits, &tree, &signer_reader),
                        ==, TC_TLV_OK);
       for (unsigned rejected = 0; rejected < 2; ++rejected) {
         X509_CRL* root = make_partition_crl(crl, generated, TC_X509_CRL_ALL_REASONS, (int)rejected);
@@ -2103,6 +2111,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
         TC_X509_revocation_node nodes[DEPENDENCIES] = {0};
         TC_X509_revocation_scope scopes[DEPENDENCIES];
         TC_bytes signer_path[PATH_CAPACITY], signer_policies[POLICY_CAPACITY];
+        TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
         uint8_t states[DEPENDENCIES];
         work = TRUST_WORK_BUDGET;
         munit_assert_int(tc_cms_revocations_init((TC_bytes){NULL, 0}, &crl_records, DEPENDENCIES,
@@ -2116,8 +2125,8 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
             &signer_reader,          &index, &source, &options, 1, TC_X509_CRL_COMPLETE_ONLY,
             TC_X509_CRL_ORDER_NUMBER};
         tc_x509_crl_resolution_workspace workspace = {
-            &tree,        &validation, &search, states, sizeof states, nodes,
-            DEPENDENCIES, 0,           NULL,    0,      NULL,          NULL};
+            &tree, &validation, &search, states, sizeof states, nodes, DEPENDENCIES,
+            0,     NULL,        0,       NULL,   NULL,          NULL};
         const TC_X509_crl_evidence empty = {0};
         TC_X509_revocation_report path_evidence, path_sentinel;
         memset(&path_sentinel, 0xa5, sizeof path_sentinel);
@@ -2164,7 +2173,8 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                   NULL,
                                                   NULL,
                                                   NULL,
-                                                  &signer_cache};
+                                                  &signer_cache,
+                                                  NULL};
           TC_X509_search_report first, second;
           work = TRUST_WORK_BUDGET;
           munit_assert_int(tc_x509_crl_scope_attempt(&attempt, &signer, &trusted, &first), ==,
@@ -2183,9 +2193,9 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
           munit_assert_size(second.count, ==, first.count);
         }
         TC_X509_revocation_workspace public_workspace = {
-            &validation, &search,       states,          sizeof states,
-            nodes,       DEPENDENCIES,  scopes,          DEPENDENCIES,
-            signer_path, PATH_CAPACITY, signer_policies, POLICY_CAPACITY};
+            &validation,     &search,         states,       sizeof states, nodes,
+            DEPENDENCIES,    scopes,          DEPENDENCIES, signer_path,   PATH_CAPACITY,
+            signer_policies, POLICY_CAPACITY, views};
         public_workspace.scope_capacity = 1;
         work = TRUST_WORK_BUDGET;
         path_evidence = path_sentinel;
@@ -2204,6 +2214,11 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                        &public_workspace, &work, &path_evidence),
                          ==, TC_TLV_LIMIT);
         public_workspace.signer_policy_capacity = POLICY_CAPACITY;
+        public_workspace.views = NULL;
+        munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &public_options,
+                                                       &public_workspace, &work, &path_evidence),
+                         ==, TC_TLV_ARGUMENT);
+        public_workspace.views = views;
         path_evidence = path_sentinel;
         work = TRUST_WORK_BUDGET;
         munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &public_options,
@@ -2213,6 +2228,26 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                          rejected ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD);
         munit_assert_size(path_evidence.certificate_index, ==, rejected ? 0 : SIZE_MAX);
         const size_t public_work = TRUST_WORK_BUDGET - work;
+        if (!rejected) {
+          /* The leaf alone needs its delegated issuer's status, so the issuer
+           * node is parsed between the two leaf evaluations. A leaf held in
+           * the member view is parsed for neither. */
+          TC_X509_certificate dependency_view;
+          tc_x509_crl_resolution_workspace resolving = workspace;
+          resolving.views = views;
+          size_t cost[2];
+          for (unsigned held = 0; held < 2; ++held) {
+            evidence = empty;
+            work = TRUST_WORK_BUDGET;
+            munit_assert_int(tc_cms_crl_resolve_member(&leaf_view, &resolution, &resolving, held,
+                                                       &dependency_view, &evidence),
+                             ==, TC_TLV_OK);
+            cost[held] = TRUST_WORK_BUDGET - work;
+          }
+          /* The issuer node replaced the other view. */
+          munit_assert_size(dependency_view.encoded.length, ==, issuer_length);
+          munit_assert_size(cost[0] - cost[1], ==, 2 * leaf_length);
+        }
         if (!rejected) {
           /* One storage preflight covers the whole path. Each padding
                    * record adds preflight work, so a second member must cost
@@ -2414,10 +2449,10 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
         public_workspace.states = states;
         {
           /* The result, the chain spans or a second scratch array sharing
-           * bytes with scopes, signer_path or signer_policies is ARGUMENT
+           * bytes with scopes, signer_path, signer_policies or member is ARGUMENT
            * before any work or source read. */
           enum { SHARED_RESULT, SHARED_CHAIN, SHARED_SCRATCH, SHARE_COUNT };
-          for (unsigned area = 0; area < 3; ++area)
+          for (unsigned area = 0; area < 4; ++area)
             for (unsigned share = 0; share < SHARE_COUNT; ++share) {
               union {
                 TC_X509_revocation_report result;
@@ -2425,6 +2460,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                 TC_X509_revocation_scope scopes[DEPENDENCIES];
                 TC_bytes signer_path[PATH_CAPACITY];
                 TC_bytes signer_policies[POLICY_CAPACITY];
+                TC_X509_certificate views[TC_X509_REVOCATION_VIEWS];
               } shared;
               memset(&shared, 0xa5, sizeof shared);
               TC_X509_revocation_workspace aliased = public_workspace;
@@ -2434,6 +2470,11 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                 aliased.signer_path = shared.signer_path;
               if (area == 2 || (share == SHARED_SCRATCH && area == 1))
                 aliased.signer_policies = shared.signer_policies;
+              if (area == 3) {
+                aliased.views = shared.views;
+                if (share == SHARED_SCRATCH)
+                  aliased.scopes = shared.scopes;
+              }
               const TC_bytes* checked_chain = chain;
               TC_X509_revocation_report* result = &path_evidence;
               if (share == SHARED_RESULT)
@@ -2798,7 +2839,8 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, reference, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                        &query, states, sizeof states, &evidence, NULL, NULL, NULL, NULL, NULL},
+                        &query, states, sizeof states, &evidence, NULL, NULL, NULL, NULL, NULL,
+                        NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}},
                     &scope.found),
@@ -2834,7 +2876,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                   &scope.reader,
                   &(tc_x509_crl_scope_processing){
                       &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                      states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                      states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                   &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
               ==, run_result);
@@ -2855,7 +2897,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_LIMIT);
@@ -2866,7 +2908,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_OK);
@@ -3001,9 +3043,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                 munit_assert_int(
                     tc_cms_crl_certificate_process(
                         &scope.reader,
-                        &(tc_x509_crl_scope_processing){
-                            &named_index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                            NULL, states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        &(tc_x509_crl_scope_processing){&named_index, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                        TC_X509_CRL_ORDER_NUMBER, NULL, states,
+                                                        sizeof states, &evidence, &check, NULL,
+                                                        NULL, NULL, NULL, NULL},
                         &target_view,
                         &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                              &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3030,7 +3073,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                           &(tc_x509_crl_scope_processing){
                               &named_index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
                               NULL, states, sizeof states, &evidence, &check, NULL, NULL, NULL,
-                              NULL},
+                              NULL, NULL},
                           &target_view,
                           &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                                &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3049,8 +3092,8 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                                                           TC_X509_CRL_COMPLETE_ONLY,
                                                           TC_X509_CRL_ORDER_NUMBER};
                 tc_x509_crl_resolution_workspace resolve_workspace = {
-                    &tree,         &validation, &search, states, sizeof states, dependencies,
-                    PATH_CAPACITY, 0,           NULL,    0,      NULL,          NULL};
+                    &tree, &validation, &search, states, sizeof states, dependencies, PATH_CAPACITY,
+                    0,     NULL,        0,       NULL,   NULL,          NULL};
                 evidence = empty;
                 work = TRUST_WORK_BUDGET;
                 const TC_TLV_result resolved_result =
@@ -3096,9 +3139,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                 munit_assert_int(
                     tc_cms_crl_certificate_process(
                         &scope.reader,
-                        &(tc_x509_crl_scope_processing){
-                            &named_index, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                            NULL, states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        &(tc_x509_crl_scope_processing){&named_index, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                        TC_X509_CRL_ORDER_NUMBER, NULL, states,
+                                                        sizeof states, &evidence, &check, NULL,
+                                                        NULL, NULL, NULL, NULL},
                         &target_view,
                         &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                              &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3129,9 +3173,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
               munit_assert_int(
                   tc_cms_crl_points_process(
                       &scope.reader,
-                      &(tc_x509_crl_scope_processing){
-                          &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                          &query, states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                      &(tc_x509_crl_scope_processing){&partitions, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                      TC_X509_CRL_ORDER_NUMBER, &query, states,
+                                                      sizeof states, &evidence, &check, NULL, NULL,
+                                                      NULL, NULL, NULL},
                       point_lists[list],
                       &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                            &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3153,7 +3198,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                           &(tc_x509_crl_scope_processing){&partitions, 0, TC_X509_CRL_COMPLETE_ONLY,
                                                           TC_X509_CRL_ORDER_NUMBER, &query, states,
                                                           sizeof states, &evidence, &check, NULL,
-                                                          NULL, NULL, NULL},
+                                                          NULL, NULL, NULL, NULL},
                           point_lists[list],
                           &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                                &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3170,7 +3215,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     (TC_bytes){states, 1},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3187,9 +3232,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
               munit_assert_int(
                   tc_cms_crl_points_process(
                       &scope.reader,
-                      &(tc_x509_crl_scope_processing){
-                          &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                          &query, states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                      &(tc_x509_crl_scope_processing){&partitions, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                      TC_X509_CRL_ORDER_NUMBER, &query, states,
+                                                      sizeof states, &evidence, &check, NULL, NULL,
+                                                      NULL, NULL, NULL},
                       (TC_bytes){split_points, sizeof split_points},
                       &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                            &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
@@ -3215,9 +3261,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
               munit_assert_int(
                   tc_cms_crl_point_process(
                       &scope.reader,
-                      &(tc_x509_crl_scope_processing){
-                          &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
-                          &query, states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                      &(tc_x509_crl_scope_processing){&partitions, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                      TC_X509_CRL_ORDER_NUMBER, &query, states,
+                                                      sizeof states, &evidence, &check, NULL, NULL,
+                                                      NULL, NULL, NULL},
                       &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                            &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                   ==, tc_x509_path_result_status(probe.result));
@@ -3234,7 +3281,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_INVALID);
@@ -3250,7 +3297,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_UNSUPPORTED);
@@ -3266,7 +3313,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_ARGUMENT);
@@ -3282,7 +3329,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_UNSUPPORTED);
@@ -3297,7 +3344,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partial, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_OK);
@@ -3311,9 +3358,9 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
             munit_assert_int(
                 tc_cms_crl_point_process(
                     &scope.reader,
-                    &(tc_x509_crl_scope_processing){&no_records, 0, TC_X509_CRL_COMPLETE_ONLY,
-                                                    TC_X509_CRL_ORDER_NUMBER, &query, NULL, 0,
-                                                    &evidence, &check, NULL, NULL, NULL, NULL},
+                    &(tc_x509_crl_scope_processing){
+                        &no_records, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
+                        NULL, 0, &evidence, &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_END);
@@ -3325,7 +3372,7 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                     &scope.reader,
                     &(tc_x509_crl_scope_processing){
                         &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        states, sizeof states, &evidence, NULL, NULL, NULL, NULL, NULL},
+                        states, sizeof states, &evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_ARGUMENT);
@@ -3333,9 +3380,10 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
             munit_assert_int(
                 tc_cms_crl_point_process(
                     &scope.reader,
-                    &(tc_x509_crl_scope_processing){
-                        &partitions, 0, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, &query,
-                        (uint8_t*)&check, sizeof check, &evidence, &check, NULL, NULL, NULL, NULL},
+                    &(tc_x509_crl_scope_processing){&partitions, 0, TC_X509_CRL_COMPLETE_ONLY,
+                                                    TC_X509_CRL_ORDER_NUMBER, &query,
+                                                    (uint8_t*)&check, sizeof check, &evidence,
+                                                    &check, NULL, NULL, NULL, NULL, NULL},
                     &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                          &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
                 ==, TC_TLV_ARGUMENT);
@@ -3676,8 +3724,9 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
           trusted = unchanged;
           tc_cms_candidates candidate_reader;
           work = TRUST_WORK_BUDGET;
-          munit_assert_int(tc_cms_candidates_init(container.certificates, NULL, 1, ENCODED_CAPACITY,
-                                                  &limits, &tree, &candidate_reader),
+          munit_assert_int(tc_cms_candidates_init_profile(container.certificates, NULL, TC_TLV_BER,
+                                                          1, ENCODED_CAPACITY, &limits, &tree,
+                                                          &candidate_reader),
                            ==, TC_TLV_OK);
           const tc_cms_candidates before_search = candidate_reader;
           const TC_bytes crl_records[] = {parsed.encoded, delta.encoded};
@@ -3759,6 +3808,30 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
               else
                 munit_assert_ptr_equal(cached_pair.delta, indexed_pair.delta);
             }
+            {
+              /* The scope slots keep the pair answer, so a second selection
+               * spends less work and reaches the same result. */
+              TC_X509_revocation_scope slots[2];
+              work = TRUST_WORK_BUDGET;
+              munit_assert_int(
+                  tc_x509_crl_scopes_index(&crl_index, &limits, &tree, &names, slots, 2), ==,
+                  TC_TLV_OK);
+              cache.scopes = slots;
+              size_t spent[2];
+              for (unsigned pass = 0; pass < 2; ++pass) {
+                tc_x509_crl_selected kept = untouched;
+                work = TRUST_WORK_BUDGET;
+                munit_assert_int(tc_x509_crl_delta_select(
+                                     &cache, 0, &(TC_X509_revocation_time){updated.at, 0, 0}, &tree,
+                                     NULL, &kept),
+                                 ==, wrong_key ? TC_TLV_END : TC_TLV_OK);
+                spent[pass] = TRUST_WORK_BUDGET - work;
+              }
+              munit_assert_size(spent[1], <, spent[0]);
+              munit_assert_size(slots[1].compared_base, ==, 0);
+              munit_assert_size(slots[1].compared_delta, ==, (size_t)((1 + 1) << 1 | 1));
+              cache.scopes = NULL;
+            }
             const TC_X509_crl_delta_policy selection_modes[] = {TC_X509_CRL_COMPLETE_ONLY,
                                                                 TC_X509_CRL_DELTA_IF_AVAILABLE,
                                                                 TC_X509_CRL_DELTA_REQUIRED};
@@ -3791,6 +3864,16 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                                        0, &position, NULL, &effective),
                                    ==, TC_TLV_END);
                   munit_assert_memory_equal(sizeof effective, &effective, &prior);
+                  /* A sole latest candidate is applied without a second pass. */
+                  size_t tied = 0;
+                  munit_assert_int(tc_x509_crl_latest(
+                                       &(tc_x509_crl_scope_context){
+                                           &cache, selection_modes[mode], TC_X509_CRL_ORDER_NUMBER,
+                                           &(TC_X509_revocation_time){*(at), 0, 0}, &tree, NULL, 0},
+                                       0, &effective, NULL, &tied),
+                                   ==, TC_TLV_OK);
+                  munit_assert_size(tied, ==, SIZE_MAX);
+                  munit_assert_ptr_equal(effective.delta, prior.delta);
                 } else {
                   munit_assert_size(position, ==, 0);
                   munit_assert_memory_equal(sizeof effective, &effective, &untouched);
@@ -4105,7 +4188,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                                    &(tc_x509_crl_scope_processing){
                                        &crl_index, 0, policies[policy], TC_X509_CRL_ORDER_NUMBER,
                                        &query, scope_states, sizeof scope_states, &indexed_evidence,
-                                       NULL, NULL, NULL, NULL, NULL},
+                                       NULL, NULL, NULL, NULL, NULL, NULL},
                                    &(tc_x509_crl_trust){
                                        &source, 1, &indexed_options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&indexed_options)->at, 0, 0}},
@@ -4441,7 +4524,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                           &candidate_reader,
                           &(tc_x509_crl_scope_processing){
                               &index, 0, scope_delta, scope_order, &query, states, RECORDS,
-                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 1, &scope_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4468,7 +4551,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                           &candidate_reader,
                           &(tc_x509_crl_scope_processing){
                               &index, 0, scope_delta, scope_order, &query, states, RECORDS,
-                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 1, &scope_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4483,7 +4566,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                           &candidate_reader,
                           &(tc_x509_crl_scope_processing){
                               &index, 0, scope_delta, scope_order, &query, states, RECORDS,
-                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 1, &scope_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4498,7 +4581,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                           &candidate_reader,
                           &(tc_x509_crl_scope_processing){
                               &index, 0, scope_delta, scope_order, &query, states, RECORDS - 1,
-                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 1, &scope_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4513,7 +4596,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                           &candidate_reader,
                           &(tc_x509_crl_scope_processing){
                               &index, 0, scope_delta, scope_order, &query, states, RECORDS,
-                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                              &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                           &(tc_x509_crl_trust){
                               &source, 0, &scope_options, &tree, &validation, &search,
                               &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4530,7 +4613,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                             &candidate_reader,
                             &(tc_x509_crl_scope_processing){
                                 &index, 1, scope_delta, scope_order, &query, states, RECORDS,
-                                &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                                &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                             &(tc_x509_crl_trust){
                                 &source, 1, &scope_options, &tree, &validation, &search,
                                 &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},
@@ -4554,7 +4637,7 @@ static MunitResult selection_delta(const MunitParameter params[], void* user)
                             &candidate_reader,
                             &(tc_x509_crl_scope_processing){
                                 &index, 1, scope_delta, scope_order, &query, states, RECORDS,
-                                &time_order_evidence, NULL, NULL, NULL, NULL, NULL},
+                                &time_order_evidence, NULL, NULL, NULL, NULL, NULL, NULL},
                             &(tc_x509_crl_trust){
                                 &source, 1, &scope_options, &tree, &validation, &search,
                                 &(TC_X509_revocation_time){(&scope_options)->at, 0, 0}},

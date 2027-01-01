@@ -7,6 +7,7 @@
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "mp_inverse_internal.h"
+#include "progmem_internal.h"
 #include "rsa_prime_internal.h"
 
 /* The derivation multiplies limbs by a 17-bit value, so the product needs a
@@ -38,7 +39,7 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
   static const struct {
     uint32_t inv;
     uint32_t max_q;
-  } tests[] = {
+  } tests[] TC_FLASH_STORAGE = {
       {UINT32_C(0xaaaaaaab), UINT32_C(0x55555555)}, /* 3 */
       {UINT32_C(0xcccccccd), UINT32_C(0x33333333)}, /* 5 */
       {UINT32_C(0xb6db6db7), UINT32_C(0x24924924)}, /* 7 */
@@ -97,7 +98,7 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
     uint32_t product;
     uint8_t start;
     uint8_t count;
-  } groups[] = {
+  } groups[] TC_FLASH_STORAGE = {
       {UINT32_C(111546435), 0, 8},   {UINT32_C(58642669), 8, 5},   {UINT32_C(600662303), 13, 5},
       {UINT32_C(33984931), 18, 4},   {UINT32_C(89809099), 22, 4},  {UINT32_C(167375713), 26, 4},
       {UINT32_C(371700317), 30, 4},  {UINT32_C(645328247), 34, 4}, {UINT32_C(1070560157), 38, 4},
@@ -105,21 +106,27 @@ static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t lengt
       {UINT32_C(251), 52, 1},
   };
   for (size_t g = 0; g < sizeof groups / sizeof *groups; ++g) {
-    const uint32_t rem = tc_mp_mod_u32_be(candidate, length, groups[g].product);
-    for (size_t i = groups[g].start; i < (size_t)groups[g].start + groups[g].count; ++i)
-      if ((uint32_t)(rem * tests[i].inv) <= tests[i].max_q)
+    const uint32_t group_product = TC_FLASH_DWORD(&groups[g].product);
+    const size_t start = TC_FLASH_BYTE(&groups[g].start);
+    const size_t count = TC_FLASH_BYTE(&groups[g].count);
+    const uint32_t rem = tc_mp_mod_u32_be(candidate, length, group_product);
+    for (size_t i = start; i < start + count; ++i) {
+      const uint32_t inv = TC_FLASH_DWORD(&tests[i].inv);
+      const uint32_t max_q = TC_FLASH_DWORD(&tests[i].max_q);
+      if ((uint32_t)(rem * inv) <= max_q)
         return 0;
+    }
   }
   /* FIPS 186-5 A.1.1 2(a): p - 1 is coprime to the prime e, so p mod e != 1. */
   return tc_mp_mod_u32_be(candidate, length, TC_RSA_KEYGEN_PUBLIC_EXPONENT) != 1;
 }
 
-/* value mod divisor for a public 1 < divisor < 2^31, in time independent of
- * value. */
+/* value mod divisor for 0 <= value < 2^33 and a public 1 < divisor < 2^31, in
+ * time independent of value. Callers pass products of two values < 65537. */
 static uint32_t tc_rsa_keygen_mod_u64(uint64_t value, uint32_t divisor)
 {
   uint32_t remainder = 0;
-  for (unsigned bit = 64; bit; --bit)
+  for (unsigned bit = 33; bit; --bit)
     /* Only the remainder is needed. The quotient bit is discarded. */
     (void)tc_mp_mod_u32_step(&remainder, (unsigned)(value >> (bit - 1)), divisor);
   return remainder;
@@ -157,12 +164,8 @@ static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, 
   tc_mp_from_be(p, p_bytes, prime_length);
   tc_mp_from_be(q, q_bytes, prime_length);
   --p[0];
-  --q[0];                           /* Both primes are odd, so the decrement needs no borrow. */
-  tc_mp_multiply(modulus, p, q, h); /* phi = (p-1)(q-1) */
-  memset(gcd, 0, n * sizeof *gcd);
-  tc_mp_gcd(gcd, p, q, h, remainder);
-  /* LCM(p-1, q-1) = phi / gcd(p-1, q-1). The division is exact. */
-  tc_mp_divide_words(lambda, remainder, modulus, n, gcd, n, d);
+  --q[0]; /* Both primes are odd, so the decrement needs no borrow. */
+  tc_rsa_lambda(lambda, p, q, h, modulus, gcd, remainder, remainder, d);
   ++p[0];
   ++q[0];
   tc_mp_multiply(modulus, p, q, h);
@@ -181,10 +184,7 @@ static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, 
   }
   tc_mp_divide_u32(d, d, n + extra, TC_RSA_KEYGEN_PUBLIC_EXPONENT);
   /* d > 2^(nlen/2) exactly when d - (2^(nlen/2) + 1) does not borrow. */
-  memset(gcd, 0, n * sizeof *gcd);
-  gcd[0] = 1;
-  gcd[h] = 1;
-  const tc_mp_word small = tc_mp_subtract(remainder, d, gcd, n);
+  const tc_mp_word small = tc_rsa_d_above_half_bound(d, h, gcd, remainder);
   *modulus_out = modulus;
   *d_out = d;
   return small == 0;

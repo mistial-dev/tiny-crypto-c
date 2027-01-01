@@ -1,25 +1,36 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! RFC 5297 AES-SIV on the installed host ABI. Declare this module beside `ffi` and `parse`.
+//! RFC 5297 AES-SIV on the installed host ABI.
 //! Pass the combined CMAC and CTR key and an ordered slice of associated-data
 //! components. An empty component counts. A protocol nonce belongs last.
+//!
+//! Host modules: `ffi`, `parse`.
 
-use super::{ffi, parse::buffers};
+use super::parse::abi;
+pub use super::parse::Error;
+use super::{
+    ffi,
+    parse::{buffer, buffers, check, span, spans, BAD_LAYOUT},
+};
 
 /// The detached synthetic IV.
 pub type Tag = [u8; ffi::TC_FFI_SIV_TAG_LENGTH as usize];
 
-/// Native status. INVALID means authentication failed on opening.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Error(pub i32);
-
 /// Check combined key length in bytes for encryption.
 pub fn can_seal(key_length: usize) -> bool {
+    if abi().is_err() {
+        return false;
+    }
+    // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_seal(key_length) != 0 }
 }
 
 /// Check combined key length in bytes for decryption.
 pub fn can_open(key_length: usize) -> bool {
+    if abi().is_err() {
+        return false;
+    }
+    // SAFETY: Scalar size query.
     unsafe { ffi::TC_FFI_siv_can_open(key_length) != 0 }
 }
 
@@ -29,13 +40,7 @@ fn components(ad: &[&[u8]]) -> Result<Vec<ffi::TC_FFI_bytes>, Error> {
     if ad.len() > ffi::TC_FFI_SIV_MAX_AD as usize {
         return Err(Error(ffi::TC_FFI_LIMIT));
     }
-    Ok(ad
-        .iter()
-        .map(|part| ffi::TC_FFI_bytes {
-            data: part.as_ptr(),
-            length: part.len(),
-        })
-        .collect())
+    Ok(spans(ad))
 }
 
 fn seal_to(
@@ -44,28 +49,25 @@ fn seal_to(
     input: Option<&[u8]>,
     output: &mut [u8],
 ) -> Result<Tag, Error> {
+    abi()?;
     let parts = components(ad)?;
     let mut tag = Tag::default();
     let (src, length, dest, capacity) = buffers(input, output);
-    // Text is disjoint or exactly in place. The local tag and descriptors are separate.
+    // SAFETY: Text is disjoint or exactly in place. The local tag and descriptors are separate.
     let status = unsafe {
         ffi::TC_FFI_siv_seal(
-            key.as_ptr(),
-            key.len(),
+            span(key),
             parts.as_ptr(),
             parts.len(),
-            src,
-            length,
-            dest,
-            capacity,
-            tag.as_mut_ptr(),
-            tag.len(),
+            ffi::TC_FFI_bytes { data: src, length },
+            ffi::TC_FFI_buffer {
+                data: dest,
+                capacity,
+            },
+            buffer(&mut tag),
         )
     };
-    match status {
-        ffi::TC_FFI_OK => Ok(tag),
-        other => Err(Error(other)),
-    }
+    check(status).map(|()| tag)
 }
 
 /// Write one byte per plaintext byte and return the separate tag.
@@ -90,27 +92,25 @@ fn open_to<'a>(
     tag: &Tag,
     output: &'a mut [u8],
 ) -> Result<&'a [u8], Error> {
+    abi()?;
     let parts = components(ad)?;
     let (src, length, dest, capacity) = buffers(input, output);
-    // Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.
+    // SAFETY: Text is disjoint or exactly in place. Keep the tag and all inputs borrowed.
     let status = unsafe {
         ffi::TC_FFI_siv_open(
-            key.as_ptr(),
-            key.len(),
+            span(key),
             parts.as_ptr(),
             parts.len(),
-            src,
-            length,
-            tag.as_ptr(),
-            tag.len(),
-            dest,
-            capacity,
+            ffi::TC_FFI_bytes { data: src, length },
+            span(tag),
+            ffi::TC_FFI_buffer {
+                data: dest,
+                capacity,
+            },
         )
     };
-    match status {
-        ffi::TC_FFI_OK => Ok(&output[..length]),
-        other => Err(Error(other)),
-    }
+    check(status)?;
+    output.get(..length).ok_or(BAD_LAYOUT)
 }
 
 /// Return only authenticated plaintext. A mismatch clears the candidate bytes.

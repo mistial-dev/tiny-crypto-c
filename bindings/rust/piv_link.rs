@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! One serial PIV or TWIC application link over a caller-owned transport.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
     apdu::LengthFormat,
     ffi,
-    parse::{check, span, workspace, Error, Storage, BAD_LAYOUT},
+    parse::{
+        borrowed, borrowed_mut, callback_status, check, narrow, span, workspace, Error, Storage,
+        BAD_LAYOUT,
+    },
     piv_objects::{ApplicationInfo, CardProfile, PivApplication},
 };
-use std::{
-    cell::RefCell,
-    panic::{catch_unwind, AssertUnwindSafe},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 /// Interface selection, APDU options and exchange limits for a card link.
 pub struct Options {
@@ -92,35 +95,46 @@ unsafe extern "C" fn transmit<F: FnMut(&[u8], &mut [u8]) -> Option<usize>>(
     capacity: usize,
     written: *mut usize,
 ) -> i32 {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: the link owns the RefCell at a stable address. The native transport
-        // provides separate command and response buffers for one synchronous call.
-        let (callback, input, output) = unsafe {
-            let callback = &*context.cast::<RefCell<F>>();
-            (
-                callback,
-                core::slice::from_raw_parts(command, length),
-                core::slice::from_raw_parts_mut(response, capacity),
-            )
-        };
-        let mut send = callback.try_borrow_mut().ok()?;
-        send(input, output)
-    }));
-    if let Ok(Some(n)) = result {
-        if n <= capacity {
-            // SAFETY: the caller provides one writable length on each transmission.
-            unsafe {
-                *written = n;
+    let mut count = 0;
+    // The transport is caller code, so its unwinds stop here.
+    let status = callback_status(
+        || {
+            // SAFETY: the link owns the RefCell at a stable address. The native transport
+            // provides separate command and response buffers for one synchronous call.
+            let (callback, input, output) = unsafe {
+                (
+                    &*context.cast::<RefCell<F>>(),
+                    borrowed(command, length),
+                    borrowed_mut(response, capacity),
+                )
+            };
+            let (Ok(mut send), Ok(input), Ok(output)) = (callback.try_borrow_mut(), input, output)
+            else {
+                return false;
+            };
+            match send(input, output) {
+                Some(n) if n <= capacity => {
+                    count = n;
+                    true
+                }
+                _ => false,
             }
-            return ffi::TC_FFI_OK;
+        },
+        ffi::TC_FFI_ERROR,
+    );
+    if status == ffi::TC_FFI_OK {
+        // SAFETY: the caller provides one writable length on each transmission.
+        unsafe {
+            *written = count;
         }
     }
-    ffi::TC_FFI_ERROR
+    status
 }
 
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Return the response length including SW1 and SW2, or None on transport failure.
     pub fn new(transport: F, options: Options) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: size and alignment are scalar queries.
         let mut storage = unsafe {
             Storage::new(
@@ -157,6 +171,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Return a snapshot of the link state without sending a command.
     pub fn info(&mut self) -> Result<Info, Error> {
+        abi()?;
         let mut row = [0usize; 9];
         // SAFETY: the output row is exclusive and disjoint from the live link.
         check(unsafe { ffi::TC_FFI_piv_link_info(&self.native(), row.as_mut_ptr(), row.len()) })?;
@@ -166,7 +181,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             2 => PivApplication::Twic,
             _ => return Err(BAD_LAYOUT),
         };
-        let profile = match row[2] as u32 {
+        let profile = match narrow::<u32>(row[2])? {
             ffi::TC_FFI_CARD_PIV => CardProfile::Piv,
             ffi::TC_FFI_CARD_TWIC_LEGACY => CardProfile::TwicLegacy,
             ffi::TC_FFI_CARD_TWIC_NEXGEN => CardProfile::TwicNexgen,
@@ -180,8 +195,8 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             lost: row[4] != 0,
             vci: row[5] != 0,
             pin_verified: row[6] != 0,
-            suite: row[7] as u8,
-            status: row[8] as u16,
+            suite: narrow(row[7])?,
+            status: narrow(row[8])?,
         })
     }
 
@@ -192,6 +207,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         compatible: bool,
         response: &'a mut [u8],
     ) -> Result<ApplicationInfo<'a>, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_APPLICATION_ENTRIES as usize];
         // SAFETY: response and row have separate exclusive borrows for the call.
         check(unsafe {
@@ -209,6 +225,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
 
     /// Request the object by its encoded tag. The returned slice borrows `response`.
     pub fn get_data<'a>(&mut self, tag: &[u8], response: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: tag is read-only and output stays exclusive through the exchange.
         check(unsafe {
@@ -218,6 +235,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     }
 
     fn reference(&mut self, id: u8, pin: Option<&[u8]>, minimum: u8) -> Result<Reference, Error> {
+        abi()?;
         let mut row = [0; 4];
         // SAFETY: native code borrows the input and writes only to row and the link.
         check(unsafe {
@@ -234,7 +252,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
         Ok(Reference {
             verified: row[0] != 0,
             submitted: row[1] != 0,
-            retries: (row[2] != 0).then_some(row[3] as u8),
+            retries: (row[2] != 0).then(|| narrow(row[3])).transpose()?,
         })
     }
 

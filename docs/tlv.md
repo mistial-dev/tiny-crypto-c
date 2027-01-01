@@ -133,5 +133,5 @@ the supplied tag, a minimal definite length, and the value. The tag must be
 complete and valid in the selected encoding. Encoded values can be at most
 `0xFFFFFF` bytes, subject to the address space. To wrap a sequence, pass its
 already encoded children as the value. The encoder copies the value as supplied
-and checks neither nested framing nor schema rules. Use a destination that
-does not alias either input.
+and leaves checks of nested framing and schema rules to the caller. Use a
+destination disjoint from both inputs.

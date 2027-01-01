@@ -72,7 +72,7 @@ def python_imports():
     # Only constructor-time ABI version and layout probes run here.
     with patch.object(sys, "path", [str(BINDINGS / "python"), *sys.path]):
         from tiny_crypto import Crypto
-        from _tiny_crypto_session import ABI_VERSION
+        from tiny_crypto._session import ABI_VERSION
         from tiny_crypto_osdp import Osdp
         from tiny_crypto_scp_tdea import ScpTdea
         from tiny_crypto_scp03 import Scp03
@@ -127,7 +127,7 @@ def python_type(native):
         return ctypes.POINTER(python_type(native[:-2].removeprefix("const ")))
     if native.startswith("TC_FFI_"):
         module = re.match(r"TC_FFI_(scp(?:03|11|_tdea))_", native)
-        owner = "tiny_crypto_" + module[1] if module else "_tiny_crypto_session"
+        owner = "tiny_crypto." + (module[1] if module else "_session")
         name = "Span" if native == "TC_FFI_bytes" else struct_name(native)
         return getattr(sys.modules[owner], "_" + name)
     return {"int32_t": ctypes.c_int32, "uint8_t": ctypes.c_uint8, "uint16_t": ctypes.c_uint16,
@@ -144,8 +144,10 @@ def dotnet_type(native):
     if native.endswith(" *"):
         return dotnet_type(native[:-2].removeprefix("const ")) + "*"
     if native.startswith("TC_FFI_"):
-        prefix = "Native" if native in ("TC_FFI_bytes", "TC_FFI_workspace",
-                                        "TC_FFI_trust", "TC_FFI_validation_report") else ""
+        # A public managed type already holds these names.
+        prefix = "Native" if native in ("TC_FFI_bytes", "TC_FFI_buffer", "TC_FFI_workspace",
+                                        "TC_FFI_trust", "TC_FFI_validation_report",
+                                        "TC_FFI_piv_card_evidence") else ""
         return prefix + struct_name(native)
     return {"int32_t": "int", "uint8_t": "byte", "uint16_t": "ushort",
             "uint32_t": "uint", "uint64_t": "ulong", "int64_t": "long", "size_t": "nuint"}[native]
@@ -215,13 +217,15 @@ def native_clients():
 
     host.update(host_adapters.shims(declarations(True).keys(), definitions))
 
-    build = (BINDINGS / "rust/sys/build.rs").read_text()
+    build = (BINDINGS / "rust/sys/buildsys/bindings.rs").read_text()
     patterns = [re.compile(pattern) for pattern in
                 re.findall(r'\.allowlist_function\("([^"]+)"\)', build)]
     safe, direct, macros, adapters = set(), set(), set(), set()
-    for path in (BINDINGS / "rust/safe/src").rglob("*.rs"):
-        tokens = rust_adapters.source_tokens(path.read_text())
-        safe.update(re.findall(r"\bTC_\w+", tokens))
+    sources = [rust_adapters.source_tokens(path.read_text())
+               for path in (BINDINGS / "rust/safe/src").rglob("*.rs")]
+    dispatchers = set().union(*map(rust_adapters.dispatching_macros, sources))
+    for tokens in sources:
+        safe.update(rust_adapters.call_evidence(tokens, dispatchers))
         direct.update(re.findall(r"\b(?:sys|tiny_crypto_c_sys)::(TC_\w+)", tokens))
         adapters.update(re.findall(r"\bsys::(tc_\w+)", tokens))
         macros.update(rust_adapters.macro_calls(tokens))
@@ -301,7 +305,8 @@ class BindingTests(unittest.TestCase):
         for public in ("TC_AES_OFB_crypt", "TC_AES_ECB_encrypt", "TC_DES_CFB64_decrypt",
                        "TC_DES_CBC_encrypt_inverse", "TC_PIV_inventory_read",
                        "TC_APDU_channel_init",
-                       "TC_APDU_transceive", "TC_APDU_transceive_proprietary"):
+                       "TC_APDU_transceive", "TC_APDU_transceive_proprietary",
+                       "TC_PIV_key_prove", "TC_TWIC_nexgen_key_prove"):
             with self.subTest(public=public):
                 self.assertIn(public, clients["safe Rust shims"])
                 self.assertNotIn(public, clients["safe Rust literals"])
@@ -354,6 +359,26 @@ const DOC: &str = "example!(TC_quoted, TC_other)";
             with self.subTest(path=path):
                 self.assertTrue(path.read_text() == expected,
                                 "Run python3 tests/bindings/generate_rust_ffi.py")
+
+    def test_rust_mentions_are_no_evidence(self):
+        source = """
+use tiny_crypto_c_sys::{TC_imported, TC_called};
+const LIMIT: usize = TC_mentioned;
+macro_rules! forward {
+    ($call:ident) => {
+        sys::$call();
+    };
+}
+fn run() {
+    TC_called();
+    let operation = sys::TC_taken;
+    forward!(TC_forwarded);
+}
+"""
+        tokens = rust_adapters.source_tokens(source)
+        macros = rust_adapters.dispatching_macros(tokens)
+        self.assertEqual(rust_adapters.call_evidence(tokens, macros),
+                         {"TC_called", "TC_taken", "TC_forwarded"})
 
     def test_host_sources_with_native_names(self):
         # Both directories contain hkdf.c and tlv.c. Inspect each adapter
@@ -459,6 +484,28 @@ const DOC: &str = "example!(TC_quoted, TC_other)";
         self.assertFalse(changed, "Review binding changes before updating the inventory:\n"
                          + "\n".join(changed))
 
+
+class RustHostAbi(unittest.TestCase):
+    def test_every_library_call_follows_the_abi_check(self):
+        """A host function that names a TC_FFI function calls parse::abi first."""
+        declarations = (BINDINGS / "rust/ffi.rs").read_text()
+        natives = set(re.findall(r"pub fn (TC_FFI_\w+)\s*\(", declarations))
+        unchecked = []
+        for path in sorted((BINDINGS / "rust").glob("*.rs")):
+            if path.name == "ffi.rs":
+                continue
+            # Split at function items. Each part holds one signature and body.
+            parts = re.split(r"(?m)^\s*(?:pub(?:\([^)]*\))? )?(?:const )?(?:unsafe )?fn ",
+                             path.read_text())
+            for body in parts[1:]:
+                name = re.match(r"\w+", body)[0]
+                called = natives & set(re.findall(r"\bTC_FFI_\w+", body))
+                # Drop releases an object whose constructor passed the check, and
+                # both callers of the OCSP writer check before it.
+                exempt = name == "drop" or (path.name, name) == ("x509_ocsp.rs", "write")
+                if called and not exempt and not re.search(r"\babi\(\)", body):
+                    unchecked.append(f"{path.name}:{name}")
+        self.assertEqual(unchecked, [])
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--inventory"]:

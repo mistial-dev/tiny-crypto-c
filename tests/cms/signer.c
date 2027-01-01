@@ -758,9 +758,9 @@ TC_TEST(candidate_iteration)
   tc_cms_candidates reader, saved;
   tc_cms_certificate_choice choice, previous;
   const TC_bytes input = {embedded, sizeof embedded};
-  munit_assert_int(tc_cms_candidates_init(input, &external, RECORD_COUNT,
-                                          sizeof embedded + sizeof external_record, &limits, &tree,
-                                          &reader),
+  munit_assert_int(tc_cms_candidates_init_profile(input, &external, TC_TLV_BER, RECORD_COUNT,
+                                                  sizeof embedded + sizeof external_record, &limits,
+                                                  &tree, &reader),
                    ==, TC_TLV_OK);
   const tc_cms_candidates start = reader;
   const size_t init_work = WORK_BUDGET - work;
@@ -822,14 +822,16 @@ TC_TEST(candidate_iteration)
   for (size_t length = 1; length < sizeof embedded; ++length) {
     work = WORK_BUDGET;
     memcpy(&saved, &reader, sizeof saved);
-    munit_assert_int(tc_cms_candidates_init((TC_bytes){embedded, length}, &external, RECORD_COUNT,
-                                            WORK_BUDGET, &limits, &tree, &reader),
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){embedded, length}, &external,
+                                                    TC_TLV_BER, RECORD_COUNT, WORK_BUDGET, &limits,
+                                                    &tree, &reader),
                      !=, TC_TLV_OK);
     munit_assert_memory_equal(sizeof reader, &reader, &saved);
   }
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_candidates_init((TC_bytes){wrong_choice, sizeof wrong_choice}, NULL,
-                                          RECORD_COUNT, WORK_BUDGET, &limits, &tree, &reader),
+  munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){wrong_choice, sizeof wrong_choice},
+                                                  NULL, TC_TLV_BER, RECORD_COUNT, WORK_BUDGET,
+                                                  &limits, &tree, &reader),
                    ==, TC_TLV_OK);
   memcpy(&saved, &reader, sizeof saved);
   memcpy(&previous, &choice, sizeof previous);
@@ -901,13 +903,45 @@ TC_TEST(candidate_iteration)
     }
     source.increase_work = 0;
     work = WORK_BUDGET;
-    munit_assert_int(
-        tc_cms_candidates_init((TC_bytes){NULL, 0}, NULL, 0, 0, &limits, &tree, &reader), ==,
-        TC_TLV_OK);
+    munit_assert_int(tc_cms_candidates_init_profile((TC_bytes){NULL, 0}, NULL, TC_TLV_BER, 0, 0,
+                                                    &limits, &tree, &reader),
+                     ==, TC_TLV_OK);
     munit_assert_int(tc_cms_path_source_init(&reader, &tree, NULL, 0, &context, &indexed), ==,
                      TC_TLV_OK);
     munit_assert_size(indexed.candidate_count, ==, 0);
     munit_assert_size(indexed.anchor_count, ==, 0);
+  }
+  return MUNIT_OK;
+}
+
+TC_TEST(oversized_version)
+{
+  /* CMSVersion > UINT32_MAX (0x100000000) is invalid schema. */
+  static const uint8_t big_version[] = {2, 5, 1, 0, 0, 0, 0};
+  enum {
+    VERSION_OFFSET = 2,
+    OLD_VERSION_LENGTH = 3,
+    AFTER_VERSION = VERSION_OFFSET + OLD_VERSION_LENGTH
+  };
+  uint8_t oversized[sizeof signer - OLD_VERSION_LENGTH + sizeof big_version];
+  const uint8_t delta = sizeof big_version - OLD_VERSION_LENGTH;
+  memcpy(oversized, signer, VERSION_OFFSET);
+  memcpy(oversized + VERSION_OFFSET, big_version, sizeof big_version);
+  memcpy(oversized + VERSION_OFFSET + sizeof big_version, signer + AFTER_VERSION,
+         sizeof signer - AFTER_VERSION);
+  oversized[1] = (uint8_t)(oversized[1] + delta);
+  const TC_TLV_limits limits = {256, 256, 64, 8};
+  TC_TLV_frame frames[8];
+  TC_CMS_signer_info result, saved;
+  memset(&saved, 0xa5, sizeof saved);
+  const TC_CMS_verification_policy policies[] = {cms_der_policy, cms_policy};
+  for (size_t i = 0; i < sizeof policies / sizeof policies[0]; ++i) {
+    size_t work = 1000;
+    result = saved;
+    munit_assert_int(TC_CMS_signer_info_read((TC_bytes){oversized, sizeof oversized}, &policies[i],
+                                             &limits, (TC_TLV_frames){frames, 8}, &work, &result),
+                     ==, TC_TLV_INVALID);
+    munit_assert_memory_equal(sizeof result, &result, &saved);
   }
   return MUNIT_OK;
 }
@@ -926,6 +960,7 @@ int main(int argc, char** argv)
       {"/certificate-identifiers", certificate_identifiers, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
       {"/candidate-iteration", candidate_iteration, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/oversized-version", oversized_version, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/signer-info", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

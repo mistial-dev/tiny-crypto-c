@@ -42,8 +42,7 @@ TC_status derive_session_key(const uint8_t* secret, size_t secret_length,
 }
 ```
 
-Wipe the secret with `TC_secure_zero` when it is no longer needed, and wipe `key` when the session
-ends.
+Wipe the secret with `TC_secure_zero` after its last use, and wipe `key` when the session ends.
 
 ## Inputs and outputs
 

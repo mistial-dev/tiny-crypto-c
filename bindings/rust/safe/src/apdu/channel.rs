@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{CardLimits, Command, LengthFormat, Response, Transport};
 use crate::card_transport::Exchange;
-use crate::{buffer, status, Error};
+use crate::{buffer, caused, status, Error};
 use core::{mem::MaybeUninit, num::NonZeroUsize};
 use tiny_crypto_c_sys as sys;
 
@@ -52,9 +52,19 @@ impl ChannelOptions {
 /// An APDU channel borrowing a transport and command scratch buffer.
 pub struct Channel<'a, T: Transport> {
     native: MaybeUninit<sys::TC_APDU_channel>,
+    // The native channel is opaque, so keep the configuration it was given.
+    #[allow(dead_code)] // Read by secure channel exchanges.
+    format: LengthFormat,
+    #[allow(dead_code)]
+    get_response_class: GetResponseClass,
+    /// The longest command this channel encodes.
+    #[allow(dead_code)]
+    command_bytes: usize,
     transport: &'a mut T,
     scratch: core::marker::PhantomData<&'a mut [u8]>,
 }
+
+crate::opaque_debug!(['a, T: Transport] Channel<'a, T>, Channel);
 
 impl<'a, T: Transport> Channel<'a, T> {
     /// Start a channel. Scratch holds one encoded command or chain fragment.
@@ -71,6 +81,12 @@ impl<'a, T: Transport> Channel<'a, T> {
             max_command_bytes: options.limits.command_bytes.map_or(0, NonZeroUsize::get),
             max_response_bytes: options.limits.response_bytes.map_or(0, NonZeroUsize::get),
         };
+        let command_bytes = scratch.len().min(
+            options
+                .limits
+                .command_bytes
+                .map_or(usize::MAX, NonZeroUsize::get),
+        );
         let mut native = MaybeUninit::uninit();
         // SAFETY: The channel keeps the exclusive scratch borrow and copies its options.
         status(unsafe {
@@ -78,6 +94,9 @@ impl<'a, T: Transport> Channel<'a, T> {
         })?;
         Ok(Self {
             native,
+            format: options.format,
+            get_response_class: options.get_response_class,
+            command_bytes,
             transport,
             scratch: core::marker::PhantomData,
         })
@@ -97,7 +116,48 @@ impl<'a, T: Transport> Channel<'a, T> {
                 limits.response_bytes.map_or(0, NonZeroUsize::get),
                 get_response_class.flags(),
             )
-        })
+        })?;
+        if let Some(limit) = limits.command_bytes {
+            self.command_bytes = self.command_bytes.min(limit.get());
+        }
+        self.get_response_class = get_response_class;
+        Ok(())
+    }
+
+    /// Refuse a proprietary command this channel cannot send, before a secure
+    /// channel advances its counters to protect it. `data_bytes` is the
+    /// protected data length and `response_bytes` the wire response buffer.
+    #[cfg(any(
+        tc_capability = "scp03-host-core",
+        tc_capability = "scp11-host-core",
+        tc_scp_tdea_host
+    ))]
+    pub(crate) fn admit_proprietary(
+        &mut self,
+        data_bytes: usize,
+        ne: u32,
+        response_bytes: usize,
+    ) -> Result<(), Error> {
+        // Restricting nothing fails on a stopped channel and changes nothing else.
+        caused(
+            self.restrict(CardLimits::default(), self.get_response_class),
+            Error::Io,
+        )?;
+        // Short commands carry at most 255 data bytes, as do protected ones.
+        let data = [0; 255];
+        let command =
+            Command::new(0x84, 0, [0, 0]).with_data(data.get(..data_bytes).ok_or(Error::Limit)?);
+        let command = match core::num::NonZeroU32::new(ne) {
+            Some(ne) => command.expecting(ne),
+            None => command,
+        };
+        if command.proprietary_encoded_len(self.format)? > self.command_bytes
+            || self.exchanges_left() == 0
+            || response_bytes < 2
+        {
+            return Err(Error::Limit);
+        }
+        Ok(())
     }
 
     /// Remaining transmissions, including chain fragments and procedure steps.
@@ -108,8 +168,8 @@ impl<'a, T: Transport> Channel<'a, T> {
 
     /// Send a command and collect its response into caller-owned storage.
     ///
-    /// The returned response borrows `output`. Transport failure stops this
-    /// channel. If the transport unwinds, the channel stops and wipes the
+    /// The returned response borrows `output`. Transport failure returns
+    /// [Error::Io] and stops this channel. If the transport unwinds, the channel stops and wipes the
     /// partial response. Drop it and open a new channel to recover the transport.
     pub fn exchange<'out>(
         &mut self,
@@ -138,20 +198,29 @@ impl<'a, T: Transport> Channel<'a, T> {
     ) -> Result<Response<'out>, Error> {
         let mut exchange = Exchange::new();
         let mut send = MaybeUninit::uninit();
-        // SAFETY: All descriptors and the borrowed input and buffers are disjoint.
-        status(unsafe {
-            sys::TC_APDU_exchange_begin(
-                self.native.as_mut_ptr(),
-                exchange.native(),
-                &command.native(),
-                buffer(output),
-                proprietary.into(),
-                send.as_mut_ptr(),
-            )
-        })?;
+        // A failed transport or a stopped channel reports a generic error.
+        caused(
+            // SAFETY: All descriptors and the borrowed input and buffers are disjoint.
+            status(unsafe {
+                sys::TC_APDU_exchange_begin(
+                    self.native.as_mut_ptr(),
+                    exchange.native(),
+                    &command.native(),
+                    buffer(output),
+                    proprietary.into(),
+                    send.as_mut_ptr(),
+                )
+            }),
+            Error::Io,
+        )?;
         // SAFETY: Begin pinned the channel and borrowed buffers for this call.
-        let response = unsafe { exchange.run(self.transport, send.assume_init()) }
-            .map_err(|result| status(result).unwrap_err())?;
+        let response =
+            unsafe { exchange.run(self.transport, send.assume_init()) }.map_err(|result| {
+                match result {
+                    sys::TC_result_TC_RESULT_ERROR => Error::Io,
+                    other => status(other).err().unwrap_or(Error::NativeFailure),
+                }
+            })?;
         Response::from_native(output, response)
     }
 }

@@ -47,6 +47,35 @@ static uint32_t tag_value(const TC_PIV_object_info* info)
   return value;
 }
 
+static TC_PIV_object_info catalog_get(TC_PIV_application_id application,
+                                      TC_PIV_card_profile profile, size_t index)
+{
+  TC_PIV_object_info entry;
+  munit_assert_int(TC_PIV_catalog_get(application, profile, index, &entry), ==, TC_OK);
+  return entry;
+}
+
+static TC_PIV_object_info catalog_lookup(TC_PIV_application_id application,
+                                         TC_PIV_card_profile profile, const uint8_t* tag,
+                                         size_t length)
+{
+  TC_PIV_object_info entry;
+  munit_assert_int(TC_PIV_catalog_lookup(application, profile, (TC_bytes){tag, length}, &entry), ==,
+                   TC_OK);
+  return entry;
+}
+
+/* A failed lookup reports status and leaves the output unchanged. */
+static void lookup_fails(TC_PIV_application_id application, TC_PIV_card_profile profile,
+                         TC_bytes tag, TC_status status)
+{
+  TC_PIV_object_info entry, before;
+  memset(&entry, 0xa5, sizeof entry);
+  memcpy(&before, &entry, sizeof entry);
+  munit_assert_int(TC_PIV_catalog_lookup(application, profile, tag, &entry), ==, status);
+  munit_assert_memory_equal(sizeof entry, &entry, &before);
+}
+
 static void load(void)
 {
   char path[512];
@@ -183,8 +212,9 @@ static void assert_inventory(const TC_PIV_inventory* inventory, const TC_PIV_lin
   size_t end = 0;
   for (size_t i = 0; i < inventory->count; ++i) {
     const TC_PIV_object* object = &inventory->objects[i];
-    const TC_PIV_object_info* entry = TC_PIV_catalog_at(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, i);
-    munit_assert_ptr_equal(object->info, entry);
+    const TC_PIV_object_info listed = catalog_get(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, i);
+    const TC_PIV_object_info* entry = &listed;
+    munit_assert_memory_equal(sizeof listed, &object->info, entry);
     const uint8_t rule = info->interface == TC_PIV_CONTACT ? entry->contact : entry->contactless;
     const tc_card_object* expected = tc_card_fixture_object(&fixture, tag_value(entry));
     munit_assert_not_null(expected);
@@ -233,12 +263,12 @@ TC_TEST(catalog_piv)
   size_t pool_bytes = 0;
   munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_PIV, TC_PIV_CARD), ==, CATALOG);
   for (size_t i = 0; i < CATALOG; ++i) {
-    const TC_PIV_object_info* entry = TC_PIV_catalog_at(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, i);
-    munit_assert_not_null(entry);
+    const TC_PIV_object_info listed = catalog_get(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, i);
+    const TC_PIV_object_info* entry = &listed;
     munit_assert_uint16(entry->container, ==, containers[i]);
-    munit_assert_ptr_equal(TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
-                                               (TC_bytes){entry->tag, entry->tag_length}),
-                           entry);
+    const TC_PIV_object_info found =
+        catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, entry->tag, entry->tag_length);
+    munit_assert_memory_equal(sizeof found, &found, entry);
     const int required = memchr(mandatory, (int)i, sizeof mandatory) != NULL;
     const int conditional = i == 7 || i == 8;
     munit_assert_int(entry->requirement, ==,
@@ -253,33 +283,43 @@ TC_TEST(catalog_piv)
     pool_bytes += TC_PIV_RESPONSE_BYTES(entry->minimum_capacity + 5u);
   }
   munit_assert_size(pool_bytes, ==, TC_PIV_INVENTORY_POOL_BYTES);
-  const TC_PIV_object_info* pairing = TC_PIV_catalog_find(
-      TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){tag_pairing_code, sizeof tag_pairing_code});
-  munit_assert_not_null(pairing);
-  munit_assert_int(pairing->contact, ==, TC_PIV_ACCESS_PIN_OR_OCC);
-  munit_assert_int(pairing->contactless, ==, TC_PIV_ACCESS_VCI_PIN_OR_OCC);
-  munit_assert_uint8(pairing->flags, ==, TC_PIV_OBJECT_SECRET);
+  const TC_PIV_object_info pairing = catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
+                                                    tag_pairing_code, sizeof tag_pairing_code);
+  munit_assert_int(pairing.contact, ==, TC_PIV_ACCESS_PIN_OR_OCC);
+  munit_assert_int(pairing.contactless, ==, TC_PIV_ACCESS_VCI_PIN_OR_OCC);
+  munit_assert_uint8(pairing.flags, ==, TC_PIV_OBJECT_SECRET);
   static const uint8_t keys[][2] = {{0x05, 0x9a}, {0x0a, 0x9c}, {0x0b, 0x9d}, {0x01, 0x9e}};
   for (size_t i = 0; i < sizeof keys / sizeof *keys; ++i) {
     const uint8_t tag[] = {0x5f, 0xc1, keys[i][0]};
-    const TC_PIV_object_info* entry =
-        TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){tag, sizeof tag});
-    munit_assert_uint8(entry->key_reference, ==, keys[i][1]);
-    munit_assert_int(entry->kind, ==, TC_PIV_KIND_CERTIFICATE);
+    const TC_PIV_object_info entry =
+        catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, tag, sizeof tag);
+    munit_assert_uint8(entry.key_reference, ==, keys[i][1]);
+    munit_assert_int(entry.kind, ==, TC_PIV_KIND_CERTIFICATE);
   }
   static const uint8_t unsigned_chuid[] = {0x5f, 0xc1, 0x04}, bit_group[] = {0x7f, 0x61};
-  munit_assert_null(TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
-                                        (TC_bytes){unsigned_chuid, sizeof unsigned_chuid}));
-  munit_assert_null(
-      TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){bit_group, 1}));
-  munit_assert_not_null(TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
-                                            (TC_bytes){bit_group, sizeof bit_group}));
-  munit_assert_null(TC_PIV_catalog_find(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){NULL, 0}));
-  munit_assert_null(TC_PIV_catalog_at(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, CATALOG));
+  lookup_fails(TC_PIV_APPLICATION_PIV, TC_PIV_CARD,
+               (TC_bytes){unsigned_chuid, sizeof unsigned_chuid}, TC_RESULT_END);
+  lookup_fails(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){bit_group, 1}, TC_RESULT_END);
+  munit_assert_uint8(
+      catalog_lookup(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, bit_group, sizeof bit_group).kind, ==,
+      TC_PIV_KIND_BIT_GROUP);
+  lookup_fails(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){NULL, 0}, TC_RESULT_END);
+  lookup_fails(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, (TC_bytes){NULL, 1}, TC_RESULT_ARGUMENT);
+  lookup_fails(TC_PIV_APPLICATION_NONE, TC_PIV_CARD, (TC_bytes){bit_group, sizeof bit_group},
+               TC_RESULT_UNSUPPORTED);
+  TC_PIV_object_info untouched;
+  memset(&untouched, 0xa5, sizeof untouched);
+  const TC_PIV_object_info before = untouched;
+  munit_assert_int(TC_PIV_catalog_get(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, CATALOG, &untouched), ==,
+                   TC_RESULT_END);
+  munit_assert_int(TC_PIV_catalog_get(TC_PIV_APPLICATION_NONE, TC_PIV_CARD, 0, &untouched), ==,
+                   TC_RESULT_UNSUPPORTED);
+  munit_assert_memory_equal(sizeof untouched, &untouched, &before);
+  munit_assert_int(TC_PIV_catalog_get(TC_PIV_APPLICATION_PIV, TC_PIV_CARD, 0, NULL), ==,
+                   TC_RESULT_ARGUMENT);
   munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_PIV, TC_TWIC_NEXGEN_CARD), ==, 0);
   munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_TWIC, TC_PIV_CARD), ==, 0);
   munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_NONE, TC_PIV_CARD), ==, 0);
-  munit_assert_null(TC_PIV_catalog_at(TC_PIV_APPLICATION_NONE, TC_PIV_CARD, 0));
   return MUNIT_OK;
 }
 
@@ -294,14 +334,14 @@ TC_TEST(catalog_twic)
   munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD), ==,
                     sizeof nexgen / sizeof *nexgen);
   for (size_t i = 0; i < sizeof legacy / sizeof *legacy; ++i) {
-    const TC_PIV_object_info* entry =
-        TC_PIV_catalog_at(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, i);
+    const TC_PIV_object_info listed = catalog_get(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, i);
+    const TC_PIV_object_info* entry = &listed;
     munit_assert_uint32(tag_value(entry), ==, legacy[i]);
     munit_assert_int(entry->requirement, ==, TC_PIV_MANDATORY);
   }
   for (size_t i = 0; i < sizeof nexgen / sizeof *nexgen; ++i) {
-    const TC_PIV_object_info* entry =
-        TC_PIV_catalog_at(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, i);
+    const TC_PIV_object_info listed = catalog_get(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, i);
+    const TC_PIV_object_info* entry = &listed;
     munit_assert_uint32(tag_value(entry), ==, nexgen[i]);
     const int optional = nexgen[i] == 0xdfc001 || nexgen[i] == 0xdfc002 || nexgen[i] == 0xdfc121;
     munit_assert_int(entry->requirement, ==, optional ? TC_PIV_OPTIONAL : TC_PIV_MANDATORY);
@@ -311,15 +351,14 @@ TC_TEST(catalog_twic)
                      privacy_key ? TC_PIV_ACCESS_NEVER : TC_PIV_ACCESS_ALWAYS);
     munit_assert_uint8(entry->flags, ==, privacy_key ? TC_PIV_OBJECT_SECRET : 0);
     for (size_t j = 0; j < i; ++j)
-      munit_assert_uint16(
-          entry->container, !=,
-          TC_PIV_catalog_at(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, j)->container);
+      munit_assert_uint16(entry->container, !=,
+                          catalog_get(TC_PIV_APPLICATION_TWIC, TC_TWIC_NEXGEN_CARD, j).container);
   }
   static const uint8_t privacy_key[] = {0xdf, 0xc1, 0x01};
-  munit_assert_int(TC_PIV_catalog_find(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD,
-                                       (TC_bytes){privacy_key, sizeof privacy_key})
-                       ->kind,
-                   ==, TC_PIV_KIND_TWIC_PRIVACY_KEY);
+  munit_assert_int(
+      catalog_lookup(TC_PIV_APPLICATION_TWIC, TC_TWIC_LEGACY_CARD, privacy_key, sizeof privacy_key)
+          .kind,
+      ==, TC_PIV_KIND_TWIC_PRIVACY_KEY);
   return MUNIT_OK;
 }
 
@@ -359,7 +398,7 @@ TC_TEST(inventory_contact)
   assert_inventory(&inventory, &info, TC_PIV_INVENTORY_PAIRING_CODE);
   const TC_PIV_object* code = TC_PIV_inventory_find(&inventory, 0x1018);
   munit_assert_int(code->state, ==, TC_PIV_OBJECT_PRESENT);
-  munit_assert_uint8(code->info->flags, ==, TC_PIV_OBJECT_SECRET);
+  munit_assert_uint8(code->info.flags, ==, TC_PIV_OBJECT_SECRET);
   TC_PIV_inventory_clear(&inventory);
   TC_PIV_link_clear(&link);
   return MUNIT_OK;
@@ -456,11 +495,11 @@ TC_TEST(inventory_oversized)
                    TC_PIV_OK);
   for (size_t i = 0; i < inventory.count; ++i) {
     const TC_PIV_object* object = &inventory.objects[i];
-    const tc_card_object* expected = tc_card_fixture_object(&fixture, tag_value(object->info));
+    const tc_card_object* expected = tc_card_fixture_object(&fixture, tag_value(&object->info));
     if (expected->data.length > 2000) {
       munit_assert_int(object->state, ==, TC_PIV_OBJECT_OVERSIZED);
       munit_assert_uint16(object->status, ==, 0);
-    } else if (object->info->kind != TC_PIV_KIND_PAIRING_CODE) {
+    } else if (object->info.kind != TC_PIV_KIND_PAIRING_CODE) {
       munit_assert_int(object->state, !=, TC_PIV_OBJECT_OVERSIZED);
       munit_assert_int(object->state, !=, TC_PIV_OBJECT_RESTRICTED);
     }

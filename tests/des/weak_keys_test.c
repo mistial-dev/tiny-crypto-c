@@ -139,6 +139,16 @@ TC_TEST(test_profile)
     key[i] ^= 0x01u;
   munit_assert(expect_key_status(TC_DES_init(&des, (TC_bytes){key, TC_DES_KEYLEN})));
 
+  /* Listed keys differ from each other in two bytes or more, so a change to
+   * any one key bit leaves a key that is accepted. */
+  for (i = 0; i < 16; ++i)
+    for (size_t position = 0; position < TC_DES_KEYLEN; ++position)
+      for (unsigned bit = 0x02u; bit <= 0x80u; bit <<= 1) {
+        memcpy(key, weak_keys[i], TC_DES_KEYLEN);
+        key[position] ^= (uint8_t)bit;
+        munit_assert(TC_DES_init(&des, (TC_bytes){key, TC_DES_KEYLEN}) == TC_OK);
+      }
+
   memcpy(key, k1, TC_DES_KEYLEN);
   memcpy(key + TC_DES_KEYLEN, k2, TC_DES_KEYLEN);
   munit_assert(TC_DES_init(&des3, (TC_bytes){key, TC_DES_KEYLEN_2KEY}) == TC_OK);

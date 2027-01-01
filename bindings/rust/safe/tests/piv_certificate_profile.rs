@@ -66,16 +66,47 @@ fn card_identifiers_borrow_the_san_and_charge_work() {
     let encoded = der(0x30, &der(0x86, CARD_UUID));
     let mut frames = Frames::<8>::new();
     let rules = IdentifierRules::CardAuthentication(Profile::PivI);
-    let san = SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 5000).unwrap();
+    let san = SubjectAltName::read(
+        &encoded,
+        rules,
+        LIMITS,
+        &mut frames,
+        &mut tiny_crypto_rust::WorkBudget::new(5000),
+    )
+    .unwrap();
     assert_eq!(san.identifiers().card_uuid_urn, Some(CARD_UUID));
-    assert!(san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
-    assert!(!san.matches_chuid(&[0; 25], &[0; 16], &mut 500).unwrap());
+    assert!(san
+        .matches_chuid(
+            &[0; 25],
+            &CARD_GUID,
+            &mut tiny_crypto_rust::WorkBudget::new(500)
+        )
+        .unwrap()
+        .passed());
+    assert!(!san
+        .matches_chuid(
+            &[0; 25],
+            &[0; 16],
+            &mut tiny_crypto_rust::WorkBudget::new(500)
+        )
+        .unwrap()
+        .passed());
     assert_eq!(
-        san.matches_chuid(&[0; 25], &CARD_GUID, &mut 0),
+        san.matches_chuid(
+            &[0; 25],
+            &CARD_GUID,
+            &mut tiny_crypto_rust::WorkBudget::new(0)
+        ),
         Err(Error::Limit)
     );
     assert!(matches!(
-        SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 0),
+        SubjectAltName::read(
+            &encoded,
+            rules,
+            LIMITS,
+            &mut frames,
+            &mut tiny_crypto_rust::WorkBudget::new(0)
+        ),
         Err(Error::Limit)
     ));
 }
@@ -93,14 +124,28 @@ fn piv_authentication_requires_the_authenticated_card_guid() {
             IdentifierRules::PivAuthentication { card_guid },
             LIMITS,
             &mut frames,
-            &mut 5000,
+            &mut tiny_crypto_rust::WorkBudget::new(5000),
         )
     };
     let san = parse(&CARD_GUID).unwrap();
     assert!(matches!(parse(&[0; 16]), Err(Error::Invalid)));
     assert_eq!(san.identifiers().fascn, Some(FASCN.as_slice()));
-    assert!(san.matches_chuid(&FASCN, &CARD_GUID, &mut 500).unwrap());
-    assert!(!san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
+    assert!(san
+        .matches_chuid(
+            &FASCN,
+            &CARD_GUID,
+            &mut tiny_crypto_rust::WorkBudget::new(500)
+        )
+        .unwrap()
+        .passed());
+    assert!(!san
+        .matches_chuid(
+            &[0; 25],
+            &CARD_GUID,
+            &mut tiny_crypto_rust::WorkBudget::new(500)
+        )
+        .unwrap()
+        .passed());
 }
 
 #[cfg(tc_capability = "twic-certificate-profile")]
@@ -110,8 +155,15 @@ fn twic_reader_accepts_either_registered_fascn_without_a_uuid() {
     for oid in [PIV_FASCN, TWIC_FASCN] {
         assert_eq!(Profile::TwicNexgen.identify_oid(oid), Some(OidRole::Fascn));
         let encoded = der(0x30, &fascn_name(oid));
-        let mut parse =
-            |rules| SubjectAltName::read(&encoded, rules, LIMITS, &mut frames, &mut 5000);
+        let mut parse = |rules| {
+            SubjectAltName::read(
+                &encoded,
+                rules,
+                LIMITS,
+                &mut frames,
+                &mut tiny_crypto_rust::WorkBudget::new(5000),
+            )
+        };
         assert!(matches!(
             parse(IdentifierRules::CardAuthentication(Profile::TwicNexgen)),
             Err(Error::Invalid)
@@ -131,8 +183,22 @@ fn twic_reader_accepts_either_registered_fascn_without_a_uuid() {
         ] {
             let san = parse(rules).unwrap();
             assert_eq!(san.identifiers().fascn_oid, Some(oid));
-            assert!(san.matches_chuid(&FASCN, &CARD_GUID, &mut 500).unwrap());
-            assert!(!san.matches_chuid(&[0; 25], &CARD_GUID, &mut 500).unwrap());
+            assert!(san
+                .matches_chuid(
+                    &FASCN,
+                    &CARD_GUID,
+                    &mut tiny_crypto_rust::WorkBudget::new(500)
+                )
+                .unwrap()
+                .passed());
+            assert!(!san
+                .matches_chuid(
+                    &[0; 25],
+                    &CARD_GUID,
+                    &mut tiny_crypto_rust::WorkBudget::new(500)
+                )
+                .unwrap()
+                .passed());
         }
     }
 }
@@ -201,7 +267,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
             Usage::CardAuthentication,
             LIMITS,
             &mut scratch,
-            &mut 30_000,
+            &mut tiny_crypto_rust::WorkBudget::new(30_000),
         )
         .unwrap();
         assert_eq!(result.certificate_der().as_ptr(), valid.as_ptr());
@@ -217,7 +283,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
             Usage::CardAuthentication,
             LIMITS,
             &mut scratch,
-            &mut 30_000
+            &mut tiny_crypto_rust::WorkBudget::new(30_000)
         ),
         Err(Error::Invalid),
     ));
@@ -229,7 +295,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
         Usage::CardAuthentication,
         LIMITS,
         &mut scratch,
-        &mut 30_000
+        &mut tiny_crypto_rust::WorkBudget::new(30_000)
     )
     .is_ok());
     assert!(matches!(
@@ -239,7 +305,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
             Usage::CardAuthentication,
             LIMITS,
             &mut scratch,
-            &mut 30_000
+            &mut tiny_crypto_rust::WorkBudget::new(30_000)
         ),
         Err(Error::Invalid),
     ));
@@ -254,7 +320,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
                 Usage::CardAuthentication,
                 LIMITS,
                 &mut scratch,
-                &mut 30_000
+                &mut tiny_crypto_rust::WorkBudget::new(30_000)
             ),
             Err(Error::Invalid),
         ));
@@ -266,7 +332,7 @@ fn uuid_only_piv_i_and_civ_profiles_keep_the_original_eku() {
             Usage::CardAuthentication,
             LIMITS,
             &mut scratch,
-            &mut 0
+            &mut tiny_crypto_rust::WorkBudget::new(0)
         ),
         Err(Error::Limit),
     ));
@@ -291,7 +357,7 @@ fn genuine_piv_certificates_match_their_slots_and_card_guid() {
         Usage::CardAuthentication,
         LIMITS,
         &mut scratch,
-        &mut 30_000,
+        &mut tiny_crypto_rust::WorkBudget::new(30_000),
     )
     .unwrap();
     let authentication = read(
@@ -302,7 +368,7 @@ fn genuine_piv_certificates_match_their_slots_and_card_guid() {
         },
         LIMITS,
         &mut scratch,
-        &mut 60_000,
+        &mut tiny_crypto_rust::WorkBudget::new(60_000),
     )
     .unwrap();
     assert_eq!(card.identifiers().fascn_oid, Some(PIV_FASCN));
@@ -321,7 +387,7 @@ fn genuine_piv_certificates_match_their_slots_and_card_guid() {
             },
             LIMITS,
             &mut scratch,
-            &mut 60_000
+            &mut tiny_crypto_rust::WorkBudget::new(60_000)
         ),
         Err(Error::Invalid),
     ));
@@ -343,7 +409,7 @@ fn twic_reader_keeps_the_oids_used_by_each_application() {
             Usage::CardAuthentication,
             LIMITS,
             &mut scratch,
-            &mut 30_000,
+            &mut tiny_crypto_rust::WorkBudget::new(30_000),
         )
         .unwrap();
         assert_eq!(
@@ -365,7 +431,7 @@ fn twic_reader_keeps_the_oids_used_by_each_application() {
         Usage::PivAuthentication { card_guid: &guid },
         LIMITS,
         &mut scratch,
-        &mut 30_000,
+        &mut tiny_crypto_rust::WorkBudget::new(30_000),
     )
     .unwrap();
     assert_eq!(result.identifiers().fascn_oid, Some(PIV_FASCN));

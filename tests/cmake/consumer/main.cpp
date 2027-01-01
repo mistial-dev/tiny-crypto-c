@@ -61,11 +61,13 @@ int main()
   if (tiny_crypto::rsa_verify_v15_digest(rsa_key, v15, {nullptr, 0}, {nullptr, 0}, rsa_workspace,
                                          rsa_work) != TC_RSA_ARGUMENT)
     return 1;
+#if TC_FOOTGUN_RSA_RAW
   uint8_t raw_output[256];
   rsa_work.remaining = UINT32_MAX;
   if (tiny_crypto::rsa_raw_public(rsa_key, {nullptr, 0}, rsa_workspace, raw_output, rsa_work) !=
       TC_RSA_ARGUMENT)
     return 1;
+#endif
 
   /* Symmetric wrappers take key, IV and message spans. */
   const uint8_t aes_key[TC_AES_KEYLEN] = {1}, aes_iv[TC_AES_BLOCKLEN] = {2};

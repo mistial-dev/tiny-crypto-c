@@ -5,11 +5,11 @@
 # value that disagrees with the set fails configuration. Resource tuning stays
 # with TINY_CRYPTO_RESOURCE_PROFILE.
 #
-#   full     every algorithm and format.
+#   full     every algorithm and format, without the footgun switches.
 #   piv      SP 800-73-5 with the SP 800-78-5 algorithms.
 #   twic     piv plus the TWIC Legacy and NEXGEN additions (TWIC Part 2 v5).
 #   desfire  the MIFARE DESFire primitives that dfc-core uses.
-#   mrtd     ICAO Doc 9303 ePassport / MRTD passive, active, BAC/PACE and EAC primitives.
+#   mrtd     ICAO Doc 9303 ePassport / MRTD passive, active, BAC, PACE secure messaging and EAC primitives.
 set(TINY_CRYPTO_TARGET "" CACHE STRING "Application target: full, piv, twic, desfire, mrtd, or empty")
 set(tc_targets full piv twic desfire mrtd)
 set_property(CACHE TINY_CRYPTO_TARGET PROPERTY STRINGS "" ${tc_targets})
@@ -63,7 +63,10 @@ set(tc_target_twic ${tc_target_piv}
 set(tc_target_desfire
   TC_ENABLE_AES TC_AES_ENABLE_ECB TC_AES_ENABLE_CBC TC_AES_ENABLE_CMAC
   TC_ENABLE_DES TC_DES_ENABLE_ECB TC_DES_ENABLE_CBC TC_DES_ENABLE_TDES
-  TC_DES_ENABLE_CMAC TC_ENABLE_AN10922 TC_ENABLE_CRC)
+  TC_DES_ENABLE_CMAC TC_ENABLE_AN10922 TC_ENABLE_CRC
+  # The DESFire client authenticates with one-key DES and with all-zero factory
+  # keys.
+  TC_FOOTGUN_SINGLE_DES TC_FOOTGUN_DES_WEAK_KEYS)
 
 # ICAO Doc 9303 ePassport / MRTD: BAC (3DES CBC + ISO 9797-1 Alg 3), PACE
 # (AES-128/192/256 CBC + CMAC), Passive Authentication (SHA-1/SHA-2, CMS,
@@ -106,6 +109,14 @@ function(tc_target_default macro output)
   # Key generation is optional even when a target selects the algorithm.
   if(TINY_CRYPTO_TARGET STREQUAL "" OR macro MATCHES "^TC_(EC|RSA)_ENABLE_KEYGEN$")
     set(${output} "" PARENT_SCOPE)
+  elseif(macro MATCHES "^TC_FOOTGUN_")
+    # A target turns on the switches it lists and leaves the others to the user,
+    # full included.
+    if(macro IN_LIST tc_target_features)
+      set(${output} 1 PARENT_SCOPE)
+    else()
+      set(${output} "" PARENT_SCOPE)
+    endif()
   elseif(macro MATCHES "^(TC_(AES|DES)_ENABLE_(ECB|CBC|CFB[0-9]+))_(ENCRYPT|DECRYPT)(_INVERSE)?$")
     get_property(mode GLOBAL PROPERTY TC_FEATURE_VALUE_${CMAKE_MATCH_1})
     set(${output} ${mode} PARENT_SCOPE)

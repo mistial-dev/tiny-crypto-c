@@ -14,9 +14,11 @@ typedef struct {
 } signer_cursor;
 
 static TC_TLV_result signer_next(void* context, const tc_pki_tree_workspace* tree,
-                                 const TC_X509_workspace* parser, TC_X509_certificate* out)
+                                 const TC_X509_workspace* parser, TC_X509_certificate* out,
+                                 TC_TLV_result* unreadable)
 {
   signer_cursor* cursor = context;
+  (void)unreadable;
   (void)tree;
   (void)parser;
   (void)out;
@@ -40,6 +42,23 @@ static TC_TLV_result index_inputs(const TC_X509_crl_index* index, TC_bytes write
   tc_pki_storage_plan plan = sealed_plan(&write, 1, *work);
   tc_x509_crl_index_plan_inputs(&plan, index);
   return tc_pki_storage_plan_finish(&plan, work);
+}
+
+/* A prepared record with a count and no target array fails the plan. */
+TC_TEST(index_inputs_null_targets)
+{
+  static const uint8_t encoded[] = {0x30, 0};
+  uint8_t written[1];
+  TC_X509_crl_prepared prepared = {0};
+  TC_X509_crl_record record = {0};
+  prepared.count = 1;
+  record.crl.encoded = (TC_bytes){encoded, sizeof encoded};
+  record.crl.prepared = &prepared;
+  const TC_X509_crl_index index = {&record, 1, 0};
+  size_t work = 1000;
+  munit_assert_int(index_inputs(&index, (TC_bytes){written, sizeof written}, &work), ==,
+                   TC_TLV_ARGUMENT);
+  return MUNIT_OK;
 }
 
 static TC_TLV_result scope_inputs_result(const tc_x509_crl_scope_processing* processing,
@@ -309,6 +328,135 @@ TC_TEST(indexed_scopes)
   return MUNIT_OK;
 }
 
+TC_TEST(indexed_scopes_without_idp)
+{
+  const uint8_t issuer_a[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  const uint8_t issuer_b[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'B'};
+  TC_X509_crl_record records[4] = {0};
+  TC_X509_revocation_scope slots[4] = {0};
+  TC_TLV_frame frames[16];
+  uint32_t left[16], right[16];
+  uint8_t used[2];
+  const TC_X509_name_workspace names = {left, right, 16, used, 2};
+  const TC_TLV_limits limits = {128, 128, 16, 16};
+  size_t work = 1000;
+  const tc_pki_tree_workspace tree = {frames, 16, &work};
+  const TC_X509_crl_index index = {records, 4, 0};
+  records[0].crl.issuer = (TC_bytes){issuer_a, sizeof issuer_a};
+  records[1].crl.issuer = (TC_bytes){issuer_a, sizeof issuer_a};
+  records[2].crl.issuer = (TC_bytes){issuer_b, sizeof issuer_b};
+  records[3].crl.issuer = (TC_bytes){issuer_b, sizeof issuer_b};
+  munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 4), ==,
+                   TC_TLV_OK);
+  munit_assert_size(slots[0].representative, ==, 0);
+  munit_assert_size(slots[1].representative, ==, 0);
+  munit_assert_size(slots[2].representative, ==, 2);
+  munit_assert_size(slots[3].representative, ==, 2);
+  return MUNIT_OK;
+}
+
+TC_TEST(indexed_scopes_undetermined_issuer)
+{
+  /* Unknown OID 1.2.3.4 with distinct values must still collide so
+   * tc_x509_crl_scope_equal runs and fails closed with TC_TLV_UNSUPPORTED. */
+  const uint8_t issuer_x[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'X'};
+  const uint8_t issuer_y[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, 'Y'};
+  TC_X509_crl_record records[2] = {0};
+  TC_X509_revocation_scope slots[2] = {0};
+  TC_TLV_frame frames[16];
+  uint32_t left[16], right[16];
+  uint8_t used[2];
+  const TC_X509_name_workspace names = {left, right, 16, used, 2};
+  const TC_TLV_limits limits = {128, 128, 16, 16};
+  size_t work = 1000;
+  const tc_pki_tree_workspace tree = {frames, 16, &work};
+  const TC_X509_crl_index index = {records, 2, 0};
+  records[0].crl.issuer = (TC_bytes){issuer_x, sizeof issuer_x};
+  records[1].crl.issuer = (TC_bytes){issuer_y, sizeof issuer_y};
+  munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                   TC_TLV_UNSUPPORTED);
+  return MUNIT_OK;
+}
+
+/* An exact-only value may equal a name whose text is prepared, so either record
+ * order must reach the comparison and fail closed. */
+TC_TEST(indexed_scopes_mixed_strings)
+{
+  const uint8_t utf8[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  const uint8_t teletex[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x14, 1, 'A'};
+  const uint8_t distribution[] = {1, 2};
+  for (unsigned reversed = 0; reversed < 2; ++reversed) {
+    TC_X509_crl_record records[2] = {0};
+    TC_X509_revocation_scope slots[2] = {0};
+    TC_TLV_frame frames[16];
+    uint32_t left[16], right[16];
+    uint8_t used[2];
+    const TC_X509_name_workspace names = {left, right, 16, used, 2};
+    const TC_TLV_limits limits = {128, 128, 16, 16};
+    size_t work = 1000;
+    const tc_pki_tree_workspace tree = {frames, 16, &work};
+    const TC_X509_crl_index index = {records, 2, 0};
+    records[reversed].crl.issuer = (TC_bytes){utf8, sizeof utf8};
+    records[!reversed].crl.issuer = (TC_bytes){teletex, sizeof teletex};
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                     TC_TLV_UNSUPPORTED);
+    /* Different distribution points already separate these scopes. */
+    records[0].extensions.present = TC_X509_CRL_EXT_DISTRIBUTION;
+    records[0].extensions.distribution_encoded = (TC_bytes){distribution, sizeof distribution};
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 2), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    munit_assert_size(slots[1].representative, ==, 1);
+  }
+  return MUNIT_OK;
+}
+
+/* Indexing runs before any CRL signature check. An issuer that cannot be
+ * prepared must leave records it can never match unaffected. */
+TC_TEST(indexed_scopes_unprepared_issuer)
+{
+  const uint8_t plain[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, 'A'};
+  /* U+1F600 is unassigned in the Unicode 3.2 tables of RFC 4518. */
+  const uint8_t prohibited[] = {0x30, 15, 0x31, 13, 0x30, 11,   6,    3,   0x55,
+                                4,    3,  0x0c, 4,  0xf0, 0x9f, 0x98, 0x80};
+  const uint8_t too_long[] = {0x30, 16, 0x31, 14, 0x30, 12,  6,   3,   0x55,
+                              4,    3,  0x0c, 5,  'l',  'o', 'n', 'g', 'x'};
+  const uint8_t distribution[] = {1, 2};
+  const TC_bytes unprepared[] = {{prohibited, sizeof prohibited}, {too_long, sizeof too_long}};
+  const TC_TLV_result compared[] = {TC_TLV_INVALID, TC_TLV_LIMIT};
+  for (size_t i = 0; i < sizeof unprepared / sizeof *unprepared; ++i) {
+    TC_X509_crl_record records[3] = {0};
+    TC_X509_revocation_scope slots[3] = {0};
+    TC_TLV_frame frames[16];
+    uint32_t left[4], right[4];
+    uint8_t used[2];
+    const TC_X509_name_workspace names = {left, right, 4, used, 2};
+    const TC_TLV_limits limits = {128, 128, 16, 16};
+    size_t work = 1000;
+    const tc_pki_tree_workspace tree = {frames, 16, &work};
+    TC_X509_crl_index index = {records, 1, 0};
+    records[0].crl.issuer = unprepared[i];
+    records[1].crl.issuer = (TC_bytes){plain, sizeof plain};
+    records[1].extensions.present = TC_X509_CRL_EXT_DISTRIBUTION;
+    records[1].extensions.distribution_encoded = (TC_bytes){distribution, sizeof distribution};
+    records[2] = records[1];
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 1), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    index.count = 3;
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 3), ==,
+                     TC_TLV_OK);
+    munit_assert_size(slots[0].representative, ==, 0);
+    munit_assert_size(slots[1].representative, ==, 1);
+    munit_assert_size(slots[2].representative, ==, 1);
+    /* Within one distribution scope the names must be compared. */
+    records[0].extensions = records[1].extensions;
+    munit_assert_int(tc_x509_crl_scopes_index(&index, &limits, &tree, &names, slots, 3), ==,
+                     compared[i]);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(dependency_status)
 {
   static const uint8_t encoded[] = {1, 2};
@@ -550,8 +698,8 @@ TC_TEST(resolution)
     memset(&out, 0xa5, sizeof out);
     memcpy(&saved, &out, sizeof out);
     munit_assert_int(
-        tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_node, &state, &out), ==,
-        expected[scenario]);
+        tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, NULL, evaluate_node, &state, &out),
+        ==, expected[scenario]);
     if (scenario == RESOLVE_CHAIN) {
       munit_assert_uint(state.calls, ==, 3);
       munit_assert_uint(out.reasons, ==, TC_X509_CRL_ALL_REASONS);
@@ -562,6 +710,32 @@ TC_TEST(resolution)
       munit_assert_memory_equal(sizeof out, &out, &saved);
     }
   }
+  return MUNIT_OK;
+}
+
+/* Good evidence that rested on a signer without evidence. */
+static TC_TLV_result evaluate_reliant(void* context, size_t index, TC_X509_crl_evidence* evidence,
+                                      int* stop)
+{
+  uint8_t* uncovered_used = context;
+  (void)index;
+  (void)stop;
+  *uncovered_used = 1;
+  evidence->reasons = TC_X509_CRL_ALL_REASONS;
+  return TC_TLV_OK;
+}
+
+TC_TEST(resolution_reliance)
+{
+  TC_X509_revocation_node node = {0};
+  TC_X509_crl_evidence out = {0};
+  size_t count = 1, work = 100;
+  uint8_t uncovered_used = 0;
+  munit_assert_int(tc_x509_crl_nodes_resolve(&node, 1, &count, 0, &work, &uncovered_used,
+                                             evaluate_reliant, &uncovered_used, &out),
+                   ==, TC_TLV_OK);
+  munit_assert_uint(uncovered_used, ==, 1);
+  munit_assert_int(node.status, ==, TC_X509_CRL_NODE_GOOD_UNCOVERED);
   return MUNIT_OK;
 }
 
@@ -592,9 +766,9 @@ TC_TEST(revoked_root_open_signer)
   size_t count = 2, work = 2;
   resolution_fixture state = {nodes, &count, &work, 0, 0};
   TC_X509_crl_evidence out = {0};
-  munit_assert_int(
-      tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_revoked_root, &state, &out),
-      ==, TC_TLV_OK);
+  munit_assert_int(tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, NULL,
+                                             evaluate_revoked_root, &state, &out),
+                   ==, TC_TLV_OK);
   munit_assert_uint(state.calls, ==, 2);
   munit_assert_int(out.revocation.found, ==, 1);
   munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_REVOKED);
@@ -1159,6 +1333,30 @@ TC_TEST(dependency_read)
     munit_assert_int(tc_x509_crl_dependency_read(&dependencies, index, &out), ==, expected);
     munit_assert_memory_equal(sizeof out, &out, &saved);
   }
+  /* A view of the node's bytes is kept: no parse and no work charge. */
+  {
+    const uint8_t cached[] = {0x30, 0x00};
+    size_t work = 0;
+    const tc_pki_tree_workspace tree = {NULL, 0, &work};
+    TC_X509_path_workspace scratch = {0};
+    TC_X509_path_options parsing = {0};
+    TC_X509_revocation_node node = {.certificate = {cached, sizeof cached}};
+    tc_x509_crl_resolution_workspace workspace = {0};
+    workspace.tree = &tree;
+    workspace.validation = &scratch;
+    workspace.nodes = &node;
+    workspace.node_capacity = 1;
+    tc_x509_crl_dependencies held = {0};
+    held.options = &parsing;
+    held.workspace = &workspace;
+    held.count = 1;
+    TC_X509_certificate view = {0};
+    view.encoded = node.certificate;
+    const TC_X509_certificate kept = view;
+    munit_assert_int(tc_x509_crl_dependency_read(&held, 0, &view), ==, TC_TLV_OK);
+    munit_assert_size(work, ==, 0);
+    munit_assert_memory_equal(sizeof view, &view, &kept);
+  }
   return MUNIT_OK;
 }
 
@@ -1326,6 +1524,7 @@ TC_TEST(scope_arguments)
                                                NULL,
                                                NULL,
                                                NULL,
+                                               NULL,
                                                NULL};
     TC_TLV_result expected = TC_TLV_ARGUMENT;
     switch (scenario) {
@@ -1477,8 +1676,8 @@ TC_TEST(store_search)
     NO_WORK,
     CASE_COUNT
   };
-  const TC_TLV_result expected[] = {TC_TLV_INVALID,  TC_TLV_LIMIT, TC_TLV_LIMIT,    TC_TLV_LIMIT,
-                                    TC_TLV_ARGUMENT, TC_TLV_MORE,  TC_TLV_ARGUMENT, TC_TLV_LIMIT};
+  const TC_TLV_result expected[] = {TC_TLV_INVALID,  TC_TLV_LIMIT,   TC_TLV_LIMIT,    TC_TLV_LIMIT,
+                                    TC_TLV_ARGUMENT, TC_TLV_INVALID, TC_TLV_ARGUMENT, TC_TLV_LIMIT};
   const uint8_t encoded[] = {0x30};
   const TC_X509_crl crl = {0};
   const TC_X509_crl_extensions extensions = {0};
@@ -1527,6 +1726,9 @@ TC_TEST(store_search)
       break;
     }
     const tc_pki_store_candidates initial = cursor;
+    /* A truncated record condemns that candidate alone, so the search ends
+     * without a path and without a source failure. */
+    const int source_fails = scenario != EMPTY && scenario != TRUNCATED;
     int failed = 0;
     out = saved;
     munit_assert_int(
@@ -1536,7 +1738,7 @@ TC_TEST(store_search)
         ==, expected[scenario]);
     munit_assert_memory_equal(sizeof cursor, &cursor, &initial);
     munit_assert_memory_equal(sizeof out, &out, &saved);
-    munit_assert_int(failed, ==, scenario != EMPTY);
+    munit_assert_int(failed, ==, source_fails);
     munit_assert_uint(fixture.calls, ==,
                       scenario == EMPTY || scenario == NO_RECORDS || scenario == BAD_INDEX ||
                               scenario == NO_WORK
@@ -1557,7 +1759,7 @@ TC_TEST(store_search)
         ==, expected[scenario]);
     munit_assert_memory_equal(sizeof cursor, &cursor, &unbound);
     munit_assert_memory_equal(sizeof out, &out, &saved);
-    munit_assert_int(failed, ==, scenario != EMPTY);
+    munit_assert_int(failed, ==, source_fails);
     munit_assert_uint(fixture.calls, ==,
                       scenario == EMPTY || scenario == NO_RECORDS || scenario == BAD_INDEX ||
                               scenario == NO_WORK
@@ -1683,6 +1885,7 @@ TC_TEST(scope_operation)
                                                      NULL,
                                                      NULL,
                                                      NULL,
+                                                     NULL,
                                                      NULL};
     TC_bytes metadata[] = {scenario == OVERLAP
                                ? (TC_bytes){&state, sizeof state}
@@ -1716,9 +1919,20 @@ int main(int argc, char** argv)
   MunitTest tests[] = {
       {"/trust-arguments", trust_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/signer-search", signer_search, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/resolution-reliance", resolution_reliance, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/index-inputs-null-targets", index_inputs_null_targets, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/dependencies", dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_dependencies", indexed_dependencies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed_scopes", indexed_scopes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_without_idp", indexed_scopes_without_idp, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_mixed_strings", indexed_scopes_mixed_strings, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_unprepared_issuer", indexed_scopes_unprepared_issuer, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
+      {"/indexed_scopes_undetermined_issuer", indexed_scopes_undetermined_issuer, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/dependency-status", dependency_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/self-issued-intermediate-cannot-override-anchor-crl",
        self_issued_intermediate_cannot_override_anchor_crl, NULL, NULL, MUNIT_TEST_OPTION_NONE,

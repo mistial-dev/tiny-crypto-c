@@ -44,16 +44,25 @@ pub enum PredictionResistance {
 }
 
 /// Instantiated generator with exclusive access to its entropy source.
+///
+/// The source must be [Send], so the generator can move between tasks or live
+/// in a `critical_section` mutex.
 pub struct Drbg<'entropy> {
     state: MaybeUninit<sys::TC_DRBG>,
-    entropy: PhantomData<&'entropy mut dyn Entropy>,
+    entropy: PhantomData<&'entropy mut (dyn Entropy + Send)>,
 }
+
+crate::opaque_debug!(['entropy] Drbg<'entropy>, Drbg);
+
+// SAFETY: The state's only external pointer is the exclusively borrowed entropy
+// source, and every constructor requires that source to be Send.
+unsafe impl Send for Drbg<'_> {}
 
 impl<'entropy> Drbg<'entropy> {
     /// Bytes occupied by the native state and scratch buffers in this build.
     pub const WORKSPACE_BYTES: usize = size_of::<sys::TC_DRBG>();
 
-    fn instantiate<R: Entropy>(
+    fn instantiate<R: Entropy + Send>(
         entropy: &'entropy mut R,
         options: Options<'_>,
         mut config: sys::TC_DRBG_config,
@@ -156,10 +165,13 @@ macro_rules! digest_mechanism {
             pub struct $name;
 
             #[cfg(tc_capability = $feature)]
+            crate::opaque_debug!([] $name, $name);
+
+            #[cfg(tc_capability = $feature)]
             impl $name {
                 /// Instantiate with an exclusive borrow of the entropy source.
                 pub fn instantiate<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, config(sys::$mechanism, sys::$hash, 0, false))
@@ -193,7 +205,7 @@ fn config(
 ```compile_fail,E0597
 use tiny_crypto_rust::{drbg::{hash::Sha256, Options}, Entropy};
 
-fn bad(mut source: impl Entropy) {
+fn bad(mut source: impl Entropy + Send) {
     let generator;
     {
         let mut short_lived = source;
@@ -228,7 +240,7 @@ use tiny_crypto_rust::{
     Entropy, Error,
 };
 
-fn fill_session_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error> {
+fn fill_session_key(entropy: &mut (impl Entropy + Send), key: &mut [u8; 32]) -> Result<(), Error> {
     let mut generator = Sha256::instantiate(entropy, Options::default())?;
     generator.generate(key, &[], PredictionResistance::Automatic)
 }
@@ -277,11 +289,14 @@ pub mod ctr {
             pub struct $name;
 
             #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
+            crate::opaque_debug!([] $name, $name);
+
+            #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
             impl $name {
                 /// Instantiate with the SP 800-90A block-cipher derivation function.
                 #[cfg(tc_capability = $with_df)]
                 pub fn instantiate_with_df<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, Self::config(true))
@@ -293,7 +308,7 @@ pub mod ctr {
                 /// and the maximum for each personalization or additional input.
                 #[cfg(tc_capability = $no_df)]
                 pub fn instantiate_without_df<'entropy>(
-                    entropy: &'entropy mut impl Entropy,
+                    entropy: &'entropy mut (impl Entropy + Send),
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
                     Drbg::instantiate(entropy, options, Self::config(false))

@@ -18,41 +18,35 @@ static const TC_TLV_profile profiles[] = {
 };
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_tlv_encoded_size(uint32_t profile, const uint8_t* tag, size_t tag_length,
-                                            size_t value_length, size_t* size)
+int32_t TC_FFI_CALL TC_FFI_tlv_encoded_size(uint32_t profile, TC_FFI_bytes tag, size_t value_length,
+                                            size_t* size)
 {
 #if TC_ENABLE_TLV && TC_TLV_ENCODE_PROFILES
   if (profile >= sizeof profiles / sizeof profiles[0])
     return TC_FFI_ARGUMENT;
-  return ffi_result(
-      TC_TLV_encoded_size((TC_bytes){tag, tag_length}, value_length, profiles[profile], size));
+  return ffi_result(TC_TLV_encoded_size(ffi_bytes(tag), value_length, profiles[profile], size));
 #else
   (void)profile;
   (void)tag;
-  (void)tag_length;
   (void)value_length;
   (void)size;
   return TC_FFI_UNSUPPORTED;
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_tlv_encode(uint32_t profile, const uint8_t* tag, size_t tag_length,
-                                      const uint8_t* value, size_t value_length, uint8_t* output,
-                                      size_t capacity, size_t* written)
+int32_t TC_FFI_CALL TC_FFI_tlv_encode(uint32_t profile, TC_FFI_bytes tag, TC_FFI_bytes value,
+                                      TC_FFI_buffer output, size_t* written)
 {
 #if TC_ENABLE_TLV && TC_TLV_ENCODE_PROFILES
   if (profile >= sizeof profiles / sizeof profiles[0])
     return TC_FFI_ARGUMENT;
-  return ffi_result(TC_TLV_encode((TC_bytes){tag, tag_length}, (TC_bytes){value, value_length},
-                                  profiles[profile], (TC_buffer){output, capacity}, written));
+  return ffi_result(TC_TLV_encode(ffi_bytes(tag), ffi_bytes(value), profiles[profile],
+                                  ffi_output(output), written));
 #else
   (void)profile;
   (void)tag;
-  (void)tag_length;
   (void)value;
-  (void)value_length;
   (void)output;
-  (void)capacity;
   (void)written;
   return TC_FFI_UNSUPPORTED;
 #endif
@@ -350,6 +344,9 @@ int32_t TC_FFI_CALL TC_FFI_tlv_stream_feed(const TC_FFI_workspace* workspace, TC
   int32_t status = load_stream(workspace, &state);
   if (status != TC_FFI_OK)
     return status;
+  /* Finish ends the input. A repeated finish stays OK. */
+  if (state.parser.finished)
+    return TC_FFI_STATE;
   if (!ffi_workspace_disjoint(workspace, chunk.data, chunk.length))
     return TC_FFI_ARGUMENT;
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];

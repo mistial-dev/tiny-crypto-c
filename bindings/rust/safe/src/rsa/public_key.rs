@@ -8,6 +8,8 @@ pub struct PublicKey<'key, const N: usize> {
     exponent: &'key [u8],
 }
 
+crate::opaque_debug!(['key, const N: usize] PublicKey<'key, N>, PublicKey);
+
 impl<'key, const N: usize> PublicKey<'key, N> {
     /// Borrow a big-endian modulus and minimally encoded public exponent.
     ///
@@ -47,8 +49,8 @@ impl<'key, const N: usize> PublicKey<'key, N> {
         }
     }
 
-    pub(super) fn public_work(&self) -> u32 {
+    pub(super) fn public_work(&self) -> usize {
         // SAFETY: The public components remain borrowed while the query reads their descriptor.
-        unsafe { sys::TC_RSA_public_work(&self.native()) }
+        unsafe { sys::TC_RSA_public_work(&self.native()) as usize }
     }
 }

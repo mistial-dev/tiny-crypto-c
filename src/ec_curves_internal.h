@@ -101,90 +101,150 @@ typedef struct {
   int a_minus_3;
 } ec_curve_info;
 
-static const ec_curve_info* curve_info(TC_EC_curve curve){static const ec_curve_info curves[] = {
+/* 1 and the curve record in info, or 0 for a curve this build lacks. The
+ * records are assigned in code, which keeps them out of AVR SRAM and lets a
+ * single-curve build fold their fields. */
+static int curve_info(TC_EC_curve curve, ec_curve_info* info)
+{
+  switch (curve) {
 #if TC_EC_ENABLE_P192
-  {TC_EC_P192, TC_EC_CURVE_P192_BIT, 192, 24, &params_192[0][0],
+  case TC_EC_P192:
+    info->curve = TC_EC_P192;
+    info->bit = TC_EC_CURVE_P192_BIT;
+    info->bits = 192;
+    info->bytes = 24;
+    info->parameters = &params_192[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P192_BIT
-   order_r2_192,
+    info->order_r2 = order_r2_192;
 #else
-       NULL,
+    info->order_r2 = NULL;
 #endif
-   1},
+    info->a_minus_3 = 1;
+    return 1;
 #endif
 #if TC_EC_ENABLE_P256
-  {TC_EC_P256, TC_EC_CURVE_P256_BIT, 256, 32, &params_256[0][0],
+  case TC_EC_P256:
+    info->curve = TC_EC_P256;
+    info->bit = TC_EC_CURVE_P256_BIT;
+    info->bits = 256;
+    info->bytes = 32;
+    info->parameters = &params_256[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P256_BIT
-   order_r2_256,
+    info->order_r2 = order_r2_256;
 #else
-       NULL,
+    info->order_r2 = NULL;
 #endif
-   1},
+    info->a_minus_3 = 1;
+    return 1;
 #endif
 #if TC_EC_ENABLE_P384
-  {TC_EC_P384, TC_EC_CURVE_P384_BIT, 384, 48, &params_384[0][0],
+  case TC_EC_P384:
+    info->curve = TC_EC_P384;
+    info->bit = TC_EC_CURVE_P384_BIT;
+    info->bits = 384;
+    info->bytes = 48;
+    info->parameters = &params_384[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P384_BIT
-   order_r2_384,
+    info->order_r2 = order_r2_384;
 #else
-       NULL,
+    info->order_r2 = NULL;
 #endif
-   1},
+    info->a_minus_3 = 1;
+    return 1;
 #endif
 #if TC_EC_ENABLE_P521
 #if TC_EC_WORD_BITS == 8
-  {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_8[0][0],
+  case TC_EC_P521:
+    info->curve = TC_EC_P521;
+    info->bit = TC_EC_CURVE_P521_BIT;
+    info->bits = 521;
+    info->bytes = 66;
+    info->parameters = &params_p521_8[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
-   order_r2_p521_8,
+    info->order_r2 = order_r2_p521_8;
 #else
-   NULL,
+    info->order_r2 = NULL;
 #endif
-   1},
+    info->a_minus_3 = 1;
+    return 1;
 #elif TC_EC_WORD_BITS == 32
-      {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_32[0][0],
+  case TC_EC_P521:
+    info->curve = TC_EC_P521;
+    info->bit = TC_EC_CURVE_P521_BIT;
+    info->bits = 521;
+    info->bytes = 66;
+    info->parameters = &params_p521_32[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
-       order_r2_p521_32,
+    info->order_r2 = order_r2_p521_32;
 #else
-       NULL,
+    info->order_r2 = NULL;
 #endif
-       1},
+    info->a_minus_3 = 1;
+    return 1;
 #else
-      {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_64[0][0],
+  case TC_EC_P521:
+    info->curve = TC_EC_P521;
+    info->bit = TC_EC_CURVE_P521_BIT;
+    info->bits = 521;
+    info->bytes = 66;
+    info->parameters = &params_p521_64[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
-       order_r2_p521_64,
+    info->order_r2 = order_r2_p521_64;
 #else
-       NULL,
+    info->order_r2 = NULL;
 #endif
-       1},
+    info->a_minus_3 = 1;
+    return 1;
 #endif
 #endif
 #if TC_EC_ENABLE_BRAINPOOL_P256
-  {TC_EC_BRAINPOOL_P256, TC_EC_CURVE_BRAINPOOL_P256_BIT, 256, 32, &params_bp256[0][0],
+  case TC_EC_BRAINPOOL_P256:
+    info->curve = TC_EC_BRAINPOOL_P256;
+    info->bit = TC_EC_CURVE_BRAINPOOL_P256_BIT;
+    info->bits = 256;
+    info->bytes = 32;
+    info->parameters = &params_bp256[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P256_BIT
-   order_r2_bp256, 0},
+    info->order_r2 = order_r2_bp256;
 #else
-       NULL, 0},
+    info->order_r2 = NULL;
 #endif
+    info->a_minus_3 = 0;
+    return 1;
 #endif
 #if TC_EC_ENABLE_BRAINPOOL_P384
-  {TC_EC_BRAINPOOL_P384, TC_EC_CURVE_BRAINPOOL_P384_BIT, 384, 48, &params_bp384[0][0],
+  case TC_EC_BRAINPOOL_P384:
+    info->curve = TC_EC_BRAINPOOL_P384;
+    info->bit = TC_EC_CURVE_BRAINPOOL_P384_BIT;
+    info->bits = 384;
+    info->bytes = 48;
+    info->parameters = &params_bp384[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P384_BIT
-   order_r2_bp384, 0},
+    info->order_r2 = order_r2_bp384;
 #else
-       NULL, 0},
+    info->order_r2 = NULL;
 #endif
+    info->a_minus_3 = 0;
+    return 1;
 #endif
 #if TC_EC_ENABLE_BRAINPOOL_P512
-  {TC_EC_BRAINPOOL_P512, TC_EC_CURVE_BRAINPOOL_P512_BIT, 512, 64, &params_bp512[0][0],
+  case TC_EC_BRAINPOOL_P512:
+    info->curve = TC_EC_BRAINPOOL_P512;
+    info->bit = TC_EC_CURVE_BRAINPOOL_P512_BIT;
+    info->bits = 512;
+    info->bytes = 64;
+    info->parameters = &params_bp512[0][0];
 #if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P512_BIT
-   order_r2_bp512, 0},
+    info->order_r2 = order_r2_bp512;
 #else
-       NULL, 0},
+    info->order_r2 = NULL;
 #endif
+    info->a_minus_3 = 0;
+    return 1;
 #endif
-};
-for (size_t i = 0; i < sizeof curves / sizeof curves[0]; ++i)
-  if (curves[i].curve == curve)
-    return &curves[i];
-return NULL;
+  default:
+    return 0;
+  }
 }
 
 #endif /* TC_EC_CURVES_INTERNAL_H_ */

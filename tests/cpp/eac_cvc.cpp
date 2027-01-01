@@ -11,12 +11,19 @@ TEST_CASE("EAC extension limits and framing")
   TC_TLV_limits limits{64, 64, 2, 3};
   eac::Extensions reader;
   TC_EAC_CVC_extension extension{};
+  CHECK(reader.next(extension) == TC_TLV_ARGUMENT);
   REQUIRE(reader.init(data, limits) == TC_TLV_OK);
   CHECK(reader.next(extension) == TC_TLV_LIMIT);
   limits.max_elements = 3;
   REQUIRE(reader.init(data, limits) == TC_TLV_OK);
   CHECK(reader.next(extension) == TC_TLV_OK);
   CHECK(reader.next(extension) == TC_TLV_END);
+  /* A rejected init drops the previous certificate's extensions. */
+  REQUIRE(reader.init(data, limits) == TC_TLV_OK);
+  CHECK(reader.init(bytes{encoded, sizeof encoded - 1}, limits) != TC_TLV_OK);
+  extension = TC_EAC_CVC_extension{};
+  CHECK(reader.next(extension) == TC_TLV_ARGUMENT);
+  CHECK(extension.oid.data == nullptr);
   TC_TLV_frame frames[3];
   TC_EAC_CVC_workspace workspace{{frames, 3}};
   TC_EAC_CVC certificate{};

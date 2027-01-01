@@ -2,8 +2,25 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/tlv.hpp>
 #include "doctest.h"
+#include <type_traits>
+#include <utility>
 
 namespace tlv = tiny_crypto::tlv;
+
+namespace {
+template <class...> struct type_list {
+  typedef void type;
+};
+template <class Input, class = void> struct reader_accepts : std::false_type {};
+template <class Input>
+struct reader_accepts<
+    Input, typename type_list<decltype(std::declval<tiny_crypto::TLVReader&>().init(
+               std::declval<Input>(), TC_TLV_DER, std::declval<const TC_TLV_limits&>()))>::type>
+    : std::true_type {};
+static_assert(reader_accepts<const uint8_t (&)[3]>::value, "a named array stays borrowable");
+static_assert(!reader_accepts<uint8_t (&&)[3]>::value, "a temporary array is rejected");
+static_assert(!reader_accepts<const uint8_t (&&)[3]>::value, "a const temporary is rejected");
+} // namespace
 
 TEST_CASE("TLV encoding sizes a definite element and leaves short output intact")
 {

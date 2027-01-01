@@ -6,6 +6,7 @@ import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
+import functools
 import json
 import os
 from pathlib import Path
@@ -18,21 +19,23 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bindings" / "python"))
 
 from check_nupkg import FRAMEWORKS, PACKAGE
-from _tiny_crypto_session import (
+from tiny_crypto._session import (
     ABI_VERSION, _Span as ByteSpan, _Workspace as Workspace, _Limits, _Trust,
     _ValidationReport, _CardCertificateRequest, _CmsRequest, _Entropy,
+    _Buffer, _PackedSpan, _PackedBuffer, _packing,
 )
 from tiny_crypto_scp_tdea import (
     _SIGNATURES as TDEA_SIGNATURES, _Configuration as TdeaConfiguration,
     _Challenges as TdeaChallenges, _Command as TdeaCommand,
 )
-from tiny_crypto import _SIGNATURES as CRYPTO_SIGNATURES
+from tiny_crypto import _SIGNATURES as CRYPTO_SIGNATURES, footguns
 from tiny_crypto_osdp import _SIGNATURES as OSDP_SIGNATURES
 from tiny_crypto_scp11 import _TRANSCRIPT_SIGNATURES
 from tiny_crypto_scp03 import _key_signatures
 
 SHA256, P192, P256, P384 = 3, 192, 256, 384
 OK, ARGUMENT, LIMIT, UNSUPPORTED, INVALID = range(5)
+STATE = 6
 LIBRARY_NAME = "tiny-crypto-c-ffi"
 CLIENTS = Path(__file__).resolve().parent
 
@@ -115,8 +118,9 @@ def check_layouts(library):
                Scp11CardRequest, Scp11Policy, Scp03Configuration, Scp03Challenges, TdeaConfiguration, TdeaChallenges,
                TdeaCommand, Workspace, _Limits, _Trust, _ValidationReport, _CardCertificateRequest,
                _CmsRequest, _Entropy)
+    identified = [*enumerate(records, start=1), (20, _Buffer)]
     layout = library.TC_FFI_layout_matches
-    for record, struct in enumerate(records, start=1):
+    for record, struct in identified:
         offsets = (ctypes.c_size_t * len(struct._fields_))(
             *(getattr(struct, field).offset for field, _ in struct._fields_)
         )
@@ -158,6 +162,7 @@ def configure_abi(library):
         ),
 
         "TC_FFI_abi_version": (identifier, []),
+        "TC_FFI_footguns": (identifier, []),
         **{f"TC_FFI_{name}": signature for name, signature in CRYPTO_SIGNATURES.items()},
         "TC_FFI_scp11_auth_command": (
             status, [ctypes.POINTER(Scp11AuthCommand), ctypes.POINTER(Workspace),
@@ -211,7 +216,7 @@ def configure_abi(library):
         ),
         "TC_FFI_scp03_card_external_accept": (
             status, [ctypes.POINTER(Workspace), ctypes.c_uint8, ctypes.c_uint8,
-                     ctypes.c_uint8, ctypes.c_uint8, byte_pointer, size],
+                     ctypes.c_uint8, ctypes.c_uint8, _PackedSpan],
         ),
         "TC_FFI_scp03_host_external_finish": (
             status, [ctypes.POINTER(Workspace), ctypes.c_uint16],
@@ -219,16 +224,15 @@ def configure_abi(library):
         **{
             f"TC_FFI_{protocol}_command_{operation}": (
                 status, [ctypes.POINTER(Workspace), byte_pointer, ctypes.c_uint8, ctypes.c_uint8,
-                         ctypes.c_uint8, byte_pointer, size, byte_pointer, size,
-                         ctypes.POINTER(size)],
+                         ctypes.c_uint8, _PackedSpan, _PackedBuffer, ctypes.POINTER(size)],
             )
             for protocol in ("scp03", "scp11")
             for operation in ("protect", "unprotect")
         },
         **{
             f"TC_FFI_{protocol}_response_{operation}": (
-                status, [ctypes.POINTER(Workspace), ctypes.c_uint16, byte_pointer, size,
-                         byte_pointer, size, ctypes.POINTER(size)],
+                status, [ctypes.POINTER(Workspace), ctypes.c_uint16, _PackedSpan, _PackedBuffer,
+                         ctypes.POINTER(size)],
             )
             for protocol in ("scp03", "scp11")
             for operation in ("protect", "unprotect")
@@ -237,7 +241,7 @@ def configure_abi(library):
     for name, (result, arguments) in signatures.items():
         function = getattr(library, name)
         function.restype = result
-        function.argtypes = arguments
+        setattr(library, name, _packing(function, arguments))
     return set(signatures)
 
 
@@ -442,6 +446,73 @@ def check_scp11_host(library, enabled):
         expect("SCP11 SharedInfo scratch wiped", bytes(scratch), bytes(len(scratch)))
 
 
+def expect_wrong_phase(name, workspace, operation):
+    """A call in the wrong role or phase returns STATE and leaves the session as it was."""
+    before = ctypes.string_at(workspace.data, workspace.capacity)
+    expect(name, operation(), STATE)
+    expect(f"{name} leaves the session", ctypes.string_at(workspace.data, workspace.capacity),
+           before)
+
+
+def check_scp_aes_wrong_phase(library, protocol, host, card, idle):
+    """Messaging calls the session's role or phase rules out. idle means no response is due."""
+    wire = (ctypes.c_uint8 * 48)()
+    source = (ctypes.c_uint8 * 16)()
+    cla = ctypes.c_uint8(0x80)
+    written = ctypes.c_size_t()
+    required = ctypes.c_size_t()
+    ne = ctypes.c_uint32()
+    command_protect = getattr(library, f"TC_FFI_{protocol}_command_protect")
+    command_unprotect = getattr(library, f"TC_FFI_{protocol}_command_unprotect")
+    response_protect = getattr(library, f"TC_FFI_{protocol}_response_protect")
+    response_unprotect = getattr(library, f"TC_FFI_{protocol}_response_unprotect")
+    response_ne = getattr(library, f"TC_FFI_{protocol}_session_response_ne")
+    measure = getattr(library, f"TC_FFI_{protocol}_message_capacity")
+
+    def command(operation, session):
+        return lambda: operation(ctypes.byref(session), ctypes.byref(cla), 0xca, 0, 0, None, 0,
+                                 wire, len(wire), ctypes.byref(written))
+
+    def response(operation, session):
+        return lambda: operation(ctypes.byref(session), 0x9000, source, len(source),
+                                 wire, len(wire), ctypes.byref(written))
+
+    def capacity(session, operation):
+        return lambda: measure(ctypes.byref(session), operation, 0x9000, 0, ctypes.byref(required))
+
+    calls = [
+        ("command protection on a card", card, command(command_protect, card)),
+        ("command unprotection on a host", host, command(command_unprotect, host)),
+        ("response protection on a host", host, response(response_protect, host)),
+        ("response unprotection on a card", card, response(response_unprotect, card)),
+        ("response size on a card", card,
+         lambda: response_ne(ctypes.byref(card), 6, ctypes.byref(ne))),
+        ("card command capacity on a host", host, capacity(host, 2)),
+        ("host command capacity on a card", card, capacity(card, 1)),
+    ]
+    if idle:
+        calls += [
+            ("response before a command", card, response(response_protect, card)),
+            ("answer before a command", host, response(response_unprotect, host)),
+            ("response capacity before a command", host, capacity(host, 4)),
+        ]
+    else:
+        calls += [
+            ("second command before the response", host, command(command_protect, host)),
+            ("second command received before the response", card,
+             command(command_unprotect, card)),
+            ("command capacity while a response is due", host, capacity(host, 1)),
+        ]
+    for name, session, operation in calls:
+        cla.value = 0x80
+        ctypes.memset(wire, 0xa5, len(wire))
+        written.value = required.value = ne.value = 77
+        expect_wrong_phase(f"{protocol.upper()} {name}", session, operation)
+        expect(f"{protocol.upper()} {name} writes nothing",
+               (bytes(wire), cla.value, written.value, required.value, ne.value),
+               (b"\xa5" * len(wire), 0x80, 77, 77, 77))
+
+
 def check_scp11_card(library, enabled):
     reply = library.TC_FFI_scp11_card_reply
     if not enabled:
@@ -547,8 +618,9 @@ def check_scp11_card(library, enabled):
         ctypes.byref(scratch_view)), OK)
     before = ctypes.string_at(host.data, host.capacity)
     expect("SCP03 clear rejects SCP11 storage", library.TC_FFI_scp03_session_clear(
-        ctypes.byref(host)), ARGUMENT)
+        ctypes.byref(host)), STATE)
     expect("SCP11 host preserved", ctypes.string_at(host.data, host.capacity), before)
+    check_scp_aes_wrong_phase(library, "scp11", host, card, idle=True)
     protected = (ctypes.c_uint8 * 40)()
     clear = (ctypes.c_uint8 * 40)()
     for request, result in ((b"query", OK), (b"deny", INVALID)):
@@ -565,7 +637,7 @@ def check_scp11_card(library, enabled):
             expect("SCP11c rejected command plaintext cleared", bytes(clear[:16]), bytes(16))
             expect("SCP11c terminal card session", library.TC_FFI_scp11_response_protect(
                 ctypes.byref(card), 0x9000, None, 0, protected, len(protected),
-                ctypes.byref(written)), INVALID)
+                ctypes.byref(written)), STATE)
             continue
         expect("SCP11c recovered command", bytes(clear[:written.value]), request)
         answer = (ctypes.c_uint8 * 6).from_buffer_copy(b"answer")
@@ -582,7 +654,9 @@ def check_scp11_card(library, enabled):
     expect("SCP11 host session abort", library.TC_FFI_scp11_session_abort(ctypes.byref(host)), OK)
     expect("SCP11 aborted host rejects command protection", library.TC_FFI_scp11_command_protect(
         ctypes.byref(host), ctypes.byref(cla), 0xca, 0, 0, None, 0, None, 0,
-        ctypes.byref(written)), INVALID)
+        ctypes.byref(written)), STATE)
+    expect("SCP11 aborted host has no response Ne", library.TC_FFI_scp11_session_response_ne(
+        ctypes.byref(host), 6, ctypes.byref(ctypes.c_uint32())), STATE)
     expect("SCP11 host session clear", library.TC_FFI_scp11_session_clear(ctypes.byref(host)), OK)
 
 
@@ -660,24 +734,70 @@ def check_scp03_storage(library, enabled):
     expect("SCP03 host begins with the authenticated card cryptogram", host_begin(
         ctypes.byref(workspace), ctypes.byref(configuration), ctypes.byref(challenges),
         ctypes.byref(peer)), OK)
+    status = (ctypes.c_uint8 * 16)()
+    auth_probe = workspace_view(status)
+    probe_written = ctypes.c_size_t()
+
+    def external_command(session):
+        return lambda: library.TC_FFI_scp03_host_external_command(
+            ctypes.byref(session), 0x84, 0x03, ctypes.byref(auth_probe),
+            ctypes.byref(probe_written))
+
+    def external_finish(session):
+        return lambda: library.TC_FFI_scp03_host_external_finish(ctypes.byref(session), 0x9000)
+
+    def external_accept(session):
+        return lambda: library.TC_FFI_scp03_card_external_accept(
+            ctypes.byref(session), 0x84, 0x82, 0x03, 0, status, len(status))
+
+    def rmac_begin(session):
+        return lambda: library.TC_FFI_scp03_session_begin_rmac(ctypes.byref(session), 0x30)
+
+    def rmac_end(session):
+        return lambda: library.TC_FFI_scp03_session_end_rmac(ctypes.byref(session))
+
+    for name, session, operation in (
+            ("EXTERNAL AUTHENTICATE on a card", card_workspace, external_command(card_workspace)),
+            ("authentication status on a card", card_workspace, external_finish(card_workspace)),
+            ("authentication status before the command", workspace, external_finish(workspace)),
+            ("card authorization on a host", workspace, external_accept(workspace)),
+            ("R-MAC begin before authentication", workspace, rmac_begin(workspace)),
+            ("R-MAC end before authentication", card_workspace, rmac_end(card_workspace))):
+        expect_wrong_phase(f"SCP03 {name}", session, operation)
+    expect("SCP03 rejected calls write nothing", (bytes(status), probe_written.value),
+           (bytes(16), 0))
+
     before = ctypes.string_at(workspace.data, workspace.capacity)
+    expect("SCP11 abort rejects SCP03 storage", library.TC_FFI_scp11_session_abort(
+        ctypes.byref(workspace)), STATE)
     expect("SCP11 clear rejects SCP03 storage", library.TC_FFI_scp11_session_clear(
-        ctypes.byref(workspace)), ARGUMENT)
+        ctypes.byref(workspace)), STATE)
     expect("SCP03 host preserved", ctypes.string_at(workspace.data, workspace.capacity), before)
     auth = (ctypes.c_ubyte * 16)()
     auth_output = workspace_view(auth)
     expect("SCP03 EXTERNAL AUTHENTICATE", library.TC_FFI_scp03_host_external_command(
         ctypes.byref(workspace), 0x84, 0x03, ctypes.byref(auth_output), ctypes.byref(written)), OK)
     expect("SCP03 host cryptogram bytes", bytes(auth[:8]), bytes.fromhex("c44d56ded351f5a4"))
+    expect_wrong_phase("SCP03 second EXTERNAL AUTHENTICATE", workspace,
+                       external_command(workspace))
     expect("SCP03 card authorization", library.TC_FFI_scp03_card_external_accept(
         ctypes.byref(card_workspace), 0x84, 0x82, 0x03, 0, auth, written.value), OK)
     expect("SCP03 host authorization", library.TC_FFI_scp03_host_external_finish(
         ctypes.byref(workspace), 0x9000), OK)
+    for name, session, operation in (
+            ("card authorization after activation", card_workspace,
+             external_accept(card_workspace)),
+            ("authentication status after activation", workspace, external_finish(workspace)),
+            ("EXTERNAL AUTHENTICATE after activation", workspace, external_command(workspace)),
+            ("R-MAC end without a begin", workspace, rmac_end(workspace))):
+        expect_wrong_phase(f"SCP03 {name}", session, operation)
+    check_scp_aes_wrong_phase(library, "scp03", workspace, card_workspace, idle=True)
     expect("SCP03 invalid response security", library.TC_FFI_scp03_session_begin_rmac(
         ctypes.byref(workspace), 0x01), ARGUMENT)
     for session in (workspace, card_workspace):
         expect("SCP03 R-MAC begin", library.TC_FFI_scp03_session_begin_rmac(
             ctypes.byref(session), 0x30), OK)
+    expect_wrong_phase("SCP03 second R-MAC begin", workspace, rmac_begin(workspace))
     command = (ctypes.c_ubyte * 3)(4, 5, 6)
     wire = (ctypes.c_ubyte * 32)()
     plain = (ctypes.c_ubyte * 32)()
@@ -695,12 +815,15 @@ def check_scp03_storage(library, enabled):
         ctypes.byref(workspace), ctypes.byref(cla), 0xca, 0, 0, command, len(command), wire,
         len(wire), ctypes.byref(written)), OK)
     expect("SCP03 wire class", cla.value, 0xe7)
+    expect_wrong_phase("SCP03 R-MAC begin while a response is due", workspace,
+                       rmac_begin(workspace))
     expect("SCP03 command unprotection capacity", measure(
         ctypes.byref(card_workspace), 2, 0, written.value, ctypes.byref(capacity)), OK)
     expect("SCP03 decrypt buffer excludes the command MAC", capacity.value, 16)
     expect("SCP03 command unprotection", library.TC_FFI_scp03_command_unprotect(
         ctypes.byref(card_workspace), ctypes.byref(cla), 0xca, 0, 0, wire, written.value,
         plain, len(plain), ctypes.byref(written)), OK)
+    check_scp_aes_wrong_phase(library, "scp03", workspace, card_workspace, idle=False)
     expect("SCP03 clear class", cla.value, 0xc7)
     expect("SCP03 command plaintext", bytes(plain[:written.value]), bytes(command))
     expect("SCP03 response protection capacity", measure(
@@ -720,7 +843,14 @@ def check_scp03_storage(library, enabled):
         expect("SCP03 R-MAC end", library.TC_FFI_scp03_session_end_rmac(ctypes.byref(session)), OK)
         expect("SCP03 session abort", library.TC_FFI_scp03_session_abort(ctypes.byref(session)), OK)
     expect("SCP03 aborted session rejects R-MAC begin", library.TC_FFI_scp03_session_begin_rmac(
-        ctypes.byref(workspace), 0x30), INVALID)
+        ctypes.byref(workspace), 0x30), STATE)
+    expect("SCP03 aborted session rejects R-MAC end", library.TC_FFI_scp03_session_end_rmac(
+        ctypes.byref(workspace)), STATE)
+    expect("SCP03 aborted session rejects EXTERNAL AUTHENTICATE status",
+           library.TC_FFI_scp03_host_external_finish(ctypes.byref(workspace), 0x9000), STATE)
+    required = ctypes.c_size_t()
+    expect("SCP03 aborted session has no message capacity", library.TC_FFI_scp03_message_capacity(
+        ctypes.byref(workspace), 1, 0x9000, 0, ctypes.byref(required)), STATE)
     expect("SCP03 card clear", library.TC_FFI_scp03_session_clear(
         ctypes.byref(card_workspace)), OK)
     expect("SCP03 card storage wiped", ctypes.string_at(card_address, size), bytes(size))
@@ -729,7 +859,7 @@ def check_scp03_storage(library, enabled):
 
 
 def check_python_buffers():
-    from _tiny_crypto_session import Command, _SecureSession
+    from tiny_crypto._session import Command, _SecureSession
     from tiny_crypto_scp03 import Scp03Error
 
     from threading import RLock
@@ -796,6 +926,19 @@ def check_python_buffers():
         raise AssertionError("Boolean APDU header byte was accepted")
 
 
+def check_secret_repr():
+    """Tracebacks that show locals must leave command data and static keys out."""
+    from tiny_crypto import ApduCommand
+    from tiny_crypto_scp03 import Configuration
+
+    secret = b"\x5a\x17\x5a\x17\x5a\x17\x5a\x17" * 2
+    for value in (ApduCommand(0, 0x20, 0, 0x80, secret),
+                  Configuration(0x70, secret, secret)):
+        text = repr(value)
+        if repr(secret) in text or "\\x5a" in text:
+            raise RuntimeError(f"{type(value).__name__} repr exposes secret bytes")
+
+
 def check_scp03_python(path, enabled):
     from tiny_crypto_scp03 import Command, Configuration, Scp03, Scp03Error
 
@@ -844,6 +987,12 @@ def check_scp03_python(path, enabled):
         clear = Command(0xc7, 0xca, 0, 0, b"query")
         protected = host.protect_command(clear)
         expect("SCP03 protected Ne", host.response_ne(6), 24)
+        try:
+            host.protect_command(clear)
+        except Scp03Error as error:
+            expect("Python SCP03 command before the response", error.status, STATE)
+        else:
+            raise AssertionError("Python SCP03 sent a command before the response")
         expect("Python SCP03 decrypted command", card.unprotect_command(protected), clear)
         response = card.protect_response(0x9000, b"answer")
         expect("Python SCP03 decrypted response", host.unprotect_response(0x9000, response),
@@ -854,7 +1003,7 @@ def check_scp03_python(path, enabled):
         try:
             host.begin_rmac(0x30)
         except Scp03Error as error:
-            expect("Python SCP03 aborted session", error.status, INVALID)
+            expect("Python SCP03 aborted session", error.status, STATE)
         else:
             raise AssertionError("aborted Python SCP03 session was usable")
     try:
@@ -877,11 +1026,12 @@ def check_scp03_python(path, enabled):
         expect("SCP03 S16 command ciphertext and tag length", len(protected.data), 32)
         tampered = Command(protected.cla, protected.instruction, protected.p1, protected.p2,
                            bytes([protected.data[0] ^ 1]) + protected.data[1:])
-        for label, command in (("tampered ciphertext", tampered), ("retry after abort", protected)):
+        for label, command, status in (("tampered ciphertext", tampered, INVALID),
+                                       ("retry after abort", protected, STATE)):
             try:
                 card.unprotect_command(command)
             except Scp03Error as error:
-                expect(f"SCP03 S16 rejects {label}", error.status, INVALID)
+                expect(f"SCP03 S16 rejects {label}", error.status, status)
             else:
                 raise AssertionError(f"SCP03 S16 accepted {label}")
 
@@ -1072,17 +1222,15 @@ def check_scp11_python(path, enabled):
                host.unprotect_response(0x9000, card.protect_response(0x9000, b"answer")), b"answer")
         try:
             card.unprotect_command(host.protect_command(Command(0x80, 0xca, 1, 2, b"deny")))
-        except Scp11Error as error:
-            expect("Python SCP11 policy aborts command", error.status, INVALID)
-            expect("Python SCP11 rejects callback reentry",
-                   isinstance(error.__cause__, RuntimeError), True)
+        except RuntimeError as error:
+            expect("Python SCP11 raises the callback's own error", type(error), RuntimeError)
         else:
             raise AssertionError("denied Python SCP11 command was dispatched")
         host.abort()
         try:
             host.protect_command(command)
         except Scp11Error as error:
-            expect("Python SCP11 aborted session", error.status, INVALID)
+            expect("Python SCP11 aborted session", error.status, STATE)
         else:
             raise AssertionError("aborted Python SCP11 session was usable")
     expect("Python SCP11 callback requests", [command.data for command in calls],
@@ -1199,8 +1347,8 @@ def check_kbkdf(crypto, full):
     rejects(TypeError, crypto.kbkdf_counter_into, sha, b"key", True, b"", fixed, output)
     rejects(ValueError, lambda: crypto.kbkdf_feedback_into(sha, b"key", b"", fixed, output, bits=8))
     oversized = bytearray(b"x" * (255 * 32 + 1))
-    # A native derivation failure is distinct from an invalid host selector.
-    rejects(RuntimeError, crypto.kbkdf_counter_into, sha, b"key", 8, b"", fixed, oversized)
+    # An exhausted counter is a limit, distinct from an invalid host selector.
+    rejects(OverflowError, crypto.kbkdf_counter_into, sha, b"key", 8, b"", fixed, oversized)
     expect("counter exhausted", bytes(oversized), b"x" * len(oversized))
 
 
@@ -1232,7 +1380,7 @@ def check_an10922(crypto, full):
         expected = bytes.fromhex(answer) + b"\xa5"
         expect("AN10922 key", output, expected)
         rejects(TypeError, derive, algorithm, key, value, bytes(size))
-        rejects(TypeError, derive, algorithm, key, bytearray(value), output)
+        rejects(TypeError, derive, algorithm, key, "value", output)
         rejects(ValueError, derive, algorithm, key[:-1], value, output)
         rejects(ValueError, derive, algorithm, key, b"", output)
         rejects(ValueError, derive, algorithm, key, bytes(32 if algorithm == Algorithm.AES128 else 16),
@@ -1292,7 +1440,7 @@ def check_hkdf_python(crypto, full):
             rejects(ValueError, crypto.sskdf_parts_into, algorithm, b"", parts, result)
             rejects(ValueError, crypto.sskdf_parts_into, algorithm, ikm, parts, bytearray())
             rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, info, result)
-            rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, [result], result)
+            rejects(ValueError, crypto.sskdf_parts_into, algorithm, ikm, [result], result)
             rejects(TypeError, crypto.sskdf_parts_into, algorithm, ikm, parts, bytes(size))
             rejects(ValueError, crypto.sskdf_into, algorithm, b"", info, result)
             rejects(ValueError, crypto.sskdf_into, algorithm, ikm, info, bytearray())
@@ -1326,7 +1474,7 @@ def check_hkdf_python(crypto, full):
     if full:
         sha = Digest.SHA256
         rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, ikm)
-        rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, [bytearray(ikm)])
+        rejects(TypeError, crypto.hkdf_extract_parts, sha, salt, ["ikm"])
         rejects(ValueError, crypto.hkdf_extract_parts, sha, salt, [ikm] * (KDF_MAX_PARTS + 1))
         rejects(ValueError, crypto.hkdf_derive_parts, sha, salt, [ikm], info, 0)
         # RFC 5869 Appendix A.3 exercises an omitted salt and a partial second block.
@@ -1334,7 +1482,7 @@ def check_hkdf_python(crypto, full):
                                  "9d201395faa4b61a96c8")
         expect("HKDF empty salt", crypto.hkdf_derive(sha, b"", b"\x0b" * 22, b"", 42), expected)
         expect("HKDF limit", len(crypto.hkdf_expand(sha, bytes(32), info, 255 * 32)), 255 * 32)
-        rejects(TypeError, crypto.hkdf_extract, sha, bytearray(salt), ikm)
+        rejects(TypeError, crypto.hkdf_extract, sha, "salt", ikm)
         rejects(TypeError, crypto.hkdf_expand, sha, bytes(32), info, True)
         rejects(ValueError, crypto.hkdf_expand, sha, bytes(31), info, 1)
         for length in (0, 255 * 32 + 1, 1 << 128):
@@ -1440,10 +1588,28 @@ def check_generated_rsa(crypto):
     ciphertext = apply(RsaOptions(RsaOperation.ENCRYPT, sha, sha, label=b"test"), key[:2], digest)
     decrypt = RsaOptions(RsaOperation.DECRYPT, sha, sha, label=b"test")
     expect("generated OAEP", apply(decrypt, crt, ciphertext), digest)
+    # Private components and recovered plaintext can stay in wipeable buffers.
+    secrets = tuple(bytearray(part) for part in crt)
+    plaintext = bytearray(256)
+    written = crypto.rsa_execute_into(decrypt, secrets, ciphertext,
+                                      WorkBudget(crypto.rsa_cost(decrypt, secrets)), plaintext)
+    expect("generated OAEP into buffer", plaintext[:written], digest)
+    rejects(ValueError, crypto.rsa_execute_into, decrypt, secrets, ciphertext,
+            WorkBudget(crypto.rsa_cost(decrypt, secrets)), bytearray(1))
+    with crypto.begin_rsa_keygen(2048, candidates=10, requests=10) as job:
+        output = bytearray(job.output_size)
+        rejects(ValueError, job.step_into, WorkBudget(0), bytearray(job.output_size - 1))
+        expect("pending key generation", job.step_into(WorkBudget(0), output), None)
+        expect("pending output untouched", output, bytearray(job.output_size))
     rejects(ValueError, apply, RsaOptions(RsaOperation.DECRYPT, sha, sha), crt, ciphertext)
     value = bytes(255) + b"\x03"
-    encoded = crypto.rsa_raw_public(*key[:2], value)
-    expect("generated raw", apply(RsaOptions(RsaOperation.PRIVATE), key[:3], encoded), value)
+    rejects(ValueError, apply, RsaOptions(RsaOperation.PRIVATE), key[:3], value)
+    if footguns.enabled(crypto) & footguns.Switch.RSA_RAW:
+        encoded = footguns.rsa_raw_public(crypto, *key[:2], value)
+        budget = WorkBudget(footguns.rsa_raw_private_cost(crypto, key[:3]))
+        expect("generated raw", footguns.rsa_raw_private(crypto, key[:3], encoded, budget), value)
+    else:
+        rejects(NotImplementedError, footguns.rsa_raw_public, crypto, *key[:2], value)
 
 
 def check_rsa_python(crypto, full, *, card=False):
@@ -1461,6 +1627,8 @@ def check_rsa_python(crypto, full, *, card=False):
         with crypto.begin_rsa_keygen(2048, candidates=10, requests=10) as job:
             expect("RSA pending", job.step(WorkBudget(0)), None)
             rejects(RuntimeError, job.step, WorkBudget(job.step_work), entropy=lambda _: b"")
+        rejects(ValueError, crypto.rsa_cost, oaep, (n,))
+        rejects(ValueError, crypto.rsa_cost, oaep, (n, b""))
         units = crypto.rsa_cost(oaep, (n, e))
         rejects(OverflowError, crypto.rsa_execute, oaep, (n, e), b"test", WorkBudget(0))
         ciphertext = crypto.rsa_execute(oaep, (n, e), b"test", WorkBudget(units))
@@ -1472,7 +1640,7 @@ def check_rsa_python(crypto, full, *, card=False):
         rejects(NotImplementedError, crypto.prepare_rsa_public_key, n, e)
         rejects(NotImplementedError, crypto.rsa_modulus_supported, 2048)
         rejects(NotImplementedError, crypto.rsa_exponent_in_fips_range, e)
-        rejects(NotImplementedError, crypto.rsa_raw_public, n, e, v15)
+        rejects(NotImplementedError, footguns.rsa_raw_public, crypto, n, e, v15)
         rejects(NotImplementedError, crypto.encode_rsa_v15, Digest.SHA256, digest, len(n))
         rejects(NotImplementedError, crypto.encode_rsa_pss, Digest.SHA256, digest, len(n),
                 mgf_hash=mask, salt=salt_bytes)
@@ -1489,13 +1657,18 @@ def check_rsa_python(crypto, full, *, card=False):
     for exp, wanted in ((e, True), (b"\x00" + e, True), (b"\x01\x00\x00", False),
                         (b"\x03", False), (b"\x01" + bytes(31) + b"\x01", False)):
         expect("RSA exponent range", crypto.rsa_exponent_in_fips_range(exp), wanted)
-    expect("RSA v1.5 representative", crypto.rsa_raw_public(n, e, v15),
-           crypto.encode_rsa_v15(Digest.SHA256, digest, len(n)))
-    expect("RSA PSS representative", crypto.rsa_raw_public(n, e, pss),
-           crypto.encode_rsa_pss(Digest.SHA256, digest, len(n), mgf_hash=mask, salt=salt_bytes))
-    rejects(ValueError, crypto.rsa_raw_public, n, e, n)
-    rejects(ValueError, crypto.rsa_raw_public, n, e, v15[:-1])
-    rejects(TypeError, crypto.rsa_raw_public, n, bytearray(e), v15)
+    if footguns.enabled(crypto) & footguns.Switch.RSA_RAW:
+        raw = footguns.rsa_raw_public
+        expect("RSA v1.5 representative", raw(crypto, n, e, v15),
+               crypto.encode_rsa_v15(Digest.SHA256, digest, len(n)))
+        expect("RSA PSS representative", raw(crypto, n, e, pss),
+               crypto.encode_rsa_pss(Digest.SHA256, digest, len(n), mgf_hash=mask,
+                                     salt=salt_bytes))
+        rejects(ValueError, raw, crypto, n, e, n)
+        rejects(ValueError, raw, crypto, n, e, v15[:-1])
+        rejects(TypeError, raw, crypto, n, "e", v15)
+    else:
+        rejects(NotImplementedError, footguns.rsa_raw_public, crypto, n, e, v15)
     rejects(ValueError, crypto.encode_rsa_v15, Digest.SHA256, digest[:-1], len(n))
     rejects(ValueError, crypto.encode_rsa_pss, Digest.SHA256, digest, len(n),
             mgf_hash=mask, salt=bytes(len(n)))
@@ -1515,7 +1688,7 @@ def check_rsa_python(crypto, full, *, card=False):
     rejects(ValueError, crypto.verify_rsa_v15, Digest.SHA256, n, e, digest[:-1], v15)
     rejects(NotImplementedError, crypto.verify_rsa_v15, Digest.MD5, n, e, bytes(16), v15)
     rejects(TypeError, crypto.verify_rsa_v15, 3, n, e, digest, v15)
-    rejects(TypeError, crypto.verify_rsa_v15, Digest.SHA256, bytearray(n), e, digest, v15)
+    rejects(TypeError, crypto.verify_rsa_v15, Digest.SHA256, "n", e, digest, v15)
     for length, error in ((True, TypeError), (-1, ValueError), (1 << 128, ValueError)):
         rejects(error, lambda: crypto.verify_rsa_pss(
             *args, pss, mgf_hash=Digest.SHA1, salt_length=length))
@@ -1572,7 +1745,7 @@ def check_streaming_python(crypto, enabled, full):
             expect("digest size", stream.digest_size, size)
             rejects(TypeError, copy.copy, stream)
             rejects(TypeError, copy.deepcopy, stream)
-            rejects(TypeError, stream.update, bytearray(1))
+            rejects(TypeError, stream.update, "x")
             for chunk in chunks:
                 stream.update(chunk)
             expect("independent empty stream", empty.digest(), hashlib.new(name).digest())
@@ -1637,7 +1810,7 @@ def check_mac_streams(crypto, enabled, full):
     for operation in (crypto.mac_stream_size, crypto.mac_stream_workspace_size):
         rejects(TypeError, operation, Digest.SHA256)
     rejects(TypeError, crypto.mac_stream, Digest.SHA256, b"key")
-    rejects(TypeError, crypto.mac_stream, Mac.HMAC_SHA256, bytearray(16))
+    rejects(TypeError, crypto.mac_stream, Mac.HMAC_SHA256, "k" * 16)
     for algorithm in Mac:
         available = enabled if algorithm == Mac.AES_DYNAMIC_CMAC else full
         expect("MAC stream workspace", crypto.mac_stream_workspace_size(algorithm) > 0, available)
@@ -1662,7 +1835,7 @@ def check_mac_streams(crypto, enabled, full):
             iv = bytes(range(1, size + 1))
             with crypto.mac_stream(algorithm, key) as stream:
                 stream.update(b"")
-                rejects(TypeError, stream.set_iv, bytearray(iv))
+                rejects(TypeError, stream.set_iv, "iv")
                 stream.set_iv(iv)
                 rejects(ValueError, stream.set_iv, iv[:-1])
                 stream.update(data[:1])
@@ -1698,7 +1871,7 @@ def check_kmac256(crypto, full):
         expect("KMAC256 availability", crypto.kmac256_available(operation), full)
     expect("KMAC256 workspace", crypto.kmac256_workspace_size() > 0, full)
     rejects(TypeError, crypto.kmac256_available, 1)
-    rejects(TypeError, crypto.kmac256_stream, bytearray(32))
+    rejects(TypeError, crypto.kmac256_stream, "k" * 32)
     if not full:
         rejects(NotImplementedError, crypto.kmac256, b"", b"", 8)
         rejects(NotImplementedError, crypto.verify_kmac256, b"", b"", bytes(8))
@@ -1720,24 +1893,26 @@ def check_kmac256(crypto, full):
         rejects(TypeError, stream.digest, True)
         rejects(ValueError, stream.digest, 1 << 64)
         rejects(ValueError, stream.digest, 4)
-        rejects(ValueError, lambda: stream.digest(8, short_tag=True))
+        rejects(ValueError, footguns.kmac256_digest, stream, 8)
         expect("KMAC256 retry", stream.digest(64), expected)
         rejects(RuntimeError, stream.__enter__)
     rejects(ValueError, crypto.kmac256, key, message, 4)
     rejects(ValueError, crypto.verify_kmac256, key, message, bytes(4))
-    rejects(ValueError, lambda: crypto.kmac256(key, message, 3, short_tag=True))
-    rejects(TypeError, lambda: crypto.kmac256(key, message, 8, short_tag=0))
-    short = crypto.kmac256(key, message, 4, custom=custom, short_tag=True)
-    expect("KMAC length is encoded", short != expected[:4], True)
-    expect("KMAC short verify", crypto.verify_kmac256(
-        key, message, short, custom=custom, short_tag=True), True)
-    with crypto.kmac256_stream(key, custom=custom) as stream:
-        stream.update(message)
-        output = bytearray(b"!!!!")
-        rejects(ValueError, stream.digest_into, output)
-        expect("KMAC rejected output untouched", output, b"!!!!")
-        stream.digest_into(output, short_tag=True)
-        expect("short KMAC", output, short)
+    if not footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS:
+        rejects(NotImplementedError, footguns.kmac256, crypto, key, message, 4)
+    else:
+        rejects(ValueError, footguns.kmac256, crypto, key, message, 3)
+        short = footguns.kmac256(crypto, key, message, 4, custom=custom)
+        expect("KMAC length is encoded", short != expected[:4], True)
+        expect("KMAC short verify", footguns.verify_kmac256(
+            crypto, key, message, short, custom=custom), True)
+        with crypto.kmac256_stream(key, custom=custom) as stream:
+            stream.update(message)
+            output = bytearray(b"!!!!")
+            rejects(ValueError, stream.digest_into, output)
+            expect("KMAC rejected output untouched", output, b"!!!!")
+            footguns.kmac256_digest_into(stream, output)
+            expect("short KMAC", output, short)
     with crypto.kmac256_stream(b"") as stream:
         expect("empty KMAC", stream.hexdigest(137), crypto.kmac256(b"", b"", 137).hex())
 
@@ -1773,19 +1948,24 @@ def check_iso9797(crypto, full):
             rejects(NotImplementedError, crypto.verify_iso9797, *args, data, tag)
             rejects(NotImplementedError, crypto.iso9797_stream, *args)
             continue
-        for short, value in ((False, tag), (True, tag[:4])):
-            expect("ISO 9797 tag", crypto.iso9797(*args, data, len(value), short_tag=short), value)
-            expect("ISO 9797 verify",
-                   crypto.verify_iso9797(*args, data, value, short_tag=short), True)
-            expect("ISO 9797 mismatch",
-                   crypto.verify_iso9797(*args, data, bytes(len(value)), short_tag=short), False)
+        expect("ISO 9797 tag", crypto.iso9797(*args, data), tag)
+        expect("ISO 9797 verify", crypto.verify_iso9797(*args, data, tag), True)
+        expect("ISO 9797 mismatch", crypto.verify_iso9797(*args, data, bytes(8)), False)
+        if footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS:
+            value = tag[:4]
+            expect("short ISO 9797 tag", footguns.iso9797(crypto, *args, data, 4), value)
+            expect("short ISO 9797 verify",
+                   footguns.verify_iso9797(crypto, *args, data, value), True)
+            expect("short ISO 9797 mismatch",
+                   footguns.verify_iso9797(crypto, *args, data, bytes(4)), False)
         with crypto.iso9797_stream(*args) as stream:
             stream.update(data[:7])
             stream.update(data[7:])
             rejects(ValueError, stream.digest_into, bytearray(7))
             expect("ISO 9797 streaming", stream.digest(), tag)
     if full:
-        rejects(ValueError, crypto.iso9797, *retail, message, 9)
+        if footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS:
+            rejects(ValueError, footguns.iso9797, crypto, *retail, message, 9)
         rejects(ValueError, crypto.verify_iso9797, *retail, message, bytes(7))
         for incomplete in (b"", b"x"):
             rejects(RuntimeError, crypto.verify_iso9797, *retail, incomplete, bytes(8))
@@ -1826,6 +2006,8 @@ def check_cipher_vector(crypto, mode, key, iv, message, expected, *, bits=None, 
 def check_des_modes(crypto):
     from tiny_crypto import CipherDirection as Direction, CipherMode as Mode
 
+    rejects(ValueError, crypto.cipher, Mode.AES_CBC,
+            Direction.ENCRYPT, bytes(17))
     vectors = CLIENTS.parent / "vectors" / "des" / "edge_cases.json"
     for group in json.loads(vectors.read_bytes())["testGroups"]:
         for case in group["tests"]:
@@ -1861,23 +2043,30 @@ def check_gcm_stream(crypto, full):
     create = crypto.gcm_sealer
     expect("GCM stream support", bool(crypto.gcm_workspace_size(len(key))), full)
     expect("invalid GCM key", crypto.gcm_workspace_size(15), 0)
+    rejects(ValueError, create, bytes(15), nonce)
     if not full:
         rejects(NotImplementedError, create, key, nonce)
         return
-    rejects(TypeError, lambda: create(key, nonce, short_tag=1))
+    short_tags = bool(footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS)
     rejects(ValueError, create, key, b"")
-    rejects(ValueError, lambda: create(key, nonce, tag_length=8))
-    rejects(ValueError, lambda: create(key, nonce, short_tag=True))
+    rejects(ValueError, lambda: create(key, nonce, tag_length=4))
     for length in (4, 8, 12, 13, 14, 15, 16):
+        if length < 8 and not short_tags:
+            continue
         iv = bytes([length]) * 12
-        options = dict(short_tag=length < 12, tag_length=length)
         data = bytes(range(49))
-        encrypted, tag = crypto.seal(Aead.GCM, key, iv, b"header", data, **options)
-        with create(key, iv, **options) as stream:
+        if length < 8:
+            encrypted, tag = footguns.seal(crypto, Aead.GCM, key, iv, b"header", data,
+                                           tag_length=length)
+            opened = footguns.gcm_sealer(crypto, key, iv, tag_length=length)
+        else:
+            encrypted, tag = crypto.seal(Aead.GCM, key, iv, b"header", data, tag_length=length)
+            opened = create(key, iv, tag_length=length)
+        with opened as stream:
             stream.update_aad(b"he")
             stream.update_aad(b"ader")
             first = stream.update(data[:3])
-            rejects(ValueError, stream.update_aad, b"late")
+            rejects(RuntimeError, stream.update_aad, b"late")
             rest = bytearray(data[3:])
             stream.update_in_place(rest)
             expect("GCM stream ciphertext", first + rest, encrypted)
@@ -1889,13 +2078,16 @@ def check_gcm_stream(crypto, full):
                 stream.finish_into(output)
                 expect("GCM stream tag", bytes(output), tag + b"\0")
             rejects(RuntimeError, stream.finish)
-    with create(key, nonce, tag_length=4, short_tag=True) as stream:
+    if not short_tags:
+        rejects(NotImplementedError, footguns.gcm_sealer, crypto, key, nonce, tag_length=4)
+        return
+    with footguns.gcm_sealer(crypto, key, nonce, tag_length=4) as stream:
         stream.update_aad(bytes(1024))
         blocked = bytearray(b"x")
         rejects(ValueError, stream.update_in_place, blocked)
         expect("short tag packet bound", blocked, bytearray(b"x"))
         expect("empty payload", stream.update(b""), b"")
-        rejects(ValueError, stream.update_aad, b"")
+        rejects(RuntimeError, stream.update_aad, b"")
         expect("short tag", len(stream.finish()), 4)
 
 
@@ -1991,7 +2183,7 @@ def check_ciphers(crypto, enabled, full):
         expect("retry CBC", cipher.update(message), cbc)
     with crypto.cipher(Mode.AES_CTR, Direction.ENCRYPT, key, iv=b"\xff" * 16) as cipher:
         rejects(TypeError, cipher.update_in_place, b"")
-        rejects(TypeError, cipher.update, bytearray(1))
+        rejects(TypeError, cipher.update, "x")
         rejects(ValueError, lambda: cipher.update(b"x", bit_length=8))
         output = bytearray(17)
         rejects(RuntimeError, cipher.update_in_place, output)
@@ -2036,7 +2228,7 @@ def check_siv(crypto, full):
     for invalid in (tag[:-1], tag + b"x", bytes(16)):
         rejects(ValueError, unseal, key, parts, cipher, invalid)
     rejects(TypeError, seal, key, b"bytes", plain)
-    rejects(TypeError, seal, key, [bytearray()], plain)
+    rejects(TypeError, seal, key, ["ad"], plain)
     rejects(ValueError, seal, key, [b""] * 127, plain)
     rejects(ValueError, unseal, key, [b""] * 127, cipher, tag)
     for width in (32, 48, 64):
@@ -2140,7 +2332,7 @@ def check_tlv_sequences(crypto, enabled, ber_enabled, stream_enabled):
         for i, octet in enumerate(data, 1):
             expect("TLV between roots", stream.feed(bytes([octet]), pieces.append), i in (6, 8))
         stream.finish()
-        rejects(ValueError, stream.feed, b"")
+        rejects(RuntimeError, stream.feed, b"")
     expect("TLV stream chunks", [e.data for e in pieces if e.kind == value], [b"A", b"B"])
     expect("TLV split headers", [e for e in pieces if e.kind != value],
            [e for e in events if e.kind != value])
@@ -2237,7 +2429,7 @@ def check_tlv(crypto, enabled, full):
     iso, tag = TlvProfile.ISO7816, b"\x5f\x20"
     output = bytearray(b".....")
     rejects(TypeError, size, 1, tag, 0)
-    rejects(TypeError, encode, iso, tag, bytearray())
+    rejects(TypeError, encode, iso, tag, "")
     rejects(TypeError, write, iso, tag, b"", b"")
     for invalid in (-1, True, 1 << (8 * ctypes.sizeof(ctypes.c_size_t))):
         rejects(ValueError, size, iso, tag, invalid)
@@ -2323,8 +2515,78 @@ def check_piv_secure(crypto):
         limits = ParseLimits(8192, 8192, 4096, 32, 200_000_000)
         unrelated = (root / "vci_trust_anchors/card-2-direct/content-signing-certificate.der").read_bytes()
         rejects(ValueError, link.sm_authenticate_response, unrelated, limits)
-        rejects(ValueError, link.secure)
+        rejects(RuntimeError, link.secure)
         link.unsecure()
+
+
+def sd33_replay(name, opening):
+    """Return the session row and wire pairs that open one recorded SD 33 replay."""
+    path = CLIENTS.parent / "vectors/piv/sm_captures/fixtures/sd33_card2.txt"
+    rows = [line.split() for line in path.read_text().splitlines()]
+    start = rows.index(["replay", name, "contactless"]) + 1
+    wires = [tuple(map(bytes.fromhex, row[1:3])) for row in rows[start:start + opening]]
+    opacity = next(command for command, _ in wires if command[1] == 0x87)
+    session = next(row for row in rows
+                   if row[0] == "session" and bytes.fromhex(row[4]) == opacity)
+    return session, wires
+
+
+def check_piv_secured_read(crypto):
+    """Read a data object under secure messaging, with the card side computed here."""
+    from tiny_crypto import CipherDirection, CipherMode, Mac, ParseLimits, PivApplication
+    from tiny_crypto import PivObjectProfile, PivSmSuite
+
+    # SELECT, the CHUID, Discovery, key establishment and its GET RESPONSE.
+    session, wires = sd33_replay("vci_contactless_card01", 5)
+    wires.pop(1)
+    scalar, host_id, material = (bytes.fromhex(session[i]) for i in (2, 3, 6))
+    mac_key, encryption_key, response_key = (material[i:i + 32] for i in (32, 64, 96))
+    value = bytes.fromhex("5304deadbeef")
+    counter = bytes(15) + b"\x01"
+
+    def cipher(mode, direction, key, data, iv=None):
+        with crypto.cipher(mode, direction, key, iv=iv) as context:
+            return context.update(data)
+
+    def icv(first):
+        return cipher(CipherMode.AES_DYNAMIC_BLOCK, CipherDirection.ENCRYPT, encryption_key,
+                      bytes((first,)) + counter[1:])
+
+    def pad(data):
+        return data + b"\x80" + bytes(-(len(data) + 1) % 16)
+
+    def card(command):
+        expect("secured GET DATA header", command[:4], bytes.fromhex("0ccb3fff"))
+        data = command[5:5 + command[4]]
+        protected, mac = data[:-10], data[-8:]
+        expect("secured command data object", protected[:3], bytes.fromhex("871101"))
+        chained = bytes(16) + pad(command[:4]) + protected
+        expect("command MAC", mac, crypto.mac(Mac.AES_CMAC, mac_key, chained, 16)[:8])
+        expect("protected tag list",
+               cipher(CipherMode.AES_DYNAMIC_CBC, CipherDirection.DECRYPT, encryption_key,
+                      protected[3:19], icv(0)), pad(bytes.fromhex("5c035fc107")))
+        encrypted = cipher(CipherMode.AES_DYNAMIC_CBC, CipherDirection.ENCRYPT, encryption_key,
+                           pad(value), icv(0x80))
+        answer = bytes((0x87, len(encrypted) + 1, 1)) + encrypted + bytes.fromhex("99029000")
+        tag = crypto.mac(Mac.AES_CMAC, response_key, bytes(16) + answer, 16)[:8]
+        return answer + b"\x8e\x08" + tag + bytes.fromhex("9000")
+
+    def transmit(command, capacity):
+        if not wires:
+            return card(command)
+        expected, answer = wires.pop(0)
+        expect("recorded command", command, expected)
+        return answer
+
+    signer = (CLIENTS.parent / "vectors/piv/vci_trust_anchors/card-2-direct"
+              / "content-signing-certificate.der").read_bytes()
+    with crypto.piv_link(transmit, exchanges=10, contactless=True) as link:
+        link.select(PivApplication.PIV)
+        link.discovery_get(PivObjectProfile.PIV)
+        link.sm_key_request(PivSmSuite.CS7, host_id, entropy=lambda length: scalar)
+        link.sm_authenticate_response(signer, ParseLimits(8192, 8192, 4096, 32, 200_000_000))
+        link.secure()
+        expect("secured GET DATA", link.get_data(bytes.fromhex("5fc107")), value)
 
 
 def check_piv_sm(crypto, enabled):
@@ -2385,6 +2647,235 @@ def check_piv_sm(crypto, enabled):
         rejects(RuntimeError, sm.clear)
 
 
+def check_api_contracts(crypto):
+    """Check closed handles, the common error base and enum arguments."""
+    from tiny_crypto import Digest, ParseLimits, TinyCryptoError, StaleCclError, PivCardStatusError
+
+    for error in (StaleCclError, PivCardStatusError):
+        expect(f"{error.__name__} base", issubclass(error, TinyCryptoError), True)
+    rejects(TypeError, crypto.digest, int(Digest.SHA256), b"")
+    rejects(TypeError, crypto.digest_size, algorithm=int(Digest.SHA256))
+
+    store = crypto.x509_store(1, 64)
+    with store.prepare(None):
+        rejects(RuntimeError, store.close)
+    store.close()
+    store.close()
+    rejects(RuntimeError, lambda: store.prepare(None).__enter__())
+    with crypto.path_workspace() as workspace:
+        pass
+    rejects(RuntimeError, workspace.ocsp_request, b"", b"", ParseLimits(64, 64, 8, 4, 64))
+
+
+def check_python_examples(library):
+    """Run each Python example against the installed library."""
+    root = CLIENTS.parents[1]
+    environment = {**os.environ, "PYTHONPATH": str(root / "bindings/python")}
+    for example in sorted((root / "examples/python").glob("*.py")):
+        subprocess.run([sys.executable, str(example), str(library)], check=True, env=environment)
+
+
+def check_dotnet_examples(root, scratch, environment, native):
+    """Build and run each .NET example from the scratch copy of the bindings."""
+    examples = scratch / "examples" / "dotnet"
+    shutil.copytree(root / "examples/dotnet", examples, ignore=shutil.ignore_patterns("bin", "obj"))
+    for project in sorted(examples.glob("*/*.csproj")):
+        output = scratch / f"{project.stem}-out"
+        subprocess.run(["dotnet", "restore", str(project)], cwd=scratch, env=environment,
+                       check=True)
+        subprocess.run(["dotnet", "build", str(project), "--no-restore", "--configuration",
+                        "Release", "-p:UseSharedCompilation=false", "--output", str(output)],
+                       cwd=scratch, env=environment, check=True)
+        subprocess.run(["dotnet", str(output / f"{project.stem}.dll"), str(native)],
+                       cwd=scratch, check=True)
+
+
+def check_python_guide(library):
+    """Run every Python block of the guide in order, in one namespace."""
+    import contextlib
+    import inspect
+    import io
+
+    from tiny_crypto import Aead, Crypto, Trust
+
+    guide = CLIENTS.parents[1] / "docs" / "python.md"
+    text = guide.read_text(encoding="utf-8")
+    crypto = Crypto(library)
+    names = {"__file__": str(guide), "__name__": "guide", "crypto": crypto, "Aead": Aead,
+             "trust": Trust(anchors=[bytes.fromhex("3000")]), "key": bytes(16),
+             # The EAX-prime example needs a header longer than one AES block.
+             "header": b"header longer than 16 bytes", "plaintext": b"message"}
+    arguments = {"crypto": crypto, "path": str(guide), "key": bytes(32), "label": b"guide"}
+    blocks = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
+    scripts = re.findall(r"<<'PY'\n(.*?)^PY$", text, re.M | re.S)
+    if not blocks or not scripts:
+        raise AssertionError("the Python guide lost its examples")
+    with contextlib.redirect_stdout(io.StringIO()):
+        for block in blocks:
+            # The first example locates its own build. Use the library under test.
+            block = block.replace("str(prefix / library)", repr(library))
+            before = set(names)
+            exec(compile(block, str(guide), "exec"), names)
+            for name in sorted(set(names) - before):
+                function = names[name]
+                if inspect.isfunction(function) and function.__module__ == "guide":
+                    parameters = inspect.signature(function).parameters
+                    function(*(arguments[parameter] for parameter in parameters))
+        saved = sys.argv
+        try:
+            for script in scripts:
+                sys.argv = ["-", library]
+                exec(compile(script, str(guide), "exec"), {"__name__": "guide"})
+        finally:
+            sys.argv = saved
+
+
+def check_piv_pin_outcomes(crypto):
+    """Success, wrong PIN, retry floor and blocked reference are distinct results."""
+    from tiny_crypto import ApduFormat, PivApplication, PivCardStatusError, PivRefusedError
+
+    template = bytes.fromhex("61154f0ba00000030800001000010079064f04a0000003" "9000")
+
+    def card(*answers):
+        responses = iter((template, *map(bytes.fromhex, answers)))
+        link = crypto.piv_link(lambda command, capacity: next(responses), exchanges=10,
+                               format=ApduFormat.SHORT)
+        link.select(PivApplication.PIV)
+        return link
+
+    def verify(link):
+        return link.verify_pin(0x80, b"123456", minimum_retries=3)
+
+    with card("63c5", "9000") as link:
+        result = verify(link)
+        expect("PIN accepted", (result.verified, result.submitted), (True, True))
+    for answers, status_word, retries in ((("63c5", "63c4"), 0x63C4, 4),
+                                          (("6983",), 0x6983, None)):
+        with card(*answers) as link:
+            try:
+                verify(link)
+            except PivCardStatusError as error:
+                expect("card status", (error.status_word, error.retries), (status_word, retries))
+            else:
+                raise AssertionError("card failure reported success")
+    with card("63c2") as link:
+        rejects(PivRefusedError, verify, link)
+
+
+def check_channel_error_types():
+    """A caller mistake keeps the channel type and also raises the standard one."""
+    from tiny_crypto_scp03 import Scp03Error
+    from tiny_crypto_scp11 import Scp11Error
+    from tiny_crypto_scp_tdea import ScpTdeaError
+    from tiny_crypto_osdp import OsdpError
+
+    for error_type in (Scp03Error, Scp11Error, ScpTdeaError, OsdpError):
+        for status, standard in ((ARGUMENT, ValueError), (UNSUPPORTED, NotImplementedError),
+                                 (LIMIT, OverflowError)):
+            error = error_type("operation", status)
+            expect("channel error types",
+                   (isinstance(error, error_type), isinstance(error, standard), error.status),
+                   (True, True, status))
+        expect("protocol failure type", type(error_type("operation", INVALID)), error_type)
+
+
+def check_callback_errors(crypto):
+    """An exception raised in any callback reaches the caller unchanged."""
+    from tiny_crypto import ApduFormat, PivApplication, TlvProfile, ParseLimits
+
+    class Unplugged(Exception):
+        pass
+
+    def raising(error):
+        def callback(*_):
+            raise error
+        return callback
+
+    for error in (Unplugged("reader removed"), KeyboardInterrupt()):
+        with crypto.piv_link(raising(error), exchanges=4, format=ApduFormat.SHORT) as link:
+            raised(error, link.select, PivApplication.PIV)
+        raised(error, crypto.drbg, entropy=raising(error))
+        raised(error, crypto.tlv_walk, TlvProfile.DER, bytes.fromhex("020105"),
+               ParseLimits(64, 64, 8, 4, 64), raising(error))
+
+
+def raised(expected, operation, *args, **kwargs):
+    try:
+        operation(*args, **kwargs)
+    except BaseException as error:
+        if error is not expected:
+            raise
+    else:
+        raise AssertionError(f"{type(expected).__name__} was swallowed")
+
+
+def check_buffer_inputs(crypto):
+    """Consumed input accepts any byte buffer, and secret results fit caller buffers."""
+    from tiny_crypto import Aead, Digest, KeyWrap
+
+    sha = Digest.SHA256
+    key, nonce = bytearray(range(16)), bytearray(12)
+    message = bytearray(b"secret message")
+    for view in (message, memoryview(message), memoryview(bytes(message))):
+        expect("buffer digest", crypto.digest(sha, view), crypto.digest(sha, bytes(message)))
+    rejects(TypeError, crypto.digest, sha, memoryview(message)[::2])
+
+    ciphertext, tag = crypto.seal(Aead.GCM, key, nonce, b"", message)
+    output = bytearray(b"\xaa" * (len(message) + 1))
+    expect("open_into length", crypto.open_into(Aead.GCM, key, nonce, b"", ciphertext, tag, output),
+           len(message))
+    expect("open_into bytes", output, message + b"\xaa")
+    untouched = bytearray(b"\xaa" * len(message))
+    rejects(ValueError, crypto.open_into, Aead.GCM, key, nonce, b"x", ciphertext, tag, untouched)
+    expect("rejected open_into leaves output", untouched, b"\xaa" * len(message))
+    rejects(ValueError, crypto.open_into, Aead.GCM, key, nonce, b"", ciphertext, tag, bytearray(1))
+
+    derived = bytearray(42)
+    crypto.hkdf_derive_into(sha, b"salt", key, b"info", derived)
+    expect("hkdf_derive_into", derived, crypto.hkdf_derive(sha, b"salt", key, b"info", 42))
+    prk = bytearray(32)
+    expect("hkdf_extract_into length", crypto.hkdf_extract_into(sha, b"salt", key, prk), 32)
+    crypto.hkdf_expand_into(sha, prk, b"info", derived)
+    expect("hkdf_expand_into", derived, crypto.hkdf_derive(sha, b"salt", key, b"info", 42))
+
+    wrapped = crypto.wrap_key(KeyWrap.KW, key, bytearray(32))
+    unwrapped = bytearray(b"\xaa" * 32)
+    expect("unwrap_key_into", crypto.unwrap_key_into(KeyWrap.KW, key, wrapped, unwrapped), 32)
+    expect("unwrapped key", unwrapped, bytearray(32))
+    damaged = wrapped[:-1] + bytes([wrapped[-1] ^ 1])
+    unwrapped = bytearray(b"\xaa" * 32)
+    rejects(ValueError, crypto.unwrap_key_into, KeyWrap.KW, key, damaged, unwrapped)
+    expect("rejected unwrap leaves output", unwrapped, b"\xaa" * 32)
+
+    # A borrowed result must come from immutable bytes. Its views qualify.
+    sequence = bytes.fromhex("3003020105")
+    view = memoryview(sequence)[2:]
+    expect("view of bytes", bytes(crypto.der_positive_integer(view)), b"\x05")
+    rejects(TypeError, crypto.der_positive_integer, bytearray(view))
+
+
+def check_drbg_fork(crypto):
+    """A forked child must refuse the parent's generator state and may release it."""
+    if not hasattr(os, "fork"):
+        return
+    with crypto.drbg() as rng:
+        child = os.fork()
+        if not child:
+            refused = 0
+            out = bytearray(32)
+            for operation in (lambda: rng.fill(out), lambda: rng.generate_into(out), rng.reseed):
+                try:
+                    operation()
+                except RuntimeError:
+                    refused += 1
+            rng.close()
+            os._exit(0 if refused == 3 and out == bytes(32) else 1)
+        _, status = os.waitpid(child, 0)
+        if status:
+            raise AssertionError("a forked child used the parent's DRBG")
+        rng.fill(bytearray(32))
+
+
 def check_drbg(crypto, enabled):
     from tiny_crypto import DrbgMechanism, Status
 
@@ -2421,6 +2912,7 @@ def check_drbg(crypto, enabled):
         expect("failed reseed clears output", bytes(out), bytes(128))
         expect("entropy requests", requests, [32, 32, 32])
     rejects(RuntimeError, rng.fill, out)
+    check_drbg_fork(crypto)
     for mechanism in DrbgMechanism:
         with crypto.drbg(mechanism, reseed_interval=1) as rng:
             rng.fill(bytearray(65537))
@@ -2547,10 +3039,13 @@ def check_apdu(crypto, enabled):
     rejects(RuntimeError, channel.begin, standard)
     with crypto.apdu_channel(2) as channel:
         channel.begin(standard)
+        rejects(ValueError, channel.resume, b"\x90")
+    with crypto.apdu_channel(2) as channel:
+        channel.begin(standard)
         channel.abort()
         rejects(RuntimeError, channel.begin, standard)
     with crypto.apdu_channel(2) as channel:
-        rejects(RuntimeError, channel.transceive, standard, lambda *args: bytes(259))
+        rejects(ValueError, channel.transceive, standard, lambda *args: bytes(259))
         rejects(RuntimeError, channel.begin, standard)
     expect("APDU shortest form", encode(standard, ne=256, format=ApduFormat.EXTENDED),
            bytes.fromhex("00a4040002123400"))
@@ -2688,6 +3183,10 @@ def check_twic_uuid(crypto, enabled):
         rejects(RuntimeError, match, encoded, fascn)
 
 
+def unchecked_signer_enabled(crypto):
+    return bool(footguns.enabled(crypto) & footguns.Switch.UNCHECKED_SIGNING_CERTIFICATE)
+
+
 def check_identity(crypto, full):
     from tiny_crypto import ChuidProfile as Profile, Fascn
 
@@ -2730,9 +3229,14 @@ def check_identity(crypto, full):
     signed = parse(twic + signature + end, Profile.TWIC_SIGNED, wrapped=False)
     expect("TWIC opaque GUID", signed.card_uuid, bytes(16))
     expect("TWIC absent holder UUID", signed.cardholder_uuid, None)
-    unsigned = parse(twic + end, Profile.TWIC_UNSIGNED, wrapped=False)
-    expect("TWIC unsigned", (unsigned.signature, unsigned.signed_content), (None, ()))
-    rejects(ValueError, parse, twic + signature + end, Profile.TWIC_UNSIGNED, wrapped=False)
+    rejects(ValueError, parse, twic + end, Profile.TWIC_UNSIGNED, wrapped=False)
+    if footguns.enabled(crypto) & footguns.Switch.UNSIGNED_CHUID:
+        unsigned = footguns.unsigned_chuid(crypto, twic + end, wrapped=False)
+        expect("TWIC unsigned", (unsigned.signature, unsigned.signed_content), (None, ()))
+        rejects(ValueError, footguns.unsigned_chuid, crypto, twic + signature + end,
+                wrapped=False)
+    else:
+        rejects(NotImplementedError, footguns.unsigned_chuid, crypto, twic + end, wrapped=False)
     rejects(ValueError, parse, twic + signature + end, Profile.PIV, wrapped=False)
     legacy = b"\xee\x02\0\0" + fields + b"\x3d\0" + signature + end
     old = parse(legacy, Profile.PIV_SP800_73_4, wrapped=False)
@@ -3353,7 +3857,7 @@ def check_prepared_crl(crypto, enabled, full):
         assert info.digest == sha256(encoded[4:106]).digest()
         assert info.issuer == targets[0].issuer
         assert job.match_target(0) is None
-        rejects(NotImplementedError, job.match_target, 1)
+        rejects(ValueError, job.match_target, 1)
         if full:
             assert job.verify_signature(spki)
         else:
@@ -3779,6 +4283,23 @@ def check_no_rev_avail(crypto):
         target, trust, at, revocation=Revocation.REQUIRED_FOR_ALL))
 
 
+def check_cms_no_rev_avail(crypto):
+    """CMS validation reports an unchecked noRevAvail signer (RFC 9608)."""
+    from datetime import datetime, timezone
+    from tiny_crypto import Revocation, Trust, ValidationError
+
+    directory = CLIENTS.parent / "vectors/cms/norevavail"
+    root, signed = ((directory / name).read_bytes() for name in ("root.der", "signed.p7s"))
+    trust = Trust([root])
+    at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    data = bytes.fromhex("2a864886f70d010701")
+    for revocation in (Revocation.REQUIRED, Revocation.WHEN_AVAILABLE):
+        report = crypto.validate_cms(signed, data, trust=trust, at=at, revocation=revocation)
+        expect("noRevAvail CMS signer unchecked", report.revocation_checked, False)
+    rejects(ValidationError, lambda: crypto.validate_cms(
+        signed, data, trust=trust, at=at, revocation=Revocation.REQUIRED_FOR_ALL))
+
+
 def check_civ_initial_policies(crypto):
     """A CIV signer under another issuer's policy needs that policy in the trust.
 
@@ -3835,7 +4356,9 @@ def check_civ_initial_policies(crypto):
 
 def check_validation(crypto, full):
     from datetime import datetime, timezone
+    from dataclasses import replace
     from tiny_crypto import CardProfile, CardKey, Revocation, Trust, ValidationError
+    from tiny_crypto import ParseLimits, PathFlags, PathPolicy
     from tiny_crypto import ValidationCompatibility as Compat
 
     pkits = CLIENTS.parent / "vectors/x509/nist/pkits"
@@ -3885,10 +4408,19 @@ def check_validation(crypto, full):
     rejects(ValidationError, lambda: crypto.check_path_revocation(
         [issuer, good], 0, Trust([root], [issuer, root]), at))
     check_no_rev_avail(crypto)
+    check_cms_no_rev_avail(crypto)
     report = verify(good, trust, at)
     expect("trusted root", report.anchor_index, 0)
     expect("explicit CRL order", verify(good, trust, at, compatibility=Compat.CRL_THIS_UPDATE).anchor_index, 0)
     expect("revocation coverage", report.revocation_checked, True)
+    # The initial policy set binds a chain once an explicit policy is required.
+    other_policy = replace(trust, initial_policies=(bytes.fromhex("2a0304"),))
+    expect("advisory initial policy", verify(good, other_policy, at).anchor_index, 0)
+    strict = replace(other_policy, policy_flags=PathFlags.REQUIRE_EXPLICIT_POLICY)
+    rejects(ValidationError, lambda: verify(good, strict, at))
+    rejects(ValueError, lambda: replace(trust, policy_flags=PathFlags.SCP11_OCE))
+    rejects(TypeError, lambda: replace(trust, policy_flags=1))
+    rejects(TypeError, lambda: PathPolicy(at, ParseLimits(4096, 4096, 256, 24, 100000), flags=64))
     bare = Trust((root,), (issuer, root))
     partial = verify(good, bare, at, revocation=Revocation.WHEN_AVAILABLE)
     expect("missing evidence", partial.revocation_checked, False)
@@ -3961,23 +4493,24 @@ def check_piv_inventory(crypto, fixtures, trust, at):
     rows = lines[3:77] + lines[106:109]
     rows[8:15] = [f"00c00000{size} {part.hex()}{status}" for part, size, status in
                   zip(parts, left, ["61" + size for size in left[1:]] + ["9000"])]
-    for unchecked in (False, True):
+    for unchecked in (False, True) if unchecked_signer_enabled(crypto) else (False,):
         pairs, transport = replay(rows)
         with crypto.piv_link(transport, exchanges=100) as link:
             link.select(PivApplication.TWIC)
-            report = link.prove_keys(
+            prove = (functools.partial(footguns.prove_keys_unchecked_signing_certificate, link)
+                     if unchecked else link.prove_keys)
+            report = prove(
                 PivProofKeys.CARD_AUTHENTICATION, PivKeyPolicy(at, CardProfile.TWIC_NEXGEN),
                 [PivRequirementCheck(PivCheckKind.KEY_PROOF, 0x9e),
                  PivRequirementCheck(PivCheckKind.CHUID)], trust,
-                entropy=lambda n: bytes(0x5a ^ i for i in range(n)),
-                allow_unchecked_signing_certificate=unchecked)
+                entropy=lambda n: bytes(0x5a ^ i for i in range(n)))
             expect("signing-certificate key proof", report.accepted, unchecked)
             assert next(pairs, None) is None
 
 
 def check_nexgen_validation(crypto, *, card_only):
     from datetime import datetime, timezone
-    from tiny_crypto import CardKey, CardProfile, Trust, ValidationError
+    from tiny_crypto import PivCardEvidence, CardKey, CardProfile, Trust, ValidationError
     from tiny_crypto import ChuidProfile, CmsAttributeOids, ValidationCompatibility as Compat
     fixtures = CLIENTS.parent / "vectors/twic/synthetic/nexgen"
     root, issuer, signer, root_crl, issuer_crl = (
@@ -4076,6 +4609,13 @@ def check_nexgen_validation(crypto, *, card_only):
     missing = crypto.check_piv_card(app, profile, capture[:1], rules, store, when)
     expect("missing CHUID", missing.accepted, False)
     expect("unavailable CHUID", missing.first_matches[0].outcome, PivCheckOutcome.NOT_CHECKABLE)
+    # Evidence reaches the COPY_MATCH check, which has no plaintext copy without it.
+    copies = (PivRequirementCheck(PivCheckKind.COPY_MATCH, container=0x3000),)
+    expect("no plaintext copy", crypto.check_piv_card(app, profile, capture, copies, store, when).accepted, False)
+    evidence = PivCardEvidence(content_trust=store, plain_responses=(capture[1],))
+    expect("plaintext copy matches",
+           crypto.check_piv_card(app, profile, capture, copies, store, when, evidence=evidence).accepted, True)
+    rejects(TypeError, lambda: crypto.check_piv_card(app, profile, capture, copies, store, when, evidence=1))
     rejects(ValueError, crypto.piv_card_crl_targets, app, profile, capture * 2, limits)
     rejects(OverflowError, crypto.piv_card_crl_targets, app, profile, capture, limits, capacity=1)
     schema = crypto.piv_card_chuid_profile(PivApplication.TWIC, CardProfile.TWIC_NEXGEN)
@@ -4090,19 +4630,23 @@ def check_nexgen_validation(crypto, *, card_only):
     # This CHUID's signingCertificateV2 names another certificate.
     other = (fixtures.parents[2] / "cms/credential/other-certificate-chuid.bin").read_bytes()
     mismatched = (capture[0], PivResponse(0x3000, other))
-    for unchecked in (False, True):
-        options = dict(allow_unchecked_signing_certificate=unchecked)
-        checked = crypto.check_piv_card(app, profile, mismatched, rules, store, when, **options)
-        expect("signing-certificate card check", checked.accepted, unchecked)
-    def validate_other(**options):
-        return crypto.validate_piv_credential(card, other, store, when, profile=CardProfile.TWIC_NEXGEN,
-                                              schema=schema, **options)
-    rejects(ValidationError, validate_other)
-    expect("signing-certificate opt-out",
-           validate_other(allow_unchecked_signing_certificate=True).revocation_checked, True)
-    rejects(TypeError, lambda: validate_other(allow_unchecked_signing_certificate=1))
-    rejects(TypeError, lambda: crypto.check_piv_card(
-        app, profile, capture, rules, store, when, allow_unchecked_signing_certificate=1))
+    checked = crypto.check_piv_card(app, profile, mismatched, rules, store, when)
+    expect("signing-certificate card check", checked.accepted, False)
+    options = dict(profile=CardProfile.TWIC_NEXGEN, schema=schema)
+    rejects(ValidationError,
+            lambda: crypto.validate_piv_credential(card, other, store, when, **options))
+    card_check = footguns.check_piv_card_unchecked_signing_certificate
+    validation = footguns.validate_piv_credential_unchecked_signing_certificate
+    if unchecked_signer_enabled(crypto):
+        checked = card_check(crypto, app, profile, mismatched, rules, store, when)
+        expect("signing-certificate card opt-out", checked.accepted, True)
+        expect("signing-certificate opt-out",
+               validation(crypto, card, other, store, when, **options).revocation_checked, True)
+    else:
+        rejects(NotImplementedError, card_check, crypto, app, profile, mismatched, rules, store,
+                when)
+        rejects(NotImplementedError, lambda: validation(crypto, card, other, store, when,
+                                                        **options))
     security_bytes = read("piv-security")
     inventory = [(0x3000, read("piv-signed-chuid")[4:]), (0x6010, read("piv-fingerprint")[4:]),
                  (0xdb00, read("piv-discovery")[2:]), (0x6030, read("piv-face")[4:]),
@@ -4194,7 +4738,8 @@ def check_eac_cvc(crypto, full):
     rejects(TypeError, crypto.eac_cvc_public_key, key, None)
     rejects(TypeError, crypto.eac_cvc_extensions, memoryview(bytearray(extensions)), limits)
     if not full:
-        from tiny_crypto import Status, _Span
+        from tiny_crypto import Status
+        from tiny_crypto._session import _Span
         rejects(NotImplementedError, crypto.eac_cvc, encoded, limits)
         rejects(NotImplementedError, crypto.eac_cvc_public_key, key, limits)
         rejects(NotImplementedError, crypto.eac_cvc_extensions, extensions, limits)
@@ -4859,13 +5404,18 @@ def check_cms_signer_rules(crypto, full):
     rejects(TypeError, lambda: validate("signing.p7s", allow_any_signer_key_usage=1))
 
     # RFC 5035 and RFC 6211 attributes are compared with the signer.
-    unchecked = {"allow_unchecked_signing_certificate": True}
+    def unchecked(name):
+        return footguns.validate_cms_unchecked_signing_certificate(crypto, read(name), data,
+                                                                   trust, at)
+
     expect("bound CMS signer", validate("bound.p7s").revocation_checked, True)
     rejects(ValidationError, validate, "certificate-mismatch.p7s")
-    expect("signing-certificate opt-out",
-           validate("certificate-mismatch.p7s", **unchecked).revocation_checked, True)
-    rejects(ValidationError, lambda: validate("algorithm-mismatch.p7s", **unchecked))
-    rejects(TypeError, lambda: validate("bound.p7s", allow_unchecked_signing_certificate=1))
+    if unchecked_signer_enabled(crypto):
+        expect("signing-certificate opt-out",
+               unchecked("certificate-mismatch.p7s").revocation_checked, True)
+        rejects(ValidationError, unchecked, "algorithm-mismatch.p7s")
+    else:
+        rejects(NotImplementedError, unchecked, "certificate-mismatch.p7s")
 
     limits = ParseLimits(8192, 8192, 256, 24, 1_000_000)
     attributes = crypto.cms_signed_attributes(
@@ -4885,7 +5435,13 @@ def check_cms_signer_rules(crypto, full):
     # The other certificate holds the same key, so only the attribute rejects it.
     expect("substituted certificate", verify("bound.signer", signer_certificate=other), False)
     rejects(NotImplementedError, verify, "bound.signer")
-    expect("unchecked signature", verify("bound.signer", **unchecked), True)
+    signer_verify = footguns.cms_signer_verify_unchecked_signing_certificate
+    arguments = (crypto, read("bound.signer"), data, read("signer.spki"), b"signer rules",
+                 CmsInput.RAW, limits)
+    if unchecked_signer_enabled(crypto):
+        expect("unchecked signature", signer_verify(*arguments), True)
+    else:
+        rejects(NotImplementedError, signer_verify, *arguments)
     expect("algorithm protection",
            verify("algorithm-mismatch.signer", signer_certificate=signing), False)
 
@@ -4923,6 +5479,8 @@ def check_cms_attributes(crypto, full):
     if not full:
         attrs = CmsSignedAttributes(memoryview(kind), memoryview(digest), (b"\x31", memoryview(encoded)[1:]))
         rejects(NotImplementedError, select, algorithms, selected, limits)
+        rejects(NotImplementedError, crypto.cms_digest_algorithm_set_check, algorithms, selected,
+                limits)
         rejects(NotImplementedError, read, encoded, limits, **strict)
         rejects(NotImplementedError, compute, content, sha, limits)
         rejects(NotImplementedError, compare, attrs, kind, sha, digest, limits.work)
@@ -4995,7 +5553,7 @@ def check_cms_attributes(crypto, full):
 
 
 def check_cms(crypto, full):
-    from tiny_crypto import ParseLimits, TlvProfile
+    from tiny_crypto import DerAlgorithmIdentifier, Digest, ParseLimits, TlvProfile
 
     limits = ParseLimits(512, 512, 64, 16, 100000)
     read = crypto.cms_signed_data
@@ -5059,6 +5617,17 @@ def check_cms(crypto, full):
     expect("CMS key ID", a.subject_key_id, field(128, b"a"))
     expect("CMS second signature", b.signature, field(4, b"b"))
     expect("CMS algorithm", a.signature_algorithm.oid, b"\x2a\x03")
+    # An indefinite-length digest set passes only under the BER framing that read it.
+    sha256_oid = bytes.fromhex("608648016503040201")
+    selected = DerAlgorithmIdentifier(sha256_oid, None)
+    indefinite = b"\x31\x80" + field(48, field(6, sha256_oid)) + b"\x00\x00"
+    check = crypto.cms_digest_algorithms_check
+    rejects(ValueError, check, indefinite, selected, limits)
+    expect("CMS BER digest set", check(indefinite, selected, limits, TlvProfile.BER), Digest.SHA256)
+    bare = crypto.cms_digest_algorithm_set_check
+    expect("CMS digest set without an envelope", bare(indefinite, selected, limits), Digest.SHA256)
+    rejects(OverflowError, bare, indefinite, selected, limits._replace(work=0))
+    rejects(TypeError, bare, indefinite, sha256_oid, limits)
     rejects(OverflowError, signers, members, limits, 1)
     rejects(OverflowError, signers, members, limits._replace(work=10), 2)
     rejects(ValueError, signers, field(49, member(b"a") + field(48, b"")), limits, 2)
@@ -5126,7 +5695,7 @@ def check_ccl_storage(crypto, full):
     rejects(ValueError, crypto.twic_ccl_index, b + a, 2)
     rejects(OverflowError, crypto.twic_ccl_index, a + b, 1)
     rejects(ValueError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b if n == 0 else a)
-    rejects(RuntimeError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b"bad")
+    rejects(ValueError, crypto.twic_ccl_index_from_source, 2, 2, lambda n: b"bad")
     calls = []
 
     def source(position):
@@ -5179,7 +5748,7 @@ def check_twic_ccl(crypto, full):
     for field in times:
         for invalid in (-1, True, 1 << 64):
             rejects(ValueError, lambda: fresh(**{**times, field: invalid}))
-    rejects(TypeError, listed, bytearray(row), fascn, 1)
+    rejects(TypeError, listed, "row", fascn, 1)
     if not full:
         rejects(NotImplementedError, listed, row, fascn, 1)
         rejects(NotImplementedError, lambda: fresh(**times))
@@ -5325,7 +5894,7 @@ def check_ec_points(crypto, full):
         rejects(NotImplementedError, crypto.ec_point_multiply_into, curve, nonce, generator, bytearray(65))
         return
     rejects(TypeError, crypto.ec_point_add, curve, generator, shared, work=1000)
-    rejects(TypeError, crypto.ec_point_multiply, curve, memoryview(nonce), generator)
+    rejects(TypeError, crypto.ec_point_multiply, curve, memoryview(nonce)[::2], generator)
     expect("EC point addition cost", crypto.ec_point_work(curve, add), 258)
     work = WorkBudget(513 + 258)
     product = crypto.ec_point_multiply(curve, nonce, generator, work=work)
@@ -5392,6 +5961,7 @@ def check_crypto_python(path, enabled, full):
     check_piv_sm(crypto, full)
     if full:
         check_piv_secure(crypto)
+        check_piv_secured_read(crypto)
     check_drbg(crypto, full)
     check_gzip(crypto, full)
     check_identity(crypto, full)
@@ -5467,17 +6037,27 @@ def check_crypto_python(path, enabled, full):
     prime = Aead.EAX_PRIME
     expect("EAX-prime seal", crypto.can_seal(prime, 16), full)
     expect("EAX-prime open", crypto.can_open(prime, 16), full)
+    rejects(ValueError, crypto.seal, prime, bytes(16), bytes(17), b"", b"")
     if full:
-        # Second C12.22 worked example in tests/aes/eax_test.c.
-        args = prime, bytes(range(16, 32)), b"\x10", b""
-        ct, tag = crypto.seal(*args, b"\xef", tag_length=4, short_tag=True)
-        expect("EAX-prime vector", (ct, tag), (b"\x88", bytes.fromhex("5915dfb3")))
-        expect("EAX-prime plaintext", crypto.open(*args, ct, tag, short_tag=True), b"\xef")
-        rejects(ValueError, crypto.open, prime, args[1], b"\x11", b"", ct, tag, short_tag=True)
-        rejects(ValueError, crypto.open, *args, ct, tag)
-        rejects(ValueError, crypto.open, *args, ct, tag[:3], short_tag=True)
-        rejects(ValueError, crypto.seal, *args, b"", tag_length=4)
-        rejects(ValueError, crypto.seal, *args[:3], b"aad", b"", tag_length=4, short_tag=True)
+        prime_seal = lambda *a: footguns.eax_prime_seal(crypto, *a)
+        prime_open = lambda *a: footguns.eax_prime_open(crypto, *a)
+        # Test vector 2 of the C12.22 EAX' description submitted to NIST.
+        header = bytes.fromhex(
+            "a20c060a607c86f7540116007b02a703020104a803020102ac0fa20da00ba109"
+            "800102810448f3d2f8be19281781159aa60d060b607c86f7540116007b821102"
+            "48f3d2f8"
+        )
+        message = bytes.fromhex("54454d500b40000700051a00000200e4")
+        prime_key = bytes.fromhex("01020304050607080102030405060708")
+        ct, tag = prime_seal(prime_key, header, message)
+        expect("EAX-prime vector", (ct, tag),
+               (bytes.fromhex("8d2fbb7a0a8c4d40edaa10a46431c9b8"), bytes.fromhex("fec6d9e8")))
+        expect("EAX-prime plaintext", prime_open(prime_key, header, ct, tag), message)
+        rejects(ValueError, prime_open, bytes(17), header, ct, tag)
+        for length in (0, 1, 15, 16):
+            rejects(ValueError, prime_seal, prime_key, header[:length], message)
+            rejects(ValueError, prime_open, prime_key, header[:length], ct, tag)
+        rejects(ValueError, prime_open, prime_key, header, ct, tag[:3])
     expect("GCM seal support", crypto.can_seal(Aead.GCM, 16), full)
     expect("GCM open support", crypto.can_open(Aead.GCM, 16), full)
     expect("invalid AES key size", crypto.can_open(Aead.GCM, 17), False)
@@ -5485,17 +6065,18 @@ def check_crypto_python(path, enabled, full):
     rejects(ValueError, crypto.can_open, Aead.GCM, 1 << 128)
     expect("digest availability", crypto.digest_size(Digest.SHA256), 32 if enabled else 0)
     expect("KMAC minimum", crypto.kmac256_minimum_size(), 8 if full else 0)
-    expect("short KMAC minimum", crypto.kmac256_minimum_size(short_tag=True), 4 if full else 0)
-    rejects(TypeError, lambda: crypto.mac_minimum_size(Mac.HMAC_SHA256, short_tag=1))
-    rejects(TypeError, lambda: crypto.kmac256_minimum_size(short_tag=1))
+    short_tags = bool(footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS)
+    if short_tags:
+        expect("short KMAC minimum", footguns.kmac256_minimum_size(crypto), 4 if full else 0)
     for algorithm, minimum in ((Mac.HMAC_SHA1, 16), (Mac.HMAC_SHA224, 16),
                                (Mac.HMAC_SHA256, 16), (Mac.HMAC_SHA384, 24),
                                (Mac.HMAC_SHA512, 32), (Mac.AES_CMAC, 8), (Mac.DES_CMAC, 8)):
         floor = crypto.mac_minimum_size(algorithm)
         available = crypto.mac_generate_size(algorithm) or crypto.mac_verify_size(algorithm)
         expect("MAC minimum", floor, minimum if available else 0)
-        expect("short MAC minimum", crypto.mac_minimum_size(algorithm, short_tag=True),
-               (4 if algorithm.name.startswith("HMAC") else 1) if available else 0)
+        if short_tags:
+            expect("short MAC minimum", footguns.mac_minimum_size(crypto, algorithm),
+                   (4 if algorithm.name.startswith("HMAC") else 1) if available else 0)
         if crypto.mac_generate_size(algorithm):
             tag = crypto.mac(algorithm, bytes(16), b"data", floor)
             expect("accepted minimum", len(tag), floor)
@@ -5506,7 +6087,7 @@ def check_crypto_python(path, enabled, full):
         rejects(TypeError, lambda: crypto.seal(Aead.GCM, bytes(16), bytes(12), b"", b"",
                                               tag_length=True))
     rejects(TypeError, crypto.digest, SHA256, b"sample")
-    rejects(TypeError, crypto.digest, Digest.SHA256, bytearray(b"sample"))
+    rejects(TypeError, crypto.digest, Digest.SHA256, "sample")
     rejects(TypeError, crypto.verify_ecdsa, P256, key, digest, signature)
     if not enabled:
         rejects(NotImplementedError, crypto.seal, Aead.GCM, bytes(16), bytes(12), b"", b"")
@@ -5523,14 +6104,18 @@ def check_crypto_python(path, enabled, full):
                 expect("dynamic CMAC mismatch", crypto.verify_mac(mac, secret, b"x", expected), False)
                 rejects(ValueError, crypto.verify_mac, mac, secret[:-1], message, expected)
                 rejects(ValueError, crypto.verify_mac, mac, secret, message, expected[:-1])
-                rejects(ValueError, lambda: crypto.verify_mac(mac, secret, message, expected[:4], short_tag=True))
+                if short_tags:
+                    rejects(ValueError, footguns.verify_mac, crypto, mac, secret, message,
+                            expected[:4])
                 continue
-            for short, tag in ((False, expected), (True, expected[:4])):
-                actual = crypto.mac(mac, secret, message, len(tag), short_tag=short)
-                expect(mac.name, actual, tag)
-                expect(mac.name, crypto.verify_mac(mac, secret, message, tag, short_tag=short), True)
-                expect(mac.name, crypto.verify_mac(mac, secret, message + b"x", tag,
-                                                   short_tag=short), False)
+            calls = [(crypto.mac, crypto.verify_mac, expected)]
+            if short_tags:
+                calls.append((functools.partial(footguns.mac, crypto),
+                              functools.partial(footguns.verify_mac, crypto), expected[:4]))
+            for generate, verify, tag in calls:
+                expect(mac.name, generate(mac, secret, message, len(tag)), tag)
+                expect(mac.name, verify(mac, secret, message, tag), True)
+                expect(mac.name, verify(mac, secret, message + b"x", tag), False)
             rejects(ValueError, crypto.mac, mac, secret, message, 4)
             rejects(ValueError, crypto.verify_mac, mac, secret, message, expected[:4])
         vectors = CLIENTS.parent / "vectors" / "wycheproof" / "testvectors_v1"
@@ -5546,10 +6131,26 @@ def check_crypto_python(path, enabled, full):
             expect(mode.name, crypto.seal(*args, message), (encrypted, tag))
             expect(mode.name, crypto.open(*args, encrypted, tag), message)
             rejects(ValueError, crypto.open, *args, encrypted, tag[:-1] + bytes([tag[-1] ^ 1]))
-            for text in (message, b""):
-                ct, short = crypto.seal(*args, text, tag_length=4, short_tag=True)
-                expect(mode.name, crypto.open(*args, ct, short, short_tag=True), text)
-                rejects(RuntimeError, crypto.open, *args, ct, short)
+            rejects(ValueError, crypto.seal, *args, message, tag_length=4)
+            if not footguns.enabled(crypto) & footguns.Switch.SHORT_TAGS:
+                rejects(NotImplementedError, footguns.seal, crypto, *args, message, tag_length=4)
+            else:
+                for text in (message, b""):
+                    ct, short = footguns.seal(crypto, *args, text, tag_length=4)
+                    expect(mode.name, footguns.open(crypto, *args, ct, short), text)
+                    rejects(ValueError, crypto.open, *args, ct, short)
+                    # EAX takes 4 to 7 bytes below the normal minimum of eight. GCM and CCM
+                    # reject five.
+                    length = 8 if mode == Aead.EAX else 5
+                    rejects(ValueError, footguns.seal, crypto, *args, text, tag_length=length)
+                if mode == Aead.EAX:
+                    for below in (1, 2, 3):
+                        rejects(ValueError, footguns.seal, crypto, *args, message,
+                                tag_length=below)
+                        rejects(ValueError, footguns.open, crypto, *args, encrypted, tag[:below])
+            rejects(ValueError, crypto.seal, mode, bytes(17), nonce, aad, message)
+            if mode.name != "EAX":  # EAX accepts an empty nonce.
+                rejects(ValueError, crypto.seal, mode, secret, b"", aad, message)
         for curve, name, hash_name in (
             (Curve.P192, "secp192r1", "sha256"),
             (Curve.P256, "secp256r1", "sha256"),
@@ -5641,7 +6242,7 @@ def check_streaming(library, enabled):
 
 def check_ec_point_storage(library):
     from tiny_crypto import Curve, EcPointOperation
-    from _tiny_crypto_session import _aligned_workspace
+    from tiny_crypto._session import _aligned_workspace
 
     curve = Curve.BRAINPOOL_P256
     operation = EcPointOperation.MULTIPLY
@@ -5893,8 +6494,8 @@ def check_tdea_python(path, full):
                     decoded = card.unprotect_command(host.protect_command(begin))
                     host.begin_rmac(begin)
                     card.begin_rmac(decoded)
-                    response = card.protect_response(decoded, 0x9000, payload)
-                    expect("Python SCP02 response", host.unprotect_response(begin, response),
+                    response = card.protect_response(command, 0x9000, payload)
+                    expect("Python SCP02 response", host.unprotect_response(command, response),
                            (payload, 0x9000))
                     end = Command(0x80, 0x78, 0, 3)
                     decoded = card.unprotect_command(host.protect_command(end))
@@ -5902,8 +6503,9 @@ def check_tdea_python(path, full):
                 protected = host.protect_command(command)
                 changed = protected[:-1] + bytes([protected[-1] ^ 1])
                 rejected(lambda: card.unprotect_command(changed), INVALID)
+                rejected(lambda: card.unprotect_command(protected), STATE)
                 host.abort()
-                rejected(lambda: host.protect_command(command), ARGUMENT)
+                rejected(lambda: host.protect_command(command), STATE)
         host.close()
         try:
             host.protect_command(command)
@@ -5921,6 +6523,65 @@ def check_tdea_python(path, full):
     with library.begin_implicit_host(config, counter, aid) as host, \
             library.begin_implicit_card(config, counter, aid) as card:
         expect("Python SCP02 implicit", card.unprotect_command(host.protect_command(command)), command)
+
+
+def check_tdea_wrong_phase(library, protocol, host, card, phase):
+    """Every TDEA session call that the role or phase rules out."""
+    output = (ctypes.c_uint8 * 32)()
+    view = workspace_view(output)
+    source = (ctypes.c_uint8 * 16)()
+    record = TdeaCommand()
+    command = TdeaCommand(0x84, 0x82, 0, 0, ByteSpan())
+    end = TdeaCommand(0x80, 0x78, 0, 3, ByteSpan())
+    begin = TdeaCommand(0x80, 0x7A, 0x10, 1, ByteSpan(source, 1))
+    length = ctypes.c_size_t()
+    status_word = ctypes.c_uint16()
+    # The host phase named by the caller fixes the card phase.
+    phases = {"host": phase, "card": "active" if phase == "active" else "initialized"}
+
+    # operation, the role that may call it, the phases that allow it, the call
+    operations = [
+        ("card cryptogram", "card", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_card_cryptogram(s, view)),
+        ("cryptogram verification", "host", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_host_verify(s, ByteSpan(source, 8))),
+        ("EXTERNAL AUTHENTICATE", "host", "authenticated",
+         lambda s: library.TC_FFI_scp_tdea_host_external_command(s, 0x84, 3, view, record)),
+        ("authentication status", "host", "pending",
+         lambda s: library.TC_FFI_scp_tdea_host_external_finish(s, 0x9000)),
+        ("card authorization", "card", "initialized",
+         lambda s: library.TC_FFI_scp_tdea_card_external_accept(s, command)),
+        ("command protection", "host", "active",
+         lambda s: library.TC_FFI_scp_tdea_command_protect(s, command, view, length)),
+        ("command unprotection", "card", "active",
+         lambda s: library.TC_FFI_scp_tdea_command_unprotect(
+             s, ByteSpan(source, 13), view, record)),
+    ]
+    if protocol == 2:
+        # No R-MAC session is open here, so these are out of phase for both roles.
+        operations += [
+            ("response protection", "card", "",
+             lambda s: library.TC_FFI_scp02_response_protect(
+                 s, command, ByteSpan(), 0x9000, view, length)),
+            ("response unprotection", "host", "",
+             lambda s: library.TC_FFI_scp02_response_unprotect(
+                 s, command, ByteSpan(source, 10), view, length, status_word)),
+            ("card R-MAC end", "card", "",
+             lambda s: library.TC_FFI_scp02_card_end_rmac(s, end, view)),
+            ("host R-MAC end", "host", "",
+             lambda s: library.TC_FFI_scp02_host_end_rmac(s, end, 0x9000, ByteSpan(source, 8))),
+        ]
+        if phase != "active":
+            operations += [("R-MAC begin", role, "",
+                            lambda s: library.TC_FFI_scp02_begin_rmac(s, begin))
+                           for role in ("host", "card")]
+    for name, role, allowed, operation in operations:
+        for side, session in (("host", host), ("card", card)):
+            if side != role or phases[side] not in allowed.split():
+                expect_wrong_phase(f"TDEA {name} on a {side} while {phases[side]}", session,
+                                   lambda: operation(session))
+    expect("rejected TDEA calls write nothing",
+           (bytes(output), length.value, status_word.value, record.ins), (bytes(32), 0, 0, 0))
 
 
 def check_tdea_sessions(library):
@@ -5966,21 +6627,25 @@ def check_tdea_sessions(library):
             expect("init TDEA session", library.TC_FFI_scp_tdea_session_init(
                 workspace, config, nonces), OK)
         proof = (ctypes.c_uint8 * 8)()
+        auth = (ctypes.c_uint8 * 16)()
+        external = TdeaCommand()
+        check_tdea_wrong_phase(library, protocol, host, card, "initialized")
         expect("read TDEA card cryptogram", library.TC_FFI_scp_tdea_card_cryptogram(
             card, workspace_view(proof)), OK)
         expect("TDEA card cryptogram bytes", bytes(proof), bytes.fromhex(expected_card))
         expect("verify TDEA card cryptogram", library.TC_FFI_scp_tdea_host_verify(host, span(proof)), OK)
-        auth = (ctypes.c_uint8 * 16)()
-        external = TdeaCommand()
+        check_tdea_wrong_phase(library, protocol, host, card, "authenticated")
         expect("short external authenticate output", library.TC_FFI_scp_tdea_host_external_command(
             host, 0x84, 3, Workspace(ctypes.addressof(auth), 15), external), LIMIT)
         expect("build TDEA EXTERNAL AUTHENTICATE", library.TC_FFI_scp_tdea_host_external_command(
             host, 0x84, 3, workspace_view(auth), external), OK)
         expect("TDEA EXTERNAL AUTHENTICATE bytes", bytes(auth), bytes.fromhex(expected_auth))
+        check_tdea_wrong_phase(library, protocol, host, card, "pending")
         expect("accept TDEA EXTERNAL AUTHENTICATE",
                library.TC_FFI_scp_tdea_card_external_accept(card, external), OK)
         expect("finish TDEA authentication", library.TC_FFI_scp_tdea_host_external_finish(host, 0x9000), OK)
 
+        check_tdea_wrong_phase(library, protocol, host, card, "active")
         wire = (ctypes.c_uint8 * 64)()
         clear = (ctypes.c_uint8 * 32)()
         length = ctypes.c_size_t()
@@ -6002,12 +6667,13 @@ def check_tdea_sessions(library):
             exchange(begin)
             expect("begin host R-MAC", library.TC_FFI_scp02_begin_rmac(host, begin), OK)
             expect("begin card R-MAC", library.TC_FFI_scp02_begin_rmac(card, decoded), OK)
+            query = TdeaCommand(0x80, 0xCA, 0, 0x42, ByteSpan())
             expect("protect SCP02 R-MAC response", library.TC_FFI_scp02_response_protect(
-                card, decoded, span(payload), 0x9000, workspace_view(wire), length), OK)
+                card, query, span(payload), 0x9000, workspace_view(wire), length), OK)
             received = ByteSpan(wire, length.value)
             status_word = ctypes.c_uint16()
             expect("verify SCP02 R-MAC response", library.TC_FFI_scp02_response_unprotect(
-                host, begin, received, workspace_view(clear), length, status_word), OK)
+                host, query, received, workspace_view(clear), length, status_word), OK)
             expect("SCP02 response status", status_word.value, 0x9000)
             expect("SCP02 response bytes", bytes(clear[:length.value]), bytes(payload))
             end = TdeaCommand(0x80, 0x78, 0, 3, ByteSpan())
@@ -6023,10 +6689,25 @@ def check_tdea_sessions(library):
         del host_backing, card_backing
 
 
+def check_missing_objects(library):
+    """A well-formed workspace without a live object reports STATE and stays untouched."""
+    buffer = (ctypes.c_size_t * 8192)()
+    workspace = workspace_view(buffer)
+    calls = {"SCP03 end R-MAC": library.TC_FFI_scp03_session_end_rmac,
+             "APDU abort": library.TC_FFI_apdu_exchange_abort,
+             "PIV unsecure": library.TC_FFI_piv_link_unsecure,
+             "CCL finish": library.TC_FFI_twic_ccl_stream_finish}
+    for name, call in calls.items():
+        status = call(ctypes.byref(workspace))
+        if status != UNSUPPORTED:
+            expect(f"{name} without an object", status, STATE)
+            expect(f"{name} keeps storage", bytes(buffer), bytes(ctypes.sizeof(buffer)))
+
+
 def check_ctypes(path, enabled):
     library = ctypes.CDLL(str(path))
     check_exports(library, path, configure_abi(library))
-    expect("ABI version", library.TC_FFI_abi_version(), 4)
+    expect("ABI version", library.TC_FFI_abi_version(), ABI_VERSION)
     check_layouts(library)
     check_scp11_storage(library, enabled)
     check_scp11_host(library, enabled)
@@ -6038,6 +6719,7 @@ def check_ctypes(path, enabled):
     check_ec_point_storage(library)
     check_osdp_storage(library)
     check_tdea_sessions(library)
+    check_missing_objects(library)
 
 
 def installed_file(prefix, name):
@@ -6080,9 +6762,7 @@ def run_dotnet_client(framework, sdk, scratch, path, arguments):
     for source in ("tests/ffi/dotnet", "bindings/dotnet"):
         shutil.copytree(root / source, scratch / source, ignore=ignore_build)
     project = scratch / "tests/ffi/dotnet/FfiSmoke.csproj"
-    packages = scratch / "packages"
-    packages.mkdir()
-    # The offline restore uses the targeting packs bundled with the matching SDK.
+    # The binding's AOT analyzers come from a package matched to the SDK patch.
     config = {"sdk": {"version": sdk, "rollForward": "disable"}}
     (scratch / "global.json").write_text(json.dumps(config) + "\n", encoding="utf-8")
     output = scratch / "dotnet-out"
@@ -6099,7 +6779,7 @@ def run_dotnet_client(framework, sdk, scratch, path, arguments):
             details = b"".join(log).decode("utf-8", "backslashreplace")
             raise RuntimeError(f"{framework} client failed\n{details}")
 
-    run("restore", project, target, "--source", packages)
+    run("restore", project, target)
     run("build", project, target, "--no-restore", "--configuration", "Release",
         "-p:UseSharedCompilation=false", "-nodeReuse:false", "--output", output)
     # Exercise default native-library resolution from the app directory.
@@ -6109,7 +6789,23 @@ def run_dotnet_client(framework, sdk, scratch, path, arguments):
     return output, b"".join(log)
 
 
-def check_dotnet_clients(scratch, path, arguments, frameworks, destination):
+def check_abi_mismatch(scratch, environment):
+    """Run the Rust host client against stubs that report another ABI version."""
+    declarations = (CLIENTS.parents[1] / "bindings" / "rust" / "ffi.rs").read_text()
+    names = set(re.findall(r"pub fn (TC_FFI_\w+)\s*\(", declarations)) - {"TC_FFI_abi_version"}
+    stubs = scratch / "abi_stubs.rs"
+    stubs.write_text("".join(
+        f'#[no_mangle]\npub extern "C" fn {name}() {{\n    std::process::abort()\n}}\n'
+        for name in sorted(names)))
+    client = scratch / ("abi-mismatch.exe" if sys.platform == "win32" else "abi-mismatch")
+    # The stubs reuse the declared names with an empty signature.
+    subprocess.run(["rustc", "--edition=2021", "-D", "warnings", "-A", "clashing-extern-declarations",
+                    "-o", str(client), str(CLIENTS / "abi_mismatch.rs")],
+                   cwd=scratch, env={**environment, "TC_FFI_STUBS": str(stubs)}, check=True)
+    subprocess.run([str(client)], cwd=scratch, check=True)
+
+
+def check_dotnet_clients(scratch, path, arguments, environment, frameworks, destination):
     """Test each framework in its own directory, then stage the tested assemblies."""
     with ThreadPoolExecutor(max_workers=2) as pool:
         clients = {framework: pool.submit(run_dotnet_client, framework, sdk,
@@ -6122,9 +6818,13 @@ def check_dotnet_clients(scratch, path, arguments, frameworks, destination):
             sys.stdout.flush()
             sys.stdout.buffer.write(log)
             sys.stdout.buffer.flush()
+    root = CLIENTS.parents[1]
+    # The examples target .NET 8, so they build beside the .NET 8 client and its SDK pin.
+    if arguments[0] == "full" and "net8.0" in outputs:
+        check_dotnet_examples(root, scratch / "net8.0", environment,
+                              outputs["net8.0"] / path.name)
     if destination is None:
         return
-    root = CLIENTS.parents[1]
     for framework, output in outputs.items():
         (destination / framework).mkdir(parents=True, exist_ok=True)
         for extension in ("dll", "xml"):
@@ -6132,6 +6832,13 @@ def check_dotnet_clients(scratch, path, arguments, frameworks, destination):
     shutil.copy2(path, destination)
     for name in ("bindings/dotnet/README.md", "LICENSE", "LICENSES/Unicode-3.0.txt"):
         shutil.copy2(root / name, destination)
+
+
+# The clients compile every footgun item and ask the library which ones it accepts.
+RUST_FOOTGUNS = [option for name in ("short-tags", "single-des", "des-weak-keys", "rsa-raw",
+                                     "eax-prime", "cite-test-oids", "unsigned-chuid",
+                                     "unchecked-signing-certificate")
+                 for option in ("--cfg", f'feature="footgun-{name}"')]
 
 
 def check_external_clients(path, link_dir, mode, loader_variable, frameworks, dotnet_output):
@@ -6157,22 +6864,24 @@ def check_external_clients(path, link_dir, mode, loader_variable, frameworks, do
         rust = scratch / ("rust-smoke.exe" if sys.platform == "win32" else "rust-smoke")
         subprocess.run(
             ["rustc", "--edition=2021", "-D", "warnings", "-L", f"native={link_dir}",
-             "-l", f"dylib={LIBRARY_NAME}", "-o", str(rust), str(CLIENTS / "smoke.rs")],
+             "-l", f"dylib={LIBRARY_NAME}", *RUST_FOOTGUNS, "-o", str(rust),
+             str(CLIENTS / "smoke.rs")],
             cwd=scratch, check=True,
         )
         subprocess.run([str(rust), *arguments], cwd=scratch, env=environment, check=True)
 
         if mode == "full":
+            check_abi_mismatch(scratch, environment)
             host = CLIENTS.parents[1] / "bindings" / "rust" / "host.rs"
             archive = scratch / "libtiny_crypto_host.rlib"
             options = ["--edition=2021", "--crate-name", "tiny_crypto_host", "-D", "warnings",
-                       "-L", f"native={link_dir}"]
+                       "-L", f"native={link_dir}", *RUST_FOOTGUNS]
             subprocess.run(["rustc", *options, "--crate-type=rlib", "-l", f"dylib={LIBRARY_NAME}",
                             "-o", archive, host], cwd=scratch, check=True)
             subprocess.run(["rustdoc", *options, "--test", host, "--extern",
                             f"tiny_crypto_host={archive}"], cwd=scratch, env=environment, check=True)
 
-        check_dotnet_clients(scratch, path, arguments[1:], frameworks, dotnet_output)
+        check_dotnet_clients(scratch, path, arguments[1:], environment, frameworks, dotnet_output)
 
 
 def main():
@@ -6184,6 +6893,8 @@ def main():
     parser.add_argument("--dotnet-frameworks", nargs="+", choices=FRAMEWORKS,
                         help="require these .NET versions (default: every installed SDK)")
     parser.add_argument("--vectors", action="store_true", help="run full-profile Wycheproof cases")
+    parser.add_argument("--python-only", action="store_true",
+                        help="skip the Rust and .NET clients")
     args = parser.parse_args()
     if args.dotnet_output is not None:
         if args.mode in ("disabled", "card"):
@@ -6255,10 +6966,21 @@ def main():
         check_tdea_python(path, args.mode == "full")
         check_scp03_python(path, enabled)
         check_python_buffers()
+        check_secret_repr()
+        check_channel_error_types()
         if args.mode == "full":
             from tiny_crypto import Crypto
             check_message_signatures(Crypto(path))
+            check_buffer_inputs(Crypto(path))
+            check_callback_errors(Crypto(path))
+            check_piv_pin_outcomes(Crypto(path))
+            check_api_contracts(Crypto(path))
+            check_python_guide(str(path))
+            check_python_examples(path)
         check_scp11_python(path, enabled)
+    if args.python_only:
+        print(f"Python passed the {args.mode} installed ABI smoke test")
+        return
     check_external_clients(path, link_dir, args.mode, loader_variable,
                            args.dotnet_frameworks, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")

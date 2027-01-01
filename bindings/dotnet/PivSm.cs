@@ -12,22 +12,22 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum PivSmSuite : uint
 {
     /// <summary>Suite 2 uses P-256 and AES-128.</summary>
-    Cs2 = 0x27,
+    Cs2 = HostConstants.PivSmCs2,
     /// <summary>Suite 7 uses P-384 and AES-256.</summary>
-    Cs7 = 0x2e
+    Cs7 = HostConstants.PivSmCs7,
 }
 
 /// <summary>Current phase of a PIV secure messaging exchange.</summary>
 public enum PivSmState : uint
 {
     /// <summary>No active session.</summary>
-    Idle = 0,
+    Idle = HostConstants.PivSmIdle,
     /// <summary>Awaiting confirmation from the card.</summary>
-    Establishing = 1,
+    Establishing = HostConstants.PivSmEstablishing,
     /// <summary>Ready to protect one command.</summary>
-    Ready = 2,
+    Ready = HostConstants.PivSmReady,
     /// <summary>Awaiting the authenticated response to that command.</summary>
-    Pending = 3
+    Pending = HostConstants.PivSmPending,
 }
 
 /// <summary>Client-side PIV secure messaging for one card. The caller owns transport and APDU framing.</summary>
@@ -42,7 +42,6 @@ public sealed unsafe class PivSmSession : IDisposable
 
     // Lock the handle itself to serialize access and keep its address live through each call.
     private readonly NativeWorkspaceStorage storage;
-    private bool inBegin;
 
     /// <summary>Allocate an idle session with private, aligned native storage.</summary>
     /// <exception cref="NotSupportedException">The installed library lacks the selected operation.</exception>
@@ -59,8 +58,6 @@ public sealed unsafe class PivSmSession : IDisposable
     private NativeWorkspace View()
     {
         ObjectDisposedException.ThrowIf(storage.IsClosed, this);
-        if (inBegin)
-            throw new InvalidOperationException("Cannot reenter the session during entropy acquisition.");
         return storage.View();
     }
 
@@ -80,7 +77,7 @@ public sealed unsafe class PivSmSession : IDisposable
     {
         get
         {
-            lock (storage)
+            using (new StreamOperation(storage))
             {
                 var session = View();
                 PivSmState state;
@@ -104,24 +101,16 @@ public sealed unsafe class PivSmSession : IDisposable
     public int Begin(PivSmSuite suite, ReadOnlySpan<byte> hostId, Span<byte> publicKey,
         DrbgEntropy? entropy = null)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             using var source = new Drbg.Source(entropy);
             Entropy descriptor = source.Descriptor;
-            inBegin = true;
-            try
-            {
-                fixed (byte* host = hostId)
-                fixed (byte* output = publicKey)
-                    Check(NativeCrypto.TC_FFI_piv_sm_begin(&session, suite, new(host, hostId.Length),
-                        &descriptor, new() { Data = output, Capacity = (nuint)publicKey.Length }));
-                return suite == PivSmSuite.Cs2 ? 65 : 97;
-            }
-            finally
-            {
-                inBegin = false;
-            }
+            fixed (byte* host = hostId)
+            fixed (byte* output = publicKey)
+                Check(descriptor.Returned(NativeCrypto.TC_FFI_piv_sm_begin(&session, suite, new(host, hostId.Length),
+                    &descriptor, new(output, publicKey.Length))));
+            return suite == PivSmSuite.Cs2 ? 65 : 97;
         }
     }
 
@@ -138,7 +127,7 @@ public sealed unsafe class PivSmSession : IDisposable
     public void Finish(ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> nonce,
         ReadOnlySpan<byte> cryptogram, byte cardControl, ReadOnlySpan<byte> authenticatedKey)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             fixed (byte* c = certificate, n = nonce, proof = cryptogram, key = authenticatedKey)
@@ -153,12 +142,15 @@ public sealed unsafe class PivSmSession : IDisposable
     /// <returns>True if the CVC matches the peer authenticated in this session.</returns>
     public bool PeerMatches(ReadOnlySpan<byte> certificate)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             fixed (byte* c = certificate)
-                return FfiStatus.TryResult(NativeCrypto.TC_FFI_piv_sm_peer_matches(&session,
-                    new(c, certificate.Length)), "PIV peer match");
+            {
+                int status = NativeCrypto.TC_FFI_piv_sm_peer_matches(&session, new(c, certificate.Length));
+                // A session without a confirmed peer matches nothing.
+                return status != FfiStatus.State && FfiStatus.TryResult(status, "PIV peer match");
+            }
         }
     }
 
@@ -187,7 +179,7 @@ public sealed unsafe class PivSmSession : IDisposable
     public int Protect(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> prefix,
         ReadOnlySpan<byte> suffix, Span<byte> ciphertext, Span<byte> tag)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             int length = GetCiphertextSize(plaintext.Length);
@@ -195,8 +187,8 @@ public sealed unsafe class PivSmSession : IDisposable
             fixed (byte* output = ciphertext, mac = tag)
                 Check(NativeCrypto.TC_FFI_piv_sm_protect(&session, new(input, plaintext.Length),
                     new(before, prefix.Length), new(after, suffix.Length),
-                    new() { Data = output, Capacity = (nuint)ciphertext.Length },
-                    new() { Data = mac, Capacity = (nuint)tag.Length }));
+                    new(output, ciphertext.Length),
+                    new(mac, tag.Length)));
             return length;
         }
     }
@@ -214,7 +206,7 @@ public sealed unsafe class PivSmSession : IDisposable
     public int Unprotect(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> prefix,
         ReadOnlySpan<byte> suffix, ReadOnlySpan<byte> tag, Span<byte> plaintext)
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             nuint written;
@@ -222,7 +214,7 @@ public sealed unsafe class PivSmSession : IDisposable
             fixed (byte* output = plaintext)
                 Check(NativeCrypto.TC_FFI_piv_sm_unprotect(&session, new(input, ciphertext.Length),
                     new(before, prefix.Length), new(after, suffix.Length), new(mac, tag.Length),
-                    new() { Data = output, Capacity = (nuint)plaintext.Length }, &written));
+                    new(output, plaintext.Length), &written));
             return checked((int)written);
         }
     }
@@ -230,7 +222,7 @@ public sealed unsafe class PivSmSession : IDisposable
     /// <summary>Wipe keys and counters and return to Idle. The session can begin again.</summary>
     public void Clear()
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             var session = View();
             Check(NativeCrypto.TC_FFI_piv_sm_clear(&session));
@@ -240,7 +232,7 @@ public sealed unsafe class PivSmSession : IDisposable
     /// <summary>Wipe and release native storage. Repeated calls are harmless.</summary>
     public void Dispose()
     {
-        lock (storage)
+        using (new StreamOperation(storage))
         {
             if (storage.IsClosed) return;
             var session = View();

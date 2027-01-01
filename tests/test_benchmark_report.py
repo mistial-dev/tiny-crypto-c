@@ -33,6 +33,22 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sbox_benchmark.rows(counts)
 
+    def test_wide_comparison_is_read_only(self):
+        import sbox_benchmark as sbox
+        with patch.object(sys, "argv", ["sbox_benchmark.py", "--compare-wide"]), \
+                patch.object(sbox, "plugin", return_value=Path("count.so")), \
+                patch.object(sbox, "measure", return_value=1) as measure, \
+                patch.object(sbox, "RESULTS") as results, patch("builtins.print"):
+            sbox.main()
+            self.assertEqual([call.kwargs for call in measure.call_args_list],
+                             [dict(wide=wide, decrypt=decrypt)
+                              for decrypt in (False, True) for wide in (False, True)])
+            results.write_text.assert_not_called()
+        with patch.object(sys, "argv", ["sbox_benchmark.py", "--compare-wide", "--write"]), \
+                patch.object(sys, "stderr"), self.assertRaises(SystemExit) as error:
+            sbox.main()
+        self.assertEqual(error.exception.code, 2)
+
     def test_stack_frame_bounds(self):
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t32\tstatic"), 32)
         self.assertEqual(report.stack_frame_size("x.c:1:1:f\t48\tdynamic,bounded"), 48)
@@ -214,6 +230,20 @@ class ResourceTests(unittest.TestCase):
             self.assertIn("+# ", result.stderr)
             self.assertEqual(destination.read_bytes(), b"stale\n")
             self.assertEqual((directory / "build/benchmarks.md").read_bytes(), expected)
+
+    def test_check_allows_small_measurement_drift_only(self):
+        documented = "# Resources\n| Feature | Flash bytes | Flash % |\n| AES | 5,980 | 18.25% |\n"
+        measured = "# Resources\n| Feature | Flash bytes | Flash % |\n| AES | 6,014 | 18.35% |\n"
+        self.assertTrue(report.resource_rows_match(documented, measured))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("6,014", "6,200")))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("| AES |", "| DES |")))
+        self.assertFalse(report.resource_rows_match(
+            documented, measured.replace("# Resources", "# Other resources")))
+        speed = "\n| Cipher | Guest instructions |\n| AES | 2,842,489 |\n"
+        self.assertFalse(report.resource_rows_match(
+            documented + speed, documented + speed.replace("2,842,489", "2,842,500")))
 
     def test_path_storage_required(self):
         for field in ("path_workspace", "policy_node", "policy_edge", "policy_expected", "policy_mapping"):

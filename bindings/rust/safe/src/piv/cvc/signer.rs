@@ -45,6 +45,8 @@ pub struct AuthenticatedSigner<'der> {
     profile: SignerProfile,
 }
 
+crate::opaque_debug!(['der] AuthenticatedSigner<'der>, AuthenticatedSigner);
+
 impl<'der> AuthenticatedSigner<'der> {
     /// Return the certificate associated with this result.
     pub const fn certificate(&self) -> &Certificate<'der> {

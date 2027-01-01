@@ -14,7 +14,7 @@ static TC_SCP_result scp_aes_session_response_ne(uint32_t protocol, TC_buffer st
       !tc_internal_ranges_disjoint(storage.data, storage.capacity, protected_ne,
                                    sizeof *protected_ne))
     return TC_SCP_ARGUMENT;
-  if (!tc_scp_aes_session_active(session, TC_SCP_ROLE_HOST) || !scp_aes_expects_response(session))
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_RESPONSE_NE))
     return TC_SCP_INVALID;
 
   size_t data_length = clear_ne;
@@ -43,7 +43,7 @@ static TC_SCP_result scp_aes_session_response_unprotect(uint32_t protocol, TC_bu
   uint8_t expected[16];
   if (session == NULL || written == NULL)
     return TC_SCP_ARGUMENT;
-  if (!tc_scp_aes_session_active(session, TC_SCP_ROLE_HOST) || !session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_RESPONSE_UNPROTECT))
     return TC_SCP_INVALID;
   if (!scp_aes_session_io_valid(session, protected_response_data, clear_data, (TC_bytes){NULL, 0},
                                 (TC_bytes){(const uint8_t*)written, sizeof *written}))
@@ -110,7 +110,7 @@ static TC_SCP_result scp_aes_session_response_protect(uint32_t protocol, TC_buff
   size_t data_length = response_data.length;
   if (session == NULL || written == NULL)
     return TC_SCP_ARGUMENT;
-  if (!tc_scp_aes_session_active(session, TC_SCP_ROLE_CARD) || !session->pending_response)
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_RESPONSE_PROTECT))
     return TC_SCP_INVALID;
   if (!scp_aes_session_io_valid(session, response_data, output, (TC_bytes){NULL, 0},
                                 (TC_bytes){(const uint8_t*)written, sizeof *written}))

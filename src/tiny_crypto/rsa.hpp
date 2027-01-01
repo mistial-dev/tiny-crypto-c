@@ -101,7 +101,9 @@ TC_CPP_NODISCARD inline uint32_t rsa_public_work(const rsa_public_key& key) noex
  * The output needs the modulus length. A shorter buffer returns TC_RSA_LIMIT
  * and an input at or above the modulus returns TC_RSA_INVALID. Output is
  * written only on TC_RSA_OK. The array overloads take the capacity from the
- * array. rsa.h documents the workspace, blinding and work contracts. */
+ * array. rsa.h documents the workspace, blinding and work contracts.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline rsa_result rsa_raw_public(const rsa_public_key& key, bytes input,
                                                   const rsa_workspace& workspace, buffer output,
                                                   TC_work_budget& work) noexcept
@@ -110,7 +112,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_raw_public(const rsa_public_key& key, byt
 }
 
 /** Apply the RSA public exponent to a single representative without adding or checking
- * padding. */
+ * padding.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 template <size_t N>
 TC_CPP_NODISCARD inline rsa_result
 rsa_raw_public(const rsa_public_key& key, bytes input, const rsa_workspace& workspace,
@@ -237,7 +241,9 @@ TC_CPP_NODISCARD inline uint32_t rsa_private_work(const rsa_private_key& key,
 
 #if TC_RSA_RAW_PRIVATE_MASK
 /** Apply the private exponent to one RSA representative. This primitive performs no signature
- * or encryption padding. */
+ * or encryption padding.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 TC_CPP_NODISCARD inline rsa_result rsa_raw_private(const rsa_public_key& key,
                                                    bytes private_exponent, bytes input,
                                                    const rsa_workspace& workspace, buffer output,
@@ -247,7 +253,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_raw_private(const rsa_public_key& key,
 }
 
 /** Apply the private exponent to one representative. Use the scheme-specific wrapper for
- * signing or decryption. */
+ * signing or decryption.
+ * Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+ * See docs/footguns-c.md. */
 template <size_t N>
 TC_CPP_NODISCARD inline rsa_result
 rsa_raw_private(const rsa_public_key& key, bytes private_exponent, bytes input,

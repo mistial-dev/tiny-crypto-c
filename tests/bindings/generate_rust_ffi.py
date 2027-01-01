@@ -60,10 +60,12 @@ def enum_items(declaration):
 TYPE_DOCS = {
     "limits": "Inclusive parser limits. Zero allows zero units.",
     "bytes": "Borrowed bytes. A null pointer is permitted for an empty span.",
+    "buffer": "Borrowed writable bytes. A null pointer is permitted for an empty buffer.",
     "workspace": "Caller-owned writable storage. Use the operation's size and alignment queries.",
     "trust": "Trust inputs for one validation. Keep all DER arrays stable throughout the call.",
     "validation_report": "Selected anchor and revocation outcome after successful validation.",
     "card_certificate_request": "Card identity, key role and optional OCSP evidence for validation.",
+    "piv_card_evidence": "Optional card check evidence: content signer trust, plaintext object copies and OCSP responses.",
     "cms_request": "Signer and content selection for CMS verification.",
     "scp03_configuration": "Static SCP03 keys and implementation settings.",
     "scp03_challenges": "Pair of challenges from one SCP03 exchange.",
@@ -131,6 +133,14 @@ FIELD_DOCS = {
     "max_depth": "Maximum permitted nesting depth.",
     "max_elements": "Maximum number of elements the parser may visit.",
     "max_input": "Maximum input size in bytes.",
+    "content_trust": "Trust for the card's content signers, or null to use the card trust.",
+    "content_validation": "Validation workspace for the content trust, or null with it.",
+    "plain_responses": "Container and status pairs of objects read before secure messaging.",
+    "plain_data": "One data span for each plaintext response pair.",
+    "plain_count": "Number of plaintext response pairs.",
+    "ocsp_responses": "Null, or one DER OCSP response span per card certificate slot.",
+    "ocsp_max_responses": "Maximum number of OCSP single responses to inspect.",
+    "ocsp_max_certificates": "Upper bound on the certificates read from an OCSP response.",
     "max_responses": "Maximum number of OCSP single responses to inspect.",
     "max_value": "Maximum value size in bytes for one element.",
     "minute": "Minutes past the hour.",
@@ -222,7 +232,9 @@ def outputs():
             module.extend(["#[repr(C)]", f"pub struct {name} {{"])
             for field, kind in fields:
                 note = FIELD_DOCS[field]
-                if name == "TC_FFI_workspace" and field == "data":
+                if name == "TC_FFI_buffer" and field == "data":
+                    note = "Writable bytes. Keep the allocation exclusive while C holds this descriptor."
+                elif name == "TC_FFI_workspace" and field == "data":
                     note = "Exclusive writable storage aligned for the native operation."
                 elif name == "TC_FFI_scp_tdea_command" and field == "data":
                     note = "Plaintext command data, excluding header and length bytes."

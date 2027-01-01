@@ -1,18 +1,36 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Policy for proofs under validated card credentials.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `validation`, `asymmetric`, `x509_crl_prepare`, `x509_extensions`.
+use super::parse::abi;
 use super::{
+    asymmetric::RsaScheme,
     ffi,
-    validation::{CardProfile, UtcTime},
+    validation::{CardKey, CardProfile, UtcTime},
 };
 
 #[derive(Clone, Copy, Debug)]
 /// Permitted encoding for RSA proof signatures.
+///
+/// [RsaScheme] also carries the PSS mask digest and salt length for direct
+/// signature checks. A proof fixes those from its digest, so this names the
+/// encoding alone.
 pub enum RsaPadding {
     /// RSA signature with PKCS #1 v1.5 encoding.
     Pkcs1V15 = ffi::constants::PIV_RSA_PKCS1_V15 as isize,
     /// RSA-PSS signature with explicit mask digest and salt length.
     Pss = ffi::constants::PIV_RSA_PSS as isize,
+}
+
+impl From<RsaScheme> for RsaPadding {
+    fn from(scheme: RsaScheme) -> Self {
+        match scheme {
+            RsaScheme::Pkcs1v15 => Self::Pkcs1V15,
+            RsaScheme::Pss { .. } => Self::Pss,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -46,7 +64,7 @@ impl KeyPolicy {
 }
 
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     hashing::Algorithm,
     key_challenge::Scheme,
     parse::{check, span, Error, ParseLimits, BAD_LAYOUT},
@@ -54,6 +72,9 @@ use super::{
 
 #[derive(Clone, Copy, Debug)]
 /// Card key slot challenged by the proof.
+///
+/// This names a slot, including 9C. [CardKey] covers 9E and 9A and carries the
+/// card identity that certificate validation compares.
 pub enum ProofKey {
     /// PIV authentication key in slot 9A.
     PivAuthentication = ffi::constants::PIV_KEY_PIV_AUTHENTICATION as isize,
@@ -61,6 +82,15 @@ pub enum ProofKey {
     DigitalSignature = ffi::constants::PIV_KEY_DIGITAL_SIGNATURE as isize,
     /// Card authentication key in slot 9E.
     CardAuthentication = ffi::constants::PIV_KEY_CARD_AUTHENTICATION as isize,
+}
+
+impl From<CardKey<'_>> for ProofKey {
+    fn from(key: CardKey<'_>) -> Self {
+        match key {
+            CardKey::CardAuthentication => Self::CardAuthentication,
+            CardKey::PivAuthentication { .. } => Self::PivAuthentication,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -105,6 +135,7 @@ fn proof_hash(hash: u32) -> Result<Algorithm, Error> {
 impl KeyPolicy {
     /// Check key usage and select the proof parameters at the policy time.
     pub fn select(self, certificate: &[u8], limits: &mut ParseLimits) -> Result<Parameters, Error> {
+        abi()?;
         let mut fields = [0; 5];
         // SAFETY: The certificate and policy fields remain live. The row and work are exclusive.
         check(unsafe {
@@ -139,10 +170,7 @@ fn proof<E: FnMut(&mut [u8]) -> bool>(
     limits: &mut ParseLimits,
     invoke: impl FnOnce(&ffi::TC_FFI_entropy, ffi::TC_FFI_limits, &mut u32) -> i32,
 ) -> Result<(), Error> {
-    let source = ffi::TC_FFI_entropy {
-        fill: Some(fill_entropy::<E>),
-        context: std::ptr::from_mut(entropy).cast(),
-    };
+    let source = entropy_source(entropy);
     let mut work = u32::try_from(limits.work).map_err(|_| Error(ffi::TC_FFI_LIMIT))?;
     let result = invoke(&source, limits.native(), &mut work);
     limits.work = work as usize;
@@ -160,6 +188,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> super::piv_link::Link<F> {
         limits: &mut ParseLimits,
         entropy: &mut E,
     ) -> Result<(), Error> {
+        abi()?;
         proof(entropy, limits, |source, bounds, work| {
             // SAFETY: The link is exclusive. Entropy, policy and certificate
             // are borrowed only for this synchronous proof.
@@ -186,6 +215,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> super::piv_link::Link<F> {
         limits: &mut ParseLimits,
         entropy: &mut E,
     ) -> Result<(), Error> {
+        abi()?;
         proof(entropy, limits, |source, bounds, work| {
             // SAFETY: The link is exclusive. Entropy and certificate remain
             // live and disjoint from the native scratch and work counter.

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! In-place block modes on the host ABI. Declare beside `ffi` and `parse`.
+//! In-place block modes on the host ABI.
 //! These modes provide confidentiality alone. Follow your protocol's separate
 //! authentication rules. For a new packet format, consider authenticated encryption.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::cipher::{Cipher, Direction, Error, Mode};
@@ -14,10 +16,11 @@
 //! }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace, Storage},
+    parse::{buffer, check, span, workspace, Storage},
 };
 
 /// DES modes also select two-key or three-key TDEA through key length.
@@ -72,6 +75,9 @@ impl Mode {
     /// Private state in bytes for the selected direction and key size.
     /// `None` means the installed library lacks that combination.
     pub fn workspace_size(self, direction: Direction, key_length: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar size query.
         let size =
             unsafe { ffi::TC_FFI_cipher_workspace_size(self as u32, direction as u32, key_length) };
@@ -88,6 +94,7 @@ impl Cipher {
     /// Initialize a key schedule. Call [`Self::set_iv`] before processing
     /// data in every mode except ECB and AES dynamic block.
     pub fn new(mode: Mode, direction: Direction, key: &[u8]) -> Result<Self, Error> {
+        abi()?;
         let size = mode
             .workspace_size(direction, key.len())
             .ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
@@ -99,8 +106,7 @@ impl Cipher {
             ffi::TC_FFI_cipher_init(
                 mode as u32,
                 direction as u32,
-                key.as_ptr(),
-                key.len(),
+                span(key),
                 &cipher.workspace(),
             )
         })?;
@@ -114,27 +120,26 @@ impl Cipher {
     /// Begin a message with an AES (16-byte) or DES (8-byte) IV. In CTR mode
     /// assign disjoint counter ranges to messages encrypted under one key.
     pub fn set_iv(&mut self, iv: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the borrowed IV is distinct from private cipher state.
-        check(unsafe { ffi::TC_FFI_cipher_set_iv(&self.workspace(), iv.as_ptr(), iv.len()) })
+        check(unsafe { ffi::TC_FFI_cipher_set_iv(&self.workspace(), span(iv)) })
     }
 
     /// Process the entire slice. ECB and AES dynamic block take one block.
     /// CBC takes whole blocks and leaves padding to the caller.
     pub fn update(&mut self, data: &mut [u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: data and state are exclusive and disjoint for the call.
-        check(unsafe {
-            ffi::TC_FFI_cipher_update(&self.workspace(), data.as_mut_ptr(), data.len())
-        })
+        check(unsafe { ffi::TC_FFI_cipher_update(&self.workspace(), buffer(data)) })
     }
 
     /// For DES CFB1 only, process the first `bits` bits, most significant bit
     /// first. Later bits in the final byte keep their original values.
     pub fn update_bits(&mut self, data: &mut [u8], bits: usize) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the ABI receives the full available byte count along with
         // the requested bit count. It checks capacity before touching data.
-        check(unsafe {
-            ffi::TC_FFI_cipher_update_bits(&self.workspace(), data.as_mut_ptr(), data.len(), bits)
-        })
+        check(unsafe { ffi::TC_FFI_cipher_update_bits(&self.workspace(), buffer(data), bits) })
     }
 }
 

@@ -164,7 +164,12 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
     let mut index = Index::new(&mut slots);
     for der in [&root_crl, &issuer_crl] {
         index
-            .push_der(der, LIMITS, &mut parser, &mut 10_000_000)
+            .push_der(
+                der,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+            )
             .unwrap();
     }
     let mut work = Workspace::<2, 4, 3, 32>::new();
@@ -282,7 +287,7 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
             parsing: &mut parser,
             names: NameWorkspace::new(&mut [0; 128], &mut [0; 128], &mut [0; 16]).unwrap(),
         },
-        &mut 10_000_000,
+        &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
     )
     .unwrap();
 
@@ -295,7 +300,12 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
     let mut mixed_slots = [RecordSlot::new(), RecordSlot::new()];
     let mut mixed = Index::new(&mut mixed_slots);
     mixed
-        .push_der(&root_crl, LIMITS, &mut parser, &mut 10_000_000)
+        .push_der(
+            &root_crl,
+            LIMITS,
+            &mut parser,
+            &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+        )
         .unwrap();
     mixed.push_prepared(&prepared).unwrap();
     let mut used_digest = false;
@@ -388,7 +398,12 @@ fn delegated_signer_can_be_covered_by_its_own_crl() {
     let mut index = Index::new(&mut slots);
     for der in [&root_crl, &signer_crl] {
         index
-            .push_der(der, LIMITS, &mut parser, &mut 10_000_000)
+            .push_der(
+                der,
+                LIMITS,
+                &mut parser,
+                &mut tiny_crypto_rust::WorkBudget::new(10_000_000),
+            )
             .unwrap();
     }
     assert_eq!(

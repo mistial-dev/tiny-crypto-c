@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: The CORE Group
+# SPDX-License-Identifier: GPL-2.0-or-later
+import json
+from pathlib import Path
+
+app_root = Path(app_manifest_path).parent
+helper = app_root / "lib/tiny-crypto-c/ports/flipper/tc_flipper.fam"
+tc = {"Lib": Lib}
+exec(helper.read_text(encoding="utf-8"), tc)
+manifest = json.loads((app_root / "manifest.json").read_text(encoding="utf-8"))
+aes1 = (
+    manifest["defines"].get("TC_AES_HARDWARE_BLOCK") == 1
+    or manifest["defines"].get("TC_AES_HARDWARE_CBC_ENCRYPT") == 1
+    or manifest["defines"].get("TC_AES_HARDWARE_CBC_MAC") == 1
+)
+tc_defines, tc_library = tc["tiny_crypto"](app_root, aes1=aes1)
+
+App(
+    appid="tc_aes_probe",
+    name="Tiny Crypto AES Probe",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="tc_aes_probe_app",
+    fap_category="Tools",
+    fap_version="1.0",
+    stack_size=4096,
+    sources=["tc_aes_probe.c"],
+    cdefines=tc_defines,
+    fap_private_libs=[tc_library],
+)

@@ -8,17 +8,17 @@ use tiny_crypto_rust::{rsa::WorkBudget, Error};
 fn public_exponent_policy_checks_odd_magnitudes() {
     use tiny_crypto_rust::rsa::exponent_in_fips_range;
 
-    assert!(!exponent_in_fips_range(&[]));
-    assert!(!exponent_in_fips_range(&[0xff, 0xff]));
-    assert!(!exponent_in_fips_range(&[1, 0, 0]));
-    assert!(exponent_in_fips_range(&[1, 0, 1]));
-    assert!(!exponent_in_fips_range(&[1, 0, 2]));
+    assert!(!exponent_in_fips_range(&[]).passed());
+    assert!(!exponent_in_fips_range(&[0xff, 0xff]).passed());
+    assert!(!exponent_in_fips_range(&[1, 0, 0]).passed());
+    assert!(exponent_in_fips_range(&[1, 0, 1]).passed());
+    assert!(!exponent_in_fips_range(&[1, 0, 2]).passed());
 
     let mut exponent = [0xff; 33];
     exponent[0] = 0;
-    assert!(exponent_in_fips_range(&exponent));
+    assert!(exponent_in_fips_range(&exponent).passed());
     exponent[0] = 1;
-    assert!(!exponent_in_fips_range(&exponent));
+    assert!(!exponent_in_fips_range(&exponent).passed());
 }
 
 struct Fixture<const N: usize> {

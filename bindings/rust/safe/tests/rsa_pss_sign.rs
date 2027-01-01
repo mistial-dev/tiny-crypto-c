@@ -44,7 +44,7 @@ impl Entropy for FixtureEntropy {
 fn exercise<const N: usize>(
     signature: &[u8; N],
     words: usize,
-    mut required: impl FnMut(usize) -> Result<u32, Error>,
+    mut required: impl FnMut(usize) -> Result<usize, Error>,
     mut sign: impl FnMut(
         &mut [u8; N],
         &mut [WorkspaceWord],

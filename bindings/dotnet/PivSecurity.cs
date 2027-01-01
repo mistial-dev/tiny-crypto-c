@@ -33,7 +33,7 @@ public readonly unsafe ref struct PivSecurity
         nuint* layout = stackalloc nuint[5];
         fixed (byte* input = encoded)
         {
-            Check(NativeCrypto.TC_FFI_piv_security_read(input, (nuint)encoded.Length,
+            Check(NativeCrypto.TC_FFI_piv_security_read(new NativeBytes(input, encoded.Length),
                 wrapped ? 1u : 0u, layout, 5));
         }
         checked
@@ -54,7 +54,7 @@ public readonly unsafe ref struct PivSecurity
         fixed (byte* input = encoded)
         {
             uint group;
-            int status = NativeCrypto.TC_FFI_piv_security_group_find(input, (nuint)encoded.Length,
+            int status = NativeCrypto.TC_FFI_piv_security_group_find(new NativeBytes(input, encoded.Length),
                 wrapped ? 1u : 0u, container, &group);
             if (status == FfiStatus.End)
                 return null;
@@ -71,11 +71,11 @@ internal static unsafe partial class NativeCrypto
 {
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_piv_security_read(byte* input, nuint length, uint wrapped,
+    internal static partial int TC_FFI_piv_security_read(NativeBytes input, uint wrapped,
         nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    internal static partial int TC_FFI_piv_security_group_find(byte* input, nuint length, uint wrapped,
+    internal static partial int TC_FFI_piv_security_group_find(NativeBytes input, uint wrapped,
         uint container, uint* group);
 }

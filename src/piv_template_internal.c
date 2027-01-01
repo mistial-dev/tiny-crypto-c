@@ -80,15 +80,14 @@ TC_TLV_result tc_piv_template_read(TC_bytes encoded, const uint8_t* tags, size_t
     result = tc_tlv_next(&root, &element);
   if (result != TC_TLV_OK)
     return framing_result(result);
-  if (element.header.tag_length != 1 || element.header.tag[0] != TC_PIV_TEMPLATE_TAG ||
-      element.encoded.length != encoded.length)
+  if (!tc_tlv_tag_is(&element, TC_PIV_TEMPLATE_TAG) || element.encoded.length != encoded.length)
     return TC_TLV_INVALID;
   result = tc_tlv_reader_child(&reader, &root, &element);
   for (size_t i = 0; result == TC_TLV_OK && i < count; ++i) {
     result = tc_tlv_next(&reader, &child);
     if (result != TC_TLV_OK)
       break;
-    if (child.header.tag_length != 1 || child.header.tag[0] != tags[i])
+    if (!tc_tlv_tag_is(&child, tags[i]))
       result = TC_TLV_INVALID;
     found[i] = child.value;
   }

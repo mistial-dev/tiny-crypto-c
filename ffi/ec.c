@@ -11,6 +11,24 @@ typedef struct {
 } aligned_ecdsa_workspace;
 #endif
 
+#if TC_EC_GENERATE_MASK || TC_EC_SIGN_MASK
+/* Key generation and signing use encoded points without any point operation. */
+static int key_curve(uint32_t curve)
+{
+  static const unsigned bits[] = {
+      [TC_FFI_P192] = TC_EC_CURVE_P192_BIT,
+      [TC_FFI_P256] = TC_EC_CURVE_P256_BIT,
+      [TC_FFI_P384] = TC_EC_CURVE_P384_BIT,
+      [TC_FFI_P521] = TC_EC_CURVE_P521_BIT,
+      [TC_FFI_BRAINPOOL_P256] = TC_EC_CURVE_BRAINPOOL_P256_BIT,
+      [TC_FFI_BRAINPOOL_P384] = TC_EC_CURVE_BRAINPOOL_P384_BIT,
+      [TC_FFI_BRAINPOOL_P512] = TC_EC_CURVE_BRAINPOOL_P512_BIT,
+  };
+  return curve < sizeof bits / sizeof bits[0] &&
+         ((TC_EC_GENERATE_MASK | TC_EC_SIGN_MASK) & bits[curve]) != 0;
+}
+#endif
+
 uint32_t TC_FFI_CALL TC_FFI_ec_point_work(uint32_t curve, uint32_t operation)
 {
 #if TC_FFI_EC_OPERATIONS
@@ -35,22 +53,29 @@ uint32_t TC_FFI_CALL TC_FFI_ec_point_work(uint32_t curve, uint32_t operation)
 
 size_t TC_FFI_CALL TC_FFI_ec_point_size(uint32_t curve)
 {
+#if TC_EC_GENERATE_MASK || TC_EC_SIGN_MASK
+  if (key_curve(curve))
+    return 1 + 2 * TC_EC_coordinate_bytes(ffi_ec_curve(curve));
+#endif
 #if TC_FFI_EC_OPERATIONS
   if (TC_FFI_ec_point_work(curve, TC_FFI_EC_POINT_ADD) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_PUBLIC_KEY) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_VALIDATE) ||
       TC_FFI_ec_point_work(curve, TC_FFI_EC_ECDH))
     return 1 + 2 * TC_EC_coordinate_bytes(ffi_ec_curve(curve));
-#else
-  (void)curve;
 #endif
+  (void)curve;
   return 0;
 }
 
 size_t TC_FFI_CALL TC_FFI_ec_point_workspace_size(uint32_t curve)
 {
 #if TC_FFI_EC_OPERATIONS
-  return TC_FFI_ec_point_size(curve) ? sizeof(TC_EC_workspace) : 0;
+  /* Only point operations take this scratch. */
+  for (uint32_t op = TC_FFI_EC_POINT_ADD; op <= TC_FFI_EC_ECDH; ++op)
+    if (TC_FFI_ec_point_work(curve, op))
+      return sizeof(TC_EC_workspace);
+  return 0;
 #else
   (void)curve;
   return 0;
@@ -60,7 +85,7 @@ size_t TC_FFI_CALL TC_FFI_ec_point_workspace_size(uint32_t curve)
 size_t TC_FFI_CALL TC_FFI_ec_point_workspace_alignment(uint32_t curve)
 {
 #if TC_FFI_EC_OPERATIONS
-  return TC_FFI_ec_point_size(curve) ? offsetof(aligned_ec_workspace, value) : 0;
+  return TC_FFI_ec_point_workspace_size(curve) ? offsetof(aligned_ec_workspace, value) : 0;
 #else
   (void)curve;
   return 0;
@@ -164,10 +189,9 @@ size_t TC_FFI_CALL TC_FFI_ecdsa_workspace_alignment(uint32_t curve)
 #endif
 }
 
-int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_key,
-                                        size_t public_key_length, const uint8_t* digest,
-                                        size_t digest_length, const uint8_t* signature,
-                                        size_t signature_length, const TC_FFI_workspace* workspace)
+int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, TC_FFI_bytes public_key,
+                                        TC_FFI_bytes digest, TC_FFI_bytes signature,
+                                        const TC_FFI_workspace* workspace)
 {
 #if TC_EC_VERIFY_MASK
   const TC_EC_curve selected = ffi_ec_curve(curve);
@@ -175,15 +199,15 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_ke
   TC_work_budget work = {TC_EC_operation_work(selected, TC_EC_OPERATION_VERIFY)};
   if (!work.remaining)
     return TC_FFI_UNSUPPORTED;
-  if (!workspace || !workspace->data || (uintptr_t)workspace->data % alignment || !public_key ||
-      !digest || !digest_length || !signature ||
+  if (!workspace || !workspace->data || (uintptr_t)workspace->data % alignment ||
+      !public_key.data || !digest.data || !digest.length || !signature.data ||
       !tc_internal_span_valid(workspace->data, workspace->capacity))
     return TC_FFI_ARGUMENT;
   if (workspace->capacity < sizeof(TC_ECDSA_workspace))
     return TC_FFI_LIMIT;
-  const TC_bytes inputs[] = {{public_key, public_key_length},
-                             {digest, digest_length},
-                             {signature, signature_length},
+  const TC_bytes inputs[] = {ffi_bytes(public_key),
+                             ffi_bytes(digest),
+                             ffi_bytes(signature),
                              {(const uint8_t*)workspace, sizeof *workspace}};
   const TC_bytes scratch = {workspace->data, sizeof(TC_ECDSA_workspace)};
   if (!tc_internal_writes_disjoint(&scratch, 1, inputs, sizeof inputs / sizeof *inputs))
@@ -194,11 +218,8 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_ke
 #else
   (void)curve;
   (void)public_key;
-  (void)public_key_length;
   (void)digest;
-  (void)digest_length;
   (void)signature;
-  (void)signature_length;
   (void)workspace;
   return TC_FFI_UNSUPPORTED;
 #endif
@@ -218,14 +239,14 @@ int32_t TC_FFI_CALL TC_FFI_ec_generate_key_pair(uint32_t curve, TC_FFI_workspace
                               {(const uint8_t*)work, sizeof *work}};
   if (!tc_internal_writes_disjoint(outputs, 3, &source, 1))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy random = *entropy;
+  ffi_random random = {*entropy, 0};
   TC_EC_execution execution = {{ffi_entropy_fill, &random}, attempts, {*work}};
   TC_EC_workspace scratch;
   const TC_EC_result result = TC_EC_generate_key_pair(ffi_ec_curve(curve), ffi_buffer(private_key),
                                                       ffi_buffer(public_key), &scratch, &execution);
   *work = execution.work.remaining;
   TC_secure_zero(&scratch, sizeof scratch);
-  return ffi_result(result);
+  return ffi_random_status(&random, ffi_result(result));
 #else
   (void)curve;
   (void)private_key;
@@ -290,7 +311,7 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_sign_digest_external_random(
   if (!entropy || !entropy->fill ||
       !signing_buffers_valid(private_key, public_key, digest, signature, entropy, work))
     return TC_FFI_ARGUMENT;
-  TC_FFI_entropy random = *entropy;
+  ffi_random random = {*entropy, 0};
   TC_EC_execution execution = {{ffi_entropy_fill, &random}, attempts, {*work}};
   TC_ECDSA_workspace scratch;
   const TC_EC_result result = TC_ECDSA_sign_digest_external_random(
@@ -298,7 +319,7 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_sign_digest_external_random(
       ffi_buffer(signature), &scratch, &execution);
   *work = execution.work.remaining;
   TC_secure_zero(&scratch, sizeof scratch);
-  return ffi_result(result);
+  return ffi_random_status(&random, ffi_result(result));
 #else
   (void)curve;
   (void)private_key;

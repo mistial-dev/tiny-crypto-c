@@ -33,11 +33,81 @@ static inline int tc_scp_aes_buffers_disjoint(TC_buffer left, TC_buffer right)
   return tc_internal_ranges_disjoint(left.data, left.capacity, right.data, right.capacity);
 }
 
-static inline int tc_scp_aes_session_active(const tc_scp_aes_session* session, TC_SCP_role role)
+static inline int tc_scp_aes_expects_response(const tc_scp_aes_session* session)
 {
-  return session != NULL && session->state == TC_SCP_SESSION_ACTIVE &&
-         session->role == (uint8_t)role;
+  /* SCP11c offline scripts use command-only messaging. */
+  return session->magic != TC_SCP11_SESSION_MAGIC ||
+         (session->security_level & TC_SCP_SECURITY_R_MAC);
 }
+
+/* Session operations. The messaging values match TC_SCP_message_operation. */
+typedef enum {
+  TC_SCP_AES_COMMAND_PROTECT = TC_SCP_COMMAND_PROTECT,
+  TC_SCP_AES_COMMAND_UNPROTECT = TC_SCP_COMMAND_UNPROTECT,
+  TC_SCP_AES_RESPONSE_PROTECT = TC_SCP_RESPONSE_PROTECT,
+  TC_SCP_AES_RESPONSE_UNPROTECT = TC_SCP_RESPONSE_UNPROTECT,
+  TC_SCP_AES_RESPONSE_NE,
+  TC_SCP_AES_EXTERNAL_COMMAND,
+  TC_SCP_AES_EXTERNAL_FINISH,
+  TC_SCP_AES_EXTERNAL_ACCEPT,
+  TC_SCP_AES_CHANGE_RMAC,
+  TC_SCP_AES_END_RMAC
+} tc_scp_aes_operation;
+
+/* 1 when the session's role and phase allow the operation. The native checks
+ * and the host ABI share these rules. The host ABI reports a refusal here as
+ * STATE. An aborted session allows nothing. */
+static inline TC_ALWAYS_INLINE int tc_scp_aes_in_phase(const tc_scp_aes_session* session,
+                                                       tc_scp_aes_operation operation)
+{
+  if (session == NULL)
+    return 0;
+  const int host = session->role == TC_SCP_ROLE_HOST;
+  const int card = session->role == TC_SCP_ROLE_CARD;
+  const int active = session->state == TC_SCP_SESSION_ACTIVE;
+  const int idle = active && !session->pending_response;
+  const int due = active && session->pending_response;
+  const int peer = host && session->state == TC_SCP_SESSION_PEER_AUTHENTICATED;
+  const unsigned response = TC_SCP_SECURITY_R_MAC | TC_SCP_SECURITY_R_ENCRYPTION;
+  switch (operation) {
+  case TC_SCP_AES_COMMAND_PROTECT:
+    return host && idle;
+  case TC_SCP_AES_COMMAND_UNPROTECT:
+    return card && idle;
+  case TC_SCP_AES_RESPONSE_PROTECT:
+    return card && due;
+  case TC_SCP_AES_RESPONSE_UNPROTECT:
+    return host && due;
+  case TC_SCP_AES_RESPONSE_NE:
+    return host && active && tc_scp_aes_expects_response(session);
+  case TC_SCP_AES_EXTERNAL_COMMAND:
+    return peer && !session->pending_response;
+  case TC_SCP_AES_EXTERNAL_FINISH:
+    return peer && session->pending_response;
+  case TC_SCP_AES_EXTERNAL_ACCEPT:
+    return card && session->state == TC_SCP_SESSION_INITIALIZED;
+  case TC_SCP_AES_CHANGE_RMAC:
+    return idle;
+  case TC_SCP_AES_END_RMAC:
+    return idle &&
+           (session->security_level & response) != (session->base_security_level & response);
+  }
+  return 0;
+}
+
+#if TC_SCP_ENABLE_03
+/* 1 when a BEGIN R-MAC at this level adds response protection to the session. */
+static inline int tc_scp_aes_rmac_in_phase(const tc_scp_aes_session* session, uint8_t level)
+{
+  if (!tc_scp_aes_in_phase(session, TC_SCP_AES_CHANGE_RMAC) ||
+      !(session->security_level & TC_SCP_SECURITY_C_MAC))
+    return 0;
+  if (level == TC_SCP_SECURITY_R_MAC)
+    return !(session->security_level & TC_SCP_SECURITY_R_MAC);
+  return !(session->security_level & TC_SCP_SECURITY_R_ENCRYPTION) &&
+         (session->security_level & TC_SCP_SECURITY_C_ENCRYPTION);
+}
+#endif
 
 static inline void tc_scp_aes_session_keys(tc_scp_aes_session* session, TC_SCP03_session_keys* keys)
 {

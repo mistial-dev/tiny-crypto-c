@@ -44,21 +44,24 @@ purpose OID, validates the path and identifiers, checks the CCL, and verifies a 
 with native crypto. NEXGEN accepts RSA-2048 or P-384. RSA-1024 requires `--allow-rsa1024`. No PIN
 is sent.
 
-| Option                       | Meaning                                                           |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `--reader`                   | Substring matching exactly one PC/SC reader name                  |
-| `--root`                     | Locally approved CA certificate that anchors the card path        |
-| `--root-sha256`              | SHA-256 of the exact DER root, from the same trusted channel      |
-| `--issuer`                   | Untrusted issuer candidate, up to three, omitted for direct issue |
-| `--ccl`                      | Packed CCL image from a completed import                          |
-| `--ccl-sha256`               | SHA-256 of the exact packed image from trusted provisioning       |
-| `--ccl-published`            | Publication time in Unix seconds from the same trusted record     |
-| `--marsec-level`             | 1, 2 or 3 (default 1), which sets the CCL age limit               |
-| `--minimum-publication`      | Floor in Unix seconds for the CCL publication time                |
-| `--allow-rsa1024`            | Accept RSA-1024 card keys on TWIC Legacy                          |
-| `--rsa-padding`              | `v15` (default) or `pss` for RSA card challenges                  |
-| `--extended-reads`           | Read objects with extended APDUs                                  |
-| `--piv-certificate-envelope` | Read the TWIC certificate in the PIV container envelope           |
+| Option                              | Meaning                                                           |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `--reader`                          | Substring matching exactly one PC/SC reader name                  |
+| `--root`                            | Locally approved CA certificate that anchors the card path        |
+| `--root-sha256`                     | SHA-256 of the exact DER root, from the same trusted channel      |
+| `--issuer`                          | Untrusted issuer candidate, up to three, omitted for direct issue |
+| `--ccl`                             | Packed CCL image from a completed import                          |
+| `--ccl-sha256`                      | SHA-256 of the exact packed image from trusted provisioning       |
+| `--ccl-published`                   | Publication time in Unix seconds from the same trusted record     |
+| `--marsec-level`                    | 1, 2 or 3 (default 1), which sets the CCL age limit               |
+| `--minimum-publication`             | Floor in Unix seconds for the CCL publication time                |
+| `--allow-rsa1024`                   | Accept RSA-1024 keys on the TWIC Legacy card path and key         |
+| `--allow-rsa1024-signer`            | Accept RSA-1024 keys on content signer paths                      |
+| `--card-crl`                        | CRL covering the card certificate path, repeatable                |
+| `--allow-unchecked-card-revocation` | Authenticate without a CRL for the card path                      |
+| `--rsa-padding`                     | `v15` (default) or `pss` for RSA card challenges                  |
+| `--extended-reads`                  | Read objects with extended APDUs                                  |
+| `--piv-certificate-envelope`        | Read the TWIC certificate in the PIV container envelope           |
 
 The root's subject, public key and name constraints define the anchor. CA key usage and
 path-length constraints apply when present, and other critical root extensions fail. The root's
@@ -73,6 +76,11 @@ time, a stale publication time, or a digest mismatch fails before card access.
 Provision the latest list,
 refresh it within 12 hours of a MARSEC increase, and track level changes in the system that
 supplies the CCL ([33 CFR 101.525](https://www.law.cornell.edu/cfr/text/33/101.525)).
+
+The command checks every member of the card certificate path against the CRLs of `--card-crl` and
+`--chuid-crl` before it reports success. A member without evidence fails. Give at least one CRL.
+`--allow-unchecked-card-revocation` runs without one, leaves cancellation to the CCL and prints
+that card certificate revocation was unchecked.
 
 `--extended-reads` requests each object within the buffer limit and follows `61xx` with GET
 RESPONSE. A `6282` end-of-object warning is accepted only with a complete `53` envelope, and
@@ -116,12 +124,13 @@ build/credential_check/twic_authenticate \
 
 `--chuid-root` is the approved content-signing root and requires `--chuid-root-sha256` and at least
 one `--chuid-crl`. Card-key and content-signer trust stay separate. Repeat `--chuid-issuer` for up
-to three candidates, or omit it for a directly issued signer. Supply up to four CRLs covering the
-content signer's and the card certificate's paths. Missing, stale or unverifiable revocation
-evidence fails.
+to three candidates, or omit it for a directly issued signer. Supply up to four CRLs, counting
+`--card-crl`, covering the content signer's and the card certificate's paths. Missing, stale or
+unverifiable revocation evidence fails.
 
-Certificates and the CCL load before reader access. CRLs are scanned once the CHUID names its
-signer candidates, in bounded windows with a 64 MiB limit per file. Keep the files unchanged during
+Certificates and the CCL load before reader access. CRLs are scanned once the signed objects are
+read, for the certificates `TC_PIV_card_crl_targets` finds in them, in bounded windows with a
+64 MiB limit per file. Keep the files unchanged during
 the operation. Unsupported or oversized entries fail. Parsed CRL metadata and serial results stay
 held through the final time check, which repeats the card path's revocation check.
 
@@ -202,7 +211,9 @@ certificate-container fields and X.509 structure, and decodes GZIP certificates 
 and work. It checks structure only, so its exit status is never an acceptance decision.
 
 TWIC CHUIDs use the signed profile unless `--twic-unsigned-chuid` selects the unsigned schema. PIV
-always uses its signed schema. Output holds fixed object labels and status.
+always uses its signed schema. Output holds fixed object labels and status. Reading an unsigned
+CHUID is a [footgun](configuration.md#footgun-switches-and-algorithm-classes), so the option exists
+only in a build with `TINY_CRYPTO_FOOTGUN_UNSIGNED_CHUID=ON`.
 
 The command disables core files and locks its 16 KiB response buffer, 8 KiB certificate buffer and
 GZIP workspace before opening the reader, aborting if locking fails. Credential bytes are cleared
@@ -269,7 +280,10 @@ TWIC application and `TC_TWIC_LEGACY_CARD` after selecting the Legacy card's PIV
 The helper discovers the path from the source's issuer candidates and anchors. The path purpose
 must be the registered PIV or TWIC card-authentication OID the certificate uses, with
 digital-signature key usage and an explicit extended key usage match. It then reads the
-identifiers, checks CCL freshness and cancellation, and proves possession of the card key. The
+identifiers, checks CCL freshness and cancellation, and proves possession of the card key.
+`request->crls` supplies CRL revocation evidence for the path, checked before any card command.
+Without it the helper returns `EXAMPLE_TWIC_UNAVAILABLE`, unless the request sets
+`allow_unchecked_revocation`. The
 NEXGEN proof draws 127 fresh random bytes before hashing the challenge (TWIC Part 3 section 4.4.4,
 step 12). A second
 CCL query catches a publication that supersedes the snapshot during card I/O. The command checks

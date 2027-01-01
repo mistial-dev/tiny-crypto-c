@@ -12,6 +12,9 @@
 
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/twic_ccl.h>
+#if TC_ENABLE_TWIC_CCL && TC_CCL_SELECTED(SNAPSHOT)
+#include <tiny_crypto/snapshot.hpp>
+#endif
 
 #if TC_ENABLE_TWIC_CCL
 namespace tiny_crypto {
@@ -126,62 +129,35 @@ public:
 #endif
 
 #if TC_CCL_SELECTED(SNAPSHOT)
+} // namespace twic_ccl
+namespace detail {
+/** Bind the C canceled card list snapshot store. */
+struct CCLSnapshots {
+  using Store = ::TC_TWIC_CCL_store;
+  using Snapshot = ::TC_TWIC_CCL_snapshot;
+  static constexpr auto discard = ::TC_TWIC_CCL_store_discard;
+  static constexpr auto publish = ::TC_TWIC_CCL_store_publish;
+  static constexpr auto acquire = ::TC_TWIC_CCL_store_acquire;
+  static constexpr auto release = ::TC_TWIC_CCL_store_release;
+};
+} // namespace detail
+namespace twic_ccl {
+
 /** Serialize all slot, store and reader operations, including reader destruction.
  * Keep published slots at stable addresses while current or held by readers. */
-class Slot {
-  friend class Store;
-  ::TC_TWIC_CCL_snapshot slot_{};
-
+class Slot : public detail::SnapshotSlot<detail::CCLSnapshots> {
 public:
-  Slot() noexcept = default;
-  Slot(const Slot&) = delete;
-  Slot& operator=(const Slot&) = delete;
-
   /** Snapshot store. Serialize store and snapshot operations with the application's lock and
    * keep store, slots, inputs and outputs disjoint. */
   TC_CPP_NODISCARD result prepare(const Index& index, const metadata& times) noexcept
   {
     return ::TC_TWIC_CCL_store_prepare(&slot_, index.native(), &times);
   }
-  /** Return a PREPARED slot without readers to FREE and clear its payload. Returns OK, or
-   * ARGUMENT for any other slot state, with the slot unchanged. */
-  TC_CPP_NODISCARD result discard() noexcept
-  {
-    return ::TC_TWIC_CCL_store_discard(&slot_);
-  }
-  /** Read the slot's publication state before preparing or retiring its contents. */
-  TC_CPP_NODISCARD ::TC_snapshot_state state() const noexcept
-  {
-    return slot_.state;
-  }
 };
 
 /** A successful acquire owns one reference until release or scope exit. */
-class Reader {
-  friend class Store;
-  ::TC_TWIC_CCL_snapshot* held_ = nullptr;
-
+class Reader : public detail::SnapshotReader<detail::CCLSnapshots> {
 public:
-  Reader() noexcept = default;
-  Reader(const Reader&) = delete;
-  Reader& operator=(const Reader&) = delete;
-  ~Reader() noexcept
-  {
-    if (held_)
-      ::TC_TWIC_CCL_store_release(held_);
-  }
-
-  /** Remove one reader. The last release of a RETIRED slot makes it FREE and clears its
-   * payload. */
-  TC_CPP_NODISCARD result release() noexcept
-  {
-    if (!held_)
-      return TC_RESULT_ARGUMENT;
-    const result rc = ::TC_TWIC_CCL_store_release(held_);
-    if (rc == TC_OK)
-      held_ = nullptr;
-    return rc;
-  }
   /** The returned pointer expires on release. Check freshness separately. */
   TC_CPP_NODISCARD const metadata* publication() const noexcept
   {
@@ -196,34 +172,7 @@ public:
 };
 
 /** Publish prepared snapshots and retain earlier revisions while readers hold them. */
-class Store {
-  ::TC_TWIC_CCL_store store_{};
-
-public:
-  Store() noexcept = default;
-  Store(const Store&) = delete;
-  Store& operator=(const Store&) = delete;
-
-  /** Return the current publication revision for detecting concurrent updates. */
-  TC_CPP_NODISCARD size_t revision() const noexcept
-  {
-    return store_.revision;
-  }
-  /** Make slot CURRENT. Persist the image and rollback floor before publication. revision
-   * must equal the current store revision, which then increments. */
-  TC_CPP_NODISCARD result publish(size_t expected_revision, Slot& slot) noexcept
-  {
-    return ::TC_TWIC_CCL_store_publish(&store_, expected_revision, &slot.slot_);
-  }
-  /** Add a reader to the current snapshot and write it to out. Each successful acquire needs
-   * one release. */
-  TC_CPP_NODISCARD result acquire(Reader& reader) noexcept
-  {
-    if (reader.held_)
-      return TC_RESULT_ARGUMENT;
-    return ::TC_TWIC_CCL_store_acquire(&store_, &reader.held_);
-  }
-};
+typedef detail::SnapshotStore<detail::CCLSnapshots> Store;
 #endif
 
 } // namespace twic_ccl

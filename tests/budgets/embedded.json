@@ -1,0 +1,290 @@
+{
+  "description": "5.0.0 linked-program ceilings. Flash permits 5% or 128 bytes of headroom; static RAM 5% or 16 bytes; QEMU stack 5% or 32 bytes. These limits are independent of the documentation tables and compiler banner. Review any increase against measured embedded targets.",
+  "targets": {
+    "rp2350-arm": {
+      "empty": {
+        "flash": 228,
+        "static_ram": 16,
+        "stack": 40
+      },
+      "sha256": {
+        "flash": 2248,
+        "static_ram": 196,
+        "stack": 524
+      },
+      "sha256-hmac": {
+        "flash": 3860,
+        "static_ram": 16,
+        "stack": 794
+      },
+      "hkdf-sha256": {
+        "flash": 3944,
+        "static_ram": 16,
+        "stack": 1013
+      },
+      "aes128-ecb": {
+        "flash": 1928,
+        "static_ram": 16,
+        "stack": 416
+      },
+      "aes128-cmac": {
+        "flash": 2966,
+        "static_ram": 16,
+        "stack": 891
+      },
+      "aes128-gcm": {
+        "flash": 3860,
+        "static_ram": 196,
+        "stack": 689
+      },
+      "hmac-drbg": {
+        "flash": 4898,
+        "static_ram": 374,
+        "stack": 794
+      },
+      "p256-verify": {
+        "flash": 4902,
+        "static_ram": 16,
+        "stack": 1651
+      },
+      "p256-ecdh": {
+        "flash": 4982,
+        "static_ram": 1105,
+        "stack": 693
+      },
+      "signed-image": {
+        "flash": 6645,
+        "static_ram": 1227,
+        "stack": 636
+      },
+      "rsa2048-verify": {
+        "flash": 6414,
+        "static_ram": 2462,
+        "stack": 588
+      },
+      "desfire": {
+        "flash": 7993,
+        "static_ram": 16,
+        "stack": 1252
+      },
+      "scp03": {
+        "flash": 10773,
+        "static_ram": 1076,
+        "stack": 1218
+      },
+      "osdp-sc": {
+        "flash": 5876,
+        "static_ram": 16,
+        "stack": 1974
+      },
+      "piv-sm": {
+        "flash": 25259,
+        "static_ram": 2105,
+        "stack": 1802
+      },
+      "x509-p256": {
+        "flash": 112056,
+        "static_ram": 10408,
+        "stack": 3247
+      },
+      "x509-p256-ascii": {
+        "flash": 53933,
+        "static_ram": 10408,
+        "stack": 3247
+      },
+      "piv-card-check": {
+        "flash": 210647
+      }
+    },
+    "stm32wb55": {
+      "empty": {
+        "flash": 228,
+        "static_ram": 16,
+        "stack": 40
+      },
+      "sha256": {
+        "flash": 2320,
+        "static_ram": 196,
+        "stack": 524
+      },
+      "sha256-hmac": {
+        "flash": 3940,
+        "static_ram": 16,
+        "stack": 794
+      },
+      "hkdf-sha256": {
+        "flash": 4020,
+        "static_ram": 16,
+        "stack": 1013
+      },
+      "aes128-ecb": {
+        "flash": 1924,
+        "static_ram": 16,
+        "stack": 416
+      },
+      "aes128-cmac": {
+        "flash": 3041,
+        "static_ram": 16,
+        "stack": 891
+      },
+      "aes128-gcm": {
+        "flash": 3932,
+        "static_ram": 196,
+        "stack": 689
+      },
+      "hmac-drbg": {
+        "flash": 4973,
+        "static_ram": 374,
+        "stack": 794
+      },
+      "p256-verify": {
+        "flash": 4977,
+        "static_ram": 16,
+        "stack": 1651
+      },
+      "p256-ecdh": {
+        "flash": 5057,
+        "static_ram": 1105,
+        "stack": 693
+      },
+      "signed-image": {
+        "flash": 6720,
+        "static_ram": 1227,
+        "stack": 636
+      },
+      "rsa2048-verify": {
+        "flash": 6485,
+        "static_ram": 2462,
+        "stack": 588
+      },
+      "desfire": {
+        "flash": 8069,
+        "static_ram": 16,
+        "stack": 1252
+      },
+      "scp03": {
+        "flash": 10849,
+        "static_ram": 1076,
+        "stack": 1218
+      },
+      "osdp-sc": {
+        "flash": 5952,
+        "static_ram": 16,
+        "stack": 1974
+      },
+      "piv-sm": {
+        "flash": 25322,
+        "static_ram": 2105,
+        "stack": 1802
+      },
+      "x509-p256": {
+        "flash": 112145,
+        "static_ram": 10408,
+        "stack": 3247
+      },
+      "x509-p256-ascii": {
+        "flash": 54021,
+        "static_ram": 10408,
+        "stack": 3247
+      },
+      "piv-card-check": {
+        "flash": 210744
+      }
+    },
+    "rp2350-riscv": {
+      "empty": {
+        "flash": 224,
+        "static_ram": 16,
+        "stack": 36
+      },
+      "sha256": {
+        "flash": 2128,
+        "static_ram": 196,
+        "stack": 520
+      },
+      "sha256-hmac": {
+        "flash": 3793,
+        "static_ram": 16,
+        "stack": 849
+      },
+      "hkdf-sha256": {
+        "flash": 3927,
+        "static_ram": 16,
+        "stack": 1000
+      },
+      "aes128-ecb": {
+        "flash": 2032,
+        "static_ram": 16,
+        "stack": 436
+      },
+      "aes128-cmac": {
+        "flash": 2536,
+        "static_ram": 16,
+        "stack": 912
+      },
+      "aes128-gcm": {
+        "flash": 3654,
+        "static_ram": 196,
+        "stack": 677
+      },
+      "hmac-drbg": {
+        "flash": 5196,
+        "static_ram": 378,
+        "stack": 765
+      },
+      "p256-verify": {
+        "flash": 4784,
+        "static_ram": 16,
+        "stack": 1638
+      },
+      "p256-ecdh": {
+        "flash": 4982,
+        "static_ram": 1105,
+        "stack": 648
+      },
+      "signed-image": {
+        "flash": 6796,
+        "static_ram": 1227,
+        "stack": 616
+      },
+      "rsa2048-verify": {
+        "flash": 6426,
+        "static_ram": 2462,
+        "stack": 552
+      },
+      "desfire": {
+        "flash": 8468,
+        "static_ram": 16,
+        "stack": 1332
+      },
+      "scp03": {
+        "flash": 10769,
+        "static_ram": 1076,
+        "stack": 1365
+      },
+      "osdp-sc": {
+        "flash": 5649,
+        "static_ram": 16,
+        "stack": 2021
+      },
+      "piv-sm": {
+        "flash": 26893,
+        "static_ram": 2109,
+        "stack": 1869
+      },
+      "x509-p256": {
+        "flash": 113732,
+        "static_ram": 10437,
+        "stack": 3264
+      },
+      "x509-p256-ascii": {
+        "flash": 55025,
+        "static_ram": 10437,
+        "stack": 3264
+      },
+      "piv-card-check": {
+        "flash": 217859
+      }
+    }
+  }
+}

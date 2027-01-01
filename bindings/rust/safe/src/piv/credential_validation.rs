@@ -9,7 +9,7 @@
 use super::{
     certificate_profile::Profile,
     chuid_authentication::{CardCertificate, Request as ChuidRequest},
-    objects::{security::SecurityObject, span_descriptor, Chuid},
+    objects::{security::SecurityObject, Chuid},
     security_authentication::Request as SecurityRequest,
 };
 use crate::{
@@ -65,6 +65,7 @@ pub fn validate_content_signer<'der>(
 
 /// Reader policy for a PIV card. TWIC profiles already select their own rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ReaderPolicy {
     /// Apply the reader rules for the selected card profile.
     CardProfile,
@@ -83,6 +84,8 @@ pub struct ValidatedChuid<'input, 'trust> {
     card_expiration: UtcTime,
     profile: Profile,
 }
+
+crate::opaque_debug!(['input, 'trust] ValidatedChuid<'input, 'trust>, ValidatedChuid);
 
 /// Validate and bind a signed CHUID to the accepted card certificate. The card
 /// and signer contexts must have the same evaluation time. The workspace can
@@ -131,7 +134,7 @@ pub fn validate_chuid<'input, 'trust>(
     })?;
     Ok(ValidatedChuid {
         encoded: request.encoded,
-        signer: borrowed_span(request.encoded, span_descriptor(&report.signer))?,
+        signer: borrowed_span(request.encoded, crate::copy_span(&report.signer))?,
         report,
         context,
         card_expiration: identity.not_after(),
@@ -143,6 +146,8 @@ pub fn validate_chuid<'input, 'trust>(
 /// The transparent descriptor lets C borrow a whole inventory without copying.
 #[repr(transparent)]
 pub struct Data<'a>(sys::TC_PIV_security_data, PhantomData<&'a [DataPart<'a>]>);
+
+crate::opaque_debug!(['a] Data<'a>, Data);
 
 impl<'a> Data<'a> {
     /// Pass at least one part. For an outer 53 or 7E template, use its value.
@@ -178,6 +183,8 @@ pub struct AuthenticatedMap<'a> {
     signer: &'a [u8],
     lds_der: &'a [u8],
 }
+
+crate::opaque_debug!(['a] AuthenticatedMap<'a>, AuthenticatedMap);
 
 impl<'a> AuthenticatedMap<'a> {
     /// The outer map names the signed LDS groups. The container identifiers
@@ -227,6 +234,8 @@ pub struct ValidatedInventory<'input, 'objects> {
     signer: &'input [u8],
     raw: sys::TC_PIV_security_report,
 }
+
+crate::opaque_debug!(['input, 'objects] ValidatedInventory<'input, 'objects>, ValidatedInventory);
 
 impl<'input, 'objects> ValidatedInventory<'input, 'objects> {
     /// Object identifiers and their encoded contents to check against the signed inventory.
@@ -363,8 +372,8 @@ impl<'input> ValidatedChuid<'input, '_> {
                 }
             })?;
         let object = SecurityObject::from_native(request.encoded, &raw.object)?;
-        let lds_der = borrowed_span(request.encoded, span_descriptor(&raw.lds.encoded))
-            .or_else(|_| borrowed_span(content, span_descriptor(&raw.lds.encoded)))?;
+        let lds_der = borrowed_span(request.encoded, crate::copy_span(&raw.lds.encoded))
+            .or_else(|_| borrowed_span(content, crate::copy_span(&raw.lds.encoded)))?;
         Ok(AuthenticatedMap {
             raw,
             object,

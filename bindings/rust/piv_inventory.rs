@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Read a catalog through a caller-provided transport. Drop the inventory
 //! when finished to wipe its pool, including any restricted objects.
+use super::super::parse::abi;
 use super::super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     parse::{flag, wipe, workspace, Storage},
     piv_link::Link,
     piv_proof::KeyPolicy,
@@ -11,7 +12,7 @@ use super::super::{
 };
 use super::{
     check, constants, ffi, layout_enum, narrow,
-    report::{Report, Requirement},
+    report::{with_evidence, Evidence, Report, Requirement},
     Error, Layout, BAD_LAYOUT,
 };
 
@@ -63,7 +64,7 @@ pub struct Plan {
     pub max_object_bytes: usize,
     /// Whether to request the pairing code during inventory.
     pub include_pairing_code: bool,
-    /// Work budget available to this operation.
+    /// Work budget of the reads. Each read charges what it spends.
     pub work: usize,
 }
 
@@ -161,20 +162,18 @@ pub struct ProofPlan<'a> {
     pub policy: KeyPolicy,
     /// Checks the card must satisfy.
     pub requirements: &'a [Requirement],
-    /// Work reserved for verifying possession of the card key.
+    /// Work reserved for verifying possession of the card key. The call charges it.
     pub proof_work: u32,
     /// Whether to use the legacy PIV proof flow.
     pub piv_legacy: bool,
-    /// Skip the signing-certificate comparison of the signed card objects.
-    /// Another certificate for the same key is then accepted.
-    pub allow_unchecked_signing_certificate: bool,
     /// Capacity in bytes for retained object encodings.
     pub pool_bytes: usize,
 }
 
 impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Read the selected inventory into owned storage within the supplied limits.
-    pub fn inventory(&mut self, plan: Plan) -> Result<Capture, Error> {
+    pub fn inventory(&mut self, plan: &mut Plan) -> Result<Capture, Error> {
+        abi()?;
         if plan.pool_bytes == 0 {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
@@ -193,7 +192,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                 &self.native(),
                 flags,
                 plan.max_object_bytes,
-                plan.work,
+                &mut plan.work,
                 workspace(capture.pool.as_mut_slice()),
                 capture.row.as_mut_ptr(),
                 capture.row.len(),
@@ -208,10 +207,67 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
     /// Run every phase on the same link. Inspect accepted for the policy decision.
     pub fn prove_keys<E: FnMut(&mut [u8]) -> bool>(
         &mut self,
-        plan: ProofPlan<'_>,
-        trust: &Trust<'_>,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
         entropy: &mut E,
     ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, None, false)
+    }
+
+    /// [Link::prove_keys] without the signing-certificate comparison of the
+    /// signed card objects. Another certificate for the same key is then
+    /// accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-unchecked-signing-certificate")]
+    pub fn prove_keys_with_unchecked_signing_certificate<E: FnMut(&mut [u8]) -> bool>(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+    ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, None, true)
+    }
+
+    /// [Link::prove_keys] with content signer trust, plaintext copies and OCSP
+    /// responses. A link with secure messaging also runs the SmCvc check.
+    pub fn prove_keys_with_evidence<E: FnMut(&mut [u8]) -> bool>(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+        evidence: &Evidence<'_>,
+    ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, Some(evidence), false)
+    }
+
+    /// [Link::prove_keys_with_evidence] without the signing-certificate
+    /// comparison of the signed card objects. Another certificate for the same
+    /// key is then accepted.
+    ///
+    /// Footgun (`footgun-unchecked-signing-certificate`): see docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-unchecked-signing-certificate")]
+    pub fn prove_keys_with_evidence_and_unchecked_signing_certificate<
+        E: FnMut(&mut [u8]) -> bool,
+    >(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+        evidence: &Evidence<'_>,
+    ) -> Result<Report, Error> {
+        self.run_proof(plan, trust, entropy, Some(evidence), true)
+    }
+
+    fn run_proof<E: FnMut(&mut [u8]) -> bool>(
+        &mut self,
+        plan: &mut ProofPlan<'_>,
+        trust: &mut Trust<'_>,
+        entropy: &mut E,
+        evidence: Option<&Evidence<'_>>,
+        unchecked_signing_certificate: bool,
+    ) -> Result<Report, Error> {
+        abi()?;
         // SAFETY: Layout queries have no pointer parameters.
         let (size, align) = unsafe {
             (
@@ -227,32 +283,56 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
             .ok_or(Error(ffi::TC_FFI_LIMIT))?;
         let mut scratch = Storage::new(total, align)?;
         let (rules, mut row) = Report::buffers(plan.requirements)?;
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<E>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
-        trust.with_native(|inputs, validation| {
-            // SAFETY: Both callbacks are synchronously borrowed. All outputs and
-            // workspaces are exclusive for the whole inventory and proof operation.
-            unsafe {
-                ffi::TC_FFI_piv_inventory_prove(
-                    &self.native(),
-                    plan.policy.fields().as_ptr(),
-                    plan.keys.0,
-                    &source,
-                    plan.proof_work,
-                    plan.piv_legacy.into(),
-                    rules.as_ptr(),
-                    plan.requirements.len(),
-                    crate::cms::signing_certificate_rule(plan.allow_unchecked_signing_certificate),
-                    inputs,
-                    trust.work,
-                    validation,
-                    workspace(scratch.as_mut_slice()),
-                    row.as_mut_ptr(),
-                    row.len(),
-                )
-            }
+        let source = entropy_source(entropy);
+        let certificate_rule =
+            super::super::cms::signing_certificate_rule(unchecked_signing_certificate);
+        let link = self.native();
+        let policy = plan.policy.fields();
+        trust.with_native(|inputs, validation, work| {
+            with_evidence(evidence, |extra| {
+                let scratch = workspace(scratch.as_mut_slice());
+                // SAFETY: Both callbacks are synchronously borrowed. All outputs and
+                // workspaces are exclusive for the whole inventory and proof operation.
+                unsafe {
+                    match extra {
+                        None => ffi::TC_FFI_piv_inventory_prove(
+                            &link,
+                            policy.as_ptr(),
+                            plan.keys.0,
+                            &source,
+                            &mut plan.proof_work,
+                            plan.piv_legacy.into(),
+                            rules.as_ptr(),
+                            plan.requirements.len(),
+                            certificate_rule,
+                            inputs,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                        ),
+                        Some(extra) => ffi::TC_FFI_piv_inventory_prove_evidence(
+                            &link,
+                            policy.as_ptr(),
+                            plan.keys.0,
+                            &source,
+                            &mut plan.proof_work,
+                            plan.piv_legacy.into(),
+                            rules.as_ptr(),
+                            plan.requirements.len(),
+                            certificate_rule,
+                            inputs,
+                            work,
+                            validation,
+                            scratch,
+                            row.as_mut_ptr(),
+                            row.len(),
+                            extra,
+                        ),
+                    }
+                }
+            })
         })?;
         Report::decode(&row, plan.requirements.len())
     }

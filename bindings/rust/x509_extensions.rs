@@ -4,6 +4,8 @@
 //! These readers check the encoding. Use certificate path validation to
 //! decide whether to trust a certificate for a particular purpose.
 //!
+//! Host modules: `ffi`, `parse`.
+//!
 //! ```
 //! use tiny_crypto_host::x509_extensions::{basic_constraints, Error, ParseLimits};
 //! # fn main() -> Result<(), Error> {
@@ -17,6 +19,7 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
@@ -42,6 +45,7 @@ pub struct BasicConstraints {
 
 /// Preserve the distinction between an absent limit and an explicit zero.
 pub fn basic_constraints(input: &[u8], limits: ParseLimits) -> Result<BasicConstraints, Error> {
+    abi()?;
     let [ca, present, length] = read::<{ ffi::TC_FFI_X509_BASIC_ENTRIES as usize }>(
         input,
         limits,
@@ -102,6 +106,7 @@ impl KeyUsage {
 
 /// Decode the DER bit string into named key purposes.
 pub fn key_usage(input: &[u8], limits: ParseLimits) -> Result<KeyUsage, Error> {
+    abi()?;
     let [bits] = read::<{ ffi::TC_FFI_X509_USAGE_ENTRIES as usize }>(
         input,
         limits,
@@ -112,6 +117,7 @@ pub fn key_usage(input: &[u8], limits: ParseLimits) -> Result<KeyUsage, Error> {
 
 /// Borrow the identifier contents without assuming a specific digest length.
 pub fn subject_key_identifier(input: &[u8], limits: ParseLimits) -> Result<&[u8], Error> {
+    abi()?;
     let row = read::<{ ffi::TC_FFI_X509_SKI_ENTRIES as usize }>(
         input,
         limits,
@@ -145,6 +151,7 @@ pub fn authority_key_identifier(
     input: &[u8],
     limits: ParseLimits,
 ) -> Result<AuthorityKeyIdentifier<'_>, Error> {
+    abi()?;
     let row = read::<{ ffi::TC_FFI_X509_AKI_ENTRIES as usize }>(
         input,
         limits,
@@ -190,6 +197,7 @@ pub struct PolicyConstraints {
 
 /// An explicit zero means the corresponding requirement takes effect immediately.
 pub fn policy_constraints(input: &[u8], limits: ParseLimits) -> Result<PolicyConstraints, Error> {
+    abi()?;
     let [explicit, required, inhibit, mapping] =
         read::<{ ffi::TC_FFI_X509_POLICY_ENTRIES as usize }>(
             input,
@@ -213,6 +221,7 @@ pub struct NameConstraints<'a> {
 
 /// Decode the subtree lists. Path validation applies them to subordinate names.
 pub fn name_constraints(input: &[u8], limits: ParseLimits) -> Result<NameConstraints<'_>, Error> {
+    abi()?;
     let row = read::<{ ffi::TC_FFI_X509_NAMES_ENTRIES as usize }>(
         input,
         limits,
@@ -254,6 +263,7 @@ fn rows<'a, T>(
     limits: ParseLimits,
     decode: impl Fn(Layout<'a, '_>) -> Result<T, Error>,
 ) -> Result<Vec<T>, Error> {
+    abi()?;
     let selector = kind as u32;
     let input = encoded.unwrap_or_default();
     let bytes = encoded.map_or(

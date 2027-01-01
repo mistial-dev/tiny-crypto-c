@@ -138,11 +138,14 @@ macro_rules! hmac_vectors {
                             "{context}"
                         );
                         assert!(truncated.iter().all(|&byte| byte == 0xa5), "{context}");
+                        #[cfg(tc_footgun_short_tags)]
                         Hmac::authenticate_short_tag(&key, &message, &mut truncated).unwrap();
                     } else {
                         Hmac::authenticate_into(&key, &message, &mut truncated).unwrap();
                     }
-                    assert_eq!(truncated, &full[..tag.len()], "{context}");
+                    if !short || cfg!(tc_footgun_short_tags) {
+                        assert_eq!(truncated, &full[..tag.len()], "{context}");
+                    }
                 }
 
                 #[cfg(tc_capability = $verify)]
@@ -154,6 +157,7 @@ macro_rules! hmac_vectors {
                             Err(Error::Argument),
                             "{context}"
                         );
+                        #[cfg(tc_footgun_short_tags)]
                         assert_eq!(
                             Hmac::verify_short_tag(&key, &message, &tag),
                             expected,

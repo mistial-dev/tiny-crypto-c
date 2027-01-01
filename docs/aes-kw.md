@@ -118,7 +118,7 @@ tables in RAM and flash, respectively. The constant-time profile computes the
 inverse substitution.
 
 Set individual operation widths in [Configuration](configuration.md) to remove
-the KW or KWP directions a build does not use.
+unused KW or KWP directions from a build.
 
 ## Timing
 

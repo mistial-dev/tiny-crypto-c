@@ -107,11 +107,15 @@ typedef enum {
    * ESSCertID or an ESSCertIDv2 naming SHA-1, is accepted: it names a
    * certificate the signer already chose, so the signature hash rules do not
    * apply to it and replacing that certificate needs a second preimage. */
-  TC_CMS_SIGNING_CERTIFICATE_CHECK = 0,
-  /* Opt-out. The attributes are accepted without comparison, and
-   * nothing binds the signature to one certificate of the signing key. Use it
-   * only when the application compares the attribute itself. */
+  TC_CMS_SIGNING_CERTIFICATE_CHECK = 0
+#if TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE
+  ,
+  /** Footgun (TC_FOOTGUN_UNCHECKED_SIGNING_CERTIFICATE): a skipped signing-certificate
+   * comparison accepts another certificate for the signing key. The attributes are accepted
+   * without comparison. Use it only when the application compares the attribute itself.
+   * See docs/footguns-c.md. */
   TC_CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+#endif
 } TC_CMS_signing_certificate;
 
 /** CMS encoding and attribute policy shared by readers and verifiers.
@@ -139,6 +143,9 @@ typedef struct {
   TC_bytes certificates, revocations, signers;
   uint32_t version;
   int has_content;
+  /* The framing the reader accepted. TC_CMS_digest_algorithms_check parses
+   * digest_algorithms under it, so a zeroed value selects DER. */
+  TC_CMS_envelope_encoding envelope;
 } TC_CMS_signed_data;
 
 #if TC_CMS_EXPOSE_SIGNED_DATA
@@ -236,6 +243,7 @@ TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, si
  * distinct BER encodings. Other listed algorithms need valid syntax only,
  * because they may belong to other signers.
  * - signed_data comes from TC_CMS_signed_data_read and keeps its input stable.
+ *   signed_data->envelope selects DER or BER parsing.
  * - signed_data, digest_algorithm, limits and their bytes may overlap each
  *   other. frames, work and out must be disjoint from them and each other.
  *

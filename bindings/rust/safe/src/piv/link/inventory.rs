@@ -15,6 +15,8 @@ pub use crl_targets::{CrlTargetSlot, CrlTargetWorkspace};
 #[repr(transparent)]
 pub struct Slot(MaybeUninit<sys::TC_PIV_object>);
 
+crate::opaque_debug!([] Slot, Slot);
+
 impl Slot {
     /// Reserve an empty slot for a record.
     pub const fn new() -> Self {
@@ -57,6 +59,7 @@ pub enum State {
 }
 
 /// One catalog entry with its result and views of the retained response.
+#[derive(Clone)]
 pub struct Object<'a> {
     /// Index entry for the current item.
     pub entry: Entry,
@@ -72,6 +75,8 @@ pub struct Object<'a> {
     pub secured: bool,
 }
 
+crate::opaque_debug!(['a] Object<'a>, Object);
+
 /// Objects and access decisions from one catalog read.
 ///
 /// Dropping the inventory wipes its retained responses and slot array.
@@ -80,6 +85,8 @@ pub struct Inventory<'a> {
     pub(super) native: sys::TC_PIV_inventory,
     storage: PhantomData<(&'a mut [Slot], &'a mut [u8])>,
 }
+
+crate::opaque_debug!(['a] Inventory<'a>, Inventory);
 
 impl Inventory<'_> {
     /// Return the number of stored entries.
@@ -121,10 +128,7 @@ impl Inventory<'_> {
     }
 
     fn object(&self, raw: &sys::TC_PIV_object) -> Result<Object<'_>, Error> {
-        // SAFETY: The native descriptor points to a static catalog entry.
-        let entry = unsafe { raw.info.as_ref() }
-            .and_then(Entry::from_native)
-            .ok_or(Error::NativeFailure)?;
+        let entry = Entry::from_native(&raw.info).ok_or(Error::NativeFailure)?;
         let state = match sys::TC_PIV_object_state::from(raw.state) {
             sys::TC_PIV_object_state_TC_PIV_OBJECT_PRESENT => State::Present,
             sys::TC_PIV_object_state_TC_PIV_OBJECT_EMPTY => State::Empty,
@@ -157,14 +161,7 @@ impl Inventory<'_> {
 }
 
 fn object_bytes<'a>(pool: &'a [u8], bytes: &sys::TC_bytes) -> Result<&'a [u8], Error> {
-    optional_borrowed_span(
-        pool,
-        sys::TC_bytes {
-            data: bytes.data,
-            length: bytes.length,
-        },
-    )
-    .map(Option::unwrap_or_default)
+    optional_borrowed_span(pool, crate::copy_span(bytes)).map(Option::unwrap_or_default)
 }
 
 impl Drop for Inventory<'_> {
@@ -186,7 +183,7 @@ impl<T: Transport> Link<'_, T> {
     /// fn overwrite<T: Transport>(link: &mut Link<'_, T>) {
     ///     let mut slots = [const { Slot::new() }; 36];
     ///     let mut pool = [0; 512];
-    ///     let inventory = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut 200).unwrap();
+    ///     let inventory = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut tiny_crypto_rust::WorkBudget::new(200)).unwrap();
     ///     pool[0] = 1;
     ///     let _ = inventory.get(0);
     /// }
@@ -196,8 +193,9 @@ impl<T: Transport> Link<'_, T> {
         options: Options,
         slots: &'a mut [Slot],
         pool: &'a mut [u8],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<Inventory<'a>, CardError> {
+        let work = &mut work.remaining;
         let plan = sys::TC_PIV_inventory_plan {
             flags: if options.include_pairing_code {
                 sys::TC_PIV_INVENTORY_PAIRING_CODE

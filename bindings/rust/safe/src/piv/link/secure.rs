@@ -29,10 +29,14 @@ pub struct SecureScratch<'a> {
     pub command: &'a mut [u8],
 }
 
+crate::opaque_debug!(['a] SecureScratch<'a>, SecureScratch);
+
 /// A PIV link for commands that must use secure messaging.
 pub struct ProtectedLink<'a, 'link, T: Transport> {
     pub(super) link: &'a mut Link<'link, T>,
 }
+
+crate::opaque_debug!(['a, 'link, T: Transport] ProtectedLink<'a, 'link, T>, ProtectedLink);
 
 // The guard stores raw pointers because C retains them for the protected link.
 // Its lifetime marker keeps the caller's scratch exclusively borrowed without
@@ -199,7 +203,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         options: super::inventory::Options,
         slots: &'read mut [super::inventory::Slot],
         pool: &'read mut [u8],
-        work: &mut usize,
+        work: &mut crate::WorkBudget,
     ) -> Result<super::inventory::Inventory<'read>, CardError> {
         self.require_ready()?;
         self.link.read_inventory(options, slots, pool, work)
@@ -390,11 +394,12 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     }
 
     /// Check that the live session authenticated this exact CVC.
-    pub fn peer_matches(&self, certificate: &[u8]) -> bool {
+    pub fn peer_matches(&self, certificate: &[u8]) -> crate::Verdict {
         // SAFETY: The secure binding keeps the peer live for the certificate comparison.
-        unsafe {
-            sys::TC_PIV_link_sm_peer_matches(self.link.workspace.0.as_ptr(), span(certificate)) != 0
-        }
+        let matched = unsafe {
+            sys::TC_PIV_link_sm_peer_matches(self.link.workspace.0.as_ptr(), span(certificate))
+        };
+        crate::Verdict::from_bool(matched != 0)
     }
 }
 

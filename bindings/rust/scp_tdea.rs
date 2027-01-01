@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! GlobalPlatform SCP01 and SCP02 using the installed host library.
-//! Declare this module beside `ffi` and `parse`.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! For an explicit exchange, verify the card proof before sending EXTERNAL
 //! AUTHENTICATE. Pass the status word returned by the card to
@@ -29,6 +30,7 @@
 //! Each session owns its key schedule and scratch space. Drop the session
 //! if a transport failure leaves the next command or MAC state uncertain.
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi::{self, constants},
@@ -59,12 +61,16 @@ pub enum Protocol {
 impl Protocol {
     /// Check the card's implementation byte before starting an exchange.
     pub fn check_implementation(self, implementation: u8) -> Result<(), Error> {
+        abi()?;
         // SAFETY: Only scalar values cross the ABI.
         check(unsafe { ffi::TC_FFI_scp_tdea_implementation_check(self as u32, implementation) })
     }
 
     /// Session size and alignment in bytes, or `None` if disabled.
     pub fn session_layout(self) -> Option<(usize, usize)> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: both queries take the same scalar protocol selector.
         let (size, align) = unsafe {
             (
@@ -195,6 +201,7 @@ pub struct SessionKeys<'a> {
 impl<'a> Explicit<'a> {
     /// Derive standalone keys and retain the exchange's public challenges.
     pub fn derive_keys(self) -> Result<SessionKeys<'a>, Error> {
+        abi()?;
         let (protocol, keys, data_encryption, challenges) = self.parts();
         let state = State::new(protocol)?;
         let config = keys.native(protocol, 0, data_encryption);
@@ -241,6 +248,7 @@ impl<'a> Explicit<'a> {
 impl SessionKeys<'_> {
     /// Compute the sender's proof for this exchange.
     pub fn cryptogram(&mut self, sender: Proof) -> Result<Cryptogram, Error> {
+        abi()?;
         let mut output = [0; constants::SCP_TDEA_CRYPTOGRAM_BYTES];
         // SAFETY: The proof output is disjoint from the borrowed challenges and owned state.
         check(unsafe {
@@ -256,6 +264,7 @@ impl SessionKeys<'_> {
 
     /// Check the sender's proof against this exchange's challenges.
     pub fn verify(&mut self, sender: Proof, proof: &Cryptogram) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The state is exclusively borrowed and all proof inputs outlive the call.
         check(unsafe {
             ffi::TC_FFI_scp_tdea_verify_cryptogram(
@@ -304,11 +313,12 @@ struct State {
     descriptor: ffi::TC_FFI_workspace,
 }
 
+// SAFETY: The descriptor points into the storage owned by this value.
+unsafe impl Send for State {}
+
 impl State {
     fn new(protocol: Protocol) -> Result<Self, Error> {
-        if !ffi::layouts_match() {
-            return Err(BAD_LAYOUT);
-        }
+        abi()?;
         let (size, alignment) = protocol
             .session_layout()
             .ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
@@ -346,6 +356,7 @@ impl State {
         data_encryption: &[u8],
         challenges: Challenges<'_>,
     ) -> Result<Self, Error> {
+        abi()?;
         let state = Self::new(protocol)?;
         let config = keys.native(protocol, role, data_encryption);
         let challenges = challenges.native();
@@ -357,11 +368,13 @@ impl State {
     }
 
     fn abort(self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: State owns the original allocation until Drop clears it.
         check(unsafe { ffi::TC_FFI_scp_tdea_session_abort(&self.descriptor) })
     }
 
     fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
+        abi()?;
         // SAFETY: the clear command remains live through this state transition.
         check(unsafe { ffi::TC_FFI_scp02_begin_rmac(&self.descriptor, &command.native()) })
     }
@@ -380,6 +393,7 @@ pub fn derive_scp02_card_challenge(
     command_mac_key: &Key,
     application_aid: &[u8],
 ) -> Result<CardChallenge, Error> {
+    abi()?;
     let scratch = State::new(Protocol::Scp02)?;
     let mut output = CardChallenge::default();
     // SAFETY: the output and fresh scratch are disjoint from both inputs.
@@ -424,6 +438,7 @@ impl ExternalAuthenticate {
 impl HostAuthentication {
     /// Derive session keys and check the INITIALIZE UPDATE proof before proceeding.
     pub fn begin(input: Explicit<'_>, cryptogram: &Cryptogram) -> Result<Self, Error> {
+        abi()?;
         let state = State::explicit(ffi::TC_FFI_SCP_HOST, input)?;
         // SAFETY: the proof is separate from the private session allocation.
         check(unsafe { ffi::TC_FFI_scp_tdea_host_verify(&state.descriptor, span(cryptogram)) })?;
@@ -436,6 +451,7 @@ impl HostAuthentication {
         cla: u8,
         security_level: u8,
     ) -> Result<(HostConfirmation, ExternalAuthenticate), Error> {
+        abi()?;
         let mut data = [0; 16];
         let mut raw = core::mem::MaybeUninit::uninit();
         // SAFETY: C receives separate storage for the data and result descriptor.
@@ -466,6 +482,7 @@ impl HostAuthentication {
 impl HostConfirmation {
     /// Activate the session only after a successful status word.
     pub fn finish(self, status_word: u16) -> Result<Host, Error> {
+        abi()?;
         // SAFETY: this stage owns the session exclusively.
         check(unsafe {
             ffi::TC_FFI_scp_tdea_host_external_finish(&self.0.descriptor, status_word)
@@ -477,6 +494,7 @@ impl HostConfirmation {
 impl CardAuthentication {
     /// Return the card cryptogram to send in INITIALIZE UPDATE.
     pub fn begin(input: Explicit<'_>) -> Result<(Self, Cryptogram), Error> {
+        abi()?;
         let state = State::explicit(ffi::TC_FFI_SCP_CARD, input)?;
         let mut proof = Cryptogram::default();
         // SAFETY: the proof has separate writable storage.
@@ -488,6 +506,7 @@ impl CardAuthentication {
 
     /// Verify the entire EXTERNAL AUTHENTICATE command before accepting messages.
     pub fn accept(self, command: Command<'_>) -> Result<Card, Error> {
+        abi()?;
         // SAFETY: the command and borrowed data remain live until the call returns.
         check(unsafe {
             ffi::TC_FFI_scp_tdea_card_external_accept(&self.0.descriptor, &command.native())
@@ -514,6 +533,7 @@ impl Host {
         command: Command<'_>,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: only the private state, output and separate count are writable.
         check(unsafe {
@@ -535,6 +555,7 @@ impl Host {
         response: &[u8],
         output: &'a mut [u8],
     ) -> Result<Response<'a>, Error> {
+        abi()?;
         let mut written = 0;
         let mut status_word = 0;
         // SAFETY: live inputs and all three outputs are separate from the session.
@@ -554,7 +575,9 @@ impl Host {
         })
     }
 
-    /// Enable response authentication after protecting the BEGIN R-MAC command.
+    /// Enable response authentication once BEGIN R-MAC has completed with `9000`.
+    /// Its response carries no R-MAC, so response protection
+    /// starts with the next command.
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)
     }
@@ -566,6 +589,7 @@ impl Host {
         status_word: u16,
         received: &[u8],
     ) -> Result<(), Error> {
+        abi()?;
         // SAFETY: both inputs stay borrowed during this exclusive transition.
         check(unsafe {
             ffi::TC_FFI_scp02_host_end_rmac(
@@ -595,6 +619,7 @@ impl Card {
         apdu: &[u8],
         plaintext: &'a mut [u8],
     ) -> Result<Command<'a>, Error> {
+        abi()?;
         let mut raw = core::mem::MaybeUninit::uninit();
         // SAFETY: the input, plaintext and result descriptor have separate storage.
         check(unsafe {
@@ -618,6 +643,7 @@ impl Card {
         data: &[u8],
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let mut written = 0;
         // SAFETY: the immutable command and data are separate from the outputs.
         check(unsafe {
@@ -633,13 +659,15 @@ impl Card {
         output.get(..written).ok_or(BAD_LAYOUT)
     }
 
-    /// Apply the decoded BEGIN R-MAC command before protecting its response.
+    /// Apply the decoded BEGIN R-MAC command and answer `9000` alone. Response
+    /// protection starts with the next command.
     pub fn begin_response_mac(&mut self, command: Command<'_>) -> Result<(), Error> {
         self.0.begin_response_mac(command)
     }
 
     /// Apply END R-MAC and return the current MAC for verification by the host.
     pub fn end_response_mac(&mut self, command: Command<'_>) -> Result<Cryptogram, Error> {
+        abi()?;
         let mut result = Cryptogram::default();
         // SAFETY: the command is read-only and the fixed output is private.
         check(unsafe {

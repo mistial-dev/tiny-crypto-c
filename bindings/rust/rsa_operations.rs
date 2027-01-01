@@ -3,9 +3,12 @@
 //! Bounded RSA operations over borrowed, unsigned big-endian components.
 //! Use n,e for encryption, n,e,d for raw arithmetic and n,e,d,p,q for
 //! validation or signing. Append validated dP,dQ,qInv to select CRT.
+//!
+//! Host modules: `ffi`, `parse`, `drbg`, `hashing`.
 
+use super::parse::abi;
 use super::{
-    drbg::fill_entropy,
+    drbg::entropy_source,
     ffi,
     hashing::Algorithm,
     parse::{check, span, workspace, Error},
@@ -21,7 +24,9 @@ pub enum Operation {
     ValidateCrt = ffi::TC_FFI_RSA_VALIDATE_CRT,
     /// Derive the Chinese remainder parameters from the private key.
     DeriveCrt = ffi::TC_FFI_RSA_DERIVE_CRT,
-    /// Apply the private RSA primitive to an encoded representative.
+    /// Footgun (TC_FOOTGUN_RSA_RAW): an RSA primitive gives no security apart from a padding scheme.
+    /// See docs/footguns-rust-host.md.
+    #[cfg(feature = "footgun-rsa-raw")]
     Private = ffi::TC_FFI_RSA_PRIVATE,
     /// Sign a digest using PKCS #1 v1.5 encoding.
     SignV15 = ffi::TC_FFI_RSA_SIGN_V15,
@@ -79,6 +84,7 @@ impl<'a> Options<'a> {
     /// Return the work units needed for this operation and key, or an error for an unsupported
     /// combination.
     pub fn cost(&self, key: &[&[u8]]) -> Result<u32, Error> {
+        abi()?;
         let descriptors = parts(key)?;
         let mut cost = 0;
         // SAFETY: descriptors borrow key for this call and cost has exclusive storage.
@@ -108,12 +114,10 @@ impl<'a> Options<'a> {
         entropy: &mut F,
         work: &mut u32,
     ) -> Result<usize, Error> {
+        abi()?;
         let descriptors = parts(key)?;
         let mut written = 0;
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         // SAFETY: the callback and input borrows last for the synchronous call.
         // Rust keeps all three write targets exclusive.
         check(unsafe {
@@ -147,6 +151,7 @@ pub struct Generation {
 impl Generation {
     /// Both limits apply across all calls to step.
     pub fn new(bits: usize, candidates: u32, requests: u32) -> Result<Self, Error> {
+        abi()?;
         // SAFETY: these queries only inspect the supplied bit length.
         let (size, step_work) = unsafe {
             (
@@ -174,11 +179,9 @@ impl Generation {
         entropy: &mut F,
         work: &mut u32,
     ) -> Result<bool, Error> {
+        abi()?;
         let job = workspace(self.storage.as_mut_slice());
-        let source = ffi::TC_FFI_entropy {
-            fill: Some(fill_entropy::<F>),
-            context: core::ptr::from_mut(entropy).cast(),
-        };
+        let source = entropy_source(entropy);
         // SAFETY: the job, entropy source, output and budget are borrowed exclusively.
         let status = unsafe { ffi::TC_FFI_rsa_keygen_step(&job, &source, workspace(output), work) };
         if status == ffi::TC_FFI_IN_PROGRESS {

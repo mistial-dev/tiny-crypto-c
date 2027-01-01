@@ -54,12 +54,12 @@ fn requires_a_selected_application_before_reading() {
     .unwrap();
     let mut slots = [const { Slot::new() }; 36];
     let mut pool = [0xee; 512];
-    let mut work = 100;
+    let mut work = tiny_crypto_rust::WorkBudget::new(100);
     assert!(matches!(
         link.read_inventory(Options::default(), &mut slots, &mut pool, &mut work),
         Err(CardError::Refused)
     ));
-    assert_eq!(work, 100);
+    assert_eq!(work.remaining(), 100);
     assert_eq!(pool, [0xee; 512]);
 }
 
@@ -178,7 +178,7 @@ mod replay {
                     Some(0x9c) => b"\x53\x02\x70\x00\x90\x00",
                     _ => b"\x6a\x82",
                 };
-                (get_data(entry.tag), reply)
+                (get_data(entry.tag()), reply)
             })
             .collect();
         let mut transcript = piv_transcript(steps);
@@ -195,7 +195,12 @@ mod replay {
         let mut slots = [const { Slot::new() }; 36];
         let mut pool = [0; 2048];
         let inventory = link
-            .read_inventory(Options::default(), &mut slots, &mut pool, &mut 4096)
+            .read_inventory(
+                Options::default(),
+                &mut slots,
+                &mut pool,
+                &mut tiny_crypto_rust::WorkBudget::new(4096),
+            )
             .unwrap();
         let limits = Limits {
             max_input: 1024,
@@ -207,7 +212,7 @@ mod replay {
         let mut storage = [const { CrlTargetSlot::new() }; 2];
         let mut certificates = [0; 256];
         let decoded = certificates.as_ptr_range();
-        let mut work = 4096;
+        let mut work = tiny_crypto_rust::WorkBudget::new(4096);
         let targets = inventory
             .crl_targets(limits, &mut parser, &mut [], &mut storage, &mut work)
             .unwrap();
@@ -217,9 +222,10 @@ mod replay {
             targets[0].issuer(),
             b"\x30\x12\x31\x10\x30\x0e\x06\x03\x55\x04\x03\x0c\x07Example"
         );
-        assert_eq!(work, 4096 - 2 * der.len());
+        assert_eq!(work.remaining(), 4096 - 2 * der.len());
         parser.include_retired = true;
-        for (space, count, mut budget) in [(256, 2, 0), (256, 1, 4096), (der.len() - 1, 2, 4096)] {
+        for (space, count, budget) in [(256, 2, 0), (256, 1, 4096), (der.len() - 1, 2, 4096)] {
+            let mut budget = tiny_crypto_rust::WorkBudget::new(budget);
             assert!(matches!(
                 inventory.crl_targets(
                     limits,
@@ -237,7 +243,7 @@ mod replay {
                 &mut parser,
                 &mut certificates,
                 &mut storage,
-                &mut 4096,
+                &mut tiny_crypto_rust::WorkBudget::new(4096),
             )
             .unwrap();
         assert_eq!(targets.len(), 2);
@@ -259,7 +265,7 @@ mod replay {
                     ObjectKind::Security => b"\x69\x82",
                     _ => b"\x6a\x82",
                 };
-                (get_data(entry.tag), response)
+                (get_data(entry.tag()), response)
             })
             .collect();
         let mut transcript = piv_transcript(steps);
@@ -275,19 +281,19 @@ mod replay {
         link.select_piv(&mut [0; 256]).unwrap();
         let mut slots = [const { Slot::new() }; 36];
         let mut pool = [0xee; 512];
-        let mut work = 200;
+        let mut work = tiny_crypto_rust::WorkBudget::new(200);
         assert!(matches!(
             link.read_inventory(Options::default(), &mut slots[..35], &mut pool, &mut work),
             Err(CardError::Library(tiny_crypto_rust::Error::Limit))
         ));
-        assert_eq!(work, 200);
+        assert_eq!(work.remaining(), 200);
         assert_eq!(pool, [0xee; 512]);
         let inventory = link
             .read_inventory(Options::default(), &mut slots, &mut pool, &mut work)
             .unwrap();
         assert_eq!(inventory.len(), Catalog::Piv.len());
         assert_eq!(inventory.retained_bytes(), 6);
-        assert_eq!(work, 200 - 36 - 6);
+        assert_eq!(work.remaining(), 200 - 36 - 6);
         assert_eq!(inventory.get(0).unwrap().unwrap().value, [0xf0, 0]);
         assert_eq!(inventory.find(0x3000).unwrap().unwrap().state, State::Empty);
         assert_eq!(
@@ -334,7 +340,7 @@ mod replay {
             .find(|entry| entry.contact == Access::Always)
             .unwrap();
         let mut transport = Interrupted(piv_transcript(vec![(
-            get_data(first.tag),
+            get_data(first.tag()),
             b"\x53\x02\xf0\x00\x90\x00",
         )]));
         let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
@@ -349,7 +355,7 @@ mod replay {
         link.select_piv(&mut [0; 256]).unwrap();
         let mut slots = [const { Slot::new() }; 36];
         let mut pool = [0xee; 512];
-        let mut work = 200;
+        let mut work = tiny_crypto_rust::WorkBudget::new(200);
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _ = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut work);
         }))
@@ -391,7 +397,7 @@ mod replay {
                         0x6012 => b"\x6a\x88",
                         _ => b"\x53\x02\x30\x00\x90\x00",
                     };
-                    (get_data(entry.tag), response)
+                    (get_data(entry.tag()), response)
                 })
                 .collect();
         }
@@ -408,7 +414,12 @@ mod replay {
             .unwrap();
         let mut slots = [const { Slot::new() }; 12];
         let mut pool = [0xee; 640];
-        let result = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut 1024);
+        let result = link.read_inventory(
+            Options::default(),
+            &mut slots,
+            &mut pool,
+            &mut tiny_crypto_rust::WorkBudget::new(1024),
+        );
         #[cfg(tc_capability = "twic-inventory-nexgen")]
         {
             let inventory = result.unwrap();
@@ -432,7 +443,7 @@ mod replay {
                         &mut CrlTargetWorkspace::<12, 4>::new(),
                         &mut [],
                         &mut storage,
-                        &mut 4096,
+                        &mut tiny_crypto_rust::WorkBudget::new(4096),
                     )
                     .unwrap();
                 assert_eq!(targets.len(), 1);

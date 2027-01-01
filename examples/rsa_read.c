@@ -24,8 +24,7 @@ static TC_RSA_result sign_components(const TC_DER_rsa_private_key* parsed,
   const TC_RSA_result valid = example_validate_rsa_key(&key, random, workspace);
   if (valid != TC_RSA_OK)
     return valid;
-  /* CRT validation costs 32 work units per modulus byte, plus one. */
-  TC_work_budget work = {UINT32_C(32) * (uint32_t)key.public_key.modulus.length + 1u};
+  TC_work_budget work = {TC_RSA_VALIDATE_CRT_WORK(key.public_key.modulus.length)};
   const TC_RSA_result checked = TC_RSA_validate_crt(&key, &crt, workspace, &work);
   if (checked != TC_RSA_OK)
     return checked;

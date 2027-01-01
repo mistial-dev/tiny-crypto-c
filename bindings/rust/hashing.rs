@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Hash a complete message or supply it a piece at a time. Declare this module
-//! alongside `ffi` and `parse`. The installed library selects the one-shot and
+//! Hash a complete message or supply it a piece at a time.
+//! The installed library selects the one-shot and
 //! streaming algorithms independently.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! With both SHA-256 operations enabled, splitting the message gives the same digest.
 //!
@@ -19,10 +21,11 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{check, workspace, Storage, BAD_LAYOUT},
+    parse::{buffer, check, span, workspace, Storage, BAD_LAYOUT},
 };
 
 /// A fixed-length digest. Choose the algorithm specified by the file or protocol.
@@ -46,6 +49,9 @@ pub enum Algorithm {
 impl Algorithm {
     /// Digest bytes for one-shot hashing. `None` means the operation is unavailable.
     pub fn digest_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: The selector is passed by value.
         let size = unsafe { ffi::TC_FFI_digest_size(self as u32) };
         (size != 0).then_some(size)
@@ -53,22 +59,18 @@ impl Algorithm {
 
     /// Return the written prefix. Errors leave the destination unchanged.
     pub fn digest<'a>(self, input: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         let size = self.digest_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         // SAFETY: Both slices remain live and output is uniquely borrowed.
-        check(unsafe {
-            ffi::TC_FFI_digest(
-                self as u32,
-                input.as_ptr(),
-                input.len(),
-                output.as_mut_ptr(),
-                output.len(),
-            )
-        })?;
+        check(unsafe { ffi::TC_FFI_digest(self as u32, span(input), buffer(output)) })?;
         output.get(..size).ok_or(BAD_LAYOUT)
     }
 
     /// Digest bytes for a stream, or `None` when streaming is disabled.
     pub fn stream_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: The selector is passed by value.
         let size = unsafe { ffi::TC_FFI_hash_size(self as u32) };
         (size != 0).then_some(size)
@@ -76,6 +78,9 @@ impl Algorithm {
 
     /// Private bytes required by one active stream.
     pub fn workspace_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: The selector is passed by value.
         let size = unsafe { ffi::TC_FFI_hash_workspace_size(self as u32) };
         (size != 0).then_some(size)
@@ -83,6 +88,7 @@ impl Algorithm {
 
     /// Start a new message with private storage that is cleared on drop.
     pub fn start(self) -> Result<Stream, Error> {
+        abi()?;
         let size = self.stream_size().ok_or(Error(ffi::TC_FFI_UNSUPPORTED))?;
         let mut stream = Stream::new(self.workspace_size(), size)?;
         // SAFETY: The fresh allocation is exclusive and byte-aligned.
@@ -104,6 +110,9 @@ pub enum Blake2 {
 impl Blake2 {
     /// Private bytes per active stream, or `None` when the variant is disabled.
     pub fn workspace_size(self) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: The selector is passed by value.
         let size = unsafe { ffi::TC_FFI_blake2_workspace_size(self as u32) };
         (size != 0).then_some(size)
@@ -112,16 +121,11 @@ impl Blake2 {
     /// Select a positive digest length in bytes. An empty key selects unkeyed
     /// hashing. The caller can clear the key immediately after initialization.
     pub fn start(self, digest_length: usize, key: &[u8]) -> Result<Stream, Error> {
+        abi()?;
         let mut stream = Stream::new(self.workspace_size(), digest_length)?;
         // SAFETY: The key is borrowed only for this call and disjoint from storage.
         check(unsafe {
-            ffi::TC_FFI_blake2_init(
-                self as u32,
-                digest_length,
-                key.as_ptr(),
-                key.len(),
-                &stream.workspace(),
-            )
+            ffi::TC_FFI_blake2_init(self as u32, digest_length, span(key), &stream.workspace())
         })?;
         Ok(stream)
     }
@@ -147,22 +151,23 @@ impl Stream {
 
     /// Append a chunk. The native library consumes all input before returning.
     pub fn update(&mut self, input: &[u8]) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The exclusive stream owns storage disjoint from the input.
-        check(unsafe { ffi::TC_FFI_hash_update(&self.workspace(), input.as_ptr(), input.len()) })
+        check(unsafe { ffi::TC_FFI_hash_update(&self.workspace(), span(input)) })
     }
 
     /// Return the digest and wipe the stream. A short output yields
     /// `TC_FFI_LIMIT` and allows another attempt with a larger buffer.
     pub fn finish<'a>(&mut self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        abi()?;
         // SAFETY: The stream and output have disjoint exclusive borrows.
-        check(unsafe {
-            ffi::TC_FFI_hash_final(&self.workspace(), output.as_mut_ptr(), output.len())
-        })?;
+        check(unsafe { ffi::TC_FFI_hash_final(&self.workspace(), buffer(output)) })?;
         output.get(..self.digest_length).ok_or(BAD_LAYOUT)
     }
 
     /// Erase and invalidate the stream. Repeated calls are safe.
     pub fn clear(&mut self) -> Result<(), Error> {
+        abi()?;
         // SAFETY: The allocation remains exclusive until after the last clear.
         check(unsafe { ffi::TC_FFI_hash_clear(&self.workspace()) })
     }
@@ -176,15 +181,17 @@ impl Drop for Stream {
 
 /// Return the updated 16-bit register. Start CRC_A with `0x6363`.
 pub fn crc16_update(mut register: u16, data: &[u8]) -> Result<u16, Error> {
+    abi()?;
     // SAFETY: The local register cannot overlap the borrowed data.
-    check(unsafe { ffi::TC_FFI_crc16_update(&mut register, data.as_ptr(), data.len()) })?;
+    check(unsafe { ffi::TC_FFI_crc16_update(&mut register, span(data)) })?;
     Ok(register)
 }
 
 /// Return the updated 32-bit register. For IEEE CRC-32 start with
 /// `u32::MAX` and complement the result once after the last chunk.
 pub fn crc32_update(mut register: u32, data: &[u8]) -> Result<u32, Error> {
+    abi()?;
     // SAFETY: The local register cannot overlap the borrowed data.
-    check(unsafe { ffi::TC_FFI_crc32_update(&mut register, data.as_ptr(), data.len()) })?;
+    check(unsafe { ffi::TC_FFI_crc32_update(&mut register, span(data)) })?;
     Ok(register)
 }

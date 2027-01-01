@@ -17,12 +17,15 @@ use crate::{
 use tiny_crypto_c_sys as sys;
 
 /// Limits and encoding policy specific to the CMS envelope.
+#[derive(Clone)]
 pub struct Options {
     /// Signature verification policy for this signer.
     pub verification: VerificationPolicy,
     /// Total encoded bytes of the embedded collection and external candidates.
     pub max_candidate_bytes: usize,
 }
+
+crate::opaque_debug!([] Options, Options);
 
 /// Reusable X.509 and CMS scratch. Size the candidate index for the combined
 /// embedded and external certificates.
@@ -44,11 +47,43 @@ pub struct Scratch<
     pub signature: &'work mut [u8],
 }
 
+crate::opaque_debug!(['work, 'arena, 'input, const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize, const CANDIDATES: usize] Scratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>, Scratch);
+
+impl<
+        'arena,
+        'input,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    > Scratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
+{
+    /// Lend the same workspaces to one authentication.
+    #[allow(dead_code)]
+    pub(crate) fn reborrow(
+        &mut self,
+    ) -> Scratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES> {
+        Scratch {
+            trust: crate::x509::trust::Scratch {
+                validation: &mut *self.trust.validation,
+                search: &mut *self.trust.search,
+                held_path: &mut *self.trust.held_path,
+                revocation: &mut *self.trust.revocation,
+            },
+            signer: &mut *self.signer,
+            signature: &mut *self.signature,
+        }
+    }
+}
+
 /// A SignedData signer accepted for the exact envelope and content supplied.
 pub struct AuthenticatedSignedData<'input, 'parts> {
     request: SignedDataRequest<'input, 'parts>,
     signer: Authenticated<'input>,
 }
+
+crate::opaque_debug!(['input, 'parts] AuthenticatedSignedData<'input, 'parts>, AuthenticatedSignedData);
 
 impl<'input, 'parts> AuthenticatedSignedData<'input, 'parts> {
     /// Return the original request with its authenticated input slices.

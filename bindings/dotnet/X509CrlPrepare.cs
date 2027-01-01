@@ -51,7 +51,8 @@ public sealed unsafe class PreparedCrl : IDisposable
 {
     private readonly NativeWorkspaceStorage storage;
     private CrlReadAt? reader;
-    private Exception? failure;
+    private readonly CallbackGuard guard = new();
+    private readonly int targetCount;
 
     /// <summary>Work left from preparation or the most recent scan step.</summary>
     public nuint RemainingWork { get; private set; }
@@ -84,6 +85,7 @@ public sealed unsafe class PreparedCrl : IDisposable
         nuint alignment = NativeCrypto.TC_FFI_x509_crl_prepare_alignment();
         if (size == 0 || alignment == 0)
             throw new NotSupportedException("CRL preparation unavailable.");
+        targetCount = targets.Length;
         var fields = new ReadOnlyMemory<byte>[2 * targets.Length];
         for (int i = 0; i < targets.Length; ++i)
         {
@@ -136,15 +138,16 @@ public sealed unsafe class PreparedCrl : IDisposable
         }
         catch (Exception error)
         {
-            owner.failure = error;
+            owner.guard.Capture(error);
             return FfiStatus.Io;
         }
     }
 
     private void Check(int status)
     {
+        guard.ThrowPending();
         if (status == FfiStatus.Io)
-            throw new IOException("CRL source read failed.", failure);
+            throw new IOException("CRL source read failed.");
         FfiStatus.CheckEncoding(status, "CRL");
     }
 
@@ -204,8 +207,10 @@ public sealed unsafe class PreparedCrl : IDisposable
     /// <summary>Look up a certificate selected before the scan began.</summary>
     /// <param name="index">Zero-based position in the original target list.</param>
     /// <returns>Recorded revocation details or null if no entry matched.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the target list.</exception>
     public CrlMatch? MatchTarget(nuint index)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, (nuint)targetCount);
         using var operation = new StreamOperation(storage);
         var job = View();
         var row = new nuint[15];

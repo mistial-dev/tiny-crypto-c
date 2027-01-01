@@ -10,7 +10,7 @@ fn known_answers() -> bool {
         return false;
     };
     let mut payload = [0; 16];
-    let sealer = Aes128::new([0; 16]);
+    let sealer = Aes128::new(&[0; 16]);
     let Ok(tag) = sealer.seal_in_place(nonce, &[], &mut payload, TagLength::FULL) else {
         return false;
     };
@@ -32,8 +32,8 @@ fn known_answers() -> bool {
     ]) else {
         return false;
     };
-    Aes256::new([0; 32])
-        .open_in_place(nonce, &[], &mut ciphertext, &tag)
+    Aes256::new(&[0; 32])
+        .open_in_place(nonce, &[], &mut ciphertext, &tag, TagLength::FULL)
         .is_ok()
         && ciphertext == [0; 16]
 }

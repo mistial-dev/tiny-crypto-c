@@ -61,7 +61,7 @@ pub fn check_nexgen(
         link.select_twic(TwicCompatibility::Strict, &mut [0; 256])
             .unwrap();
         let mut verifier = NativeVerifier::default();
-        let mut read_work = MAX_WORK;
+        let mut read_work = tiny_crypto_rust::WorkBudget::new(MAX_WORK);
         let mut slots = [const { Slot::new() }; 12];
         let mut pool = vec![0; 64 * 1024];
         let mut budget = SignatureBudget::new(MAX_WORK);
@@ -110,10 +110,16 @@ pub fn check_nexgen(
                     let proof = Requirement::new(Kind::KeyProof).for_key(key);
                     let revocation = Requirement::new(Kind::Revocation).for_key(key);
                     assert_eq!(
-                        checked.report().accepts(core::slice::from_ref(&revocation)),
+                        checked
+                            .report()
+                            .accepts(core::slice::from_ref(&revocation))
+                            .passed(),
                         !revoked
                     );
-                    assert!(!checked.report().accepts(core::slice::from_ref(&proof)));
+                    assert!(!checked
+                        .report()
+                        .accepts(core::slice::from_ref(&proof))
+                        .passed());
                     let report = checked.prove_keys(
                         &[key_proof::Slot::CardAuthentication],
                         &mut entropy,
@@ -122,10 +128,10 @@ pub fn check_nexgen(
                         |signed, key, budget| native.verify_digest(signed, key, budget),
                     )?;
                     assert_eq!(
-                        report.accepts(core::slice::from_ref(&proof)),
+                        report.accepts(core::slice::from_ref(&proof)).passed(),
                         !tamper && !revoked
                     );
-                    Ok(report.accepts(&[cert, revocation, proof]))
+                    Ok(report.accepts(&[cert, revocation, proof]).passed())
                 },
             )
             .unwrap();

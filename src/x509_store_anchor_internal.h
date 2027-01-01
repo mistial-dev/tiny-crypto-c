@@ -9,6 +9,16 @@
  * the RFC 5914 TrustAnchorList reader. Every span borrows the input DER.
  * The extension OID scratch and frames come from workspace. */
 
+/* A pathLenConstraint past size_t exceeds any chain, so it saturates. */
+static inline size_t tc_x509_anchor_path_len(uint32_t value)
+{
+#if SIZE_MAX < UINT32_MAX
+  return value > SIZE_MAX ? SIZE_MAX : (size_t)value;
+#else
+  return value;
+#endif
+}
+
 /* The CertPathControls field (TC_X509_ANCHOR_REPLACED_*) that replaces the
  * certificate extension with 2.5.29 arc id, or 0 (RFC 5914 section 2.5). */
 static inline unsigned tc_x509_anchor_path_control(unsigned id)

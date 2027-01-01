@@ -28,7 +28,7 @@ internal static unsafe partial class Program
             using var failed = PreparedCrl.Begin((_, _) => throw new EndOfStreamException(), length, targets, limits);
             throw new InvalidOperationException("Accepted failed CRL read.");
         }
-        catch (IOException error) when (error.InnerException is EndOfStreamException) { }
+        catch (EndOfStreamException) { }
         using var job = PreparedCrl.Begin(Read, length, targets, limits);
         for (int i = 0; i < encoded.Length; ++i)
             if (job.Step(1, 16, 200000)) break;
@@ -36,7 +36,7 @@ internal static unsafe partial class Program
         var info = job.Info();
         Require(info.Issuer.AsSpan().SequenceEqual(targets[0].Issuer.Span) && info.Digest.Length == 32 &&
             info.ExtensionPolicyStatus == 0 && job.MatchTarget(0) == null, "Unexpected CRL scan result.");
-        RequireUnsupported(() => job.MatchTarget(1));
+        RequireArgumentError(() => job.MatchTarget(1));
         if (mode == "full")
         {
             using var retained = PreparedCrl.Prepare(encoded, targets, limits);

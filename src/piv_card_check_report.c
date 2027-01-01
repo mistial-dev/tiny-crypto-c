@@ -6,6 +6,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "validation_internal.h"
 #include "twic_card_check_internal.h"
 #include <string.h>
 
@@ -74,21 +75,24 @@ int tc_piv_check_status(tc_piv_check_run* run, TC_PIV_check* check, TC_credentia
   }
 }
 
+int tc_piv_check_signer(tc_piv_check_run* run, TC_credential_status status, int revocation_checked,
+                        TC_PIV_check* check, TC_PIV_check* revocation)
+{
+  if (!tc_piv_check_status(run, check, status))
+    return 0;
+  if (status == TC_CREDENTIAL_VALID)
+    return tc_piv_check_status(
+        run, revocation, revocation_checked ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_UNAVAILABLE);
+  if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
+      status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
+    return tc_piv_check_status(run, revocation, status);
+  tc_piv_check_not_checkable(revocation, TC_PIV_REASON_DEPENDENCY);
+  return 1;
+}
+
 int tc_piv_check_tlv(tc_piv_check_run* run, TC_PIV_check* check, TC_TLV_result result)
 {
-  switch (result) {
-  case TC_TLV_OK:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_VALID);
-  case TC_TLV_LIMIT:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_LIMIT);
-  case TC_TLV_UNSUPPORTED:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_UNSUPPORTED);
-  case TC_TLV_ARGUMENT:
-  case TC_TLV_IO:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_ERROR);
-  default:
-    return tc_piv_check_status(run, check, TC_CREDENTIAL_INVALID);
-  }
+  return tc_piv_check_status(run, check, tc_validation_status(result));
 }
 
 void tc_piv_check_unread(const tc_piv_check_run* run, TC_PIV_check* check,
@@ -140,7 +144,7 @@ const TC_PIV_object* tc_piv_check_object(const TC_PIV_inventory* inventory, uint
                                          uint8_t key_reference)
 {
   for (size_t i = 0; i < inventory->count; ++i) {
-    const TC_PIV_object_info* info = inventory->objects[i].info;
+    const TC_PIV_object_info* info = &inventory->objects[i].info;
     if (info->kind == kind && (!key_reference || info->key_reference == key_reference))
       return &inventory->objects[i];
   }

@@ -932,6 +932,9 @@ static MunitResult command_workflow(const MunitParameter params[], void* context
       argv[argc++] = "--marsec-level";
       argv[argc++] = marsec_level == 3 ? "3" : "2";
     }
+    /* Without a CHUID root these runs carry no CRL. */
+    if (!with_chuid())
+      argv[argc++] = "--allow-unchecked-card-revocation";
     if (with_chuid()) {
       argv[argc++] = "--chuid-root";
       argv[argc++] = "content-root";
@@ -1137,6 +1140,16 @@ TC_TEST(command_arguments)
     }
     munit_assert_int(example_twic_command_main(argc, argv), ==, 2);
   }
+  /* The card path needs a CRL or an explicit opt-out, and the content signer
+   * exception needs a content signer. */
+  provisioned[9] = "--ccl-sha256";
+  provisioned[10] = root_digest;
+  provisioned[11] = "--ccl-published";
+  provisioned[12] = "1788912000";
+  munit_assert_int(example_twic_command_main(13, provisioned), ==, 2);
+  provisioned[13] = "--allow-rsa1024-signer";
+  provisioned[14] = "--allow-unchecked-card-revocation";
+  munit_assert_int(example_twic_command_main(15, provisioned), ==, 2);
   munit_assert_uint(opened, ==, 0);
   munit_assert_uint(locked, ==, 0);
   munit_assert_uint(commands, ==, 0);

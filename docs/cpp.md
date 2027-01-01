@@ -7,7 +7,7 @@
 Include `<tiny_crypto/tiny_crypto.hpp>` to use every wrapper enabled in your
 [Tiny-Crypto-C build](building.md). The wrappers live in namespace `tiny_crypto`
 and follow the [C API rules](api.md) for results, failures, wiping, input
-stability and work budgets.
+stability and work budgets. [Footguns in C and C++](footguns-c.md) covers the gated operations.
 
 ## Quick start
 
@@ -141,8 +141,9 @@ which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
   first and clears the bound session while it exists. `PIVSM::native` returns the `TC_PIV_SM`.
   `piv_discovery_get` and `piv_vci_establish` in `piv_vci.hpp` take the `PIVLink` by reference
   under the same lifetime rule.
-- `piv_catalog_count`, `piv_catalog_at` and `piv_catalog_find` in `piv_catalog.hpp` are available
-  with the selected catalog tables. `PIVInventory` requires inventory support and wraps a
+- `piv_catalog_count`, `piv_catalog_get` and `piv_catalog_lookup` in `piv_catalog.hpp` are
+  available with the selected catalog tables. The last two copy an entry into a caller
+  `piv_object_info`. `PIVInventory` requires inventory support and wraps a
   `TC_PIV_inventory` over a caller object array. `read` takes the `PIVLink`, an optional plan,
   the pool and the work counter. `size` gives the entry count. `find` and `operator[]` return
   entries that borrow the pool. The destructor calls `TC_PIV_inventory_clear`, which wipes the
@@ -200,9 +201,12 @@ if (status != TC_OK)
 
 The one-shot MAC wrappers `aes_cmac`, `des_cmac` and `des_iso9797_mac` each have `*_verify`,
 `*_short_tag` and `*_verify_short_tag` forms. They take the key, message and tag as spans and
-follow the [tag length](api.md#tag-lengths) rules of their C functions. The one-shot GCM, CCM, EAX,
+follow the [tag length](api.md#tag-lengths) rules of their C functions. CCM, EAX and GCM short tags
+are at least 4 bytes. The one-shot GCM, CCM, EAX,
 EAX' and SIV wrappers take the key as `bytes` and accept the widths configured
 for each operation. By default, GCM, CCM, EAX and EAX' use `TC_AES_KEYLEN`.
+The EAX' wrappers require a cleartext header longer than 16 bytes, as
+[the C functions](api.md#tag-lengths) do.
 SIV takes two concatenated keys at the selected width.
 
 The key wrap functions `aes_kw_wrap`, `aes_kw_unwrap`, `aes_kwp_wrap` and `aes_kwp_unwrap` take the
@@ -297,7 +301,9 @@ identifiers. Check the status before using the match flag. For private objects,
 read a `twic::privacy_key` with `twic::read_key` and check for `TC_TLV_OK`.
 `twic::encrypt` needs room for padding. Pass exactly the resulting byte count
 to `twic::decrypt`. Authenticate the recovered signed object before using it.
-Clear the key and any writable copies with `TC_secure_zero` after use.
+`twic::PrivacyKey`, also named `twic::privacy_key`, wipes its key at destruction and
+cannot be copied. `native` borrows the C key. Wipe the encoded source with
+`secure_zero` after use.
 
 ## Blowfish and LRP
 

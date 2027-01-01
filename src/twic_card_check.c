@@ -12,7 +12,7 @@ TC_TLV_result tc_twic_card_chuid_profile(TC_PIV_application_id application,
   if (!tc_twic_card_profile(profile))
     return TC_TLV_ARGUMENT;
   if (application == TC_PIV_APPLICATION_PIV)
-    *out = TC_CHUID_PROFILE_PIV_SP800_73_4;
+    *out = TC_PIV_EARLIER_CHUID_PROFILE;
   else if (application == TC_PIV_APPLICATION_TWIC)
     *out = TC_CHUID_PROFILE_TWIC_SIGNED;
   else

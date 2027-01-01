@@ -5,6 +5,8 @@
 #include "credential_system.h"
 #include "credential_validate.h"
 #include "pki_input.h"
+#include "pki_shared.h"
+#include "crl_prepare.h"
 #include "x509_revocation.h"
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +14,7 @@
 #include <sys/resource.h>
 #include <tiny_crypto/gzip.h>
 #include <tiny_crypto/hash.h>
+#include <tiny_crypto/piv_card_check.h>
 #include <tiny_crypto/piv_catalog.h>
 #include <tiny_crypto/piv_certificate.h>
 #include <tiny_crypto/piv_cms.h>
@@ -89,6 +92,7 @@ static struct {
     TC_X509_crl_job* jobs[CRLS];
     uint8_t metadata[CRLS][CRL_METADATA_BYTES];
     uint8_t window[CRL_WINDOW_BYTES], entry[CRL_METADATA_BYTES], issuer[CRL_METADATA_BYTES];
+    TC_PIV_crl_target_workspace target_workspace;
     size_t count;
     int prepared;
   } crl;
@@ -122,9 +126,11 @@ typedef struct {
   const char* chuid_root_sha256;
   const char* tpk_hex;
   const char* chuid_issuers[ISSUERS];
-  const char* chuid_crls[CRLS];
-  size_t chuid_issuer_count, chuid_crl_count;
+  /* CRLs of --chuid-crl and --card-crl. Each covers any certificate it names. */
+  const char* crls[CRLS];
+  size_t chuid_issuer_count, crl_count, card_crl_count;
   int fips201_1_biometric, security_object, printed_plaintext;
+  int allow_unchecked_card_revocation, allow_rsa1024_signer;
   uint64_t marsec_level, max_age, minimum_publication, ccl_published;
   unsigned seen;
   int allow_rsa1024;
@@ -139,6 +145,8 @@ static const char usage[] =
     "  --ccl PACKED.bin --ccl-sha256 HEX --ccl-published UNIX\n"
     "  [--marsec-level 1|2|3] (default: 1)\n"
     "  [--minimum-publication UNIX] [--issuer ISSUER.der] [--allow-rsa1024]\n"
+    "  [--card-crl ISSUER.crl] [--allow-unchecked-card-revocation]\n"
+    "  [--allow-rsa1024-signer] (content signer paths, requires --chuid-root)\n"
     "  [--rsa-padding v15|pss] (default: v15)\n"
     "  [--cms-rsa-parameters null|allow-absent] (default: null; requires "
     "--chuid-root)\n"
@@ -153,6 +161,9 @@ static const char usage[] =
     "  [--extended-reads] [--piv-certificate-envelope]\n"
     "Provision the root digest and the CCL image, digest and publication time from trusted "
     "sources.\n"
+    "The card certificate path is checked against --card-crl and --chuid-crl. Give at\n"
+    "least one, or --allow-unchecked-card-revocation to skip the check.\n"
+    "--allow-rsa1024 applies to the card certificate path and key.\n"
     "Performs TWIC active-card authentication; leaves the PIN unchanged.";
 
 static int number(const char* text, uint64_t* out)
@@ -233,6 +244,18 @@ static int options_read(int argc, char** argv, Options* out)
       out->compatibility |= choice;
       continue;
     }
+    if (!strcmp(option, "--allow-unchecked-card-revocation")) {
+      if (out->allow_unchecked_card_revocation)
+        return 0;
+      out->allow_unchecked_card_revocation = 1;
+      continue;
+    }
+    if (!strcmp(option, "--allow-rsa1024-signer")) {
+      if (out->allow_rsa1024_signer)
+        return 0;
+      out->allow_rsa1024_signer = 1;
+      continue;
+    }
     if (!strcmp(option, "--allow-rsa1024")) {
       if (out->allow_rsa1024)
         return 0;
@@ -249,10 +272,11 @@ static int options_read(int argc, char** argv, Options* out)
       out->chuid_issuers[out->chuid_issuer_count++] = value;
       continue;
     }
-    if (!strcmp(option, "--chuid-crl")) {
-      if (out->chuid_crl_count == CRLS)
+    if (!strcmp(option, "--chuid-crl") || !strcmp(option, "--card-crl")) {
+      if (out->crl_count == CRLS)
         return 0;
-      out->chuid_crls[out->chuid_crl_count++] = value;
+      out->crls[out->crl_count++] = value;
+      out->card_crl_count += !strcmp(option, "--card-crl");
       continue;
     }
     if (!strcmp(option, "--issuer")) {
@@ -317,9 +341,12 @@ static int options_read(int argc, char** argv, Options* out)
       return 0;
     out->seen |= flag;
   }
-  if (out->chuid_root ? !out->chuid_root_sha256 || !out->chuid_crl_count
-                      : out->chuid_root_sha256 || out->chuid_crl_count || out->chuid_issuer_count ||
-                            out->compatibility)
+  const size_t chuid_crl_count = out->crl_count - out->card_crl_count;
+  if (out->chuid_root ? !out->chuid_root_sha256 || !chuid_crl_count
+                      : out->chuid_root_sha256 || chuid_crl_count || out->chuid_issuer_count ||
+                            out->compatibility || out->allow_rsa1024_signer)
+    return 0;
+  if (!out->crl_count && !out->allow_unchecked_card_revocation)
     return 0;
   if (out->tpk_hex && !out->chuid_root)
     return 0;
@@ -349,39 +376,6 @@ static TC_X509_workspace parser_workspace(void)
   return parser;
 }
 
-static int hex_nibble(char value, uint8_t* out)
-{
-  if (value >= '0' && value <= '9')
-    *out = (uint8_t)(value - '0');
-  else if (value >= 'a' && value <= 'f')
-    *out = (uint8_t)(value - 'a' + 10);
-  else if (value >= 'A' && value <= 'F')
-    *out = (uint8_t)(value - 'A' + 10);
-  else
-    return 0;
-  return 1;
-}
-
-static int sha256_matches(TC_bytes encoded, const char* expected)
-{
-  uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
-  if (!expected || strlen(expected) != sizeof supplied * 2)
-    return 0;
-  for (size_t i = 0; i < sizeof supplied; ++i) {
-    uint8_t high, low;
-    if (!hex_nibble(expected[i * 2], &high) || !hex_nibble(expected[i * 2 + 1], &low))
-      return 0;
-    supplied[i] = (uint8_t)((high << 4) | low);
-  }
-  struct TC_SHA256_ctx hash;
-  const int valid = TC_SHA256_init(&hash) == TC_OK && TC_SHA256_update(&hash, encoded) == TC_OK &&
-                    TC_SHA256_final(&hash, actual) == TC_OK &&
-                    memcmp(actual, supplied, sizeof actual) == 0;
-  TC_secure_zero(actual, sizeof actual);
-  TC_secure_zero(supplied, sizeof supplied);
-  return valid;
-}
-
 /* The builder carries the root's name constraints, policies and path length
  * into the anchor record. This command also requires a CA root and rejects
  * other critical extensions when the root is loaded. */
@@ -391,7 +385,7 @@ static int root_read(TC_bytes encoded, const char* expected_digest, const TC_TLV
   enum { BASIC_CONSTRAINTS = 19, KEY_USAGE = 15, NAME_CONSTRAINTS = 30 };
   const TC_X509_workspace parser = parser_workspace();
   TC_X509_certificate root;
-  if (!sha256_matches(encoded, expected_digest) ||
+  if (!example_sha256_matches(encoded, expected_digest) ||
       TC_X509_read(encoded, limits, &parser, &root) != TC_TLV_OK ||
       TC_X509_store_anchor_from_certificate(&root, limits, &parser, anchor) != TC_TLV_OK)
     return 0;
@@ -447,9 +441,14 @@ static int purpose_read(TC_bytes encoded, TC_PIV_oid expected, const TC_TLV_limi
     for (size_t i = 0; i < count; ++i) {
       if (TC_PIV_oid_identify(usages[i], TC_PIV_OIDS_TWIC_COMPATIBLE) != expected)
         continue;
-      if (found)
-        return 0;
-      *purpose = usages[i];
+      for (size_t j = 0; j < i; ++j)
+        if (usages[j].length == usages[i].length &&
+            !memcmp(usages[j].data, usages[i].data, usages[i].length))
+          return 0;
+      /* A TWIC card may assert the PIV and the TWIC purpose together (TWIC
+       * Part 2 v5 section 6). Keep the first and refuse a repeated identifier. */
+      if (!found)
+        *purpose = usages[i];
       found = 1;
     }
   }
@@ -494,49 +493,39 @@ static int crl_target_add(TC_bytes encoded, const TC_TLV_limits* limits, size_t*
   return 1;
 }
 
-static int content_crls_prepare(const Options* options, TC_bytes encoded,
-                                TC_PIV_CHUID_encoding encoding, TC_bytes card,
-                                const TC_TLV_limits* limits, size_t* work)
+/* Prepare every CRL for the card certificate, the provisioned certificates
+ * and, with signed_inventory, the certificates embedded in the CMS of those
+ * objects (TC_PIV_card_crl_targets). */
+static int crls_prepare(const Options* options, TC_bytes card,
+                        const TC_PIV_inventory* signed_inventory, const TC_TLV_limits* limits,
+                        size_t* work)
 {
   if (sensitive.crl.prepared)
     return 1;
   if (!crl_target_add(card, limits, work))
     return 0;
-  for (size_t i = 0; i <= options->chuid_issuer_count; ++i)
+  for (size_t i = 0; options->chuid_root && i <= options->chuid_issuer_count; ++i)
     if (!crl_target_add(content_trust.certificates[i], limits, work))
       return 0;
   for (size_t i = 0; i < options->issuer_count; ++i)
     if (!crl_target_add((TC_bytes){issuer_bytes[i], issuer_lengths[i]}, limits, work))
       return 0;
-  TC_PIV_CHUID chuid;
-  if (TC_PIV_CHUID_read(encoded, encoding, TC_CHUID_PROFILE_TWIC_SIGNED, &chuid) != TC_TLV_OK)
-    return 0;
-  const TC_X509_workspace parser = parser_workspace();
-  TC_CMS_signed_data cms;
-  const TC_CMS_verification_policy envelope = {.envelope = TC_CMS_ENVELOPE_BER};
-  if (TC_CMS_signed_data_read(chuid.signature, &envelope, limits, parser.frames, work, &cms) !=
-      TC_TLV_OK)
-    return 0;
-  /* Collect candidate serials before authentication. Validation checks their
-   * trust. */
-  if (cms.certificates.length) {
-    TC_TLV_element certificates;
-    TC_TLV_reader reader;
-    if (TC_TLV_read(cms.certificates, TC_TLV_BER, limits, &certificates) != TC_TLV_OK ||
-        TC_TLV_reader_init(&reader, certificates.value, TC_TLV_BER, limits) != TC_TLV_OK)
+  if (signed_inventory) {
+    /* Targets are collected before authentication. Validation checks trust. */
+    size_t count;
+    memset(&sensitive.crl.target_workspace, 0, sizeof sensitive.crl.target_workspace);
+    sensitive.crl.target_workspace.parsing = parser_workspace();
+    if (TC_PIV_card_crl_targets(signed_inventory, limits, &sensitive.crl.target_workspace, work,
+                                sensitive.crl.targets + sensitive.crl.count,
+                                CRL_TARGETS - sensitive.crl.count, &count) != TC_PIV_OK)
       return 0;
-    TC_TLV_element certificate;
-    TC_TLV_result status;
-    while ((status = TC_TLV_next(&reader, &certificate)) == TC_TLV_OK)
-      if (!crl_target_add(certificate.encoded, limits, work))
-        return 0;
-    if (status != TC_TLV_END)
-      return 0;
+    sensitive.crl.count += count;
   }
+  const TC_X509_workspace parser = parser_workspace();
   const TC_CMS_path_workspace path =
       example_cms_path_workspace(&sensitive.scratch.object_validation.cms);
-  for (size_t i = 0; i < options->chuid_crl_count; ++i) {
-    FILE* file = fopen(options->chuid_crls[i], "rb");
+  for (size_t i = 0; i < options->crl_count; ++i) {
+    FILE* file = fopen(options->crls[i], "rb");
     if (!file)
       return 0;
     TC_source source;
@@ -544,9 +533,6 @@ static int content_crls_prepare(const Options* options, TC_bytes encoded,
       fclose(file);
       return 0;
     }
-    const TC_X509_crl_prepare_options policy = {
-        *limits, source.length, source.length * 3 + CRL_STEP_BYTES,
-        source.length + CRL_METADATA_BYTES, source.length / 2 + 1};
     const TC_X509_crl_prepare_workspace workspace = {
         {(uint8_t*)sensitive.crl.state[i], sizeof sensitive.crl.state[i]},
         {sensitive.crl.window, sizeof sensitive.crl.window},
@@ -557,23 +543,15 @@ static int content_crls_prepare(const Options* options, TC_bytes encoded,
         path.validation.names,
         sensitive.crl.matches[i],
         CRL_TARGETS};
-    size_t budget = CRL_STEP_WORK;
-    TC_TLV_result status =
-        TC_X509_crl_prepare_begin(&source, sensitive.crl.targets, sensitive.crl.count, &policy,
-                                  &workspace, &budget, &sensitive.crl.jobs[i]);
-    int complete = 0;
-    while (status == TC_TLV_OK && !complete) {
-      budget = CRL_STEP_WORK;
-      status = TC_X509_crl_prepare_step(sensitive.crl.jobs[i], CRL_STEP_ENTRIES, CRL_STEP_BYTES,
-                                        &budget, &complete);
-    }
-    if (status == TC_TLV_OK)
-      status = TC_X509_crl_prepare_finish(sensitive.crl.jobs[i], &content_trust.records[i]);
+    const ExampleCRLStep step = {CRL_STEP_WORK, CRL_STEP_ENTRIES, CRL_STEP_BYTES};
+    const TC_TLV_result status = example_crl_prepare(
+        &source, sensitive.crl.targets, sensitive.crl.count, limits, &workspace, CRL_STEP_BYTES,
+        CRL_METADATA_BYTES, &step, &sensitive.crl.jobs[i], &content_trust.records[i]);
     const int closed = fclose(file) == 0;
     if (status != TC_TLV_OK || !closed)
       return 0;
   }
-  content_trust.index = (TC_X509_crl_index){content_trust.records, options->chuid_crl_count, 0};
+  content_trust.index = (TC_X509_crl_index){content_trust.records, options->crl_count, 0};
   sensitive.crl.prepared = 1;
   return 1;
 }
@@ -606,6 +584,10 @@ static int encrypted_object_decode(TC_bytes encoded, TC_buffer output, TC_bytes*
   return 1;
 }
 #endif
+
+/* Decrypted biometric records sit after room for a BC header, so the CRL
+ * target listing can read them as biometric values. */
+enum { BC_HEADER_BYTES = 4 };
 
 /* One encrypted TWIC biometric object. encoded holds the stored BC field once
  * read, stored holds the card response, and output receives the plaintext. */
@@ -693,7 +675,7 @@ static int twic_inventory_read(TC_PIV_link* link, TC_PIV_card_profile profile, s
     if (object->state != TC_PIV_OBJECT_PRESENT && object->state != TC_PIV_OBJECT_ABSENT)
       return 0;
     if (object->state == TC_PIV_OBJECT_PRESENT)
-      present |= 1u << object->info->kind;
+      present |= 1u << object->info.kind;
   }
   unsigned required = 1u << TC_PIV_KIND_SECURITY | 1u << TC_PIV_KIND_CHUID |
                       1u << TC_PIV_KIND_UNSIGNED_CHUID | 1u << TC_PIV_KIND_FINGERPRINTS;
@@ -706,10 +688,68 @@ static int twic_inventory_read(TC_PIV_link* link, TC_PIV_card_profile profile, s
 static const TC_PIV_object* twic_object(uint8_t kind)
 {
   for (size_t i = 0; i < sensitive.inventory.count; ++i)
-    if (sensitive.inventory.objects[i].info->kind == kind &&
+    if (sensitive.inventory.objects[i].info.kind == kind &&
         sensitive.inventory.objects[i].state == TC_PIV_OBJECT_PRESENT)
       return &sensitive.inventory.objects[i];
   return NULL;
+}
+
+/* Append the catalog entry of tag with the given spans. */
+static int signed_entry(TC_PIV_object* entries, size_t* count, TC_PIV_card_profile profile,
+                        const uint8_t tag[3], TC_bytes encoded, TC_bytes value)
+{
+  TC_PIV_object* entry = &entries[*count];
+  memset(entry, 0, sizeof *entry);
+  if (TC_PIV_catalog_lookup(TC_PIV_APPLICATION_TWIC, profile, (TC_bytes){tag, 3}, &entry->info) !=
+      TC_OK)
+    return 0;
+  entry->encoded = encoded;
+  entry->value = value;
+  entry->state = TC_PIV_OBJECT_PRESENT;
+  ++*count;
+  return 1;
+}
+
+/* Frame the decrypted record after the header room of buffer as BC. */
+static TC_bytes biometric_value(uint8_t* buffer, TC_bytes record)
+{
+  buffer[0] = 0xbc;
+  buffer[1] = 0x82;
+  buffer[2] = (uint8_t)(record.length >> 8);
+  buffer[3] = (uint8_t)record.length;
+  return (TC_bytes){buffer, BC_HEADER_BYTES + record.length};
+}
+
+/* Prepare the CRLs for the card and every signed object of the transaction.
+ * chuid is the CHUID container. */
+static int signed_crls_prepare(const Options* options, TC_bytes certificate,
+                               TC_PIV_card_profile profile, TC_bytes chuid,
+                               const signed_objects* objects, const TC_TLV_limits* limits,
+                               size_t* work)
+{
+  static const uint8_t chuid_tag[] = {0x5f, 0xc1, 0x02}, fingerprint_tag[] = {0xdf, 0xc1, 0x03},
+                       face_tag[] = {0xdf, 0xc1, 0x08};
+  enum { SIGNED_ENTRIES = 4 };
+  TC_PIV_object entries[SIGNED_ENTRIES];
+  size_t count = 0;
+  const TC_bytes none = {NULL, 0};
+  if (!signed_entry(entries, &count, profile, chuid_tag, chuid, none))
+    return 0;
+  if (options->security_object)
+    entries[count++] = *twic_object(TC_PIV_KIND_SECURITY);
+  if (objects->fingerprints.data &&
+      !signed_entry(entries, &count, profile, fingerprint_tag, none,
+                    biometric_value(sensitive.fingerprints, objects->fingerprints)))
+    return 0;
+  if (objects->face.data && !signed_entry(entries, &count, profile, face_tag, none,
+                                          biometric_value(sensitive.face, objects->face)))
+    return 0;
+  TC_PIV_inventory inventory;
+  memset(&inventory, 0, sizeof inventory);
+  inventory.objects = entries;
+  inventory.capacity = inventory.count = count;
+  inventory.link.application = TC_PIV_APPLICATION_TWIC;
+  return crls_prepare(options, certificate, &inventory, limits, work);
 }
 
 static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_bytes certificate,
@@ -751,7 +791,32 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   const TC_PIV_CHUID_encoding encoding =
       options->security_object ? TC_PIV_CHUID_CONTENTS : TC_PIV_CHUID_CONTAINER;
   const TC_TLV_limits limits = {OBJECT_BYTES, OBJECT_BYTES, 1024, EXAMPLE_CMS_FRAME_CAPACITY};
-  if (!content_crls_prepare(options, *encoded, encoding, certificate, &limits, work))
+  /* Read the biometric objects first: their CMS can carry signer certificates
+   * whose serials the CRL scan needs. */
+  if (options->tpk_hex) {
+    const protected_object fingerprint_object = {
+        3,
+        &sensitive.fingerprint_object,
+        {sensitive.stored_fingerprints, sizeof sensitive.stored_fingerprints},
+        {sensitive.fingerprints + BC_HEADER_BYTES,
+         sizeof sensitive.fingerprints - BC_HEADER_BYTES}};
+    const protected_object face_object = {
+        8,
+        &sensitive.face_object,
+        {sensitive.stored_face, sizeof sensitive.stored_face},
+        {sensitive.face + BC_HEADER_BYTES, sizeof sensitive.face - BC_HEADER_BYTES}};
+    if (!fingerprints->data &&
+        !protected_object_read(link, profile, &fingerprint_object, fingerprints, work))
+      return 0;
+    if (profile == TC_TWIC_NEXGEN_CARD && !face->data &&
+        !protected_object_read(link, profile, &face_object, face, work))
+      return 0;
+  }
+  if (!sensitive.crl.prepared &&
+      !signed_crls_prepare(options, certificate, profile,
+                           options->security_object ? twic_object(TC_PIV_KIND_CHUID)->encoded
+                                                    : *encoded,
+                           card_objects, &limits, work))
     return 0;
   TC_validation_options validation = {0};
   validation.at = card_policy->at;
@@ -763,11 +828,12 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   validation.max_candidate_bytes = OBJECT_BYTES * EXAMPLE_CMS_CERTIFICATE_CAPACITY;
   if (TC_validation_options_set_compatibility(&validation, options->compatibility) != TC_RESULT_OK)
     return 0;
-  validation.certificate = (TC_validation_certificate_policy){
-      card_policy->initial_policies, card_policy->initial_policy_count,
-      card_policy->anchor_names,     {NULL, 0},
-      card_policy->key_usage,        card_policy->flags,
-      card_policy->max_depth,        card_policy->has_max_depth};
+  /* The card exception for weak keys stays with the card path. */
+  const unsigned signer_flags = (card_policy->flags & ~(unsigned)TC_X509_PATH_ALLOW_WEAK_KEYS) |
+                                (options->allow_rsa1024_signer ? TC_X509_PATH_ALLOW_WEAK_KEYS : 0u);
+  validation.certificate = example_certificate_policy(card_policy);
+  validation.certificate.purpose = (TC_bytes){NULL, 0};
+  validation.certificate.flags = signer_flags;
   validation.crl_signer.key_usage = TC_KEY_USAGE_CRL_SIGN;
   const TC_validation_trust trust = {&content_trust.held->source, &content_trust.index};
   const TC_PIV_CHUID_validation_request request = {
@@ -790,11 +856,11 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
     TC_bytes unsigned_chuid = {NULL, 0};
     for (size_t i = 0; i < sensitive.inventory.count; ++i) {
       TC_PIV_object* object = &sensitive.inventory.objects[i];
-      if (object->state != TC_PIV_OBJECT_PRESENT || !twic_signed_kind(object->info->kind))
+      if (object->state != TC_PIV_OBJECT_PRESENT || !twic_signed_kind(object->info.kind))
         continue;
       TC_PIV_security_data* entry = &entries[count++];
-      *entry = (TC_PIV_security_data){object->info->container, &object->value, 1};
-      if (options->printed_plaintext && object->info->kind == TC_PIV_KIND_PRINTED) {
+      *entry = (TC_PIV_security_data){object->info.container, &object->value, 1};
+      if (options->printed_plaintext && object->info.kind == TC_PIV_KIND_PRINTED) {
         printed_found = 1;
 #if TC_ENABLE_AES && TC_AES_ENABLE_ECB && TC_AES_KEY_BITS == 128
         /* Both validation passes hash the same retained plaintext. */
@@ -808,7 +874,7 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
         return 0;
 #endif
       }
-      if (object->info->kind == TC_PIV_KIND_UNSIGNED_CHUID)
+      if (object->info.kind == TC_PIV_KIND_UNSIGNED_CHUID)
         unsigned_chuid = object->value;
     }
     if (options->printed_plaintext && !printed_found)
@@ -851,21 +917,6 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   }
   if (!options->tpk_hex)
     return 1;
-  const protected_object fingerprint_object = {
-      3,
-      &sensitive.fingerprint_object,
-      {sensitive.stored_fingerprints, sizeof sensitive.stored_fingerprints},
-      {sensitive.fingerprints, sizeof sensitive.fingerprints}};
-  const protected_object face_object = {8,
-                                        &sensitive.face_object,
-                                        {sensitive.stored_face, sizeof sensitive.stored_face},
-                                        {sensitive.face, sizeof sensitive.face}};
-  if (!fingerprints->data &&
-      !protected_object_read(link, profile, &fingerprint_object, fingerprints, work))
-    return 0;
-  if (profile == TC_TWIC_NEXGEN_CARD && !face->data &&
-      !protected_object_read(link, profile, &face_object, face, work))
-    return 0;
   const TC_PIV_CMS_kind signature_profile =
       options->fips201_1_biometric ? TC_PIV_CMS_BIOMETRIC_FIPS201_1 : TC_PIV_CMS_BIOMETRIC;
   const TC_bytes objects[] = {*fingerprints, *face};
@@ -967,7 +1018,7 @@ int main(int argc, char** argv)
   if (!example_read_file(options.root, root_bytes, sizeof root_bytes, &root) ||
       !root_read(root, options.root_sha256, &limits, &anchor, &max_certificates) ||
       !example_read_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image) ||
-      !sha256_matches(image, options.ccl_sha256))
+      !example_sha256_matches(image, options.ccl_sha256))
     goto cleanup;
   for (size_t i = 0; i < options.issuer_count; ++i) {
     if (!example_read_file(options.issuers[i], issuer_bytes[i], sizeof issuer_bytes[i],
@@ -1045,16 +1096,12 @@ int main(int argc, char** argv)
    * issuers also need the weak-key exception, which weakens the whole path. */
   if (options.allow_rsa1024)
     path.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
-  const ExampleTWICRequest request = {certificate,
-                                      &trust,
-                                      &path,
-                                      profile,
-                                      (uint8_t)options.allow_rsa1024,
-                                      held,
-                                      options.max_age,
-                                      options.minimum_publication,
-                                      CCL_READS,
-                                      options.rsa_padding};
+  const ExampleTWICRequest request = {
+      certificate, &trust, &path, profile, (uint8_t)options.allow_rsa1024, held, options.max_age,
+      options.minimum_publication, CCL_READS, options.rsa_padding, NULL, NULL,
+      /* Checked below on the final path, once the CRL
+                                       * targets of the signed objects are known. */
+      1};
   const ExampleTWICResult result =
       example_twic_authenticate(link, &request, (TC_random_source){example_card_random, NULL},
                                 &sensitive.scratch.validation, &work);
@@ -1095,6 +1142,10 @@ int main(int argc, char** argv)
                                       final_identity.identifiers.fascn) !=
           EXAMPLE_TWIC_AUTHENTICATED)
     goto cleanup;
+  failure = "Unable to prepare the card CRLs";
+  if (options.crl_count && !sensitive.crl.prepared &&
+      !crls_prepare(&options, certificate, NULL, &content_limits, &work))
+    goto cleanup;
   path.max_work = work;
   const TC_X509_path_workspace validation =
       example_x509_workspace(&sensitive.scratch.validation.certificate.validation);
@@ -1111,34 +1162,11 @@ int main(int argc, char** argv)
     } else
       work -= final_path.validation.work_used;
   }
-  if (accepted && sensitive.crl.prepared) {
-    TC_bytes chain[EXAMPLE_X509_PATH_CAPACITY];
-    if (final_path.count > EXAMPLE_X509_PATH_CAPACITY) {
-      accepted = 0;
-      failure = "Card revocation path limit";
-    } else {
-      memcpy(chain, final_path.path, final_path.count * sizeof *chain);
-      TC_X509_path_options signer_policy = path;
-      signer_policy.purpose = (TC_bytes){NULL, 0};
-      signer_policy.key_usage = TC_KEY_USAGE_CRL_SIGN;
-      signer_policy.flags = TC_X509_PATH_REQUIRE_KEY_USAGE;
-      const TC_X509_revocation_options revocation = {&content_trust.index,
-                                                     &trust,
-                                                     &signer_policy,
-                                                     final_path.anchor_index,
-                                                     CERTIFICATE_BYTES * (ISSUERS + 1),
-                                                     TC_X509_CRL_COMPLETE_ONLY,
-                                                     TC_X509_CRL_ORDER_NUMBER,
-                                                     {path.at, path.clock_skew_seconds, 0},
-                                                     {NULL, 0, 0, 0},
-                                                     0};
-      TC_X509_revocation_report revocation_report;
-      failure = "Card certificate revocation check failed";
-      const TC_TLV_result checked =
-          example_check_path_revocation(chain, final_path.count, &revocation, &work,
-                                        &sensitive.scratch.revocation, &revocation_report);
-      accepted = checked == TC_TLV_OK && revocation_report.status == TC_X509_REVOCATION_GOOD;
-    }
+  if (accepted && options.crl_count) {
+    failure = "Card certificate revocation check failed";
+    accepted =
+        example_twic_path_revocation(&final_path, &trust, &path, &content_trust.index, &work,
+                                     &sensitive.scratch.revocation) == EXAMPLE_TWIC_AUTHENTICATED;
   }
   if (accepted &&
       !signed_objects_check(link, &options, certificate, profile, &path, &card_objects, &work)) {
@@ -1176,7 +1204,9 @@ cleanup:
     puts("Encrypted biometric object authentication succeeded");
   if (accepted && options.security_object)
     puts("Security object and stored-data hashes verified");
-  puts(accepted ? "TWIC active-card authentication succeeded"
-                : "TWIC active-card authentication failed");
+  puts(!accepted           ? "TWIC active-card authentication failed"
+       : options.crl_count ? "TWIC active-card authentication succeeded"
+                           : "TWIC active-card authentication succeeded, card certificate "
+                             "revocation unchecked");
   return accepted ? 0 : 1;
 }

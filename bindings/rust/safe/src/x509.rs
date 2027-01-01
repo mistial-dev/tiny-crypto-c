@@ -120,11 +120,14 @@ pub use oid::OidWorkspace;
     tc_cms_verify
 ))]
 mod signature;
-#[cfg(tc_cms_signer_path)]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify))]
 pub(crate) use signature::message_digest_provider;
-#[cfg(all(tc_cms_signer_path, not(tc_capability = "x509-crl-resolve")))]
+#[cfg(all(
+    tc_cms_signer_path,
+    not(any(tc_cms_verify, tc_capability = "x509-crl-resolve"))
+))]
 pub(crate) use signature::provider_input::SignatureInput;
-#[cfg(tc_capability = "x509-crl-resolve")]
+#[cfg(any(tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub use signature::provider_input::SignatureInput;
 #[cfg(any(
     tc_cms_verify,

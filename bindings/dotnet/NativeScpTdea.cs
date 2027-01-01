@@ -63,7 +63,7 @@ internal static unsafe partial class NativeScpTdea
             TC_FFI_scp_tdea_session_clear, static status =>
             {
                 if (status != FfiStatus.Ok)
-                    throw new ScpTdeaException("Clear TDEA session storage", status);
+                    throw ScpTdeaException.From("Clear TDEA session storage", status);
             });
     }
 
@@ -72,7 +72,9 @@ internal static unsafe partial class NativeScpTdea
     {
         NativeAbi.CheckAbi();
 
+#pragma warning disable TCDEP007
         using var storage = Allocate(ScpTdeaProtocol.Scp02);
+#pragma warning restore TCDEP007
         var workspace = storage.View();
         fixed (byte* key = commandMacKey)
         fixed (byte* aid = applicationAid)
@@ -80,7 +82,7 @@ internal static unsafe partial class NativeScpTdea
         {
             Complete(storage, TC_FFI_scp02_derive_card_challenge(&workspace,
                 new NativeBytes(key, commandMacKey.Length), new NativeBytes(aid, applicationAid.Length),
-                Buffer(destination, output.Length)), "Derive SCP02 card challenge");
+                new NativeWorkspace(destination, output.Length)), "Derive SCP02 card challenge");
         }
     }
 
@@ -147,7 +149,7 @@ internal static unsafe partial class NativeScpTdea
         var workspace = storage.View();
         fixed (byte* output = cryptogram)
             Complete(storage, TC_FFI_scp_tdea_card_cryptogram(&workspace,
-                Buffer(output, cryptogram.Length)), "Write card cryptogram");
+                new NativeWorkspace(output, cryptogram.Length)), "Write card cryptogram");
     }
 
     internal static ApduCommandHeader BuildExternalAuthenticate(NativeWorkspaceStorage storage,
@@ -157,7 +159,7 @@ internal static unsafe partial class NativeScpTdea
         Command command;
         fixed (byte* data = output)
             Complete(storage, TC_FFI_scp_tdea_host_external_command(&workspace, cla, securityLevel,
-                Buffer(data, output.Length), &command), "Build EXTERNAL AUTHENTICATE");
+                new NativeWorkspace(data, output.Length), &command), "Build EXTERNAL AUTHENTICATE");
         return command.Header;
     }
 
@@ -195,7 +197,7 @@ internal static unsafe partial class NativeScpTdea
                     new NativeBytes(proof, received.Length)), "Verify TDEA cryptogram");
             else
                 Complete(storage, TC_FFI_scp_tdea_cryptogram(&workspace, sender, &input,
-                    Buffer(destination, output.Length)), "Generate TDEA cryptogram");
+                    new NativeWorkspace(destination, output.Length)), "Generate TDEA cryptogram");
         }
     }
 
@@ -222,7 +224,7 @@ internal static unsafe partial class NativeScpTdea
         {
             var nativeCommand = EncodeCommand(command, data);
             Complete(storage, TC_FFI_scp_tdea_command_protect(&workspace, &nativeCommand,
-                Buffer(destination, output.Length), &written), "Protect command");
+                new NativeWorkspace(destination, output.Length), &written), "Protect command");
         }
         return checked((int)written);
     }
@@ -235,7 +237,7 @@ internal static unsafe partial class NativeScpTdea
         fixed (byte* input = apdu)
         fixed (byte* output = plaintext)
             Complete(storage, TC_FFI_scp_tdea_command_unprotect(&workspace,
-                new NativeBytes(input, apdu.Length), Buffer(output, plaintext.Length), &command),
+                new NativeBytes(input, apdu.Length), new NativeWorkspace(output, plaintext.Length), &command),
                 "Unprotect command");
         written = checked((int)command.Data.Length);
         return command.Header;
@@ -252,7 +254,7 @@ internal static unsafe partial class NativeScpTdea
         {
             var nativeCommand = EncodeCommand(command, data);
             Complete(storage, TC_FFI_scp02_response_protect(&workspace, &nativeCommand,
-                new NativeBytes(input, response.Length), statusWord, Buffer(destination, output.Length),
+                new NativeBytes(input, response.Length), statusWord, new NativeWorkspace(destination, output.Length),
                 &written), "Protect SCP02 response");
         }
         return checked((int)written);
@@ -270,7 +272,7 @@ internal static unsafe partial class NativeScpTdea
         {
             var nativeCommand = EncodeCommand(command, data);
             Complete(storage, TC_FFI_scp02_response_unprotect(&workspace, &nativeCommand,
-                new NativeBytes(input, response.Length), Buffer(output, plaintext.Length),
+                new NativeBytes(input, response.Length), new NativeWorkspace(output, plaintext.Length),
                 &written, &status), "Unprotect SCP02 response");
         }
         statusWord = status;
@@ -296,7 +298,7 @@ internal static unsafe partial class NativeScpTdea
         {
             var nativeCommand = EncodeCommand(command, data);
             Complete(storage, TC_FFI_scp02_card_end_rmac(&workspace, &nativeCommand,
-                Buffer(destination, output.Length)), "End SCP02 R-MAC");
+                new NativeWorkspace(destination, output.Length)), "End SCP02 R-MAC");
         }
     }
 
@@ -323,14 +325,11 @@ internal static unsafe partial class NativeScpTdea
             Data = new NativeBytes(data, command.Data.Length),
         };
 
-    private static NativeWorkspace Buffer(byte* data, int size) =>
-        new() { Data = data, Capacity = (nuint)size };
-
     private static void Complete(NativeWorkspaceStorage storage, int status, string operation)
     {
         GC.KeepAlive(storage);
         if (status != FfiStatus.Ok)
-            throw new ScpTdeaException(operation, status);
+            throw ScpTdeaException.From(operation, status);
     }
 
     [LibraryImport(NativeAbi.Library)]

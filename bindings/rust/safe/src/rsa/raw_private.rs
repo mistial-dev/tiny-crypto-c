@@ -7,11 +7,16 @@ use tiny_crypto_c_sys as sys;
 /// Borrowed components for a raw private RSA operation.
 ///
 /// Keep the private exponent in storage your application can clear after use.
+///
+/// Footgun (`footgun-rsa-raw`): an RSA primitive gives no security apart from a padding scheme.
+/// See docs/footguns-rust.md.
 pub struct RawPrivateKey<'a, const N: usize> {
     modulus: &'a [u8; N],
     public_exponent: &'a [u8],
     private_exponent: &'a [u8],
 }
+
+crate::opaque_debug!(['a, const N: usize] RawPrivateKey<'a, N>, RawPrivateKey);
 
 impl<'a, const N: usize> RawPrivateKey<'a, N> {
     /// Borrow big-endian key components. Both exponents must fit the modulus width.
@@ -43,7 +48,10 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
     }
 
     /// Work units covering all permitted blinding attempts.
-    pub fn raw_work(&self, attempts: NonZeroUsize) -> Result<u32, Error> {
+    ///
+    /// Footgun (`footgun-rsa-raw`): an RSA primitive gives no security apart from a padding scheme.
+    /// See docs/footguns-rust.md.
+    pub fn raw_work(&self, attempts: NonZeroUsize) -> Result<usize, Error> {
         let key = sys::TC_RSA_private_key {
             public_key: self.native(),
             d: span(self.private_exponent),
@@ -53,7 +61,7 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
         };
         // SAFETY: The key fields stay live for this work query with a nonzero attempt count.
         let units = unsafe { sys::TC_RSA_private_work(&key, attempts.get()) };
-        (units != 0).then_some(units).ok_or(Error::Limit)
+        (units != 0).then_some(units as usize).ok_or(Error::Limit)
     }
 
     /// Apply the private exponent to one modulus-width big-endian integer.
@@ -62,6 +70,9 @@ impl<'a, const N: usize> RawPrivateKey<'a, N> {
     /// A short workspace or work budget leaves the output unchanged and draws
     /// no entropy. An entropy or release-check failure also leaves the output
     /// unchanged. Work used before the failure stays charged.
+    ///
+    /// Footgun (`footgun-rsa-raw`): an RSA primitive gives no security apart from a padding scheme.
+    /// See docs/footguns-rust.md.
     pub fn apply_raw(
         &self,
         representative: &[u8; N],

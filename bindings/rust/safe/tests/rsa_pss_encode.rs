@@ -36,7 +36,7 @@ macro_rules! pss_encoder {
             );
 
             let excessive_salt = [1; Encoder::MAX_SALT_BYTES + 1];
-            let mut work = WorkBudget::new(u32::MAX);
+            let mut work = WorkBudget::new(usize::MAX);
             let mut output = [0x5a; WIDTH];
             assert_eq!(
                 Encoder::encode_work(excessive_salt.len()),
@@ -46,7 +46,7 @@ macro_rules! pss_encoder {
                 Encoder::encode(&digest, &excessive_salt, &mut output, &mut work),
                 Err(Error::Invalid)
             );
-            assert_eq!(work.remaining(), u32::MAX);
+            assert_eq!(work.remaining(), usize::MAX);
             assert_eq!(output, [0x5a; WIDTH]);
 
             for salt in [&[][..], &excessive_salt[..Encoder::MAX_SALT_BYTES]] {

@@ -48,6 +48,17 @@ TC_TEST(profiles)
                      TC_RESULT_OK);
     munit_assert_int(TC_validation_workspace_size(&capacity, &bytes), ==, TC_RESULT_OK);
     munit_assert_size(bytes, >, previous);
+    /* The compile-time size covers the reported size. */
+    static const size_t bounds[] = {TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MICRO_CAPACITY),
+                                    TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_MINI_CAPACITY),
+                                    TC_VALIDATION_ARENA_BYTES_OF(TC_VALIDATION_DESKTOP_CAPACITY)};
+    munit_assert_size(bytes, <=, bounds[profile]);
+    const size_t counted = TC_VALIDATION_ARENA_BYTES(
+        capacity.frames, capacity.oids, capacity.name_scalars, capacity.name_attributes,
+        capacity.policy_nodes, capacity.policy_edges, capacity.policy_expected,
+        capacity.policy_mappings, capacity.policies, capacity.path, capacity.certificates,
+        capacity.signature_bytes, capacity.crls, capacity.revocation_nodes);
+    munit_assert_size(counted, ==, bounds[profile]);
     munit_assert_size(bytes, <=, sizeof arena);
     memset(arena, 0xa5, sizeof arena);
     munit_assert_int(
@@ -118,7 +129,7 @@ TC_TEST(shared_path_layout)
                                            .signature_bytes = 3,
                                            .crls = 1};
   /* Exact sizes for LP64 hosts with 8-byte alignment. */
-  static const size_t lp64_bytes[4] = {8720, 17568, 65408, 712};
+  static const size_t lp64_bytes[4] = {9392, 18432, 68064, 1336};
   for (size_t i = 0; i < 4; ++i) {
     const TC_validation_capacity* capacity = &capacities[i];
     const TC_X509_path_capacity path = path_capacity(capacity);
@@ -177,7 +188,8 @@ TC_TEST(shared_path_layout)
         {workspace.credential.nodes, capacity->revocation_nodes * sizeof(TC_X509_revocation_node)},
         {workspace.credential.scopes, capacity->crls * sizeof(TC_X509_revocation_scope)},
         {workspace.credential.signer_path, capacity->path * sizeof(TC_bytes)},
-        {workspace.credential.signer_policies, capacity->policies * sizeof(TC_bytes)}};
+        {workspace.credential.signer_policies, capacity->policies * sizeof(TC_bytes)},
+        {workspace.credential.views, TC_X509_REVOCATION_VIEWS * sizeof(TC_X509_certificate)}};
     uintptr_t end = (uintptr_t)arena + path_bytes;
     for (size_t t = 0; t < sizeof tail / sizeof *tail; ++t) {
       if (!tail[t].bytes) {

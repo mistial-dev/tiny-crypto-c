@@ -8,41 +8,62 @@
 
 pub mod primitives;
 
+#[cfg(tc_capability = "scp03-card-core")]
+use crate::apdu::scp_command_parts;
 #[cfg(tc_capability = "scp03-host-core")]
-use crate::apdu::{Channel, SecureExchangeScratch, Transport};
-use crate::{
-    apdu::{command_from_scp, scp_command_parts, Command, Response},
-    buffer, span, status, Error,
-};
+use crate::apdu::{command_from_scp, Response};
+#[cfg(tc_capability = "scp03-host-core")]
+use crate::apdu::{Channel, Transport};
+use crate::{apdu::Command, buffer, span, status, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::scp::KeyWidth;
+pub use crate::scp_level::SecurityLevel;
 
 /// The host role.
 pub enum Host {}
+
+crate::opaque_debug!([] Host, Host);
 /// The card role.
 pub enum Card {}
+
+crate::opaque_debug!([] Card, Card);
 
 /// A host with derived keys ready to send EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct HostHandshake<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] HostHandshake<'a>, HostHandshake);
+
 /// A host awaiting the response to EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct PendingHostAuthentication<'a>(Storage<'a>);
+
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] PendingHostAuthentication<'a>, PendingHostAuthentication);
 
 /// A card with derived keys awaiting EXTERNAL AUTHENTICATE.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct CardHandshake<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] CardHandshake<'a>, CardHandshake);
+
 /// A host ready to protect its next command.
 #[cfg(tc_capability = "scp03-host-core")]
 pub struct ActiveHost<'a>(Storage<'a>);
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] ActiveHost<'a>, ActiveHost);
+
 /// A card ready to verify its next command.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct ActiveCard<'a>(Storage<'a>);
+
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] ActiveCard<'a>, ActiveCard);
 
 /// A host awaiting a response to a protected command.
 #[cfg(tc_capability = "scp03-host-core")]
@@ -51,27 +72,15 @@ pub struct PendingHostResponse<'a> {
     clear_ne: u32,
 }
 
+#[cfg(tc_capability = "scp03-host-core")]
+crate::opaque_debug!(['a] PendingHostResponse<'a>, PendingHostResponse);
+
 /// A card ready to protect a response.
 #[cfg(tc_capability = "scp03-card-core")]
 pub struct PendingCardResponse<'a>(Storage<'a>);
 
-/// The secure messaging requested in EXTERNAL AUTHENTICATE.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
-pub enum SecurityLevel {
-    /// No command or response protection requested.
-    None = 0x00,
-    /// Authenticate commands.
-    CommandMac = 0x01,
-    /// Authenticate and encrypt commands.
-    CommandEncryption = 0x03,
-    /// Authenticate both commands and responses.
-    CommandAndResponseMac = 0x11,
-    /// Encrypt commands and authenticate both directions.
-    CommandEncryptionAndResponseMac = 0x13,
-    /// Authenticate and encrypt both directions.
-    CommandAndResponseEncryption = 0x33,
-}
+#[cfg(tc_capability = "scp03-card-core")]
+crate::opaque_debug!(['a] PendingCardResponse<'a>, PendingCardResponse);
 
 /// Protection added to responses for an SCP03 R-MAC session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -89,6 +98,8 @@ pub struct Challenges<'a> {
     host: &'a [u8],
     card: &'a [u8],
 }
+
+crate::opaque_debug!(['a] Challenges<'a>, Challenges);
 
 impl<'a> Challenges<'a> {
     fn native(&self) -> sys::TC_SCP03_challenges {
@@ -122,6 +133,8 @@ pub struct Configuration<'a> {
     pub mac_key: &'a [u8],
 }
 
+crate::opaque_debug!(['a] Configuration<'a>, Configuration);
+
 impl Configuration<'_> {
     fn native(&self) -> sys::TC_SCP03_configuration {
         sys::TC_SCP03_configuration {
@@ -132,78 +145,94 @@ impl Configuration<'_> {
     }
 }
 
+/// The native SCP03 session.
+pub(crate) enum Scp03 {}
+
+impl crate::scp::Protocol for Scp03 {
+    const SIZE: unsafe extern "C" fn(usize) -> usize = sys::TC_SCP03_session_size;
+    const ALIGNMENT: unsafe extern "C" fn() -> usize = sys::TC_SCP03_session_alignment;
+    const CAPACITY: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_message_operation,
+        u16,
+        usize,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP03_message_capacity;
+    const ABORT: unsafe extern "C" fn(sys::TC_buffer) = sys::TC_SCP03_session_abort;
+    const CLEAR: unsafe extern "C" fn(sys::TC_buffer) = sys::TC_SCP03_session_clear;
+}
+
+#[cfg(tc_capability = "scp03-host-core")]
+impl crate::scp::HostProtocol for Scp03 {
+    const RESPONSE_NE: unsafe extern "C" fn(sys::TC_buffer, u32, *mut u32) -> sys::TC_SCP_result =
+        sys::TC_SCP03_session_response_ne;
+    const COMMAND_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_command,
+        sys::TC_buffer,
+        *mut sys::TC_SCP_command,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP03_session_command_protect;
+    const RESPONSE_UNPROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP03_session_response_unprotect;
+}
+
+#[cfg(tc_capability = "scp03-card-core")]
+impl crate::scp::CardProtocol for Scp03 {
+    const COMMAND_UNPROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_SCP_command,
+        sys::TC_buffer,
+        *mut sys::TC_SCP_command,
+    ) -> sys::TC_SCP_result = sys::TC_SCP03_session_command_unprotect;
+    const RESPONSE_PROTECT: unsafe extern "C" fn(
+        sys::TC_buffer,
+        sys::TC_bytes,
+        u16,
+        sys::TC_buffer,
+        *mut usize,
+    ) -> sys::TC_SCP_result = sys::TC_SCP03_session_response_protect;
+}
+
 /// Native session size and alignment in bytes, or None for an unavailable width.
 pub fn storage_layout(width: KeyWidth) -> Option<core::alloc::Layout> {
-    // SAFETY: Both queries take only scalar arguments.
-    unsafe {
-        crate::scp::session_layout(
-            sys::TC_SCP03_session_size(width.bytes()),
-            sys::TC_SCP03_session_alignment(),
-        )
-    }
+    crate::scp::storage_layout::<Scp03>(width)
 }
 
 /// Required u64 words, or None if the width or slice alignment is unsupported.
 pub fn storage_words(width: KeyWidth) -> Option<usize> {
-    crate::scp::session_words(storage_layout(width)?)
+    crate::scp::storage_words::<Scp03>(width)
 }
 
-struct Storage<'a>(&'a mut [u64]);
+type Storage<'a> = crate::scp::Storage<'a, Scp03>;
 
-impl<'a> Storage<'a> {
-    fn new(words: &'a mut [u64], configuration: &Configuration<'_>) -> Result<Self, Error> {
-        if configuration.encryption_key.len() != configuration.mac_key.len() {
-            return Err(Error::Argument);
-        }
-        let width =
-            KeyWidth::from_bytes(configuration.encryption_key.len()).ok_or(Error::Unsupported)?;
-        let required = storage_words(width).ok_or(Error::Unsupported)?;
-        Ok(Self(words.get_mut(..required).ok_or(Error::Limit)?))
+/// Borrow the session storage for keys of the configured width.
+fn new_storage<'a>(
+    words: &'a mut [u64],
+    configuration: &Configuration<'_>,
+    challenges: &Challenges<'_>,
+) -> Result<Storage<'a>, Error> {
+    if configuration.encryption_key.len() != configuration.mac_key.len() {
+        return Err(Error::Argument);
     }
-
-    fn native(&mut self) -> sys::TC_buffer {
-        sys::TC_buffer {
-            data: self.0.as_mut_ptr().cast(),
-            capacity: core::mem::size_of_val(self.0),
-        }
-    }
-
-    fn message_capacity(
-        &self,
-        operation: sys::TC_SCP_message_operation,
-        status_word: u16,
-        length: usize,
-    ) -> Result<usize, Error> {
-        crate::scp::message_capacity(
-            self.0,
-            operation,
-            status_word,
-            length,
-            sys::TC_SCP03_message_capacity,
-        )
-    }
-
-    fn abort(mut self) {
-        // SAFETY: The session exclusively borrows this storage.
-        unsafe { sys::TC_SCP03_session_abort(self.native()) };
-    }
-
-    fn begin_rmac(&mut self, protection: ResponseProtection) -> Result<(), Error> {
-        // SAFETY: The session exclusively borrows this storage.
-        status(unsafe { sys::TC_SCP03_session_begin_rmac(self.native(), protection as u8) })
-    }
-
-    fn end_rmac(&mut self) -> Result<(), Error> {
-        // SAFETY: The session exclusively borrows this storage.
-        status(unsafe { sys::TC_SCP03_session_end_rmac(self.native()) })
-    }
+    let width =
+        KeyWidth::from_bytes(configuration.encryption_key.len()).ok_or(Error::Unsupported)?;
+    Storage::borrow(words, width, challenges.host.len(), false)
 }
 
-impl Drop for Storage<'_> {
-    fn drop(&mut self) {
-        // SAFETY: The session owns this initialized, aligned storage exclusively.
-        unsafe { sys::TC_SCP03_session_clear(self.native()) };
-    }
+fn begin_rmac(storage: &mut Storage<'_>, protection: ResponseProtection) -> Result<(), Error> {
+    // SAFETY: The session exclusively borrows this storage.
+    status(unsafe { sys::TC_SCP03_session_begin_rmac(storage.native(), protection as u8) })
+}
+
+fn end_rmac(storage: &mut Storage<'_>) -> Result<(), Error> {
+    // SAFETY: The session exclusively borrows this storage.
+    status(unsafe { sys::TC_SCP03_session_end_rmac(storage.native()) })
 }
 
 #[cfg(tc_capability = "scp03-host-core")]
@@ -215,7 +244,7 @@ impl Host {
         challenges: Challenges<'_>,
         card_cryptogram: &[u8],
     ) -> Result<HostHandshake<'storage>, Error> {
-        let mut storage = Storage::new(words, configuration)?;
+        let mut storage = new_storage(words, configuration, &challenges)?;
         // SAFETY: The exclusively borrowed storage is disjoint from all inputs.
         status(unsafe {
             sys::TC_SCP03_host_begin(
@@ -238,7 +267,7 @@ impl Card {
         challenges: Challenges<'_>,
         output: &'out mut [u8],
     ) -> Result<(CardHandshake<'storage>, &'out [u8]), Error> {
-        let mut storage = Storage::new(words, configuration)?;
+        let mut storage = new_storage(words, configuration, &challenges)?;
         let mut cryptogram = MaybeUninit::uninit();
         // SAFETY: Storage and output are disjoint exclusive borrows. The native
         // operation initializes the cryptogram descriptor on success.
@@ -262,16 +291,20 @@ impl Card {
 impl<'a> HostHandshake<'a> {
     /// Build the authentication command for the selected encoded class byte.
     /// Send the returned APDU, then pass its response to the pending session.
+    /// A short output or a refused class or level returns the handshake.
     pub fn external_authenticate<'out>(
         mut self,
         class: u8,
         security: SecurityLevel,
         output: &'out mut [u8],
-    ) -> Result<(PendingHostAuthentication<'a>, Command<'out>), Error> {
+    ) -> Result<(PendingHostAuthentication<'a>, Command<'out>), crate::TransitionError<Self>> {
+        // The command carries the host cryptogram and the MAC.
+        let required = 2 * self.0.mac_bytes;
+        self = crate::scp::check_output(self, required, output.len())?;
         let mut command = MaybeUninit::uninit();
         // SAFETY: Native storage, output and the command descriptor are
         // independent exclusive borrows.
-        status(unsafe {
+        let built = status(unsafe {
             sys::TC_SCP03_host_external_command(
                 self.0.native(),
                 class,
@@ -279,25 +312,35 @@ impl<'a> HostHandshake<'a> {
                 buffer(output),
                 command.as_mut_ptr(),
             )
-        })?;
+        });
+        // A native refusal leaves the session as it was.
+        if let Err(error) = built {
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        }
         // SAFETY: Successful authentication command generation initialized it.
         let command = unsafe { command.assume_init() };
         let apdu = command_from_scp(command, 0, output)?;
         Ok((PendingHostAuthentication(self.0), apdu))
     }
-    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A failed
-    /// authentication or ambiguous transmission clears the session.
+    /// Send EXTERNAL AUTHENTICATE over a bounded APDU channel. A refusal before
+    /// anything is sent returns [TransitionError](crate::TransitionError) with
+    /// the handshake. A failed authentication or ambiguous transmission clears
+    /// the session.
     pub fn activate_over(
         self,
         channel: &mut Channel<'_, impl Transport>,
         class: u8,
         security: SecurityLevel,
-    ) -> Result<ActiveHost<'a>, Error> {
+    ) -> Result<ActiveHost<'a>, crate::TransitionError<Self>> {
         let mut body = [0; 32];
         let mut answer = [0; 2];
+        // The command carries the host cryptogram and the MAC.
+        if let Err(error) = channel.admit_proprietary(2 * self.0.mac_bytes, 0, answer.len()) {
+            return Err(crate::TransitionError::Rejected { state: self, error });
+        }
         let (pending, command) = self.external_authenticate(class, security, &mut body)?;
         let response = channel.exchange_proprietary(&command, &mut answer)?;
-        pending.finish(response)
+        Ok(pending.finish(response)?)
     }
 }
 
@@ -326,10 +369,13 @@ impl<'a> CardHandshake<'a> {
     pub fn accept_external_authentication(
         mut self,
         command: &Command<'_>,
-    ) -> Result<ActiveCard<'a>, Error> {
+    ) -> Result<ActiveCard<'a>, crate::TransitionError<Self>> {
         let (command, expected) = scp_command_parts(command);
         if expected != 0 {
-            return Err(Error::Invalid);
+            return Err(crate::TransitionError::Rejected {
+                state: self,
+                error: Error::Invalid,
+            });
         }
         // SAFETY: Command data stays readable throughout verification and
         // is disjoint from the exclusively borrowed session.
@@ -339,219 +385,44 @@ impl<'a> CardHandshake<'a> {
 }
 
 #[cfg(tc_capability = "scp03-host-core")]
-impl<'a> ActiveHost<'a> {
-    /// Return the bytes needed to protect this command.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn protect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
-        self.0.message_capacity(
-            sys::TC_SCP_message_operation_TC_SCP_COMMAND_PROTECT,
-            0,
-            command.data().len(),
-        )
-    }
-
-    /// Apply negotiated response protection at a command boundary.
-    /// The application handles the BEGIN R-MAC SESSION exchange.
-    pub fn begin_rmac(&mut self, protection: ResponseProtection) -> Result<(), Error> {
-        self.0.begin_rmac(protection)
-    }
-
-    /// Restore the response protection selected at EXTERNAL AUTHENTICATE.
-    /// The application handles the END R-MAC SESSION exchange.
-    pub fn end_rmac(&mut self) -> Result<(), Error> {
-        self.0.end_rmac()
-    }
-
-    /// Wipe the session keys and end the session.
-    pub fn abort(self) {
-        self.0.abort();
-    }
-
-    /// Protect one command. The returned command borrows output and requests enough
-    /// wire bytes for the protected response. A short output returns the current stage. Other errors clear the session.
-    pub fn protect_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(PendingHostResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        let required = self.protect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
-        let (command, clear_ne) = scp_command_parts(command);
-        let mut protected_ne = 0;
-        // SAFETY: Native storage and the result descriptor are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_response_ne(self.0.native(), clear_ne, &mut protected_ne)
-        })?;
-        let mut protected = MaybeUninit::uninit();
-        let mut written = 0;
-        // SAFETY: Input, output and live session storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_command_protect(
-                self.0.native(),
-                command,
-                buffer(output),
-                protected.as_mut_ptr(),
-                &mut written,
-            )
-        })?;
-        // SAFETY: Success initialized the protected command descriptor.
-        let command = command_from_scp(unsafe { protected.assume_init() }, protected_ne, output)?;
-        Ok((
-            PendingHostResponse {
-                storage: self.0,
-                clear_ne,
-            },
-            command,
-        ))
-    }
-    /// Send and verify one protected exchange. Scratch holds the protected
-    /// command body and wire response. The returned response borrows output.
-    /// On any error the session is cleared. Handle procedure status words
-    /// at the application layer.
-    pub fn exchange<'out>(
-        self,
-        channel: &mut Channel<'_, impl Transport>,
-        command: &Command<'_>,
-        scratch: &mut SecureExchangeScratch<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveHost<'a>, Response<'out>), Error> {
-        let (pending, command) = self.protect_command(command, scratch.command)?;
-        let response = channel.exchange_proprietary(&command, scratch.response)?;
-        pending
-            .unprotect_response(response, output)
-            .map_err(Error::from)
-    }
-}
+crate::scp::host_stages!(ActiveHost, PendingHostResponse);
 
 #[cfg(tc_capability = "scp03-host-core")]
-impl<'a> PendingHostResponse<'a> {
-    /// Return the padded capacity needed to authenticate and decrypt this response.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn unprotect_response_capacity(&self, response: Response<'_>) -> Result<usize, Error> {
-        self.storage.message_capacity(
-            sys::TC_SCP_message_operation_TC_SCP_RESPONSE_UNPROTECT,
-            u16::from_be_bytes(response.status().to_bytes()),
-            response.data().len(),
-        )
-    }
-
-    /// Verify and decrypt the response. A short output returns the current stage. Other errors clear the session.
-    /// Size `output` for the padded ciphertext length excluding the MAC.
-    /// The returned response borrows the decrypted prefix.
-    pub fn unprotect_response<'out>(
-        mut self,
-        response: Response<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveHost<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.unprotect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
-        let status_word = response.status();
-        let mut written = 0;
-        // SAFETY: Input, output and live session storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_response_unprotect(
-                self.storage.native(),
-                span(response.data()),
-                u16::from_be_bytes(status_word.to_bytes()),
-                buffer(output),
-                &mut written,
-            )
-        })?;
-        let response =
-            crate::apdu::checked_scp_response(output, written, self.clear_ne, status_word)?;
-        Ok((ActiveHost(self.storage), response))
-    }
-}
-
-#[cfg(tc_capability = "scp03-card-core")]
-impl<'a> ActiveCard<'a> {
-    /// Return the bytes needed to authenticate and decrypt this command.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn unprotect_command_capacity(&self, command: &Command<'_>) -> Result<usize, Error> {
-        self.0.message_capacity(
-            sys::TC_SCP_message_operation_TC_SCP_COMMAND_UNPROTECT,
-            0,
-            command.data().len(),
-        )
-    }
-
+impl ActiveHost<'_> {
     /// Apply negotiated response protection at a command boundary.
     /// The application handles the BEGIN R-MAC SESSION exchange.
     pub fn begin_rmac(&mut self, protection: ResponseProtection) -> Result<(), Error> {
-        self.0.begin_rmac(protection)
+        begin_rmac(&mut self.0, protection)
     }
 
     /// Restore the response protection selected at EXTERNAL AUTHENTICATE.
     /// The application handles the END R-MAC SESSION exchange.
     pub fn end_rmac(&mut self) -> Result<(), Error> {
-        self.0.end_rmac()
+        end_rmac(&mut self.0)
+    }
+}
+
+#[cfg(tc_capability = "scp03-card-core")]
+crate::scp::card_command_stage!(ActiveCard, PendingCardResponse);
+#[cfg(tc_capability = "scp03-card-core")]
+crate::scp::card_response_stage!(PendingCardResponse, ActiveCard);
+
+#[cfg(tc_capability = "scp03-card-core")]
+impl ActiveCard<'_> {
+    /// Apply negotiated response protection at a command boundary.
+    /// The application handles the BEGIN R-MAC SESSION exchange.
+    pub fn begin_rmac(&mut self, protection: ResponseProtection) -> Result<(), Error> {
+        begin_rmac(&mut self.0, protection)
+    }
+
+    /// Restore the response protection selected at EXTERNAL AUTHENTICATE.
+    /// The application handles the END R-MAC SESSION exchange.
+    pub fn end_rmac(&mut self) -> Result<(), Error> {
+        end_rmac(&mut self.0)
     }
 
     /// Wipe the session keys and end the session.
     pub fn abort(self) {
         self.0.abort();
-    }
-
-    /// Verify and decrypt a command before dispatching it.
-    /// A short output returns the current stage. Other errors clear the session.
-    pub fn unprotect_command<'out>(
-        mut self,
-        command: &Command<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(PendingCardResponse<'a>, Command<'out>), crate::TransitionError<Self>> {
-        let required = self.unprotect_command_capacity(command)?;
-        self = crate::scp::check_output(self, required, output.len())?;
-        let (command, expected) = scp_command_parts(command);
-        let mut clear = MaybeUninit::uninit();
-        // SAFETY: Input, output and live session storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_command_unprotect(
-                self.0.native(),
-                command,
-                buffer(output),
-                clear.as_mut_ptr(),
-            )
-        })?;
-        // SAFETY: Success initialized the clear command descriptor.
-        let command = command_from_scp(unsafe { clear.assume_init() }, expected, output)?;
-        Ok((PendingCardResponse(self.0), command))
-    }
-}
-
-#[cfg(tc_capability = "scp03-card-core")]
-impl<'a> PendingCardResponse<'a> {
-    /// Return the bytes needed to protect this response.
-    /// This borrows the session so a caller can resize its buffer before advancing it.
-    pub fn protect_response_capacity(&self, response: Response<'_>) -> Result<usize, Error> {
-        self.0.message_capacity(
-            sys::TC_SCP_message_operation_TC_SCP_RESPONSE_PROTECT,
-            u16::from_be_bytes(response.status().to_bytes()),
-            response.data().len(),
-        )
-    }
-
-    /// Protect the response data and retain its status word.
-    /// A short output returns the current stage. Other errors clear the session.
-    pub fn protect_response<'out>(
-        mut self,
-        response: Response<'_>,
-        output: &'out mut [u8],
-    ) -> Result<(ActiveCard<'a>, Response<'out>), crate::TransitionError<Self>> {
-        let required = self.protect_response_capacity(response)?;
-        self = crate::scp::check_output(self, required, output.len())?;
-        let status_word = response.status();
-        let mut written = 0;
-        // SAFETY: Input, output and live session storage are disjoint.
-        status(unsafe {
-            sys::TC_SCP03_session_response_protect(
-                self.0.native(),
-                span(response.data()),
-                u16::from_be_bytes(status_word.to_bytes()),
-                buffer(output),
-                &mut written,
-            )
-        })?;
-        let data = output.get(..written).ok_or(Error::NativeFailure)?;
-        Ok((ActiveCard(self.0), Response::from_parts(data, status_word)))
     }
 }

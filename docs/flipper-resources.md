@@ -31,6 +31,15 @@ byte ceilings for linked flash, static RAM, the largest frame and the frame sum.
 The command fails on a missing budget, failed known answer, unbounded frame,
 build error or exceeded ceiling. Use `-j 1` to run the builds sequentially.
 
+The same command also checks ten fast AES variants against separate `FAST_LIMITS`.
+These test-only configurations leave the packaged presets unchanged. Append
+`-fast-scalar` or `-fast-wide` to any name in the comparison below to run a single
+variant. Fast AES uses direct table lookups in both configurations.
+
+```sh
+python3 tests/flipper/measure.py --preset aes128-decrypt-fast-wide --output-dir build/flipper
+```
+
 ## Reading the numbers
 
 The host executable and Arm image share the [probe](../ports/flipper/template/tc_probe.h),
@@ -49,8 +58,8 @@ The table shows bytes with the uFBT Arm GCC 12.3.1 toolchain.
 | none          |   158 |          2 |            40 |       100 |
 | sha256-hmac   |  3244 |          0 |           232 |      2448 |
 | sha512-hmac   |  4468 |          0 |           392 |      3376 |
-| hkdf-sha256   |  3293 |          3 |           368 |      1780 |
-| pbkdf2-sha512 |  4443 |          1 |           592 |      2096 |
+| hkdf-sha256   |  3261 |          3 |           368 |      1756 |
+| pbkdf2-sha512 |  4443 |          1 |           592 |      2088 |
 | chacha20      |  1188 |          0 |           264 |       504 |
 | salsa20       |  1208 |          0 |           272 |       528 |
 | blake2        |  2867 |          1 |           352 |       988 |
@@ -61,6 +70,26 @@ The table shows bytes with the uFBT Arm GCC 12.3.1 toolchain.
 | 3des-cbc      |  2784 |          0 |           392 |      1008 |
 | p256-verify   |  4193 |          3 |          1160 |      1852 |
 | desfire       |  7184 |          0 |           512 |      3080 |
+
+### Fast AES comparison
+
+For each pair the only change is `TC_AES_WIDE_OPS`. The decrypt-only test uses a
+[known ciphertext](../tests/flipper/aes_decrypt.c). The ECB and CBC presets exercise
+both directions. DESFire retains the preset's DES configuration.
+
+| Probe          | Scalar flash | Wide flash | Caller context in either build |
+| -------------- | -----------: | ---------: | -----------------------------: |
+| aes128-ecb     |         1895 |       2379 |                            177 |
+| aes128-decrypt |         1539 |       1775 |                            177 |
+| aes128-cbc     |         2461 |       2945 |                            194 |
+| aes128-cmac    |         2420 |       2516 |                              0 |
+| desfire        |         7520 |       7992 |                            299 |
+
+Caller context is the size in bytes of the key context for ECB, the IV context
+for CBC, or the shared AES/DES union for DESFire. One-shot CMAC needs no caller
+context. Probe frames already include these local objects.
+
+### Stack reports
 
 GCC `-fstack-usage` reports individual function frames. The sum includes
 every compiled probe and library frame, even mutually exclusive functions and
@@ -88,11 +117,11 @@ Both use uFBT Arm GCC 12.3.1 for Cortex-M4 with Thumb, hard float and `-Os`.
 | `tc_x509_validate_evidence`         |                   736 |                 9,044 |
 | `tc_x509_ocsp_response_verify_path` |                   544 |                 4,212 |
 
-The first four chains follow revocation checking through CRL dependencies,
-scope selection and signer path building. The OCSP chain starts with a responder
-candidate. All five continue through anchor validation and parsing an RSA-PSS
-public key down to the ASN.1 tag reader. The sums conservatively count caller
-frames even across tail calls.
+The first four chains follow revocation checking through an OCSP delegate's own
+status, CRL dependencies, scope selection and signer path building. The OCSP
+chain starts with a responder candidate. All five continue through anchor
+validation and parsing an RSA-PSS public key down to the ASN.1 tag reader. The
+sums conservatively count caller frames even across tail calls.
 
 Work that finishes before a deeper call belongs in a `TC_NOINLINE` function
 (`src/internal.h`), so its locals leave the stack first. Keep copied options and
@@ -102,6 +131,25 @@ These are regression ceilings for selected paths. Other paths, caller-owned
 workspaces, external callbacks, runtime functions and interrupts can change peak
 stack usage. Measure the target thread's high-water mark with the application's
 actual workload before setting its stack size.
+
+### PIV card check and security validation
+
+These ceilings are derived statically. Each figure is the longest path over the whole call graph
+of the `tiny-crypto-c-test-pki-native` sources, summing `-fstack-usage` frames from
+`-fcallgraph-info`, with Arm GNU GCC 13.3.1 and the Cortex-M4 flags of `check_sources.py`. The
+graph includes the CRL resolver callbacks and the native signature provider. The figures have
+no hardware measurement behind them, and `check_validators.py` leaves these rows unchecked.
+
+| Function                       | Derived chain (bytes) | Ceiling (bytes) |
+| ------------------------------ | --------------------: | --------------: |
+| `TC_PIV_card_check`            |                10,732 |          12,288 |
+| `TC_PIV_security_validate`     |                10,476 |          12,288 |
+| `TC_PIV_security_authenticate` |                10,268 |          12,288 |
+
+Give a thread that calls one of these at least 12 KiB of stack for the library, plus the
+frames of the callers, of transport, signature, random and source callbacks you supply, of the
+runtime functions and of interrupts. A 4 KiB or 8 KiB thread overflows. 16 KiB is a reasonable
+starting size. Confirm it with the thread's high-water mark.
 
 Configure a Ninja test build and put the SDK compiler on `PATH`, or pass its
 path with `--cc`. Run from the full checkout.

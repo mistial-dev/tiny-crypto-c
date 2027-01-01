@@ -30,6 +30,9 @@ pub struct FingerprintRecord<'a> {
 }
 
 #[cfg(tc_capability = "piv-object-fingerprint")]
+crate::opaque_debug!(['a] FingerprintRecord<'a>, FingerprintRecord);
+
+#[cfg(tc_capability = "piv-object-fingerprint")]
 impl<'a> FingerprintRecord<'a> {
     /// Validate the header, finger views and minutiae under the PIV card profile.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
@@ -53,6 +56,7 @@ impl<'a> FingerprintRecord<'a> {
 /// Facial record format rules for the source card.
 #[cfg(tc_piv_face)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FaceProfile {
     /// Full Frontal PIV images at least 421 pixels wide.
     #[cfg(tc_capability = "piv-object-face")]
@@ -110,6 +114,9 @@ pub struct FaceImage<'a> {
     pub source_type: u8,
 }
 
+#[cfg(tc_piv_face)]
+crate::opaque_debug!(['a] FaceImage<'a>, FaceImage);
+
 /// A validated facial record that borrows the original bytes.
 #[cfg(tc_piv_face)]
 #[derive(Clone, Copy)]
@@ -118,6 +125,9 @@ pub struct FaceRecord<'a> {
     image_count: u16,
     profile: FaceProfile,
 }
+
+#[cfg(tc_piv_face)]
+crate::opaque_debug!(['a] FaceRecord<'a>, FaceRecord);
 
 #[cfg(tc_piv_face)]
 impl<'a> FaceRecord<'a> {

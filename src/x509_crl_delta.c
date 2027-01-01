@@ -13,9 +13,49 @@
 #include "pki_identifier_internal.h"
 #include "pki_extensions_internal.h"
 
-TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base, size_t* cursor,
-                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-                                     const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
+/* Probes of the compatibility cache before a pair is computed uncached. */
+enum { CRL_DELTA_PROBES = 4 };
+
+/* tc_x509_crl_delta_compatible for two indexed records, cached in the scope
+ * slots. A compatibility answer depends on the two records and the parsing
+ * limits, which stay fixed while one scope index is in use. compared_delta holds
+ * the delta index plus one above the answer bit, and zero marks a free slot. A
+ * miss, a full probe run or no slots computes the answer. Only completed
+ * comparisons are stored. */
+static TC_TLV_result x509_crl_delta_pair(const TC_X509_crl_index* index,
+                                         TC_X509_revocation_scope* slots, size_t base, size_t delta,
+                                         const tc_x509_crl_decode* decode, int* compatible)
+{
+  TC_X509_revocation_scope* slot = NULL;
+  const size_t probes = index->count < CRL_DELTA_PROBES ? index->count : CRL_DELTA_PROBES;
+  for (size_t probe = 0; slots && probe < probes; ++probe) {
+    TC_X509_revocation_scope* at = &slots[(base + delta + probe) % index->count];
+    if (at->compared_delta && (at->compared_base != base || at->compared_delta >> 1 != delta + 1))
+      continue;
+    if (at->compared_delta) {
+      *compatible = (int)(at->compared_delta & 1u);
+      return TC_TLV_OK;
+    }
+    slot = at;
+    break;
+  }
+  const TC_X509_crl_record* complete = &index->records[base];
+  const TC_X509_crl_record* partial = &index->records[delta];
+  const TC_TLV_result result =
+      tc_x509_crl_delta_compatible(&complete->crl, &complete->extensions, &partial->crl,
+                                   &partial->extensions, decode, compatible);
+  if (result == TC_TLV_OK && slot) {
+    slot->compared_base = base;
+    slot->compared_delta = (delta + 1) << 1 | (*compatible ? 1u : 0u);
+  }
+  return result;
+}
+
+/* tc_x509_crl_delta_next with the compatibility cache of slots, or NULL. */
+static TC_TLV_result
+x509_crl_delta_scan(const TC_X509_crl_index* index, TC_X509_revocation_scope* slots, size_t base,
+                    size_t* cursor, const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                    const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
 {
   if (!index || !index->records || base >= index->count || !cursor || *cursor > index->count ||
       !limits || !tree || !tree->work || !names || !out)
@@ -34,9 +74,8 @@ TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base
         !(delta->extensions.present & TC_X509_CRL_EXT_DELTA))
       continue;
     int compatible;
-    result = tc_x509_crl_delta_compatible(
-        &complete->crl, &complete->extensions, &delta->crl, &delta->extensions,
-        &(tc_x509_crl_decode){limits, tree, names, NULL, 0}, &compatible);
+    result = x509_crl_delta_pair(index, slots, base, i,
+                                 &(tc_x509_crl_decode){limits, tree, names, NULL, 0}, &compatible);
     if (result != TC_TLV_OK)
       return result;
     if (!compatible)
@@ -47,6 +86,13 @@ TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base
     return TC_TLV_OK;
   }
   return TC_TLV_END;
+}
+
+TC_TLV_result tc_x509_crl_delta_next(const TC_X509_crl_index* index, size_t base, size_t* cursor,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     const TC_X509_name_workspace* names, tc_x509_crl_selected* out)
+{
+  return x509_crl_delta_scan(index, NULL, base, cursor, limits, tree, names, out);
 }
 
 TC_TLV_result
@@ -114,8 +160,8 @@ TC_TLV_result tc_x509_crl_delta_select(const tc_x509_crl_signature_cache* signer
   int conflicting = 0;
   if (!signer || !signer->signer || !time || !tree || !out)
     return TC_TLV_ARGUMENT;
-  while ((result = tc_x509_crl_delta_next(signer->index, base, &cursor, signer->limits, tree,
-                                          signer->names, &candidate)) == TC_TLV_OK) {
+  while ((result = x509_crl_delta_scan(signer->index, signer->scopes, base, &cursor, signer->limits,
+                                       tree, signer->names, &candidate)) == TC_TLV_OK) {
     tc_x509_freshness freshness;
     result = tc_x509_crl_fresh_at(candidate.delta, time, &freshness);
     if (result != TC_TLV_OK)
@@ -246,12 +292,12 @@ TC_TLV_result tc_x509_crl_effective_next(const tc_x509_crl_scope_context* scope,
 }
 
 TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t reference,
-                                 tc_x509_crl_selected* out, int* conflict_out)
+                                 tc_x509_crl_selected* out, int* conflict_out, size_t* tied)
 {
   tc_x509_crl_selected selected, latest = {0};
   TC_TLV_result result;
-  size_t cursor = 0;
-  int conflict, latest_conflict = 0;
+  size_t cursor = 0, first = 0;
+  int conflict, latest_conflict = 0, shared = 0;
   if (!scope || !scope->tree || !out || !x509_crl_order_policy_valid(scope->order_policy))
     return TC_TLV_ARGUMENT;
   while ((result = tc_x509_crl_effective_next(scope, reference, &cursor, &conflict, &selected)) ==
@@ -266,11 +312,14 @@ TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t 
         continue;
       if (!order) {
         latest_conflict |= conflict;
+        shared = 1;
         continue;
       }
     }
     latest = selected;
     latest_conflict = conflict;
+    first = cursor - 1;
+    shared = 0;
   }
   if (result != TC_TLV_END)
     return result;
@@ -280,8 +329,53 @@ TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t 
     return TC_TLV_INVALID;
   if (conflict_out)
     *conflict_out = latest_conflict;
+  if (tied)
+    *tied = shared ? first : SIZE_MAX;
   *out = latest;
   return TC_TLV_OK;
+}
+
+/* Evidence gathered from the candidates that share the latest rank. */
+typedef struct {
+  TC_X509_crl_evidence evidence;
+  /* thisUpdate of the CRL behind evidence, or NULL before the first one. */
+  const TC_X509_time* update;
+} x509_crl_ranked;
+
+/* Apply one latest-ranked candidate. Every candidate that applies must have the
+ * same thisUpdate and evidence, or the scope is INVALID. */
+static TC_TLV_result x509_crl_apply_ranked(const tc_x509_crl_scope_context* scope,
+                                           const tc_x509_crl_query* query,
+                                           const tc_x509_crl_selected* selected,
+                                           x509_crl_ranked* ranked)
+{
+  const tc_x509_crl_signature_cache* cache = scope->cache;
+  const TC_X509_crl* effective = selected->delta ? selected->delta : selected->base;
+  TC_X509_crl_evidence candidate = {0};
+  TC_TLV_result result =
+      tc_x509_crl_apply(selected, query, scope->time,
+                        &(tc_x509_crl_decode){cache->limits, scope->tree, cache->names, scope->oids,
+                                              scope->oid_capacity},
+                        &candidate);
+  if (result == TC_TLV_END)
+    return TC_TLV_OK;
+  if (result != TC_TLV_OK)
+    return result;
+  if (!ranked->update) {
+    ranked->evidence = candidate;
+    ranked->update = &effective->this_update;
+    return TC_TLV_OK;
+  }
+  int order, equal;
+  result = tc_x509_time_compare(ranked->update, &effective->this_update, &order);
+  if (result != TC_TLV_OK)
+    return result;
+  if (order)
+    return TC_TLV_INVALID;
+  result = tc_x509_crl_evidence_equal(&ranked->evidence, &candidate, &equal);
+  if (result != TC_TLV_OK)
+    return result;
+  return equal ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
 TC_TLV_result tc_x509_crl_scope_evaluate(const tc_x509_crl_scope_context* scope, size_t reference,
@@ -297,11 +391,9 @@ TC_TLV_result tc_x509_crl_scope_evaluate(const tc_x509_crl_scope_context* scope,
   const TC_X509_revocation_time* time = scope->time;
   const tc_pki_tree_workspace* tree = scope->tree;
   TC_X509_revocation_status status;
-  tc_x509_crl_selected selected;
-  TC_X509_crl_evidence chosen = {0};
-  const TC_X509_time* update = NULL;
+  x509_crl_ranked ranked = {0};
   tc_x509_crl_selected latest;
-  size_t cursor = 0;
+  size_t tied;
   int conflict = 0;
   if (!tc_x509_crl_signature_cache_valid(cache) || reference >= cache->index->count ||
       !x509_crl_delta_policy_valid(delta_policy) || !x509_crl_order_policy_valid(order_policy) ||
@@ -313,7 +405,7 @@ TC_TLV_result tc_x509_crl_scope_evaluate(const tc_x509_crl_scope_context* scope,
     return result;
   if (status != TC_X509_REVOCATION_UNDETERMINED)
     return TC_TLV_END;
-  result = tc_x509_crl_latest(scope, reference, &latest, preference ? &conflict : NULL);
+  result = tc_x509_crl_latest(scope, reference, &latest, preference ? &conflict : NULL, &tied);
   if (result != TC_TLV_OK)
     return result;
   /* A proposal retains its rank even when entries or tied records conflict. */
@@ -321,47 +413,35 @@ TC_TLV_result tc_x509_crl_scope_evaluate(const tc_x509_crl_scope_context* scope,
     *preference = latest;
   if (conflict)
     return TC_TLV_INVALID;
-  while ((result = tc_x509_crl_effective_next(scope, reference, &cursor, &conflict, &selected)) ==
-         TC_TLV_OK) {
-    const TC_X509_crl* effective = selected.delta ? selected.delta : selected.base;
-    int order, equal;
-    result = x509_crl_order(&selected, &latest, order_policy, tree->work, &order);
+  /* The ranking pass already selected a sole latest candidate, with its delta.
+   * Only a shared rank needs the candidates enumerated again. */
+  if (tied == SIZE_MAX) {
+    result = x509_crl_apply_ranked(scope, query, &latest, &ranked);
     if (result != TC_TLV_OK)
       return result;
-    if (order)
-      continue;
-    if (conflict)
-      return TC_TLV_INVALID;
-    TC_X509_crl_evidence candidate = {0};
-    result = tc_x509_crl_apply(
-        &selected, query, time,
-        &(tc_x509_crl_decode){cache->limits, tree, cache->names, scope->oids, scope->oid_capacity},
-        &candidate);
-    if (result == TC_TLV_END)
-      continue;
-    if (result != TC_TLV_OK)
-      return result;
-    if (update) {
-      result = tc_x509_time_compare(update, &effective->this_update, &order);
+  } else {
+    size_t cursor = tied;
+    tc_x509_crl_selected selected;
+    while ((result = tc_x509_crl_effective_next(scope, reference, &cursor, &conflict, &selected)) ==
+           TC_TLV_OK) {
+      int order;
+      result = x509_crl_order(&selected, &latest, order_policy, tree->work, &order);
       if (result != TC_TLV_OK)
         return result;
       if (order)
+        continue;
+      if (conflict)
         return TC_TLV_INVALID;
-      result = tc_x509_crl_evidence_equal(&chosen, &candidate, &equal);
+      result = x509_crl_apply_ranked(scope, query, &selected, &ranked);
       if (result != TC_TLV_OK)
         return result;
-      if (!equal)
-        return TC_TLV_INVALID;
-    } else {
-      chosen = candidate;
-      update = &effective->this_update;
     }
+    if (result != TC_TLV_END)
+      return result;
   }
-  if (result != TC_TLV_END)
-    return result;
-  if (!update || !(chosen.reasons & ~evidence->reasons))
+  if (!ranked.update || !(ranked.evidence.reasons & ~evidence->reasons))
     return TC_TLV_END;
-  return tc_x509_crl_evidence_add(evidence, chosen.reasons, &chosen.revocation);
+  return tc_x509_crl_evidence_add(evidence, ranked.evidence.reasons, &ranked.evidence.revocation);
 }
 
 #endif

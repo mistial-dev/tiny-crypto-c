@@ -1,18 +1,35 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! ANSI C12.22 EAX-prime with a fixed four-byte authentication tag.
 //!
+//! Footgun (`footgun-eax-prime`): EAX' fixes a four-byte tag that can be forged.
+//! See docs/footguns-rust.md.
+//!
 //! The cleartext header is authenticated and serves as the nonce. Follow
 //! C12.22's header construction and limits on use of each key.
+//!
+//! The header must be longer than 16 bytes. Shorter headers admit forgeries
+//! without the key, and EAX' is proven secure when every header is longer than
+//! one block (Minematsu, Lucks, Morita and Iwata, "Attacks and Security Proofs
+//! of EAX-Prime", FSE 2013). Sealing and opening return `Error::Argument` for a
+//! shorter header and write no output.
 
-use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
 /// The four-byte C12.22 authentication tag, in wire order.
 pub type Tag = [u8; sys::TC_AES_EAX_PRIME_TAG_LEN as usize];
 
-/// Fixed-length AES key material, cleared on drop.
-pub struct Key<const N: usize>(KeyMaterial<N>);
+crate::key_material::key_wrapper! {
+    /// Fixed-length AES key material, cleared on drop.
+}
+
+/// Refuse the header lengths that admit forgeries, as the C functions do.
+fn check_header(header: &[u8]) -> Result<(), Error> {
+    if header.len() <= sys::TC_AES_BLOCKLEN as usize {
+        return Err(Error::Argument);
+    }
+    Ok(())
+}
 
 #[cfg(tc_aes_eax_prime_seal)]
 fn seal(
@@ -21,6 +38,7 @@ fn seal(
     input: sys::TC_bytes,
     output: sys::TC_buffer,
 ) -> Result<Tag, Error> {
+    check_header(header)?;
     if input.length > output.capacity {
         return Err(Error::Limit);
     }
@@ -40,6 +58,7 @@ fn open(
     output: sys::TC_buffer,
     tag: &Tag,
 ) -> Result<(), Error> {
+    check_header(header)?;
     if input.length > output.capacity {
         return Err(Error::Limit);
     }
@@ -57,10 +76,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $seal, tc_capability = $open))]
         impl Key<$bytes> {
-            /// Take ownership of the key bytes.
-            pub fn new(key: [u8; $bytes]) -> Self {
-                Self(KeyMaterial(key))
-            }
+            crate::key_material::key_constructor!($bytes);
 
             #[cfg(tc_capability = $seal)]
             /// Encrypt the payload into a distinct buffer and return its tag.

@@ -21,6 +21,12 @@ pub mod nexgen_authentication;
 /// Establish and manage secure messaging on an existing card link.
 pub mod secure;
 #[cfg(any(
+    tc_capability = "piv-federal-authenticate",
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+mod transaction;
+#[cfg(any(
     tc_capability = "twic-nexgen-authenticate",
     tc_capability = "twic-legacy-authenticate-live"
 ))]
@@ -51,29 +57,6 @@ use core::{
     num::{NonZeroU32, NonZeroUsize},
 };
 use tiny_crypto_c_sys as sys;
-
-#[cfg(any(
-    tc_capability = "piv-federal-authenticate",
-    tc_capability = "twic-nexgen-authenticate",
-    tc_capability = "twic-legacy-authenticate-live"
-))]
-trait TrustCheck {
-    type Error;
-
-    fn rejected(self, rejection: crate::x509::trust::Rejection) -> Self::Error;
-}
-
-#[cfg(any(
-    tc_capability = "piv-federal-authenticate",
-    tc_capability = "twic-nexgen-authenticate",
-    tc_capability = "twic-legacy-authenticate-live"
-))]
-fn accepted<T, Check: TrustCheck>(
-    outcome: crate::x509::trust::OutcomeFor<T>,
-    check: Check,
-) -> Result<T, Check::Error> {
-    outcome.into_result().map_err(|error| check.rejected(error))
-}
 
 /// Scratch bytes for an extended-length link with the configured capabilities.
 pub const EXTENDED_COMMAND_SCRATCH_BYTES: usize =
@@ -167,6 +150,8 @@ impl core::error::Error for CardError {
 /// Caller-owned storage for one initialized link.
 pub struct LinkWorkspace(MaybeUninit<sys::TC_PIV_link>);
 
+crate::opaque_debug!([] LinkWorkspace, LinkWorkspace);
+
 impl LinkWorkspace {
     /// Initialize reusable APDU exchange storage.
     pub const fn new() -> Self {
@@ -188,6 +173,8 @@ pub struct Link<'a, T: Transport> {
     transport: *mut T,
     borrowed: PhantomData<(&'a mut T, &'a mut [u8])>,
 }
+
+crate::opaque_debug!(['a, T: Transport] Link<'a, T>, Link);
 
 #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
 type ExchangeOutcome = Result<sys::TC_APDU_response, sys::TC_APDU_result>;

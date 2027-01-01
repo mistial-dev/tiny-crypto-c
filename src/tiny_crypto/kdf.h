@@ -106,7 +106,8 @@ extern "C" {
  *
  * key             The KDK. key.data must be non-NULL and key.length non-zero.
  *                 AES-CMAC takes an enabled 16-, 24- or 32-byte key.
- *                 DES-CMAC takes an enabled 8-, 16- or 24-byte key.
+ *                 DES-CMAC takes an enabled 16- or 24-byte key, or an 8-byte
+ *                 key under TC_FOOTGUN_SINGLE_DES.
  *                 Two-key TDEA uses K1, K2, K1. HMAC accepts any nonzero
  *                 length and hashes keys longer than a block.
  * params          Non-NULL. counter_bits must be 8, 16, 24 or 32 whenever a
@@ -155,17 +156,23 @@ extern "C" {
  */
 
 #if TC_KBKDF_HMAC_MODE(SHA1, COUNTER)
-/** @brief KBKDF counter mode with HMAC-SHA-1 (h = 20). */
+/** @brief KBKDF counter mode with HMAC-SHA-1 (h = 20).
+ * Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 TC_status TC_KBKDF_HMAC_SHA1_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes before, TC_bytes after, TC_buffer out);
 #endif
 #if TC_KBKDF_HMAC_MODE(SHA1, FEEDBACK)
-/** @brief KBKDF feedback mode with HMAC-SHA-1 (h = 20). */
+/** @brief KBKDF feedback mode with HMAC-SHA-1 (h = 20).
+ * Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 TC_status TC_KBKDF_HMAC_SHA1_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                       TC_bytes iv, TC_bytes fixed, TC_buffer out);
 #endif
 #if TC_KBKDF_HMAC_MODE(SHA1, PIPELINE)
-/** @brief KBKDF double-pipeline mode with HMAC-SHA-1 (h = 20). */
+/** @brief KBKDF double-pipeline mode with HMAC-SHA-1 (h = 20).
+ * Deprecated: SHA-1 is disallowed for signature generation and legacy for verification (NIST SP
+ * 800-131A Rev. 2 section 9). */
 TC_status TC_KBKDF_HMAC_SHA1_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                       TC_bytes fixed, TC_buffer out);
 #endif
@@ -257,17 +264,23 @@ TC_status TC_KBKDF_AES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params*
  */
 #endif
 #if TC_DES_CMAC_KDF_MODE_MASK(COUNTER)
-/** @brief KBKDF counter mode with DES/TDEA-CMAC (h = 8). */
+/** @brief KBKDF counter mode with DES/TDEA-CMAC (h = 8).
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * See docs/footguns-c.md. */
 TC_status TC_KBKDF_DES_CMAC_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                     TC_bytes before, TC_bytes after, TC_buffer out);
 #endif
 #if TC_DES_CMAC_KDF_MODE_MASK(FEEDBACK)
-/** @brief KBKDF feedback mode with DES/TDEA-CMAC (h = 8). */
+/** @brief KBKDF feedback mode with DES/TDEA-CMAC (h = 8).
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * See docs/footguns-c.md. */
 TC_status TC_KBKDF_DES_CMAC_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes iv, TC_bytes fixed, TC_buffer out);
 #endif
 #if TC_DES_CMAC_KDF_MODE_MASK(PIPELINE)
-/** @brief KBKDF double-pipeline mode with DES/TDEA-CMAC (h = 8). */
+/** @brief KBKDF double-pipeline mode with DES/TDEA-CMAC (h = 8).
+ * Footgun (TC_FOOTGUN_SINGLE_DES): one-key DES has a 56-bit key that exhaustive search recovers.
+ * See docs/footguns-c.md. */
 TC_status TC_KBKDF_DES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes fixed, TC_buffer out);
 #endif

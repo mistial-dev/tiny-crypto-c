@@ -10,15 +10,15 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum EcPointOperation : uint
 {
     /// <summary>Add two points on the selected curve.</summary>
-    Add = 1,
+    Add = HostConstants.EcPointAdd,
     /// <summary>Multiply a point by a scalar.</summary>
-    Multiply = 2,
+    Multiply = HostConstants.EcPointMultiply,
     /// <summary>Derive the public key from a private scalar.</summary>
-    PublicKey = 3,
+    PublicKey = HostConstants.EcPublicKey,
     /// <summary>Validate the public key on the selected curve.</summary>
-    Validate = 4,
+    Validate = HostConstants.EcValidate,
     /// <summary>Derive the raw ECDH shared secret.</summary>
-    Ecdh = 5
+    Ecdh = HostConstants.EcEcdh,
 }
 
 /// <summary>Arithmetic on uncompressed SEC 1 points, encoded as 04 || X || Y.</summary>
@@ -155,7 +155,7 @@ public static unsafe partial class EcPoint
         fixed (byte* output = destination)
         fixed (uint* work = &remaining)
         {
-            var result = new NativeWorkspace { Data = output, Capacity = (nuint)destination.Length };
+            var result = new NativeWorkspace(output, destination.Length);
             int status = NativeCrypto.TC_FFI_ec_point(curve, operation,
                 new NativeBytes(a, first.Length), new NativeBytes(b, second.Length), result, &workspace, work);
             return FfiStatus.TryResult(status, "EC point operation");

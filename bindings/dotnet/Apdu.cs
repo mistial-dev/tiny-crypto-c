@@ -10,39 +10,39 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum ApduFormat : uint
 {
     /// <summary>Up to 255 data bytes and 256 response bytes.</summary>
-    Short = 0,
+    Short = HostConstants.ApduShort,
     /// <summary>Allow extended lengths when the command needs them.</summary>
-    Extended = 1
+    Extended = HostConstants.ApduExtended,
 }
 
 /// <summary>How to interpret the class byte.</summary>
 public enum ApduKind : uint
 {
     /// <summary>Interindustry command with chaining controlled by the channel.</summary>
-    Standard = 0,
+    Standard = HostConstants.ApduStandard,
     /// <summary>Preserve a proprietary class byte with the high bit set.</summary>
-    Proprietary = 1
+    Proprietary = HostConstants.ApduProprietary,
 }
 
 /// <summary>ISO/IEC 7816-4 response status classes.</summary>
 public enum ApduStatusClass : uint
 {
     /// <summary>Normal completion, 9000.</summary>
-    Success = 0,
+    Success = HostConstants.ApduSwSuccess,
     /// <summary>More response bytes available, 61xx.</summary>
-    MoreData,
+    MoreData = HostConstants.ApduSwMoreData,
     /// <summary>Warning, 62xx or 63xx.</summary>
-    Warning,
+    Warning = HostConstants.ApduSwWarning,
     /// <summary>Execution error, 64xx through 66xx.</summary>
-    Execution,
+    Execution = HostConstants.ApduSwExecution,
     /// <summary>Corrected response length, 6Cxx.</summary>
-    WrongLe,
+    WrongLe = HostConstants.ApduSwWrongLe,
     /// <summary>Other checking error, 67xx through 6Fxx.</summary>
-    Checking,
+    Checking = HostConstants.ApduSwChecking,
     /// <summary>Other 9xxx status.</summary>
-    Proprietary,
+    Proprietary = HostConstants.ApduSwProprietary,
     /// <summary>Outside the permitted status ranges.</summary>
-    Invalid
+    Invalid = HostConstants.ApduSwInvalid,
 }
 
 /// <summary>Frame a single APDU without performing transport or retries.</summary>
@@ -85,7 +85,7 @@ public static unsafe class Apdu
         fixed (byte* dest = output)
         {
             nuint written;
-            NativeWorkspace buffer = new() { Data = dest, Capacity = (nuint)output.Length };
+            NativeWorkspace buffer = new(dest, output.Length);
             FfiStatus.Check(NativeCrypto.TC_FFI_apdu_command_encode(header.Cla, header.Ins,
                 header.P1, header.P2, new NativeBytes(input, data.Length), ne, format, kind,
                 buffer, &written), "APDU command", outputLimit: true);
@@ -155,11 +155,11 @@ public readonly record struct ApduStep(byte[] Bytes, int Capacity, ushort Status
     public bool Complete => Capacity == 0;
 }
 
-/// <summary>Send one command and return the complete response including SW1 SW2.</summary>
+/// <summary>Send one command and write the complete response including SW1 SW2.</summary>
 /// <param name="command">Encoded APDU for one transport call.</param>
-/// <param name="capacity">Maximum number of response bytes, including status.</param>
-/// <returns>Complete response including SW1 and SW2.</returns>
-public delegate byte[] ApduTransmit(ReadOnlySpan<byte> command, int capacity);
+/// <param name="response">Destination of the maximum response size, including status.</param>
+/// <returns>Bytes written, including SW1 and SW2.</returns>
+public delegate int ApduTransmit(ReadOnlySpan<byte> command, Span<byte> response);
 
 /// <summary>Bounded APDU transport with command chaining and GET RESPONSE.</summary>
 public sealed unsafe class ApduChannel : IDisposable
@@ -300,7 +300,13 @@ public sealed unsafe class ApduChannel : IDisposable
         try
         {
             while (!step.Complete)
-                step = Advance(workspace, transmit(step.Bytes, step.Capacity));
+            {
+                var response = new byte[step.Capacity];
+                int length = transmit(step.Bytes, response);
+                if ((uint)length > (uint)response.Length)
+                    throw new InvalidOperationException("The transport reported an invalid length.");
+                step = Advance(workspace, response.AsSpan(0, length));
+            }
             return step;
         }
         catch

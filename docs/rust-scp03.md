@@ -21,6 +21,10 @@ select = ["scp03-host", "scp03-s16", "scp03-aes128"]
 The corresponding card selector is `scp03-card`. Use `scp03-s8` for eight-byte
 challenges, cryptograms and wire MACs. The S16 mode uses sixteen bytes for each.
 
+The `scp03-host-core` and `scp03-card-core` selectors name a role alone. Add the
+APDU selectors, a wire mode and an AES width to each. The build script reports a
+missing selector by name.
+
 ## Verify a card cryptogram
 
 Require the implementation byte and key version that the application expects.

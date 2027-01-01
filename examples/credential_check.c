@@ -120,15 +120,22 @@ static int inspect_application(TC_PIV_link* link, TC_PIV_application_id applicat
 
 int main(int argc, char** argv)
 {
+/* Reading an unsigned CHUID is a footgun, since nothing authenticates it. The option exists only
+ * in a build with TINY_CRYPTO_FOOTGUN_UNSIGNED_CHUID=ON. */
+#if TC_FOOTGUN_UNSIGNED_CHUID
+#define USAGE "Usage: credential_check --reader NAME [--twic-unsigned-chuid]\n"
+#else
+#define USAGE "Usage: credential_check --reader NAME\n"
+#endif
+  const int unsigned_chuid =
+      TC_FOOTGUN_UNSIGNED_CHUID && argc == 4 && !strcmp(argv[3], "--twic-unsigned-chuid");
   if (argc == 2 && !strcmp(argv[1], "--help")) {
-    puts("Usage: credential_check --reader NAME [--twic-unsigned-chuid]\n"
-         "Select both applications and check CHUID/certificate structure.\n"
-         "Reports status only. Credential signatures and trust are unverified.");
+    puts(USAGE "Select both applications and check CHUID/certificate structure.\n"
+               "Reports status only. Credential signatures and trust are unverified.");
     return 0;
   }
-  if ((argc != 3 && argc != 4) || strcmp(argv[1], "--reader") || !*argv[2] ||
-      (argc == 4 && strcmp(argv[3], "--twic-unsigned-chuid"))) {
-    fputs("Usage: credential_check --reader NAME [--twic-unsigned-chuid]\n", stderr);
+  if ((argc != 3 && !unsigned_chuid) || strcmp(argv[1], "--reader") || !*argv[2]) {
+    fputs(USAGE, stderr);
     return 2;
   }
   /* Disable core files and lock the response storage before contacting a card. */
@@ -154,7 +161,7 @@ int main(int argc, char** argv)
                        &options, (TC_buffer){storage.scratch, sizeof storage.scratch}) != TC_PIV_OK)
     goto cleanup;
   const TC_PIV_CHUID_profile twic_profile =
-      argc == 4 ? TC_CHUID_PROFILE_TWIC_UNSIGNED : TC_CHUID_PROFILE_TWIC_SIGNED;
+      unsigned_chuid ? TC_CHUID_PROFILE_TWIC_UNSIGNED : TC_CHUID_PROFILE_TWIC_SIGNED;
   ok = inspect_application(&link, TC_PIV_APPLICATION_TWIC, twic_profile, &found) &&
        inspect_application(&link, TC_PIV_APPLICATION_PIV, TC_CHUID_PROFILE_PIV, &found) && found;
 cleanup:

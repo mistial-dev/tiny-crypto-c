@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/hash.h>
+#include <tiny_crypto/hash.hpp>
 #include <string.h>
 
 void setup()
@@ -11,7 +11,7 @@ void setup()
       0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad};
   const uint8_t message[] = {'a', 'b', 'c'};
   uint8_t digest[TC_SHA256_DIGESTLEN];
-  const bool passed = TC_SHA256_digest({message, sizeof message}, digest) == TC_OK &&
+  const bool passed = tiny_crypto::SHA256::digest(message, digest) == TC_OK &&
                       memcmp(digest, expected, sizeof digest) == 0;
   Serial.begin(115200);
   Serial.println(passed ? "SHA-256 self-test passed" : "SHA-256 self-test failed");

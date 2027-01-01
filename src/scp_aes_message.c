@@ -289,13 +289,6 @@ static uint8_t scp_aes_secure_messaging_bit(uint8_t cla)
   return (cla & 0x40u) ? 0x20u : 0x04u;
 }
 
-static int scp_aes_expects_response(const tc_scp_aes_session* session)
-{
-  /* SCP11c offline scripts use command-only messaging. */
-  return session->magic != TC_SCP11_SESSION_MAGIC ||
-         (session->security_level & TC_SCP_SECURITY_R_MAC);
-}
-
 static TC_SCP_result protected_capacity(size_t length, unsigned encrypt, size_t mac_length,
                                         size_t* required)
 {
@@ -329,8 +322,7 @@ static TC_SCP_result scp_message_capacity(uint32_t protocol, TC_buffer storage,
 
   const int response = operation >= TC_SCP_RESPONSE_PROTECT;
   const int protect = operation == TC_SCP_COMMAND_PROTECT || operation == TC_SCP_RESPONSE_PROTECT;
-  const TC_SCP_role role = protect != response ? TC_SCP_ROLE_HOST : TC_SCP_ROLE_CARD;
-  if (!tc_scp_aes_session_active(session, role) || (session->pending_response != 0) != response)
+  if (!tc_scp_aes_in_phase(session, (tc_scp_aes_operation)operation))
     return TC_SCP_INVALID;
   if (response && !scp_aes_status_protected(status_word)) {
     if (protect && length != 0)

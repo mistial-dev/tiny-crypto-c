@@ -1,0 +1,33 @@
+[package]
+name = "tiny-crypto-host"
+version = "5.0.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-2.0-or-later"
+description = "Rust client for the installed tiny-crypto-c host ABI"
+repository = "https://github.com/mistial-dev/tiny-crypto-c"
+homepage = "https://tiny-crypto.mistial.dev/"
+publish = false
+build = "build.rs"
+autoexamples = false
+
+[lib]
+name = "tiny_crypto_host"
+path = "../host.rs"
+# The workspace tests run without an installed host library. Build the tests in
+# tests/ffi against one.
+test = false
+doctest = false
+
+# Footguns: operations that are actively dangerous. Each is off by default, and the installed library
+# needs the matching TC_FOOTGUN_ switch. Features without an item of their own gate nothing here: the
+# library alone decides whether it accepts those inputs.
+[features]
+footgun-short-tags = []
+footgun-single-des = []
+footgun-des-weak-keys = []
+footgun-rsa-raw = []
+footgun-eax-prime = []
+footgun-cite-test-oids = []
+footgun-unsigned-chuid = []
+footgun-unchecked-signing-certificate = []

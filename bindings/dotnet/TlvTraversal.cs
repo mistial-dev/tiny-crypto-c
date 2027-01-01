@@ -3,7 +3,6 @@
 #nullable enable
 using System;
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace OpenPhysical.TinyCryptoNet;
@@ -152,7 +151,7 @@ internal sealed unsafe class TlvCallback : IDisposable
 {
     private readonly TlvVisitor? visitor;
     private GCHandle handle;
-    private Exception? failure;
+    private readonly CallbackGuard guard = new();
 
     internal TlvCallback(TlvVisitor? visitor)
     {
@@ -179,7 +178,7 @@ internal sealed unsafe class TlvCallback : IDisposable
         }
         catch (Exception error)
         {
-            if (callback != null) callback.failure = error;
+            callback?.guard.Capture(error);
             return FfiStatus.SinkError;
         }
     }
@@ -187,7 +186,7 @@ internal sealed unsafe class TlvCallback : IDisposable
     internal void Check(int status)
     {
         // Unwind the native call before propagating a managed exception.
-        if (failure != null) ExceptionDispatchInfo.Throw(failure);
+        guard.ThrowPending();
         if (status == FfiStatus.SinkError)
             throw new InvalidOperationException("TLV visitor rejected the message.");
         FfiStatus.CheckEncoding(status, "TLV");

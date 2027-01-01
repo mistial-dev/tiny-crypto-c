@@ -136,6 +136,12 @@ check and only decrease `work`.
 hashing charge work too. `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves and
 RSA sizes with ordinary public exponents. See [Work budgets](api.md#work-budgets).
 
+ECDSA verification needs 64 units for each bit of the coordinate field: 16384 for P-256, 24576 for
+P-384 and 33792 for P-521, which is the default. PKI budgets are `size_t`, so a 16-bit target has
+at most 65535 units for one call, less than two default reservations. Such a target lowers
+`signature_work` to the widest curve it accepts. With 16384, a P-256 leaf and intermediate reserve
+32768 units and leave the rest for parsing.
+
 A valid signature authenticates bytes under a key. The provider and the single-signature functions
 accept every algorithm the build enables, including RSA-1024 and SHA-1.
 [Path validation](x509-path.md#key-and-signature-strength) rejects those by default. Path options and

@@ -7,29 +7,29 @@ namespace OpenPhysical.TinyCryptoNet;
 // P/Invoke returns int32_t. Keep the values in sync with tiny_crypto/ffi.h.
 internal static class FfiStatus
 {
-    internal const int Ok = 0;
-    internal const int Argument = 1;
-    internal const int Limit = 2;
-    internal const int Unsupported = 3;
-    internal const int Invalid = 4;
-    internal const int Error = 5;
-    internal const int State = 6;
-    internal const int Auth = 7;
-    internal const int Io = 8;
-    internal const int End = 9;
-    internal const int More = 10;
-    internal const int InProgress = 11;
-    internal const int Cancelled = 12;
-    internal const int CardStatus = 13;
-    internal const int Refused = 14;
-    internal const int Entropy = 15;
-    internal const int Revoked = 16;
-    internal const int Unavailable = 17;
-    internal const int Stale = 18;
-    internal const int ChecksumMismatch = 19;
-    internal const int SinkError = 20;
-    internal const int SourceError = 21;
-    internal const int RevocationUnknown = 22;
+    internal const int Ok = HostConstants.Ok;
+    internal const int Argument = HostConstants.Argument;
+    internal const int Limit = HostConstants.Limit;
+    internal const int Unsupported = HostConstants.Unsupported;
+    internal const int Invalid = HostConstants.Invalid;
+    internal const int Error = HostConstants.Error;
+    internal const int State = HostConstants.State;
+    internal const int Auth = HostConstants.Auth;
+    internal const int Io = HostConstants.Io;
+    internal const int End = HostConstants.End;
+    internal const int More = HostConstants.More;
+    internal const int InProgress = HostConstants.InProgress;
+    internal const int Cancelled = HostConstants.Cancelled;
+    internal const int CardStatus = HostConstants.CardStatus;
+    internal const int Refused = HostConstants.Refused;
+    internal const int Entropy = HostConstants.Entropy;
+    internal const int Revoked = HostConstants.Revoked;
+    internal const int Unavailable = HostConstants.Unavailable;
+    internal const int Stale = HostConstants.Stale;
+    internal const int ChecksumMismatch = HostConstants.ChecksumMismatch;
+    internal const int SinkError = HostConstants.SinkError;
+    internal const int SourceError = HostConstants.SourceError;
+    internal const int RevocationUnknown = HostConstants.RevocationUnknown;
 
     internal static Exception Failure(int status, string operation, bool outputLimit = false) => status switch
     {
@@ -37,8 +37,24 @@ internal static class FfiStatus
         Limit when outputLimit => new ArgumentException($"{operation} destination is too short."),
         Limit => new OverflowException($"{operation} resource limit exceeded."),
         Unsupported => new NotSupportedException($"{operation} unavailable in this build."),
+        State => new InvalidOperationException($"{operation} is unavailable in the current state."),
+        Entropy => new InvalidOperationException($"{operation} entropy source failed."),
         _ => new InvalidOperationException($"{operation} failed with native status {status}.")
     };
+
+    // Reject a short destination here, so OverflowException keeps meaning an exhausted limit.
+    internal static void RequireRoom(int available, int required, string parameter)
+    {
+        if (available < required)
+            throw new ArgumentException($"The destination needs {required} bytes.", parameter);
+    }
+
+    // Secure channels raise the library's standard types for caller mistakes and limits, and their
+    // own type for protocol and card outcomes.
+    internal static Exception ChannelFailure(int status, string operation,
+        Func<string, int, Exception> protocolError) => status is Argument or Unsupported or Limit
+            ? Failure(status, operation)
+            : protocolError(operation, status);
 
     internal static void Check(int status, string operation, bool outputLimit = false)
     {

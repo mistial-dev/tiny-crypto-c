@@ -22,38 +22,24 @@ fn unpack<'out>(
 "#
 )]
 
+pub use crate::WorkBudget;
 #[cfg(tc_capability = "gzip-decode")]
 use crate::{buffer, span, status, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
-
-/// Remaining decompression work in native `usize` units.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WorkBudget(usize);
-
-impl WorkBudget {
-    /// Reserve at most `units` of work for decoding.
-    pub const fn new(units: usize) -> Self {
-        Self(units)
-    }
-
-    /// Work still available after the last call, including on failure.
-    pub const fn remaining(&self) -> usize {
-        self.0
-    }
-
-    #[cfg(tc_piv_certificate_decode)]
-    pub(crate) fn remaining_mut(&mut self) -> &mut usize {
-        &mut self.0
-    }
-}
 
 /// Reusable scratch for one GZIP decoder.
 pub struct Workspace {
     native: MaybeUninit<sys::TC_GZIP_workspace>,
 }
 
+crate::opaque_debug!([] Workspace, Workspace);
+
 impl Workspace {
+    /// Size of the scratch in bytes. [Self::new] is const, so it can live in
+    /// static storage.
+    pub const BYTES: usize = core::mem::size_of::<Self>();
+
     /// Reserve scratch without initializing it.
     pub const fn new() -> Self {
         Self {
@@ -79,7 +65,7 @@ impl Workspace {
             sys::TC_GZIP_decode(
                 span(input),
                 self.native.as_mut_ptr(),
-                &mut work.0,
+                &mut work.remaining,
                 buffer(output),
                 &mut written,
             )

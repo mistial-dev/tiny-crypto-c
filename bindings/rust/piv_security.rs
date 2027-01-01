@@ -1,21 +1,15 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! PIV and TWIC Security Object parsing. Declare beside the generated ffi module.
+//! PIV and TWIC Security Object parsing.
+//!
+//! Host modules: `ffi`, `parse`.
 
-use super::ffi;
-
-/// Native status, including malformed data, incomplete input and disabled operations.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub struct Error(pub i32);
-
-/// Select the outer 53 container or its contents.
-#[derive(Debug, Clone, Copy)]
-pub enum Encoding {
-    /// Parse only the contents of the data object.
-    Contents = 0,
-    /// Parse the complete data object including its outer tag and length.
-    Container = 1,
-}
+use super::parse::abi;
+pub use super::parse::{ContainerEncoding as Encoding, Error};
+use super::{
+    ffi,
+    parse::{check, field, narrow, span, BAD_LAYOUT},
+};
 
 /// Parsed fields borrow the original bytes. Authenticate the CMS before trusting the map.
 #[derive(Debug)]
@@ -31,49 +25,42 @@ pub struct SecurityObject<'a> {
 impl Encoding {
     /// Read the data-group map and opaque CMS.
     pub fn read(self, encoded: &[u8]) -> Result<SecurityObject<'_>, Error> {
+        abi()?;
         let mut layout = [0usize; 5];
         // SAFETY: the input and disjoint output stay live for the synchronous call.
         let status = unsafe {
             ffi::TC_FFI_piv_security_read(
-                encoded.as_ptr(),
-                encoded.len(),
+                span(encoded),
                 self as u32,
                 layout.as_mut_ptr(),
                 layout.len(),
             )
         };
-        if status != ffi::TC_FFI_OK {
-            return Err(Error(status));
-        }
+        check(status)?;
         let [start, len, cms, size, groups] = layout;
-        let field = |offset, count| {
-            encoded
-                .get(offset..)
-                .and_then(|rest| rest.get(..count))
-                .ok_or(Error(ffi::TC_FFI_ERROR))
-        };
+        let part = |offset, count| field(encoded, offset, count).ok_or(BAD_LAYOUT);
         Ok(SecurityObject {
-            mapping: field(start, len)?,
-            cms: field(cms, size)?,
-            groups: u16::try_from(groups).map_err(|_| Error(ffi::TC_FFI_ERROR))?,
+            mapping: part(start, len)?,
+            cms: part(cms, size)?,
+            groups: narrow(groups)?,
         })
     }
 
     /// Return None when the parsed mapping omits this container.
     pub fn find_group(self, encoded: &[u8], container: u16) -> Result<Option<u8>, Error> {
+        abi()?;
         let mut group = 0;
         // SAFETY: the input stays live and group is a separate writable value.
         let status = unsafe {
             ffi::TC_FFI_piv_security_group_find(
-                encoded.as_ptr(),
-                encoded.len(),
+                span(encoded),
                 self as u32,
                 container.into(),
                 &mut group,
             )
         };
         match status {
-            ffi::TC_FFI_OK => Ok(Some(group as u8)),
+            ffi::TC_FFI_OK => u8::try_from(group).map(Some).map_err(|_| BAD_LAYOUT),
             ffi::TC_FFI_END => Ok(None),
             other => Err(Error(other)),
         }

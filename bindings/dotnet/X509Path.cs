@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -21,15 +22,44 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
     nuint NameAttributes = 128, nuint PolicyNodes = 256, nuint PolicyEdges = 512,
     nuint PolicyExpected = 512, nuint PolicyMappings = 128, nuint Policies = 128, nuint Path = 16);
 
+/// <summary>Requirements a certificate path must meet, beyond the default checks. Exceptions that
+/// relax a check are <see cref="PathExceptions"/>.</summary>
+[Flags]
+public enum PathFlags : uint
+{
+    /// <summary>The default checks.</summary>
+    None = 0,
+    /// <summary>Require an acceptable certificate policy on the path (RFC 5280 section 6.1.1 (g)).</summary>
+    RequireExplicitPolicy = HostConstants.X509PathRequireExplicitPolicy,
+    /// <summary>Refuse policy mapping (RFC 5280 section 6.1.1 (e)).</summary>
+    InhibitMapping = HostConstants.X509PathInhibitMapping,
+    /// <summary>Ignore anyPolicy (RFC 5280 section 6.1.1 (f)).</summary>
+    InhibitAnyPolicy = HostConstants.X509PathInhibitAnyPolicy,
+    /// <summary>Require keyUsage in the target.</summary>
+    RequireKeyUsage = HostConstants.X509PathRequireKeyUsage,
+    /// <summary>Require extendedKeyUsage in the target.</summary>
+    RequireExtendedKeyUsage = HostConstants.X509PathRequireExtendedKeyUsage,
+    /// <summary>Require the named purpose when extendedKeyUsage is present.</summary>
+    InhibitAnyPurpose = HostConstants.X509PathInhibitAnyPurpose,
+    /// <summary>Apply the purpose to the target alone.</summary>
+    PurposeTargetOnly = HostConstants.X509PathPurposeTargetOnly,
+    /// <summary>Apply the SCP11 off-card entity rules.</summary>
+    Scp11Oce = HostConstants.X509PathScp11Oce,
+    /// <summary>Apply the SCP11 security domain rules.</summary>
+    Scp11Sd = HostConstants.X509PathScp11Sd,
+    /// <summary>The caller checks revocation of the same path next and rejects every result but
+    /// good.</summary>
+    RevocationFollows = HostConstants.X509PathRevocationFollows
+}
+
 /// <summary>Require the given usage and purpose. Zero skew means exact validation time.</summary>
 /// <param name="At">Whole-second instant at which to evaluate validity.</param>
 /// <param name="Limits">Bounds on input, decoded values, nesting and parser work.</param>
 /// <param name="Purpose">Required extended key usage OID contents.</param>
 /// <param name="KeyUsage">Required key usage flags.</param>
-/// <param name="Flags">TC_X509_PATH_* bits. Add
-/// <see cref="HostConstants.X509PathRevocationFollows"/> only when revocation of the same path
-/// is checked next and every result but good rejects it. It accepts a critical
-/// cRLDistributionPoints extension.</param>
+/// <param name="Flags">Requirements on this path. Add <see cref="PathFlags.RevocationFollows"/>
+/// only when revocation of the same path is checked next and every result but good rejects it. It
+/// accepts a critical cRLDistributionPoints extension.</param>
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
 /// <param name="Exceptions">Certificate checks this path may skip.</param>
@@ -42,7 +72,7 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// reserved addresses, revocation and host name matching are not covered.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
-    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
+    PathFlags Flags = PathFlags.None, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
     PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null,
     bool BaselineRequirements = false);
 
@@ -191,36 +221,47 @@ public sealed unsafe class PathWorkspace : IDisposable
         using var issuers = new PinnedParts(candidates);
         using var initial = new PinnedParts(policy.InitialPolicies.Span);
         var row = new nuint[4 + candidates.Length];
-        var accepted = new NativeBytes[policies];
         var job = storage.View();
         var at = policy.At.UtcDateTime;
-        fixed (byte* leaf = target, key = spki, oid = policy.Purpose.Span)
-        fixed (NativeBytes* a = roots.Descriptors, c = issuers.Descriptors, p = initial.Descriptors,
-            results = accepted)
-        fixed (nuint* output = row)
+        var rental = ArrayPool<NativeBytes>.Shared.Rent(policies);
+        try
         {
-            var trust = new NativeTrust
+            // A pooled array can be larger than the caller's policy limit.
+            var accepted = rental.AsSpan(0, policies);
+            fixed (byte* leaf = target, key = spki, oid = policy.Purpose.Span)
+            fixed (NativeBytes* a = roots.Descriptors, c = issuers.Descriptors, p = initial.Descriptors,
+                results = accepted)
+            fixed (nuint* output = row)
             {
-                Anchors = a, AnchorCount = (nuint)anchors.Length,
-                Candidates = c, CandidateCount = (nuint)candidates.Length,
-                Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
-                Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
-                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
-                PathFlags = (uint)policy.Exceptions
-            };
-            trust.SetMaxDepth(policy.MaxDepth);
-            Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
-                new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
-                policy.Flags | (policy.BaselineRequirements
-                    ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
-                policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
-                (nuint)row.Length, results, (nuint)accepted.Length));
-            if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
-                throw new InvalidOperationException("Invalid path report.");
-            var selected = new byte[(int)row[2]][];
-            for (int i = 0; i < selected.Length; ++i)
-                selected[i] = new ReadOnlySpan<byte>(accepted[i].Data, checked((int)accepted[i].Length)).ToArray();
-            return new PathReport(row[1], row.AsSpan(4, (int)row[3]).ToArray(), selected, row[0]);
+                var trust = new NativeTrust
+                {
+                    Anchors = a, AnchorCount = (nuint)anchors.Length,
+                    Candidates = c, CandidateCount = (nuint)candidates.Length,
+                    Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
+                    Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
+                    Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
+                    PathFlags = (uint)policy.Exceptions
+                };
+                trust.SetMaxDepth(policy.MaxDepth);
+                nuint remaining = policy.Limits.Work;
+                Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
+                    new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
+                    (uint)policy.Flags | (policy.BaselineRequirements
+                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                    policy.SkewSeconds, policy.Limits.Native, &remaining, output,
+                    (nuint)row.Length, results, (nuint)accepted.Length));
+                if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
+                    throw new InvalidOperationException("Invalid path report.");
+                var selected = new byte[(int)row[2]][];
+                for (int i = 0; i < selected.Length; ++i)
+                    selected[i] = new ReadOnlySpan<byte>(accepted[i].Data, checked((int)accepted[i].Length)).ToArray();
+                return new PathReport(row[1], row.AsSpan(4, (int)row[3]).ToArray(), selected, row[0]);
+            }
+        }
+        finally
+        {
+            // Descriptors borrow native storage. Only the copied OIDs outlive this call.
+            ArrayPool<NativeBytes>.Shared.Return(rental, clearArray: true);
         }
     }
 
@@ -244,8 +285,9 @@ public sealed unsafe class PathWorkspace : IDisposable
             var root = new NativeBytes(signer, issuer.Length);
             var challenge = new NativeBytes(random, nonce.Length);
             nuint length = 0;
+            nuint work = limits.Work;
             int status = NativeCrypto.TC_FFI_x509_ocsp_request_encode(&job, hash, target, root,
-                challenge, limits.Native, limits.Work, default, &length);
+                challenge, limits.Native, &work, default, &length);
             if (status != FfiStatus.Limit || length == 0)
             {
                 FfiStatus.CheckEncoding(status, "OCSP request");
@@ -254,8 +296,8 @@ public sealed unsafe class PathWorkspace : IDisposable
             var result = new byte[checked((int)length)];
             fixed (byte* dest = result)
                 FfiStatus.CheckEncoding(NativeCrypto.TC_FFI_x509_ocsp_request_encode(&job, hash,
-                    target, root, challenge, limits.Native, limits.Work,
-                    new NativeWorkspace { Data = dest, Capacity = length }, &length), "OCSP request");
+                    target, root, challenge, limits.Native, &work,
+                    new NativeWorkspace(dest, length), &length), "OCSP request");
             if (length != (nuint)result.Length)
                 throw new InvalidOperationException("OCSP request size changed.");
             return result;
@@ -314,9 +356,10 @@ public sealed unsafe class PathWorkspace : IDisposable
                 PathFlags = (uint)exceptions
             };
             NativeBytes responder;
+            nuint remaining = limits.Work;
             Validation.Check(NativeCrypto.TC_FFI_x509_ocsp_response_verify(&job, new(reply, response.Length),
                 new(target, certificate.Length), &trust, new(random, nonce.Length), nonceMode, skewSeconds,
-                maxAgeSeconds, maxResponses, maxCertificates, limits.Native, limits.Work,
+                maxAgeSeconds, maxResponses, maxCertificates, limits.Native, &remaining,
                 fields, (nuint)row.Length, &responder));
             var status = (OcspStatus)checked((uint)row[0]);
             if (!Enum.IsDefined(status))
@@ -343,7 +386,7 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_ocsp_request_encode(NativeWorkspace* job, DigestAlgorithm hash,
-        NativeBytes certificate, NativeBytes issuer, NativeBytes nonce, Limits limits, nuint work,
+        NativeBytes certificate, NativeBytes issuer, NativeBytes nonce, Limits limits, nuint* work,
         NativeWorkspace encoded, nuint* length);
 
     [LibraryImport(NativeAbi.Library)]
@@ -351,7 +394,7 @@ internal static unsafe partial class NativeCrypto
     internal static partial int TC_FFI_x509_ocsp_response_verify(NativeWorkspace* job, NativeBytes response,
         NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, OcspNonceMode nonceMode, uint skew,
         uint maxAge,
-        nuint maxResponses, nuint maxCertificates, Limits limits, nuint work, nuint* row,
+        nuint maxResponses, nuint maxCertificates, Limits limits, nuint* work, nuint* row,
         nuint capacity, NativeBytes* responder);
 
     [LibraryImport(NativeAbi.Library)]
@@ -370,5 +413,5 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_path_check(NativeWorkspace* job, uint build, NativeBytes target,
         NativeTrust* trust, NativeBytes bareSpki, NativeBytes* initial, nuint initialCount, uint flags, uint skew,
-        Limits limits, nuint work, nuint* row, nuint capacity, NativeBytes* accepted, nuint acceptedCapacity);
+        Limits limits, nuint* work, nuint* row, nuint capacity, NativeBytes* accepted, nuint acceptedCapacity);
 }

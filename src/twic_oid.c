@@ -10,7 +10,7 @@
 /* 1.3.6.1.4.1.29138 */
 static const uint8_t twic_root[] = {TC_OID_TWIC_ROOT};
 
-static const oid_row twic_oids[] = {
+static const oid_row twic_oids[] TC_FLASH_STORAGE = {
     {TC_PIV_OID_POLICY_DIGITAL_SIGNATURE, 4, {2, 1, 3, 5}},
     TC_OID_COMMON_ROW(TC_OID_PRODUCTION_POLICY),
     TC_OID_DEVICES_ROW(TC_OID_PRODUCTION_POLICY),

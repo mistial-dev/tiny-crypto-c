@@ -15,6 +15,8 @@ if(APPLE)
   find_library(PCSC_LIBRARY PCSC REQUIRED)
   target_link_libraries(credential_pcsc PUBLIC ${PCSC_LIBRARY})
 elseif(UNIX)
+  # memory locking and core limits are outside strict C99 on these systems.
+  add_compile_definitions(_DEFAULT_SOURCE)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(PCSC REQUIRED IMPORTED_TARGET libpcsclite)
   target_link_libraries(credential_pcsc PUBLIC PkgConfig::PCSC)
@@ -25,8 +27,10 @@ set_target_properties(credential_pcsc credential_check twic_authenticate PROPERT
   C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 enable_testing()
 add_test(NAME credential_check_help COMMAND credential_check --help)
-add_test(NAME credential_check_arguments COMMAND credential_check)
-set_tests_properties(credential_check_arguments PROPERTIES WILL_FAIL TRUE)
+add_test(NAME credential_check_arguments COMMAND ${CMAKE_COMMAND}
+  -DCOMMAND=$<TARGET_FILE:credential_check> -DEXPECTED=2
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)
 add_test(NAME twic_authenticate_help COMMAND twic_authenticate --help)
-add_test(NAME twic_authenticate_arguments COMMAND twic_authenticate)
-set_tests_properties(twic_authenticate_arguments PROPERTIES WILL_FAIL TRUE)
+add_test(NAME twic_authenticate_arguments COMMAND ${CMAKE_COMMAND}
+  -DCOMMAND=$<TARGET_FILE:twic_authenticate> -DEXPECTED=2
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/../expect_exit.cmake)

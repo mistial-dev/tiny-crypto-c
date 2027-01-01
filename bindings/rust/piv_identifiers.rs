@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrow the identifiers encoded in a subjectAltName or certificate.
 //! Authenticate the certificate and CHUID before relying on a match.
+use super::super::parse::abi;
 use super::super::{
-    parse::{flag, ParseLimits},
+    parse::{verdict, ParseLimits, Verdict},
     x509_extensions::KeyUsage,
 };
 use super::{check, ffi, span, CardProfile, Error, Layout, UtcTime};
@@ -53,6 +54,7 @@ impl<'a> Identifiers<'a> {
         policy: Policy,
         limits: &mut ParseLimits,
     ) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_IDENTIFIERS_ENTRIES as usize];
         // SAFETY: The budget and layout are disjoint from the borrowed input.
         check(unsafe {
@@ -79,6 +81,7 @@ impl<'a> Identifiers<'a> {
         policy: Policy,
         limits: &mut ParseLimits,
     ) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0; ffi::TC_FFI_PIV_IDENTIFIERS_ENTRIES as usize];
         // SAFETY: The GUID is read during this call. Only names supplies borrowed outputs.
         check(unsafe {
@@ -105,7 +108,8 @@ impl<'a> Identifiers<'a> {
         guid: &[u8; 16],
         policy: Policy,
         work: &mut usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Verdict, Error> {
+        abi()?;
         let mut matched = 0;
         // SAFETY: All inputs are readable and both output locations are exclusive.
         check(unsafe {
@@ -119,11 +123,13 @@ impl<'a> Identifiers<'a> {
                 &mut matched,
             )
         })?;
-        flag(matched as usize)
+        verdict(matched as usize)
     }
 }
 
 /// Select the slot. PIV Authentication needs the GUID from the authenticated CHUID.
+///
+/// Convert to `validation::CardKey` to validate the certificate of the slot.
 pub enum Slot<'a> {
     /// Card authentication key in slot 9E.
     CardAuthentication,
@@ -151,6 +157,7 @@ impl<'a> CertificateIdentity<'a> {
         slot: Slot<'_>,
         limits: &mut ParseLimits,
     ) -> Result<Self, Error> {
+        abi()?;
         let (reference, guid) = match slot {
             Slot::CardAuthentication => (ffi::TC_FFI_CARD_KEY_CARD_AUTHENTICATION, span(&[])),
             Slot::PivAuthentication(guid) => (ffi::TC_FFI_CARD_KEY_PIV_AUTHENTICATION, span(guid)),

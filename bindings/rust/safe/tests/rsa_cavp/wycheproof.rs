@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{corpus, decode_hex, magnitude, TestBlinding};
+#[cfg(feature = "footgun-rsa-raw")]
+use super::TestBlinding;
+use super::{corpus, decode_hex, magnitude};
 use serde_json::Value;
+#[cfg(feature = "footgun-rsa-raw")]
 use std::num::NonZeroUsize;
 use tiny_crypto_rust::{hash, rsa, Error};
 
@@ -138,6 +141,7 @@ impl Key {
         }
     }
 
+    #[cfg(feature = "footgun-rsa-raw")]
     fn sign_v15(
         &self,
         private: &[u8],
@@ -156,7 +160,7 @@ impl Key {
                 )
                 .unwrap();
                 let mut encoded = [0; $bytes];
-                let mut work = rsa::WorkBudget::new(u32::MAX);
+                let mut work = rsa::WorkBudget::new(usize::MAX);
                 macro_rules! encode {
                     ($sha:ident) => {{
                         let digest = hash::$sha::digest(message).unwrap();
@@ -301,6 +305,7 @@ fn wycheproof_rsa_signature_verification() {
     assert_eq!(counts, [1_830, 4_023, 13, 3_833]);
 }
 
+#[cfg(feature = "footgun-rsa-raw")]
 #[test]
 #[ignore = "requires the checked-out Wycheproof corpus"]
 fn wycheproof_rsa_signature_generation() {

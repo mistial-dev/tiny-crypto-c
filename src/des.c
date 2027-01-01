@@ -179,51 +179,39 @@ int tc_des_keys_equal(const uint8_t* left, const uint8_t* right)
 #if TC_DES_REJECT_WEAK_KEYS
 /* The four weak and twelve semi-weak DES keys. Parity bits are ignored when
  * comparing, so equivalent encodings are rejected too. */
-static const uint8_t des_weak_keys[16][TC_DES_KEYLEN] TC_FLASH_STORAGE = {
-    {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01},
-    {0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe},
-    {0xe0, 0xe0, 0xe0, 0xe0, 0xf1, 0xf1, 0xf1, 0xf1},
-    {0x1f, 0x1f, 0x1f, 0x1f, 0x0e, 0x0e, 0x0e, 0x0e},
-    {0x01, 0xfe, 0x01, 0xfe, 0x01, 0xfe, 0x01, 0xfe},
-    {0xfe, 0x01, 0xfe, 0x01, 0xfe, 0x01, 0xfe, 0x01},
-    {0x1f, 0xe0, 0x1f, 0xe0, 0x0e, 0xf1, 0x0e, 0xf1},
-    {0xe0, 0x1f, 0xe0, 0x1f, 0xf1, 0x0e, 0xf1, 0x0e},
-    {0x01, 0xe0, 0x01, 0xe0, 0x01, 0xf1, 0x01, 0xf1},
-    {0xe0, 0x01, 0xe0, 0x01, 0xf1, 0x01, 0xf1, 0x01},
-    {0x1f, 0xfe, 0x1f, 0xfe, 0x0e, 0xfe, 0x0e, 0xfe},
-    {0xfe, 0x1f, 0xfe, 0x1f, 0xfe, 0x0e, 0xfe, 0x0e},
-    {0x01, 0x1f, 0x01, 0x1f, 0x01, 0x0e, 0x01, 0x0e},
-    {0x1f, 0x01, 0x1f, 0x01, 0x0e, 0x01, 0x0e, 0x01},
-    {0xe0, 0xfe, 0xe0, 0xfe, 0xf1, 0xfe, 0xf1, 0xfe},
-    {0xfe, 0xe0, 0xfe, 0xe0, 0xfe, 0xf1, 0xfe, 0xf1}};
+/* SP 800-67 Rev. 2 lists 4 weak and 12 semi-weak keys. With parity bits
+ * ignored they are the 16 keys a b a b c d c d, where a and b are each one of
+ * 00, 1E, E0 and FE, and c and d follow from a and b (00, 0E, F0 and FE). Bit 7
+ * of a half byte selects its upper bits and bit 1 its lower bits. */
+static uint8_t tc_des_weak_difference(const uint8_t* key, size_t offset)
+{
+  const uint8_t first = key[offset];
+  const uint8_t upper = (uint8_t)(0u - (unsigned)(first >> 7));
+  const uint8_t lower = (uint8_t)(0u - (unsigned)((first >> 1) & 1u));
+  uint8_t difference = (uint8_t)(first ^ ((upper & 0xe0u) | (lower & 0x1eu)));
+
+  difference |= (uint8_t)(key[offset + 4u] ^ ((upper & 0xf0u) | (lower & 0x0eu)));
+  difference |= (uint8_t)(first ^ key[offset + 2u]);
+  difference |= (uint8_t)(key[offset + 4u] ^ key[offset + 6u]);
+  return (uint8_t)(difference & 0xfeu);
+}
 
 static int tc_des_key_is_weak(const uint8_t* key)
 {
-  uint8_t weak = 0;
-  size_t candidate;
-  size_t i;
-
-  for (candidate = 0; candidate < 16; ++candidate) {
-    uint8_t diff = 0;
-    for (i = 0; i < TC_DES_KEYLEN; ++i)
-      diff |= (uint8_t)((key[i] ^ TC_FLASH_BYTE(&des_weak_keys[candidate][i])) & 0xfeu);
-    weak |= tc_des_is_zero(diff);
-  }
-  return weak;
+  return tc_des_is_zero((uint8_t)(tc_des_weak_difference(key, 0) | tc_des_weak_difference(key, 1)));
 }
 
 /* Every applicable check runs, and only the public key length selects
  * which ones apply. */
 int tc_des_bundle_is_rejected(const uint8_t* key, size_t keylen)
 {
-  uint8_t rejected = (uint8_t)tc_des_key_is_weak(key);
-  if (keylen >= TC_DES_KEYLEN_2KEY) {
-    rejected |= (uint8_t)tc_des_key_is_weak(key + TC_DES_KEYLEN);
-    rejected |= (uint8_t)tc_des_keys_equal(key, key + TC_DES_KEYLEN);
-  }
-  if (keylen == TC_DES_KEYLEN_3KEY) {
-    rejected |= (uint8_t)tc_des_key_is_weak(key + (2u * TC_DES_KEYLEN));
-    rejected |= (uint8_t)tc_des_keys_equal(key + TC_DES_KEYLEN, key + (2u * TC_DES_KEYLEN));
+  uint8_t rejected = 0;
+  size_t offset;
+
+  for (offset = 0; offset < keylen; offset += TC_DES_KEYLEN) {
+    rejected |= (uint8_t)tc_des_key_is_weak(key + offset);
+    if (offset != 0)
+      rejected |= (uint8_t)tc_des_keys_equal(key + offset - TC_DES_KEYLEN, key + offset);
   }
   return rejected;
 }

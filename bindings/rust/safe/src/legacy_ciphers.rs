@@ -6,8 +6,77 @@ use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 /// A prepared Blowfish key. Dropping it clears the native schedule.
+///
+/// Deprecated: Blowfish is a 64-bit block cipher outside the approved algorithms (NIST SP 800-131A Rev. 2 section 2).
 #[cfg(tc_capability = "blowfish")]
+#[repr(transparent)]
 pub struct Blowfish(sys::TC_Blowfish_ctx);
+
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!([] Blowfish, Blowfish);
+
+/// Caller-owned storage for a Blowfish key schedule of about 4 KB, for targets
+/// that cannot return one by value.
+#[cfg(tc_capability = "blowfish")]
+pub struct BlowfishStorage(MaybeUninit<Blowfish>);
+
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!([] BlowfishStorage, BlowfishStorage);
+
+#[cfg(tc_capability = "blowfish")]
+impl BlowfishStorage {
+    /// Size of the storage in bytes.
+    pub const BYTES: usize = core::mem::size_of::<Self>();
+
+    /// Reserve storage without initializing it.
+    pub const fn new() -> Self {
+        Self(MaybeUninit::uninit())
+    }
+
+    /// Prepare a key from 1 to 56 bytes in this storage. Dropping the returned
+    /// guard clears the schedule.
+    ///
+    /// # Errors
+    /// [Error::Argument] for an empty key or one above 56 bytes.
+    pub fn prepare(&mut self, key: &[u8]) -> Result<PreparedBlowfish<'_>, Error> {
+        // SAFETY: Blowfish is transparent over the native context, and the
+        // storage is disjoint from the borrowed key.
+        status(unsafe { sys::TC_Blowfish_init(self.0.as_mut_ptr().cast(), span(key)) })?;
+        // SAFETY: Successful initialization writes the context.
+        Ok(PreparedBlowfish(unsafe { self.0.assume_init_mut() }))
+    }
+}
+
+#[cfg(tc_capability = "blowfish")]
+impl Default for BlowfishStorage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A key prepared in [BlowfishStorage].
+#[cfg(tc_capability = "blowfish")]
+pub struct PreparedBlowfish<'a>(&'a mut Blowfish);
+
+#[cfg(tc_capability = "blowfish")]
+crate::opaque_debug!(['a] PreparedBlowfish<'a>, PreparedBlowfish);
+
+#[cfg(tc_capability = "blowfish")]
+impl core::ops::Deref for PreparedBlowfish<'_> {
+    type Target = Blowfish;
+
+    fn deref(&self) -> &Blowfish {
+        self.0
+    }
+}
+
+#[cfg(tc_capability = "blowfish")]
+impl Drop for PreparedBlowfish<'_> {
+    fn drop(&mut self) {
+        // SAFETY: The guard exclusively borrows the prepared context.
+        unsafe { sys::TC_Blowfish_clear(&mut self.0 .0) }
+    }
+}
 
 #[cfg(tc_capability = "blowfish")]
 impl Blowfish {
@@ -20,7 +89,7 @@ impl Blowfish {
         // SAFETY: the writable context and borrowed key are disjoint.
         status(unsafe { sys::TC_Blowfish_init(ctx.as_mut_ptr(), span(key)) })?;
         // SAFETY: successful initialization writes the context.
-        Ok(Self(unsafe { ctx.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut ctx) }))
     }
 
     /// Encrypt one block in place.
@@ -67,6 +136,9 @@ impl Drop for Blowfish {
 pub struct Lrp(sys::TC_LRP_ctx);
 
 #[cfg(tc_capability = "lrp")]
+crate::opaque_debug!([] Lrp, Lrp);
+
+#[cfg(tc_capability = "lrp")]
 impl Lrp {
     /// Prepare updated key index 0 through 3.
     ///
@@ -77,7 +149,7 @@ impl Lrp {
         // SAFETY: the writable context and borrowed key are disjoint.
         status(unsafe { sys::TC_LRP_init(ctx.as_mut_ptr(), span(key), index) })?;
         // SAFETY: successful initialization writes the context.
-        Ok(Self(unsafe { ctx.assume_init() }))
+        Ok(Self(unsafe { crate::take_keyed(&mut ctx) }))
     }
 
     /// Evaluate packed nibbles in high-first order.

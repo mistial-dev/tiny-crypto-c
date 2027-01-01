@@ -40,9 +40,18 @@ fn piv_printed_borrows_sd33_fields_and_reports_the_calendar_date() {
         use tiny_crypto_rust::x509::UtcTime;
         let last = UtcTime::new(2040, 12, 31, 23, 59, 59).unwrap();
         let after = UtcTime::new(2041, 1, 1, 0, 0, 0).unwrap();
-        assert_eq!(printed.check_expiration(b"20401231", last), Ok(true));
-        assert_eq!(printed.check_expiration(b"20401231", after), Ok(false));
-        assert_eq!(printed.check_expiration(b"20401230", last), Ok(false));
+        assert_eq!(
+            printed.check_expiration(b"20401231", last),
+            Ok(tiny_crypto_rust::Verdict::Pass)
+        );
+        assert_eq!(
+            printed.check_expiration(b"20401231", after),
+            Ok(tiny_crypto_rust::Verdict::Fail)
+        );
+        assert_eq!(
+            printed.check_expiration(b"20401230", last),
+            Ok(tiny_crypto_rust::Verdict::Fail)
+        );
         assert_eq!(
             printed.check_expiration(b"20400230", last),
             Err(Error::Invalid)

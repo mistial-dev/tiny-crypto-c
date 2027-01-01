@@ -29,20 +29,20 @@ TC_CPP_NODISCARD inline size_t piv_catalog_count(::TC_PIV_application_id applica
   return ::TC_PIV_catalog_count(application, profile);
 }
 
-/** TC_PIV_catalog_at. The entry lives for the program. */
-TC_CPP_NODISCARD inline const piv_object_info* piv_catalog_at(::TC_PIV_application_id application,
-                                                              TC_PIV_card_profile profile,
-                                                              size_t index) noexcept
+/** TC_PIV_catalog_get. */
+TC_CPP_NODISCARD inline status piv_catalog_get(::TC_PIV_application_id application,
+                                               TC_PIV_card_profile profile, size_t index,
+                                               piv_object_info& out) noexcept
 {
-  return ::TC_PIV_catalog_at(application, profile, index);
+  return ::TC_PIV_catalog_get(application, profile, index, &out);
 }
 
-/** TC_PIV_catalog_find. */
-TC_CPP_NODISCARD inline const piv_object_info* piv_catalog_find(::TC_PIV_application_id application,
-                                                                TC_PIV_card_profile profile,
-                                                                bytes tag) noexcept
+/** TC_PIV_catalog_lookup. */
+TC_CPP_NODISCARD inline status piv_catalog_lookup(::TC_PIV_application_id application,
+                                                  TC_PIV_card_profile profile, bytes tag,
+                                                  piv_object_info& out) noexcept
 {
-  return ::TC_PIV_catalog_find(application, profile, tag);
+  return ::TC_PIV_catalog_lookup(application, profile, tag, &out);
 }
 
 #if TC_PIV_NEEDS_INVENTORY

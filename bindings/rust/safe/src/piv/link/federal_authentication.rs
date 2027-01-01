@@ -6,18 +6,18 @@ use super::credential_objects::biometric_value;
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 use super::key_proof::RsaPadding;
 use super::{
-    accepted,
     credential_objects::{match_digest, match_mapped_digest, DigestError, ReadError},
-    key_proof::{
-        Policy as ProofPolicy, Request as ProofRequest, Slot, WorkBudget,
-        Workspace as ProofWorkspace,
+    key_proof::{Policy as ProofPolicy, Request as ProofRequest, Slot},
+    transaction::{
+        accepted, decode_certificate, evaluated_at, transaction_execution, transaction_policy,
+        transaction_scratch, within_transaction, TrustCheck,
     },
     CardError, DataObject, Link, ObjectForm, Transport, PIV_APPLICATION,
 };
 #[cfg(tc_federal_biometric)]
 use crate::piv::biometric_authentication::{self, AuthenticatedBiometric, RecordFormat};
 use crate::{
-    cms::path::trust::{Options as CmsOptions, Scratch as CmsScratch},
+    cms::path::trust::Options as CmsOptions,
     gzip,
     piv::{
         catalog::{Catalog, ObjectKind},
@@ -26,18 +26,15 @@ use crate::{
             authenticate as authenticate_chuid, authenticate_card_certificate_with_evidence,
             check_binding, AuthenticatedChuid, CardCertificate, Request as ChuidRequest,
         },
-        objects::{
-            certificate::{decode, DecodeProfile, Der},
-            ChuidProfile, ContainerEncoding,
-        },
+        objects::{certificate::DecodeProfile, ChuidProfile, ContainerEncoding},
         security_authentication::{self as security, AuthenticatedSecurity},
         CardProfile,
     },
     tlv::Limits,
     x509::{
         read_certificate,
-        trust::{Context, Rejection, Scratch as TrustScratch},
-        CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
+        trust::{Context, Rejection},
+        PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Entropy, Error,
 };
@@ -64,6 +61,7 @@ const FINGERPRINT: u16 = 0x6010;
 const FACE: u16 = 0x6030;
 
 /// Separate caller-owned buffers for card responses and larger decoded data.
+#[non_exhaustive]
 pub struct Reads<'input, 'temporary> {
     /// Storage for the authentication certificate read from the card.
     pub certificate: &'input mut [u8],
@@ -84,6 +82,32 @@ pub struct Reads<'input, 'temporary> {
     pub mapped: &'temporary mut [u8],
 }
 
+crate::opaque_debug!(['input, 'temporary] Reads<'input, 'temporary>, Reads);
+
+impl<'input, 'temporary> Reads<'input, 'temporary> {
+    /// Supply the storage every transaction needs. Set `piv_authentication`
+    /// to require 9A.
+    pub fn new(
+        certificate: &'input mut [u8],
+        decoded_certificate: &'input mut [u8],
+        chuid: &'input mut [u8],
+        security: &'input mut [u8],
+        joined_lds: &'input mut [u8],
+        mapped: &'temporary mut [u8],
+    ) -> Self {
+        Self {
+            certificate,
+            decoded_certificate,
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            piv_authentication: None,
+            chuid,
+            security,
+            joined_lds,
+            mapped,
+        }
+    }
+}
+
 /// Read inputs for one Federal PIV transaction. Plain [Reads] select the
 /// existing certificate, CHUID, and Security Object checks.
 pub struct RequestedReads<'input, 'temporary> {
@@ -91,6 +115,8 @@ pub struct RequestedReads<'input, 'temporary> {
     #[cfg(tc_federal_biometric)]
     biometrics: BiometricReads<'input>,
 }
+
+crate::opaque_debug!(['input, 'temporary] RequestedReads<'input, 'temporary>, RequestedReads);
 
 impl<'input, 'temporary> From<Reads<'input, 'temporary>> for RequestedReads<'input, 'temporary> {
     fn from(reads: Reads<'input, 'temporary>) -> Self {
@@ -121,6 +147,7 @@ impl<'input, 'temporary> Reads<'input, 'temporary> {
 /// Each supplied buffer requires the corresponding signed CBEFF object.
 #[cfg(tc_federal_biometric)]
 #[derive(Default)]
+#[non_exhaustive]
 pub struct BiometricReads<'input> {
     #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
     /// Optional storage for fingerprint records.
@@ -129,6 +156,9 @@ pub struct BiometricReads<'input> {
     /// Optional storage for the facial image.
     pub face: Option<BiometricBuffer<'input>>,
 }
+
+#[cfg(tc_federal_biometric)]
+crate::opaque_debug!(['input] BiometricReads<'input>, BiometricReads);
 
 #[cfg(tc_federal_biometric)]
 impl BiometricReads<'_> {
@@ -154,6 +184,9 @@ pub struct BiometricBuffer<'input> {
 }
 
 #[cfg(tc_federal_biometric)]
+crate::opaque_debug!(['input] BiometricBuffer<'input>, BiometricBuffer);
+
+#[cfg(tc_federal_biometric)]
 impl<'input> BiometricBuffer<'input> {
     /// Use the authenticated CHUID's signer for a record that omits its certificate.
     pub fn new(response: &'input mut [u8]) -> Self {
@@ -175,6 +208,7 @@ impl<'input> BiometricBuffer<'input> {
 
 /// Request 9A trust and proof during the same transaction as 9E.
 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+#[non_exhaustive]
 pub struct PivAuthentication<'input> {
     /// Use the same evaluation time as the Federal transaction. Any required
     /// purpose and revocation policy apply to this certificate's own path.
@@ -188,9 +222,40 @@ pub struct PivAuthentication<'input> {
     pub decoded_certificate: &'input mut [u8],
 }
 
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+crate::opaque_debug!(['input] PivAuthentication<'input>, PivAuthentication);
+
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+impl<'input> PivAuthentication<'input> {
+    /// Require 9A under this trust context with the default RSA padding.
+    pub fn new(
+        trust: &'input Context<'input>,
+        response: &'input mut [u8],
+        decoded_certificate: &'input mut [u8],
+    ) -> Self {
+        Self {
+            trust,
+            #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+            rsa_padding: default_rsa_padding(),
+            response,
+            decoded_certificate,
+        }
+    }
+}
+
+/// The padding a key proof policy starts with.
+#[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+fn default_rsa_padding() -> RsaPadding {
+    #[cfg(tc_piv_key_proof_rsa_v15)]
+    return RsaPadding::Pkcs1v15;
+    #[cfg(not(tc_piv_key_proof_rsa_v15))]
+    RsaPadding::Pss
+}
+
 /// Optional OCSP inputs for the separately validated key certificates.
 #[cfg(tc_capability = "x509-revocation-ocsp")]
 #[derive(Default)]
+#[non_exhaustive]
 pub struct CertificateOcsp<'der, 'scratch> {
     /// Response and descriptor storage for the 9E path.
     pub card_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
@@ -199,59 +264,54 @@ pub struct CertificateOcsp<'der, 'scratch> {
     pub piv_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
 }
 
-/// Separate trust contexts for card certificates and content signers.
-pub struct Policy<'input> {
-    /// Trust context for the card's authentication certificates.
-    pub card: &'input Context<'input>,
-    /// Trust policy for signed card content.
-    pub content: &'input Context<'input>,
-    /// Verification policy for CMS signatures.
-    pub cms: CmsOptions,
-    #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
-    /// Padding mode for the RSA signature.
-    pub rsa_padding: RsaPadding,
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+crate::opaque_debug!(['der, 'scratch] CertificateOcsp<'der, 'scratch>, CertificateOcsp);
+
+transaction_policy! {
+    /// Separate trust contexts for card certificates and content signers.
+    #[non_exhaustive]
+    pub struct Policy<'input> {
+        #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+        /// Padding mode for the RSA signature.
+        pub rsa_padding: RsaPadding,
+    }
 }
 
-/// Caller-owned workspaces shared by the checks.
-pub struct Scratch<
-    'work,
-    'arena,
-    'input,
-    const FRAMES: usize,
-    const OIDS: usize,
-    const CRLS: usize,
-    const NODES: usize,
-    const DEPTH: usize,
-    const POLICIES: usize,
-    const CANDIDATES: usize,
-> {
-    /// Temporary storage for decoding and checking the certificate.
-    pub certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
-    /// Storage for expanding compressed certificate data.
-    pub gzip: &'work mut gzip::Workspace,
-    /// Scratch space for CMS verification.
-    pub cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
-    /// Temporary storage for the key challenge.
-    pub proof: &'work mut ProofWorkspace,
+impl<'input> Policy<'input> {
+    /// Combine the trust contexts and CMS rules with the default RSA padding.
+    pub fn new(
+        card: &'input Context<'input>,
+        content: &'input Context<'input>,
+        cms: CmsOptions,
+    ) -> Self {
+        Self {
+            card,
+            content,
+            cms,
+            #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+            rsa_padding: default_rsa_padding(),
+        }
+    }
 }
 
-/// Caller-supplied entropy and work budgets for a credential authentication.
-pub struct Execution<'a, Random, Clock> {
-    /// Work reserved for checking signatures.
-    pub signature_work: &'a mut SignatureBudget,
-    /// Work reserved for verifying possession of the card key.
-    pub proof_work: &'a mut WorkBudget,
-    /// Work reserved for certificate decompression.
-    pub gzip_work: &'a mut gzip::WorkBudget,
-    /// Source of fresh random bytes for the operation.
-    pub entropy: &'a mut Random,
-    /// Supply the contexts' evaluation time before the reads, then current
-    /// trusted time after the proof.
-    pub now: Clock,
+transaction_scratch! {
+    /// Caller-owned workspaces shared by the checks.
+    pub struct Scratch {
+        /// Storage for expanding compressed certificate data.
+        pub gzip: &'work mut gzip::Workspace,
+    }
+}
+
+transaction_execution! {
+    pub struct Execution<'a, Random, Clock> {
+        /// Work reserved for certificate decompression.
+        pub gzip_work: &'a mut gzip::WorkBudget,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage of the credential check that reported an error.
+#[non_exhaustive]
 pub enum Check {
     /// Read the evaluation time from the caller's clock.
     Time,
@@ -271,6 +331,7 @@ pub enum Check {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Stage and underlying reason for a failed credential authentication.
+#[non_exhaustive]
 pub enum AuthenticationError {
     /// Communication or application selection failed.
     Link(CardError),
@@ -349,6 +410,13 @@ impl core::error::Error for AuthenticationError {}
 /// A completed 9E proof with signed CHUID and all mapped LDS values checked
 /// on the same PIV link. Read the accepted certificates' evidence reports
 /// when the trust policy permits missing revocation evidence.
+///
+/// Certificate paths, CRL and OCSP freshness and signer validity are decided at
+/// the evaluation time taken when the transaction started, which the trust
+/// contexts share. The closing clock reading rechecks only card and PIV
+/// Authentication certificate expiry, CHUID binding and expiry, and clock order. Evidence that lapses
+/// during the transaction is accepted. Start a new transaction with newly
+/// prepared trust to apply later evidence.
 pub struct AuthenticatedCredential<'input> {
     card: CardCertificate<'input>,
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
@@ -366,6 +434,8 @@ pub struct AuthenticatedCredential<'input> {
     ))]
     face: Option<AuthenticatedBiometric<'input>>,
 }
+
+crate::opaque_debug!(['input] AuthenticatedCredential<'input>, AuthenticatedCredential);
 
 impl<'input> AuthenticatedCredential<'input> {
     /// Trust context for the card's authentication certificates.
@@ -542,25 +612,13 @@ impl<T: Transport> Link<'_, T> {
                 });
             }
         }
-        let time = |error| AuthenticationError::Validation {
-            check: Check::Time,
-            error,
-        };
-        let certificate_error = |error| AuthenticationError::Validation {
-            check: Check::CardCertificate,
-            error,
-        };
-        let chuid_error = |error| AuthenticationError::Validation {
-            check: Check::Chuid,
-            error,
-        };
-        let security_error = |error| AuthenticationError::Validation {
-            check: Check::Security,
-            error,
-        };
+        let time = |error| Check::Time.failed(error);
+        let certificate_error = |error| Check::CardCertificate.failed(error);
+        let chuid_error = |error| Check::Chuid.failed(error);
+        let security_error = |error| Check::Security.failed(error);
         let at = (execution.now)().map_err(time)?;
         let options = policy.card.cms_path_inputs().1;
-        if options.at != at || policy.content.cms_path_inputs().1.at != at {
+        if !evaluated_at(policy.card, policy.content, at) {
             return Err(time(Error::Argument));
         }
 
@@ -590,20 +648,19 @@ impl<T: Transport> Link<'_, T> {
             Usage::CardAuthentication,
             options.parsing,
             scratch.certificate,
-            &mut execution.signature_work.remaining,
+            execution.signature_work,
         )
         .map_err(certificate_error)?;
         let card = accepted(
             authenticate_card_certificate_with_evidence(
                 identity,
                 policy.card,
-                scratch.cms().trust,
+                scratch.cms.reborrow().trust,
                 execution.signature_work,
                 #[cfg(tc_capability = "x509-revocation-ocsp")]
                 ocsp.card_authentication,
                 &mut verify,
-            )
-            .map_err(certificate_error)?,
+            ),
             Check::CardCertificate,
         )?;
 
@@ -618,11 +675,10 @@ impl<T: Transport> Link<'_, T> {
                 &card,
                 policy.content,
                 &policy.cms,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(chuid_error)?,
+            ),
             Check::Chuid,
         )?;
         let original_security =
@@ -636,11 +692,10 @@ impl<T: Transport> Link<'_, T> {
                 },
                 &policy.cms,
                 reads.joined_lds,
-                scratch.cms(),
+                scratch.cms.reborrow(),
                 execution.signature_work,
                 &mut verify,
-            )
-            .map_err(security_error)?,
+            ),
             Check::Security,
         )?;
         // Bind the CHUID used above to the authenticated Security Object
@@ -715,7 +770,7 @@ impl<T: Transport> Link<'_, T> {
                 };
                 if let Some((storage, format, result)) = request {
                     let check = Check::Biometric(container);
-                    let invalid = |error| AuthenticationError::Validation { check, error };
+                    let invalid = |error| check.failed(error);
                     let object =
                         self.federal_object(container, storage.response, execution.signature_work)?;
                     match_mapped_digest(&security, entry, object.value, execution.signature_work)?;
@@ -728,19 +783,16 @@ impl<T: Transport> Link<'_, T> {
                     .map_err(invalid)?;
                     let request = biometric_authentication::Request::new(value, format);
                     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
-                    let request = match storage.embedded_signer_trust {
-                        Some(trust) => request.with_embedded_signer_trust(trust),
-                        None => request,
-                    };
+                    let request =
+                        request.with_optional_embedded_signer_trust(storage.embedded_signer_trust);
                     let outcome = biometric_authentication::authenticate(
                         &chuid,
                         request,
                         &policy.cms,
-                        scratch.cms(),
+                        scratch.cms.reborrow(),
                         execution.signature_work,
                         &mut verify,
-                    )
-                    .map_err(invalid)?;
+                    );
                     *result = Some(accepted(outcome, check)?);
                     continue;
                 }
@@ -789,10 +841,7 @@ impl<T: Transport> Link<'_, T> {
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         let piv_authentication = if let Some((object, trust, output, pin_proof_policy)) = piv_object
         {
-            let failed = |error| AuthenticationError::Validation {
-                check: Check::PivAuthentication,
-                error,
-            };
+            let failed = |error| Check::PivAuthentication.failed(error);
             if self.state().pin_verified == 0 {
                 return Err(AuthenticationError::PinProof(CardError::Refused));
             }
@@ -813,12 +862,12 @@ impl<T: Transport> Link<'_, T> {
                 },
                 parsing,
                 scratch.certificate,
-                &mut execution.signature_work.remaining,
+                execution.signature_work,
             )
             .map_err(failed)?;
             check_binding(&identity, chuid.chuid(), at, execution.signature_work)
                 .map_err(failed)?;
-            let path_scratch = scratch.cms().trust;
+            let path_scratch = scratch.cms.reborrow().trust;
             let budget = &mut *execution.signature_work;
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             let outcome = match ocsp.piv_authentication {
@@ -833,7 +882,7 @@ impl<T: Transport> Link<'_, T> {
             };
             #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
             let outcome = trust.authenticate(der, path_scratch, budget, &mut verify);
-            let validated = accepted(outcome.map_err(failed)?, Check::PivAuthentication)?;
+            let validated = accepted(outcome, Check::PivAuthentication)?;
             execution.signature_work.charge(der.len()).map_err(failed)?;
             let certificate =
                 read_certificate(der, parsing, scratch.certificate).map_err(failed)?;
@@ -854,16 +903,10 @@ impl<T: Transport> Link<'_, T> {
             None
         };
         let end = (execution.now)().map_err(time)?;
-        let ended = end.to_unix_seconds();
-        if ended < at.to_unix_seconds() || ended > card.identity().not_after().to_unix_seconds() {
-            return Err(time(Error::Invalid));
-        }
+        within_transaction(at, end, card.identity().not_after()).map_err(time)?;
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-        if piv_authentication
-            .as_ref()
-            .is_some_and(|(_, expires)| ended > expires.to_unix_seconds())
-        {
-            return Err(time(Error::Invalid));
+        if let Some((_, expires)) = &piv_authentication {
+            within_transaction(at, end, *expires).map_err(time)?;
         }
         check_binding(
             card.identity(),
@@ -911,33 +954,13 @@ impl<T: Transport> Link<'_, T> {
             ObjectKind::Discovery | ObjectKind::BitGroup => ObjectForm::Template,
             _ => ObjectForm::Container,
         };
-        Ok(self.read_credential_object(PIV_APPLICATION, entry.tag, container, expected, buffer)?)
-    }
-}
-
-impl<
-        'arena,
-        'input,
-        const FRAMES: usize,
-        const OIDS: usize,
-        const CRLS: usize,
-        const NODES: usize,
-        const DEPTH: usize,
-        const POLICIES: usize,
-        const CANDIDATES: usize,
-    > Scratch<'_, 'arena, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>
-{
-    fn cms(&mut self) -> CmsScratch<'_, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES> {
-        CmsScratch {
-            trust: TrustScratch {
-                validation: self.cms.trust.validation,
-                search: self.cms.trust.search,
-                held_path: self.cms.trust.held_path,
-                revocation: self.cms.trust.revocation,
-            },
-            signer: self.cms.signer,
-            signature: self.cms.signature,
-        }
+        Ok(self.read_credential_object(
+            PIV_APPLICATION,
+            entry.tag(),
+            container,
+            expected,
+            buffer,
+        )?)
     }
 }
 
@@ -949,24 +972,17 @@ fn decode_slot<'input>(
     output: &'input mut [u8],
 ) -> Result<&'input [u8], Error> {
     let limit = NonZeroUsize::new(parsing.max_input).ok_or(Error::Argument)?;
-    let capacity = output.len().min(limit.get());
-    Ok(
-        match decode(
-            encoded,
-            DecodeProfile::PivSlot,
-            limit,
-            workspace,
-            work,
-            &mut output[..capacity],
-        )?
-        .certificate
-        {
-            Der::Borrowed(der) | Der::Decompressed(der) => der,
-        },
+    decode_certificate(
+        encoded,
+        DecodeProfile::PivSlot,
+        limit,
+        workspace,
+        work,
+        output,
     )
 }
 
-impl super::TrustCheck for Check {
+impl TrustCheck for Check {
     type Error = AuthenticationError;
 
     fn rejected(self, rejection: Rejection) -> Self::Error {
@@ -974,5 +990,9 @@ impl super::TrustCheck for Check {
             check: self,
             rejection,
         }
+    }
+
+    fn failed(self, error: Error) -> Self::Error {
+        AuthenticationError::Validation { check: self, error }
     }
 }

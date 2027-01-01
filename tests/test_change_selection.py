@@ -64,7 +64,7 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(matrix.configured(build, ["-DMISSING=ON"]))
 
     def test_abi_only(self):
-        for path in ("tests/ffi/smoke.py", "bindings/python/tiny_crypto.py",
+        for path in ("tests/ffi/smoke.py", "bindings/python/tiny_crypto/crypto.py",
                      "bindings/dotnet/Mac.cs", "bindings/rust/ffi.rs", "bindings/rust/twic_ccl.rs"):
             with self.subTest(path=path):
                 self.assertEqual(self.commands(path), [
@@ -289,6 +289,25 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(sum("tests/ffi/matrix.py" in command for command in commands), 1)
         self.assertTrue(any(command[:2] == ("make", "test") for command in commands))
         self.assertTrue(any("--workspace" in command for command in commands))
+
+    def test_every_native_source_reaches_the_clients(self):
+        for path in Path(__file__).resolve().parents[1].glob("src/**/*.[ch]"):
+            name = path.relative_to(Path(__file__).resolve().parents[1]).as_posix()
+            with self.subTest(path=name):
+                commands = self.commands(name)
+                self.assertTrue(any("tests/ffi/matrix.py" in command for command in commands))
+
+    def test_native_suite_enables_openssl(self):
+        for path in ("src/common.c", "ffi/x509_trust_anchor.c", "tests/tlv/test.c"):
+            for command in self.commands(path):
+                if command[:1] == ("make",):
+                    with self.subTest(path=path, command=command):
+                        self.assertIn("TINY_CRYPTO_TEST_OPENSSL=ON", command)
+
+    def test_documentation_readers(self):
+        commands = self.commands("docs/ffi.md")
+        for script in checks.DOC_CHECKS:
+            self.assertIn((sys.executable, script), commands)
 
     def test_safe_rust(self):
         commands = self.commands("bindings/rust/safe/src/rsa.rs")

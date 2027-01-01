@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Inspect RFC 5914 TrustAnchorList records and their normalized path controls.
 //! The application authorizes each proposed anchor independently before use.
+//!
+//! Host modules: `ffi`, `parse`, `apdu`, `cms`, `drbg`, `hashing`, `identity`, `key_challenge`,
+//! `piv_link`, `piv_objects`, `piv_proof`, `validation`, `asymmetric`, `x509_crl_prepare`,
+//! `x509_extensions`.
 
+use super::parse::abi;
 pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
@@ -93,6 +98,7 @@ impl<'a> PublicKey<'a> {
     /// Decode DER SubjectPublicKeyInfo, borrowing its encoded fields.
     /// Check EC point membership separately before key agreement.
     pub fn read(input: &'a [u8]) -> Result<Self, Error> {
+        abi()?;
         let mut row = [0usize; 15];
         // SAFETY: The fixed layout is writable and disjoint from the input.
         check(unsafe {
@@ -284,6 +290,7 @@ pub fn read_trust_anchors(
     limits: ParseLimits,
     max_anchors: usize,
 ) -> Result<Vec<TrustAnchor<'_>>, Error> {
+    abi()?;
     if max_anchors == 0 {
         return Err(Error(ffi::TC_FFI_ARGUMENT));
     }

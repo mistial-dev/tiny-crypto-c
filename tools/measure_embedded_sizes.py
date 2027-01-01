@@ -28,6 +28,7 @@ from pathlib import Path
 from benchmark_report import run as run_tool, sections_from_objdump
 import embedded_size_cases
 import feature_registry
+import resource_tolerance
 import select_sources
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,6 +243,89 @@ def update_document(path, name, text):
                            flags=re.DOTALL))
 
 
+def documented_rows(contents, name):
+    """{program: figures} of one target's table. An unmeasured figure is None."""
+    begin, end = f"<!-- sizes:{name} -->", f"<!-- /sizes:{name} -->"
+    section = re.search(re.escape(begin) + "(.*?)" + re.escape(end), contents, re.DOTALL)
+    if not section:
+        raise SystemExit(f"missing {begin} markers")
+    rows = {}
+    for line in section.group(1).splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 5 or cells[0] == "Program" or cells[0].startswith("-"):
+            continue
+        rows[cells[0]] = [None if cell == "-" else int(cell.replace(",", ""))
+                          for cell in cells[1:]]
+    return rows
+
+
+def documented_compiler(contents, name):
+    begin, end = f"<!-- sizes:{name} -->", f"<!-- /sizes:{name} -->"
+    section = re.search(re.escape(begin) + "(.*?)" + re.escape(end), contents, re.DOTALL)
+    if not section:
+        raise SystemExit(f"missing {begin} markers")
+    compiler = re.search(r"^`([^`\n]+)`$", section.group(1), re.MULTILINE)
+    if not compiler:
+        raise SystemExit(f"{name}: missing documented compiler")
+    return compiler.group(1)
+
+
+def differences(contents, name, report, *, compare_values=True):
+    """Lines describing where a measured report departs from the document. A
+    stack figure that this run did not measure is skipped."""
+    documented = documented_rows(contents, name)
+    found = []
+    for row in report["rows"]:
+        figures = documented.pop(row["label"], None)
+        if figures is None:
+            found.append(f"{name}: {row['label']}: missing from the document")
+            continue
+        measured = [row["flash"], row["input_data"],
+                    None if row["linked_only"] else row["static_ram"], row["stack"]]
+        if not compare_values:
+            continue
+        for column, documented_value, value in zip(
+                ("flash", "constants", "static RAM", "stack"), figures, measured):
+            if value is None:
+                continue
+            if documented_value is None or not resource_tolerance.close(
+                    documented_value, value, resource_tolerance.TOLERANCE_BYTES):
+                found.append(f"{name}: {row['label']}: {column} is {value}, "
+                             f"documented {documented_value}")
+    found += [f"{name}: {label}: documented and not measured" for label in documented]
+    return found
+
+
+def budget_differences(reports, budgets):
+    """Check executable limits independently of the compiler and size guide."""
+    found = []
+    targets = dict(budgets["targets"])
+    for name, report in reports.items():
+        limits = targets.pop(name, None)
+        if limits is None:
+            found.append(f"{name}: missing resource budget")
+            continue
+        limits = dict(limits)
+        for row in report["rows"]:
+            case = row["case"]
+            ceiling = limits.pop(case, None)
+            if ceiling is None:
+                found.append(f"{name}/{case}: missing resource budget")
+                continue
+            for metric in ("flash", "static_ram", "stack"):
+                if row["linked_only"] and metric != "flash":
+                    continue
+                value = row[metric]
+                limit = ceiling.get(metric)
+                if value is None or limit is None:
+                    found.append(f"{name}/{case}: missing {metric} measurement or budget")
+                elif value > limit:
+                    found.append(f"{name}/{case}: {metric} is {value}, budget {limit}")
+        found.extend(f"{name}/{case}: budgeted and not measured" for case in limits)
+    found.extend(f"{name}: budgeted and not measured" for name in targets)
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -260,11 +344,19 @@ def main():
     parser.add_argument("--json", type=Path, help="write the results as JSON")
     parser.add_argument("--update-doc", action="store_true",
                         help="rewrite the tables in docs/embedded-sizes.md")
+    parser.add_argument("--check", action="store_true",
+                        help="fail when the tables in docs/embedded-sizes.md are out of date")
+    parser.add_argument("--budget", type=Path,
+                        help="check independent per-program flash, RAM and stack ceilings")
     args = parser.parse_args()
+    if args.check and (args.case or args.resource_profile):
+        parser.error("--check needs every case and the default profile")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.update_doc and (args.case or args.resource_profile or not args.run):
         parser.error("--update-doc needs --run, every case and the default profile")
+    if args.budget and (args.case or args.resource_profile or not args.run):
+        parser.error("--budget needs --run, every case and the default profile")
 
     compilers = {"cc": args.cc, "riscv_cc": args.riscv_cc}
     reports = {}
@@ -292,6 +384,24 @@ def main():
             update_document(DOC, name, table(report))
     if args.json:
         args.json.write_text(json.dumps(reports, indent=2) + "\n")
+    if args.check:
+        # Compiler versions can change sizes without changing the source.
+        contents = DOC.read_text()
+        found = []
+        for name, report in reports.items():
+            if f"<!-- sizes:{name} -->" not in contents:
+                continue
+            same_compiler = documented_compiler(contents, name) == report["compiler"]
+            if not same_compiler:
+                print(f"{name}: compiler differs from the documented version; "
+                      "checking program names only", file=sys.stderr)
+            found.extend(differences(contents, name, report, compare_values=same_compiler))
+        if found:
+            raise SystemExit("\n".join(found))
+    if args.budget:
+        found = budget_differences(reports, json.loads(args.budget.read_text()))
+        if found:
+            raise SystemExit("\n".join(found))
 
 
 if __name__ == "__main__":

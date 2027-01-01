@@ -7,11 +7,14 @@
 static const uint8_t rsa_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
 static const uint8_t null_parameters[] = {5, 0};
 
+/* The OID is borrowed from the hash information, which therefore outlives the
+ * signer. */
 static void digest_algorithm(TC_CMS_signer_info* signer, TC_hash_algorithm hash)
 {
-  tc_hash_info info;
-  munit_assert_true(tc_hash_info_get(hash, &info));
-  signer->digest_algorithm = (TC_DER_algorithm){info.oid, {NULL, 0}};
+  static tc_hash_info rows[TC_HASH_SHA512 + 1];
+  munit_assert_int(hash, <=, TC_HASH_SHA512);
+  munit_assert_true(tc_hash_info_get(hash, &rows[hash]));
+  signer->digest_algorithm = (TC_DER_algorithm){rows[hash].oid, {NULL, 0}};
 }
 
 TC_TEST(rsa_selection)
@@ -321,28 +324,35 @@ TC_TEST(digest_sets)
   const tc_pki_tree_workspace tree = {frames, FRAME_COUNT, &work};
   TC_hash_algorithm hash = TC_HASH_UNKNOWN;
   const TC_bytes input = {encoded, sizeof encoded};
-  munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                   TC_TLV_OK);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_OK);
   munit_assert_int(hash, ==, TC_HASH_SHA256);
   const size_t required = WORK_BUDGET - work;
   for (size_t budget = 0; budget <= required; ++budget) {
     work = budget;
     hash = TC_HASH_UNKNOWN;
-    munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                     budget == required ? TC_TLV_OK : TC_TLV_LIMIT);
+    munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                      TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                      &selected, &limits, &tree, &hash),
+                     ==, budget == required ? TC_TLV_OK : TC_TLV_LIMIT);
     munit_assert_int(hash, ==, budget == required ? TC_HASH_SHA256 : TC_HASH_UNKNOWN);
   }
   /* Digest parameters permit both absent and NULL encodings. */
   selected.parameters = (TC_bytes){null_parameters, sizeof null_parameters};
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                   TC_TLV_OK);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_OK);
   encoded[1] -= sizeof null_parameters;
   encoded[3] -= sizeof null_parameters;
   work = WORK_BUDGET;
   munit_assert_int(
-      tc_cms_digest_algorithms((TC_bytes){encoded, sizeof encoded - sizeof null_parameters},
-                               &selected, &limits, &tree, &hash),
+      tc_cms_digest_algorithms_profile((TC_bytes){encoded, sizeof encoded - sizeof null_parameters},
+                                       TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER, &selected,
+                                       &limits, &tree, &hash),
       ==, TC_TLV_OK);
   munit_assert_int(hash, ==, TC_HASH_SHA256);
   encoded[1] += sizeof null_parameters;
@@ -350,34 +360,45 @@ TC_TEST(digest_sets)
   for (size_t prefix = 0; prefix < sizeof encoded; ++prefix) {
     work = WORK_BUDGET;
     hash = TC_HASH_UNKNOWN;
-    munit_assert_int(
-        tc_cms_digest_algorithms((TC_bytes){encoded, prefix}, &selected, &limits, &tree, &hash), !=,
-        TC_TLV_OK);
+    munit_assert_int(tc_cms_digest_algorithms_profile((TC_bytes){encoded, prefix},
+                                                      TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                      &selected, &limits, &tree, &hash),
+                     !=, TC_TLV_OK);
     munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   }
   work = WORK_BUDGET;
   hash = TC_HASH_UNKNOWN;
-  munit_assert_int(
-      tc_cms_digest_algorithms((TC_bytes){empty, sizeof empty}, &selected, &limits, &tree, &hash),
-      ==, TC_TLV_INVALID);
+  munit_assert_int(tc_cms_digest_algorithms_profile((TC_bytes){empty, sizeof empty},
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_INVALID);
   munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   encoded[sizeof encoded - 2] = 4;
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                   TC_TLV_INVALID);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_INVALID);
   munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   encoded[sizeof encoded - 2] = 5;
   encoded[6 + OID_BYTES - 1] = 0x7f;
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                   TC_TLV_INVALID);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_INVALID);
   munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_digest_algorithms(input, NULL, &limits, &tree, NULL), ==, TC_TLV_OK);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    NULL, &limits, &tree, NULL),
+                   ==, TC_TLV_OK);
   selected.oid = (TC_bytes){encoded + 6, OID_BYTES};
   work = WORK_BUDGET;
-  munit_assert_int(tc_cms_digest_algorithms(input, &selected, &limits, &tree, &hash), ==,
-                   TC_TLV_UNSUPPORTED);
+  munit_assert_int(tc_cms_digest_algorithms_profile(input,
+                                                    TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                                    &selected, &limits, &tree, &hash),
+                   ==, TC_TLV_UNSUPPORTED);
   munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   return MUNIT_OK;
 }
@@ -414,6 +435,22 @@ TC_TEST(digest_check)
                      ==, TC_TLV_LIMIT);
     munit_assert_int(hash, ==, TC_HASH_UNKNOWN);
   }
+  /* A long-form NULL length is BER. It needs the BER envelope. */
+  static const uint8_t ber_set[] = {0x31, 16,   0x30, 14, 6, 9, 0x60, 0x86, 0x48,
+                                    1,    0x65, 3,    4,  2, 1, 5,    0x81, 0};
+  TC_CMS_signed_data ber = {0};
+  ber.digest_algorithms = (TC_bytes){ber_set, sizeof ber_set};
+  work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_digest_algorithms_check(&ber, &selected, &limits,
+                                                  (TC_TLV_frames){frames, FRAME_COUNT}, &work,
+                                                  &hash),
+                   ==, TC_TLV_INVALID);
+  ber.envelope = TC_CMS_ENVELOPE_BER;
+  work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_digest_algorithms_check(&ber, &selected, &limits,
+                                                  (TC_TLV_frames){frames, FRAME_COUNT}, &work,
+                                                  &hash),
+                   ==, TC_TLV_OK);
   /* RFC 5652 section 5.1: an unlisted signer digest is invalid. An unknown
    * selected digest cannot be checked. */
   const struct {

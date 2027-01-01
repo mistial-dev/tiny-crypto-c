@@ -7,6 +7,7 @@
 #include <tiny_crypto/piv_card_check.h>
 #if TC_PIV_NEEDS_CARD_CRL_TARGETS
 #include "pki_internal.h"
+#include "pki_tree_internal.h"
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "piv_certificate_internal.h"
@@ -82,14 +83,19 @@ static void cms_add(target_list* list, TC_bytes cms)
                                              list->workspace->parsing.frames, list->work, &data)) ||
       !data.certificates.length)
     return;
-  TC_TLV_element set, certificate;
+  /* The BER envelope may give the certificate set an indefinite length. */
+  const TC_TLV_frames frames = list->workspace->parsing.frames;
+  const tc_pki_tree_workspace tree = {frames.data, frames.capacity, list->work};
+  TC_TLV_element certificate;
   TC_TLV_reader reader;
-  if (!read_ok(list, tc_tlv_read_definite(data.certificates, TC_TLV_BER, list->limits, &set)) ||
-      !read_ok(list, tc_tlv_reader_init(&reader, set.value, TC_TLV_BER, list->limits)))
-    return;
-  while (list->result == TC_PIV_OK && tc_tlv_next(&reader, &certificate) == TC_TLV_OK)
-    if (tc_tlv_tag_is(&certificate, CERTIFICATE_TAG))
+  TC_TLV_result status =
+      tc_pki_tree_open(data.certificates, 0xa0, TC_TLV_BER, list->limits, &tree, &reader);
+  while (status == TC_TLV_OK && list->result == TC_PIV_OK) {
+    status = tc_pki_tree_next(&reader, &tree, &certificate);
+    if (status == TC_TLV_OK && tc_tlv_tag_is(&certificate, CERTIFICATE_TAG))
       certificate_add(list, certificate.encoded);
+  }
+  (void)read_ok(list, status);
 }
 
 /* A certificate container, decoded into the next free certificate bytes
@@ -110,25 +116,28 @@ static void container_add(target_list* list, const TC_PIV_object* object,
   certificate_add(list, container.certificate);
 }
 
-/* The CMS signature of a signed object, or an empty span. */
-static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id application,
-                           const TC_TLV_limits* limits)
+/* The CMS signature of a signed object, or an empty span. A LIMIT read
+ * stops the listing. */
+static TC_bytes object_cms(target_list* list, const TC_PIV_object* object,
+                           TC_PIV_application_id application)
 {
   const TC_bytes none = {NULL, 0};
-  switch (object->info->kind) {
+  switch (object->info.kind) {
   case TC_PIV_KIND_CHUID: {
     /* The PIV application of a TWIC card keeps the SP 800-73-2 key map. */
     TC_PIV_CHUID chuid;
     const TC_PIV_CHUID_profile profile = tc_twic_application(application)
                                              ? TC_CHUID_PROFILE_TWIC_SIGNED
-                                             : TC_CHUID_PROFILE_PIV_SP800_73_4;
-    return TC_PIV_CHUID_read(object->encoded, TC_PIV_CHUID_CONTAINER, profile, &chuid) == TC_TLV_OK
+                                             : TC_PIV_EARLIER_CHUID_PROFILE;
+    return read_ok(list,
+                   TC_PIV_CHUID_read(object->encoded, TC_PIV_CHUID_CONTAINER, profile, &chuid))
                ? chuid.signature
                : none;
   }
   case TC_PIV_KIND_SECURITY: {
     TC_PIV_security_object security;
-    return tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security) == TC_TLV_OK
+    return read_ok(list,
+                   tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security))
                ? security.cms
                : none;
   }
@@ -138,8 +147,8 @@ static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id ap
     /* TWIC Privacy Key encrypted records do not read as CBEFF. */
     TC_bytes record;
     TC_PIV_CBEFF cbeff;
-    return tc_piv_check_biometric_value(object->value, limits, &record) == TC_TLV_OK &&
-                   tc_piv_cbeff_read(record, &cbeff) == TC_TLV_OK
+    return read_ok(list, tc_piv_check_biometric_value(object->value, list->limits, &record)) &&
+                   read_ok(list, tc_piv_cbeff_read(record, &cbeff))
                ? cbeff.signature
                : none;
   }
@@ -200,18 +209,18 @@ TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
   const TC_PIV_application_id application = inventory->link.application;
   for (size_t i = 0; i < inventory->count && list.result == TC_PIV_OK; ++i) {
     const TC_PIV_object* object = &inventory->objects[i];
-    if (!object->info || object->state != TC_PIV_OBJECT_PRESENT)
+    if (!object->info.tag_length || object->state != TC_PIV_OBJECT_PRESENT)
       continue;
-    if (object->info->kind == TC_PIV_KIND_CERTIFICATE) {
-      if (!workspace->include_retired && !is_active_card_slot(object->info->key_reference))
+    if (object->info.kind == TC_PIV_KIND_CERTIFICATE) {
+      if (!workspace->include_retired && !is_active_card_slot(object->info.key_reference))
         continue;
       container_add(&list, object,
                     tc_twic_application(application) ? TC_PIV_CERTIFICATE_TWIC
                                                      : TC_PIV_CERTIFICATE_SLOT);
-    } else if (object->info->kind == TC_PIV_KIND_SM_SIGNER)
+    } else if (object->info.kind == TC_PIV_KIND_SM_SIGNER)
       container_add(&list, object, TC_PIV_CERTIFICATE_SM_SIGNER);
     else
-      cms_add(&list, object_cms(object, application, limits));
+      cms_add(&list, object_cms(&list, object, application));
   }
   if (list.result != TC_PIV_OK)
     return list.result;

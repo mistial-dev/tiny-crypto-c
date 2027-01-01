@@ -19,7 +19,9 @@ typedef enum {
   TC_PKI_SIGNATURE_ED448,
   TC_PKI_SIGNATURE_ML_DSA_44,
   TC_PKI_SIGNATURE_ML_DSA_65,
-  TC_PKI_SIGNATURE_ML_DSA_87
+  TC_PKI_SIGNATURE_ML_DSA_87,
+  /* RSA signatures over MD2, MD4 or MD5, rejected under every flag. */
+  TC_PKI_SIGNATURE_BROKEN_DIGEST
 } tc_pki_signature_kind;
 
 typedef struct {
@@ -49,6 +51,7 @@ static inline TC_TLV_result tc_pki_signature_parameters_check(tc_pki_signature_k
 {
   switch (kind) {
   case TC_PKI_SIGNATURE_RSA_V15:
+  case TC_PKI_SIGNATURE_BROKEN_DIGEST:
     /* RFC 4055 section 5: readers accept absent or NULL parameters. */
     return !parameters.length || tc_pki_null(parameters, profile) == TC_TLV_OK ? TC_TLV_OK
                                                                                : TC_TLV_INVALID;

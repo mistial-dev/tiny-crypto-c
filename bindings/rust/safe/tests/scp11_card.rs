@@ -52,7 +52,7 @@ fn derive_scp11b_card_keys_with_only_the_host_ephemeral_point() {
     let mut storage = [0xa5; 80];
     let mut workspace = HandshakeWorkspace {
         ec: &mut KeyWorkspace::new(),
-        budget: &mut WorkBudget::new(u32::MAX),
+        budget: &mut WorkBudget::new(usize::MAX),
         scratch: &mut [0; 63],
     };
     assert!(matches!(
@@ -65,6 +65,22 @@ fn derive_scp11b_card_keys_with_only_the_host_ephemeral_point() {
         .derive(KeyWidth::Aes128, &mut storage, &mut workspace)
         .unwrap();
     // First 16 bytes of SHA-256(x(2G) || x(G) || 00000001 || 3c8810), via Python hashlib.
+    assert_eq!(
+        keys.receipt_key(),
+        decode("e699dfa6c3e00b41b8d2ad1f9c1086d5")
+    );
+    // A refused activation returns the keys.
+    let keys = match keys.activate_card(
+        &mut [],
+        Mode::S8,
+        Variant::B,
+        KeyUsage::CommandAndResponseEncryption,
+        &[0; 16],
+        None,
+    ) {
+        Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("empty session storage should return the derived keys"),
+    };
     assert_eq!(
         keys.receipt_key(),
         decode("e699dfa6c3e00b41b8d2ad1f9c1086d5")
@@ -85,7 +101,7 @@ fn card_generates_reply_and_clears_provisional_session() {
     let mut keys = [0xa5; 80];
     let mut scratch = [0x5a; 67];
     let mut workspace = KeyWorkspace::new();
-    let mut budget = WorkBudget::new(u32::MAX);
+    let mut budget = WorkBudget::new(usize::MAX);
     let mut output = [0u8; 86];
     let card = CardHandshake::parse(Curve::P256, 0x11, &command).unwrap();
     assert_eq!(card.scratch_bytes(Identifiers::default()), Ok(67));
@@ -110,6 +126,12 @@ fn card_generates_reply_and_clears_provisional_session() {
     assert_eq!(&reply.response_data()[..3], &[0x5f, 0x49, 65]);
     assert_eq!(&reply.response_data()[3..68], doubled_generator);
     let mut storage = vec![0u64; storage_words(KeyWidth::Aes128).unwrap()];
+    // Short session storage is refused and keeps the reply and its keys.
+    let reply = match reply.activate(&mut storage[..1], Mode::S8, None) {
+        Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+        _ => panic!("short session storage should return the card reply"),
+    };
+    assert_ne!(reply.data_encryption_key(), [0; 16]);
     let provisional = reply.activate(&mut storage, Mode::S8, None).unwrap();
     drop(provisional);
     assert!(keys.iter().all(|byte| *byte == 0));
@@ -164,10 +186,14 @@ fn bound_identifiers_size_the_handshake_scratch() {
         let mut keys = [0; 80];
         let mut scratch = [0; 92];
         let mut ec = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let mut output = [0; 86];
         let card = CardHandshake::parse(Curve::P256, 0x11, host.command_data()).unwrap();
         assert_eq!(card.scratch_bytes(identifiers), Ok(92));
+        assert_eq!(card.host_id(), b"host01");
+        assert_eq!(card.oce_ephemeral_public().len(), 65);
+        assert_eq!(card.control_reference_template().first(), Some(&0xa6));
+        assert!(card.key_usage().is_ok() && card.variant().is_ok());
         let credentials = || CardCredentials {
             trusted_host: None,
             static_private: &generator_scalar,
@@ -191,7 +217,7 @@ fn bound_identifiers_size_the_handshake_scratch() {
                 ),
                 Err(Error::Limit)
             ));
-            assert_eq!(budget.remaining(), u32::MAX);
+            assert_eq!(budget.remaining(), usize::MAX);
             CardHandshake::parse(Curve::P256, 0x11, host.command_data()).unwrap()
         };
 
@@ -275,7 +301,7 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
         let mut card_keys = [0; 80];
         let mut scratch = [0; 83];
         let mut workspace = KeyWorkspace::new();
-        let mut budget = WorkBudget::new(u32::MAX);
+        let mut budget = WorkBudget::new(usize::MAX);
         let mut parameters = Parameters::new(Variant::C, KeyWidth::Aes128, usage, 0x11);
         parameters.host_id = Some(b"host01");
         let identifiers = Identifiers::CardGroup(b"group001");
@@ -343,7 +369,14 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
             rules.check_aid(AidRule::Application, command.data).is_ok()
         };
         let mut policy = CardPolicy::new(&mut check);
+        assert_eq!(host.data_encryption_key(), card.data_encryption_key());
+        assert_eq!(host.receipt(), card.receipt());
         let host = host.activate(&mut host_storage, mode).unwrap();
+        // SCP11c activation without a command policy keeps the reply.
+        let card = match card.activate(&mut card_storage, mode, None) {
+            Err(tiny_crypto_rust::TransitionError::Rejected { state, .. }) => state,
+            _ => panic!("SCP11c without a policy should return the card reply"),
+        };
         let card = card
             .activate(&mut card_storage, mode, Some(&mut policy))
             .unwrap();
@@ -352,6 +385,15 @@ fn scp11c_checks_the_verified_command_with_the_card_policy() {
         if usage == KeyUsage::CommandEncryption {
             let command = Command::new(0x80, 0xca, [1, 2]).with_data(&aid);
             let required = host.protect_command_capacity(&command).unwrap();
+            // The two-way call is refused and returns the session.
+            assert!(host.is_command_only());
+            let host = match host.protect_command(&command, &mut wire_command) {
+                Err(tiny_crypto_rust::TransitionError::Rejected {
+                    state,
+                    error: Error::Invalid,
+                }) => state,
+                _ => panic!("expected a refused command"),
+            };
             let (host, protected) = host
                 .protect_offline_command(&command, &mut wire_command[..required])
                 .unwrap();

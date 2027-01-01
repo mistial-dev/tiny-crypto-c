@@ -18,6 +18,17 @@ use crate::span;
 use crate::status;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use crate::tlv::Limits;
+// Native message verification alone reports through its own types.
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message",
+    tc_capability = "x509-signature-digest",
+    tc_key_challenge,
+    tc_x509_callback,
+    tc_x509_path,
+    tc_x509_signed_callback,
+    tc_x509_resolved_digest_callback
+))]
 use crate::Error;
 #[cfg(any(
     tc_x509_callback,
@@ -41,35 +52,7 @@ use tiny_crypto_c_sys as sys;
 pub use crate::byte_part::BytePart as MessagePart;
 
 /// Work available to the X.509 signature operation and its verifier.
-pub struct SignatureBudget {
-    pub(crate) remaining: usize,
-}
-
-impl SignatureBudget {
-    /// Limit the total work available for signature processing.
-    pub const fn new(units: usize) -> Self {
-        Self { remaining: units }
-    }
-
-    /// Work units left after the operation.
-    pub const fn remaining(&self) -> usize {
-        self.remaining
-    }
-
-    /// Charge verifier work. Exhaustion clears the remaining budget.
-    pub fn charge(&mut self, units: usize) -> Result<(), Error> {
-        match self.remaining.checked_sub(units) {
-            Some(remaining) => {
-                self.remaining = remaining;
-                Ok(())
-            }
-            None => {
-                self.remaining = 0;
-                Err(Error::Limit)
-            }
-        }
-    }
-}
+pub use crate::WorkBudget as SignatureBudget;
 
 #[cfg(any(
     tc_capability = "x509-signature-certificate",
@@ -191,16 +174,23 @@ unsafe fn lend_signed_der(
 ) -> sys::TC_X509_signature_result {
     // SAFETY: The provider owns the work counter until it returns to C.
     with_signature_budget(unsafe { &mut *work }, |budget| {
-        if count != 1 {
+        // CMS passes signed attributes as the SET tag and the received
+        // contents, and detached content in the caller's segments.
+        if message.is_null() || count == 0 || count > isize::MAX as usize / 16 {
             return Err(Error::NativeFailure);
         }
         let call = ();
         // SAFETY: All descriptor spans remain readable until this callback returns.
         let bytes = |part| unsafe { lend(part, &call) };
-        // SAFETY: The count check guarantees a single message descriptor.
-        let parts = [MessagePart::new(bytes(unsafe { message.read() })?)];
+        // SAFETY: C lends count initialized message descriptors.
+        for part in unsafe { slice::from_raw_parts(message, count) } {
+            bytes(crate::copy_span(part))?;
+        }
+        // SAFETY: MessagePart is transparent over TC_bytes and every span was
+        // checked above.
+        let parts = unsafe { slice::from_raw_parts(message.cast::<MessagePart<'_>>(), count) };
         let signed = SignedMessage {
-            parts: &parts,
+            parts,
             // SAFETY: The callback receives an initialized DER algorithm descriptor.
             algorithm: AlgorithmIdentifier::from_native_spans(unsafe { algorithm.read() }, bytes)?,
             signature: bytes(signature)?,
@@ -335,14 +325,21 @@ where
 
 /// The input to one signature check in a CMS signer path.
 #[cfg(tc_cms_signer_path)]
+#[non_exhaustive]
 pub enum SignerPathSignature<'a> {
     /// The resolved CMS signature digest, under the candidate signer key.
     Cms(&'a SignedDigest<'a>),
     /// A certificate's original TBS encoding, under its issuer key.
     Certificate(&'a SignedMessage<'a>),
+    /// The signed attributes or content of a signer whose scheme signs a
+    /// message (EdDSA and ML-DSA), under the candidate signer key.
+    CmsMessage(&'a SignedMessage<'a>),
 }
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(tc_cms_signer_path)]
+crate::opaque_debug!(['a] SignerPathSignature<'a>, SignerPathSignature);
+
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub(super) mod provider_input {
     use super::{SignedDigest, SignedMessage};
 
@@ -353,12 +350,14 @@ pub(super) mod provider_input {
         /// Precomputed digest and resolved signature algorithm.
         Digest(&'a SignedDigest<'a>),
     }
+
+    crate::opaque_debug!(['a] SignatureInput<'a>, SignatureInput);
 }
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 use provider_input::SignatureInput;
 
-#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+#[cfg(any(tc_cms_signer_path, tc_cms_verify, tc_capability = "x509-crl-resolve"))]
 pub(crate) fn message_digest_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
     F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
@@ -426,6 +425,7 @@ where
 
 /// Ordered message segments and their DER signature metadata.
 #[cfg(tc_x509_message_input)]
+#[derive(Clone)]
 pub struct SignedMessage<'a> {
     /// Ordered message segments hashed as a single concatenation.
     pub parts: &'a [MessagePart<'a>],
@@ -434,6 +434,9 @@ pub struct SignedMessage<'a> {
     /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
+
+#[cfg(tc_x509_message_input)]
+crate::opaque_debug!(['a] SignedMessage<'a>, SignedMessage);
 
 /// Verify a signature over the ordered concatenation of the message parts.
 ///
@@ -677,6 +680,7 @@ impl DigestSignature {
 
 /// Digest and signature for a resolved signature algorithm.
 #[cfg(tc_x509_digest_input)]
+#[derive(Clone)]
 pub struct SignedDigest<'a> {
     /// Precomputed message hash required by the signature algorithm.
     pub digest: &'a [u8],
@@ -685,6 +689,9 @@ pub struct SignedDigest<'a> {
     /// Signature bytes to check against the original signed data.
     pub signature: &'a [u8],
 }
+
+#[cfg(tc_x509_digest_input)]
+crate::opaque_debug!(['a] SignedDigest<'a>, SignedDigest);
 
 /// Verify a signature over a precomputed digest of the declared length.
 ///

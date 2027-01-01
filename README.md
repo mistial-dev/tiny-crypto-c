@@ -8,7 +8,7 @@
 [![License: GPL v2+](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![CLA assistant](https://cla-assistant.io/readme/badge/mistial-dev/tiny-crypto-c)](https://cla-assistant.io/mistial-dev/tiny-crypto-c)
 
-Tiny-Crypto covers a lot: authenticated encryption, hashes, key derivation, RSA and elliptic curves,
+Tiny-Crypto covers authenticated encryption, hashes, key derivation, RSA and elliptic curves,
 X.509 path validation with revocation, CMS, and the protocols that PIV, TWIC, DESFire and
 GlobalPlatform cards use. Your program carries only the parts it calls. You pick the operations at
 build time, the linker drops everything else, and nothing in the C library allocates memory.
@@ -146,10 +146,13 @@ installed CMake target. Include `<tiny_crypto/common.h>` for the integer macros
 `TC_VERSION_MAJOR`, `TC_VERSION_MINOR` and `TC_VERSION_PATCH`. They identify the headers at
 compile time. Check the [configuration](docs/configuration.md) for enabled operations and
 the [host ABI](docs/ffi.md#scope) when loading a shared library. The C and C++ library, Rust crates,
-Python package and .NET assembly share one release version. The host ABI uses the major version.
+Python package and .NET assembly share one release version. The host ABI has its own version,
+which the shared library name carries.
 
-Version 4.0.0 is in development. [Migrating to 4.0](docs/migration-4.0.md) lists each change that can
-affect your code. For 2.x upgrades, [rebuild consumers](docs/migration-3.0.md) and review
+Version 5.0.0 is in development. The [changelog](CHANGELOG.md) lists each change that can affect
+your code. [Migrating to 5.0](docs/migration-5.0.md) covers the move from 4.0, and
+[Migrating to 4.0](docs/migration-4.0.md) the move from 3.x. For 2.x upgrades,
+[rebuild consumers](docs/migration-3.0.md) and review
 [CMS envelope defaults](docs/migration-3.0.md#update-cms-envelope-settings) and
 [DES performance](docs/migration-3.0.md#check-des-and-triple-des-performance).
 Callers upgrading from 1.x follow
@@ -161,7 +164,7 @@ Report vulnerabilities as described in the [security policy](SECURITY.md).
 
 ## Copyright
 
-The Tiny-Crypto suite of families is Copyright 2026, The CORE Group.  Available under GPL, or
+The Tiny-Crypto suite of families is Copyright 2026, The CORE Group. Available under GPL, or
 alternate commercial license.
 
 ## License

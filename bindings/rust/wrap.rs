@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Wrap key bytes with a separate key-encryption key. Declare beside `ffi` and `parse`.
+//! Wrap key bytes with a separate key-encryption key.
 //! Choose the format specified by the protocol. KWP encodes the original
 //! length even when the plaintext already fills whole eight-byte blocks.
+//!
+//! Host modules: `ffi`, `parse`.
 //!
 //! ```
 //! use tiny_crypto_host::wrap::{Error, Mode};
@@ -21,10 +23,11 @@
 //! # }
 //! ```
 
+use super::parse::abi;
 pub use super::parse::Error;
 use super::{
     ffi,
-    parse::{buffers, check, BAD_LAYOUT},
+    parse::{buffers, check, span, BAD_LAYOUT},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,18 +43,27 @@ pub enum Mode {
 impl Mode {
     /// Check wrapping support for this key-encryption key size in bytes.
     pub fn can_wrap(self, kek_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_key_can_wrap(self as u32, kek_length) != 0 }
     }
 
     /// Check unwrapping support separately for the same key size.
     pub fn can_unwrap(self, kek_length: usize) -> bool {
+        if abi().is_err() {
+            return false;
+        }
         // SAFETY: scalar capability query.
         unsafe { ffi::TC_FFI_key_can_unwrap(self as u32, kek_length) != 0 }
     }
 
     /// Required ciphertext bytes, or `None` for an unsupported length or build.
     pub fn wrapped_size(self, length: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar length query.
         let size = unsafe { ffi::TC_FFI_key_wrap_size(self as u32, length) };
         (size != 0).then_some(size)
@@ -59,6 +71,9 @@ impl Mode {
 
     /// Required output capacity, including padding. The recovered key can be shorter.
     pub fn unwrapped_capacity(self, length: usize) -> Option<usize> {
+        if abi().is_err() {
+            return None;
+        }
         // SAFETY: scalar length query.
         let size = unsafe { ffi::TC_FFI_key_unwrap_size(self as u32, length) };
         (size != 0).then_some(size)
@@ -86,6 +101,7 @@ impl Mode {
         length: usize,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let (src, available, dest, capacity) = buffers(key, output);
         if length > available {
             return Err(Error(ffi::TC_FFI_LIMIT));
@@ -95,12 +111,12 @@ impl Mode {
         check(unsafe {
             ffi::TC_FFI_key_wrap(
                 self as u32,
-                kek.as_ptr(),
-                kek.len(),
-                src,
-                length,
-                dest,
-                capacity,
+                span(kek),
+                ffi::TC_FFI_bytes { data: src, length },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
             )
         })?;
         let count = self.wrapped_size(length).ok_or(BAD_LAYOUT)?;
@@ -129,6 +145,7 @@ impl Mode {
         record: Option<&[u8]>,
         output: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
+        abi()?;
         let (src, length, dest, capacity) = buffers(record, output);
         let mut written = 0;
         // SAFETY: all buffers outlive this call. The ABI permits exact aliasing
@@ -136,12 +153,12 @@ impl Mode {
         check(unsafe {
             ffi::TC_FFI_key_unwrap(
                 self as u32,
-                kek.as_ptr(),
-                kek.len(),
-                src,
-                length,
-                dest,
-                capacity,
+                span(kek),
+                ffi::TC_FFI_bytes { data: src, length },
+                ffi::TC_FFI_buffer {
+                    data: dest,
+                    capacity,
+                },
                 &mut written,
             )
         })?;

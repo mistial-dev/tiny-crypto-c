@@ -12,11 +12,11 @@ namespace OpenPhysical.TinyCryptoNet;
 public enum DrbgMechanism : uint
 {
     /// <summary>Hash_DRBG.</summary>
-    Hash = 1,
+    Hash = HostConstants.DrbgHash,
     /// <summary>HMAC_DRBG.</summary>
-    Hmac = 2,
+    Hmac = HostConstants.DrbgHmac,
     /// <summary>CTR_DRBG with AES.</summary>
-    Ctr = 3
+    Ctr = HostConstants.DrbgCtr,
 }
 
 /// <summary>Supply fresh entropy synchronously to the generator.</summary>
@@ -29,16 +29,25 @@ internal unsafe struct Entropy
 {
     internal delegate* unmanaged[Cdecl]<nint, byte*, nuint, int> Fill;
     internal nint Context;
+
+    // Raise what a custom provider threw before the caller maps the native status. An exception
+    // that replaces it in a finally block is lost when no handler matches the status exception.
+    internal readonly int Returned(int status)
+    {
+        if (Context != 0)
+            ((CallbackContext<DrbgEntropy>)GCHandle.FromIntPtr(Context).Target!).Guard.ThrowPending();
+        return status;
+    }
 }
 
 /// <summary>A deterministic random bit generator. Dispose it to wipe the state.</summary>
-/// <remarks>Serialize calls. The entropy provider must never call back into this generator.</remarks>
+/// <remarks>Calls on one generator must not overlap. An overlapping or reentrant call throws
+/// InvalidOperationException.</remarks>
 public sealed unsafe class Drbg : IDisposable
 {
     private readonly NativeWorkspaceStorage state;
     private readonly DrbgEntropy? provider;
     private readonly object gate = new();
-    private bool busy;
 
     /// <summary>
     /// Create a generator. Defaults are SHA-256 for Hash or HMAC and AES-256 with derivation for CTR.
@@ -83,12 +92,12 @@ public sealed unsafe class Drbg : IDisposable
             NativeWorkspace storage = state.View();
             fixed (byte* n = nonce, p = personalization)
             {
-                Check(NativeCrypto.TC_FFI_drbg_instantiate(&storage, &descriptor, (uint)mechanism,
+                Check(descriptor.Returned(NativeCrypto.TC_FFI_drbg_instantiate(&storage, &descriptor, (uint)mechanism,
                     ctr ? 0u : (uint)(digest ?? DigestAlgorithm.Sha256),
                     ctr ? aesKeyBytes ?? (byte)32 : (byte)0,
                     (byte)(ctr && (derivationFunction ?? true) ? 1 : 0),
                     (byte)(predictionResistance ? 1 : 0), entropyBytes, reseedInterval,
-                    new NativeBytes(n, nonce.Length), new NativeBytes(p, personalization.Length)));
+                    new NativeBytes(n, nonce.Length), new NativeBytes(p, personalization.Length))));
             }
             GC.KeepAlive(state);
         }
@@ -100,10 +109,19 @@ public sealed unsafe class Drbg : IDisposable
     }
 
     // Root a custom provider only while C can invoke it.
-    internal readonly ref struct Source(DrbgEntropy? provider)
+    internal readonly ref struct Source
     {
-        private readonly GCHandle handle = provider == null ? default : GCHandle.Alloc(provider);
+        private readonly CallbackContext<DrbgEntropy>? context;
+        private readonly GCHandle handle;
+
+        internal Source(DrbgEntropy? provider)
+        {
+            context = provider == null ? null : new(provider);
+            handle = context == null ? default : GCHandle.Alloc(context);
+        }
+
         internal Entropy Descriptor => new() { Fill = &GetEntropy, Context = GCHandle.ToIntPtr(handle) };
+
         public void Dispose()
         {
             if (handle.IsAllocated) handle.Free();
@@ -113,19 +131,23 @@ public sealed unsafe class Drbg : IDisposable
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static int GetEntropy(nint context, byte* output, nuint length)
     {
+        CallbackContext<DrbgEntropy>? custom = null;
         try
         {
             Span<byte> bytes = new(output, checked((int)length));
             if (context == 0)
                 RandomNumberGenerator.Fill(bytes);
-            else if (GCHandle.FromIntPtr(context).Target is not DrbgEntropy fill ||
-                     fill(bytes) != bytes.Length)
-                return FfiStatus.Entropy;
+            else
+            {
+                custom = (CallbackContext<DrbgEntropy>)GCHandle.FromIntPtr(context).Target!;
+                if (custom.Invoke(bytes) != bytes.Length)
+                    return FfiStatus.Entropy;
+            }
             return FfiStatus.Ok;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // Managed exceptions must stop here. Check translates the status after C returns.
+            custom?.Guard.Capture(error);
             return FfiStatus.Entropy;
         }
     }
@@ -154,8 +176,14 @@ public sealed unsafe class Drbg : IDisposable
     /// <exception cref="ObjectDisposedException">The generator has been disposed.</exception>
     /// <exception cref="InvalidOperationException">An entropy callback reentered this generator.</exception>
     /// <exception cref="CryptographicException">Entropy acquisition or the DRBG operation failed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The request exceeds 65,536 bytes.</exception>
     public void Generate(Span<byte> output, ReadOnlySpan<byte> additional = default,
-        bool predictionResistance = false) => Run(Operation.Generate, output, additional, predictionResistance);
+        bool predictionResistance = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(output.Length,
+            NativeConstants.DrbgMaxRequestBytes, nameof(output));
+        Run(Operation.Generate, output, additional, predictionResistance);
+    }
 
     /// <summary>Fill the destination, splitting long requests without forcing a reseed.</summary>
     /// <param name="output">Writable span to fill with generated bytes.</param>
@@ -168,11 +196,9 @@ public sealed unsafe class Drbg : IDisposable
 
     private void Run(Operation operation, Span<byte> output, ReadOnlySpan<byte> additional, bool prediction)
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             ObjectDisposedException.ThrowIf(state.IsClosed, this);
-            if (busy) throw new InvalidOperationException("Cannot reenter a DRBG callback.");
-            busy = true;
             try
             {
                 using var source = new Source(provider);
@@ -180,20 +206,19 @@ public sealed unsafe class Drbg : IDisposable
                 NativeWorkspace storage = state.View();
                 fixed (byte* data = output, input = additional)
                 {
-                    NativeWorkspace destination = new() { Data = data, Capacity = (nuint)output.Length };
+                    NativeWorkspace destination = new(data, output.Length);
                     NativeBytes extra = new(input, additional.Length);
                     Check(operation switch
                     {
-                        Operation.Reseed => NativeCrypto.TC_FFI_drbg_reseed(&storage, &descriptor, extra),
-                        Operation.Generate => NativeCrypto.TC_FFI_drbg_generate(&storage, &descriptor,
-                            destination, (byte)(prediction ? 1 : 0), extra),
-                        _ => NativeCrypto.TC_FFI_drbg_random(&storage, &descriptor, destination)
+                        Operation.Reseed => descriptor.Returned(NativeCrypto.TC_FFI_drbg_reseed(&storage, &descriptor, extra)),
+                        Operation.Generate => descriptor.Returned(NativeCrypto.TC_FFI_drbg_generate(&storage, &descriptor,
+                            destination, (byte)(prediction ? 1 : 0), extra)),
+                        _ => descriptor.Returned(NativeCrypto.TC_FFI_drbg_random(&storage, &descriptor, destination))
                     });
                 }
             }
             finally
             {
-                busy = false;
                 GC.KeepAlive(state);
             }
         }
@@ -203,10 +228,9 @@ public sealed unsafe class Drbg : IDisposable
     /// <exception cref="InvalidOperationException">A callback is using the generator.</exception>
     public void Dispose()
     {
-        lock (gate)
+        using (new StreamOperation(gate))
         {
             if (state.IsClosed) return;
-            if (busy) throw new InvalidOperationException("Cannot dispose during an entropy callback.");
             NativeWorkspace storage = state.View();
             try { Check(NativeCrypto.TC_FFI_drbg_clear(&storage)); }
             finally { state.Dispose(); }

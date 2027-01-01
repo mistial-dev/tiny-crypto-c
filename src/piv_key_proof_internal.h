@@ -15,6 +15,25 @@ typedef struct {
   TC_work_budget* work;
 } tc_piv_key_proof_call;
 
+/* The algorithms a proof may use and the application it needs, or
+ * TC_PIV_APPLICATION_NONE for either. */
+typedef struct {
+  unsigned algorithms;
+  TC_PIV_application_id application;
+} tc_piv_proof_profile;
+
+/* The proof shared by the PIV and TWIC entry points. */
+TC_PIV_result tc_piv_prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                               tc_piv_proof_profile profile, TC_random_source random,
+                               const TC_X509_signature_provider* provider,
+                               TC_PIV_key_proof_workspace* workspace, TC_work_budget* work);
+#if TC_APDU_ENABLE_CHANNEL
+TC_PIV_result tc_piv_begin_proof(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                                 tc_piv_proof_profile profile, TC_random_source random,
+                                 const tc_piv_key_proof_call* call, tc_piv_wire_command* wire,
+                                 TC_APDU_exchange* exchange, TC_APDU_transmission* send);
+#endif
+
 #if TC_APDU_ENABLE_CHANNEL
 /* Keep the proof inputs, wire descriptor and call storage live until finish.
  * Abort the exchange before finishing an uncertain transport failure. */

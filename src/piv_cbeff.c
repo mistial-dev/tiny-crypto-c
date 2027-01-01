@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_cbeff_internal.h"
+#include "progmem_internal.h"
 #if TC_PIV_NEEDS_CBEFF_READ
 #include "pki_storage_internal.h"
 
@@ -137,6 +138,8 @@ TC_TLV_result TC_PIV_CBEFF_metadata_read(TC_bytes encoded, TC_PIV_CBEFF_metadata
 #endif
 
 #if TC_PIV_NEEDS_CBEFF_FORMAT
+#include "progmem_internal.h"
+
 TC_PIV_CBEFF_format tc_piv_cbeff_format_identify(const TC_PIV_CBEFF_metadata* metadata)
 {
   enum {
@@ -154,23 +157,27 @@ TC_PIV_CBEFF_format tc_piv_cbeff_format_identify(const TC_PIV_CBEFF_metadata* me
     PROCESSED = 0x80,
     INTERMEDIATE = 0x40
   };
-  static const struct {
+  static const struct cbeff_format {
     uint16_t owner, type;
     uint8_t biometric, processing;
     TC_PIV_CBEFF_format format;
-  } formats[] = {{OWNER_INCITS, FORMAT_FINGERPRINT_IMAGE, TYPE_FINGERPRINT, RAW,
-                  TC_PIV_CBEFF_FINGERPRINT_IMAGE},
-                 {OWNER_INCITS, FORMAT_FINGERPRINT_TEMPLATE, TYPE_FINGERPRINT, PROCESSED,
-                  TC_PIV_CBEFF_FINGERPRINT_TEMPLATE},
-                 {OWNER_ISO, FORMAT_IRIS_IMAGE, TYPE_IRIS, INTERMEDIATE, TC_PIV_CBEFF_IRIS_IMAGE},
-                 {OWNER_INCITS, FORMAT_FACE_IMAGE, TYPE_FACE, RAW, TC_PIV_CBEFF_FACE_IMAGE}};
+  } formats[] TC_FLASH_STORAGE = {
+      {OWNER_INCITS, FORMAT_FINGERPRINT_IMAGE, TYPE_FINGERPRINT, RAW,
+       TC_PIV_CBEFF_FINGERPRINT_IMAGE},
+      {OWNER_INCITS, FORMAT_FINGERPRINT_TEMPLATE, TYPE_FINGERPRINT, PROCESSED,
+       TC_PIV_CBEFF_FINGERPRINT_TEMPLATE},
+      {OWNER_ISO, FORMAT_IRIS_IMAGE, TYPE_IRIS, INTERMEDIATE, TC_PIV_CBEFF_IRIS_IMAGE},
+      {OWNER_INCITS, FORMAT_FACE_IMAGE, TYPE_FACE, RAW, TC_PIV_CBEFF_FACE_IMAGE}};
   if (!metadata)
     return TC_PIV_CBEFF_FORMAT_UNKNOWN;
-  for (size_t i = 0; i < sizeof formats / sizeof *formats; ++i)
-    if (metadata->format_owner == formats[i].owner && metadata->format_type == formats[i].type &&
-        metadata->biometric_type == formats[i].biometric &&
-        (metadata->data_type & PROCESSING_MASK) == formats[i].processing)
-      return formats[i].format;
+  for (size_t i = 0; i < sizeof formats / sizeof *formats; ++i) {
+    struct cbeff_format entry;
+    TC_FLASH_COPY(&entry, &formats[i], sizeof entry);
+    if (metadata->format_owner == entry.owner && metadata->format_type == entry.type &&
+        metadata->biometric_type == entry.biometric &&
+        (metadata->data_type & PROCESSING_MASK) == entry.processing)
+      return entry.format;
+  }
   return TC_PIV_CBEFF_FORMAT_UNKNOWN;
 }
 

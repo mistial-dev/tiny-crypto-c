@@ -15,7 +15,7 @@ The wrappers use the private TDEA operations even when public DES support is off
 | SCP02    | `SCP02HostSession` | `SCP02CardSession` | `scp02_request` |
 
 Each class is available in `tiny_crypto` when its role is enabled. A session owns its
-state and cannot be copied or moved. Declare a `scp_tdea_workspace` before the session
+state, with copying and moving disabled. Declare a `scp_tdea_workspace` before the session
 so it remains alive through destruction. Sequential sessions can share one workspace.
 Use separate workspaces for concurrent calls. Keep input, output, workspace and session
 storage disjoint.
@@ -80,10 +80,11 @@ MAC. Supply Le separately. A 260-byte buffer accommodates the largest short comm
 Pass the protected bytes to `card.unprotect`. The resulting command borrows the clear
 output buffer. Use returned bytes and lengths only on success.
 
-For SCP02, call `begin_rmac` on both peers after protecting and accepting BEGIN R-MAC.
-Keep the clear command available for `card.protect_response` and
-`host.unprotect_response`. The protected response includes its eight-byte MAC and
-two status bytes. For END R-MAC, use `card.end_rmac` to write the current MAC and
+For SCP02, BEGIN R-MAC succeeds with `9000` alone. Call `begin_rmac` on both peers with the clear
+command once it has, and start `card.protect_response` and `host.unprotect_response` with the next
+command. The library adds the BEGIN pair to the MAC chain (GPCS 2.3.1 sections E.4.5 and E.5.3.6).
+Keep each clear command available for its response. The protected response includes its eight-byte
+MAC and two status bytes. For END R-MAC, use `card.end_rmac` to write the current MAC and
 `host.end_rmac` to verify it with the returned status word.
 
 An uncertain exchange requires a fresh channel. `abort` wipes session keys and keeps
@@ -109,7 +110,7 @@ only during derivation. The challenge structures borrow their input bytes for as
 you use them. After a successful derivation, `encryption()` and `command_mac()` return
 read-only views of S-ENC and S-MAC. SCP02 also exposes `response_mac()` and
 `data_encryption()`. Views are empty before derivation and after `clear()`.
-Key owners cannot be copied or moved. A second derivation returns `TC_SCP_INVALID` and
+Key owners also disable copying and moving. A second derivation returns `TC_SCP_INVALID` and
 preserves the current keys. Clearing or destroying the owner wipes every key and ends the
 lifetime of all views. The caller remains responsible for the static keys.
 

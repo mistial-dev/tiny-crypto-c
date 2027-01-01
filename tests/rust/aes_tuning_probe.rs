@@ -59,7 +59,7 @@ fn main() {
     block_key.decrypt_block(&mut block).unwrap();
     assert_eq!(block, [0; 16]);
 
-    let key = Aes128::new(key_bytes);
+    let key = Aes128::new(&key_bytes);
     let nonce = Nonce::new(&[0; 12]).unwrap();
     let mut ciphertext = [0; 16];
     let tag = key
@@ -87,7 +87,7 @@ fn main() {
     assert_eq!(streamed, ciphertext);
     assert_eq!(stream.finalize().unwrap().as_bytes(), tag.as_bytes());
 
-    key.open_in_place(nonce, &[], &mut ciphertext, &tag)
+    key.open_in_place(nonce, &[], &mut ciphertext, &tag, TagLength::FULL)
         .unwrap();
     assert_eq!(ciphertext, [0; 16]);
 

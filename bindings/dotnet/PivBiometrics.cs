@@ -225,6 +225,7 @@ public readonly unsafe ref struct PivFace
     /// <param name="index">Zero-based image position within the record.</param>
     /// <returns>Image bytes and metadata borrowed from the record.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The image position is negative.</exception>
+    /// <exception cref="ArgumentException">The record holds no image at this position.</exception>
     public PivFaceImage GetImage(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);

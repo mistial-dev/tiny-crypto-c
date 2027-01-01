@@ -17,6 +17,9 @@ messaging.
 [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) ·
 [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)
 
+Dangerous operations are off until you name their switch. See
+[footguns in C and C++](footguns-c.md).
+
 ## Features
 
 - **Caller-owned memory.** Supply the buffers, contexts and scratch space. The C library runs

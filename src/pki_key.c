@@ -64,7 +64,8 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
 {
   static const uint8_t mgf1[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 8};
   static const uint8_t default_salt = 20;
-  tc_hash_info sha1;
+  /* The default hash OID is borrowed by out, so it needs static storage. */
+  static const uint8_t sha1[] = {0x2b, 0x0e, 3, 2, 0x1a};
   tc_pki_pss_parameters parsed;
   TC_bytes contents, value;
   TC_TLV_reader reader;
@@ -77,8 +78,7 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
   if (!out || !bounds || (profile != TC_TLV_DER && profile != TC_TLV_BER) ||
       (profile == TC_TLV_BER && !tree))
     return TC_TLV_ARGUMENT;
-  (void)tc_hash_info_get(TC_HASH_SHA1, &sha1); /* SHA-1 metadata is always present. */
-  parsed.hash = (TC_DER_algorithm){sha1.oid, {NULL, 0}};
+  parsed.hash = (TC_DER_algorithm){{sha1, sizeof sha1}, {NULL, 0}};
   parsed.mgf_hash = parsed.hash;
   parsed.salt_length = (TC_bytes){&default_salt, 1};
   if (tree)
@@ -162,17 +162,15 @@ TC_TLV_result tc_pki_rsa_key_algorithm(const TC_DER_algorithm* algorithm, TC_key
   TC_key_type type = TC_KEY_UNKNOWN;
   if (!algorithm || !out)
     return TC_TLV_ARGUMENT;
-  if (tc_pki_equal(algorithm->oid, tc_pki_rsa_encryption_oid())) {
+  if (tc_pki_equal(algorithm->oid, tc_pki_rsa_encryption_oid()))
     type = TC_KEY_RSA;
-    if (tc_der_null(algorithm->parameters) != TC_TLV_OK)
-      return TC_TLV_INVALID;
-  } else if (tc_pki_equal(algorithm->oid, tc_pki_rsa_pss_oid())) {
+  else if (tc_pki_equal(algorithm->oid, tc_pki_rsa_pss_oid()))
     type = TC_KEY_RSA_PSS;
-    if (algorithm->parameters.length) {
-      TC_TLV_result result = tc_x509_pss_parameters(algorithm->parameters);
-      if (result != TC_TLV_OK)
-        return result;
-    }
+  if (type != TC_KEY_UNKNOWN) {
+    const TC_TLV_result result =
+        tc_pki_rsa_key_parameters(type == TC_KEY_RSA_PSS, algorithm->parameters);
+    if (result != TC_TLV_OK)
+      return result;
   }
   *out = type;
   return TC_TLV_OK;
