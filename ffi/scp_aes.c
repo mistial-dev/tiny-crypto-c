@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/scp.h>
 #include "internal_ffi.h"
-#include "scp_aes_message_internal.h"
+#include "scp_aes_ffi.h"
 
 /* Missing role callbacks keep the ABI callable in a restricted build. Check
  * availability before reading any caller-owned descriptor. */
@@ -74,6 +74,16 @@ static size_t session_alignment(const ffi_scp_operations* ops, size_t key_length
   return session_size(ops, key_length) ? ops->alignment() : 0;
 }
 
+#if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+/* The other protocol's session stays intact with its keys. */
+static int other_session(const ffi_scp_operations* ops, TC_buffer storage)
+{
+  return !tc_scp_aes_session_get(storage, ops->protocol) &&
+         (tc_scp_aes_session_get(storage, TC_SCP03_SESSION_MAGIC) ||
+          tc_scp_aes_session_get(storage, TC_SCP11_SESSION_MAGIC));
+}
+#endif
+
 static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
 {
 #if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
@@ -81,6 +91,8 @@ static int32_t session_clear(const ffi_scp_operations* ops, const TC_FFI_workspa
     return TC_FFI_UNSUPPORTED;
   if (!ffi_workspace_valid(workspace, ops->alignment()))
     return TC_FFI_ARGUMENT;
+  if (other_session(ops, ffi_buffer(*workspace)))
+    return TC_FFI_STATE;
   return ffi_result(tc_scp_aes_session_clear(ops->protocol, ffi_buffer(*workspace)));
 #else
   (void)ops;
@@ -97,10 +109,9 @@ static int32_t session_abort(const ffi_scp_operations* ops, const TC_FFI_workspa
   if (!ffi_workspace_valid(workspace, ops->alignment()))
     return TC_FFI_ARGUMENT;
   const TC_buffer storage = ffi_buffer(*workspace);
-  /* Storage without this protocol's session is cleared. The other protocol's
-   * session returns ARGUMENT and stays intact with its keys. */
+  /* Storage without this protocol's session is cleared. */
   if (!tc_scp_aes_session_get(storage, ops->protocol))
-    return ffi_result(tc_scp_aes_session_clear(ops->protocol, storage));
+    return session_clear(ops, workspace);
   ops->abort_session(storage);
   return TC_FFI_OK;
 #else
@@ -111,12 +122,17 @@ static int32_t session_abort(const ffi_scp_operations* ops, const TC_FFI_workspa
 }
 
 #if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
-/* Storage without this protocol's session stays with the native checks. */
+/* OK when the workspace holds a session of this protocol. */
+static int32_t session_status(const ffi_scp_operations* ops, const TC_FFI_workspace* workspace)
+{
+  return ffi_scp_session_status(workspace, ops->protocol, ops->alignment(), session_size(ops, 16));
+}
+
+/* Call after session_status reported OK. */
 static int in_phase(const ffi_scp_operations* ops, TC_buffer storage,
                     tc_scp_aes_operation operation)
 {
-  const tc_scp_aes_session* session = tc_scp_aes_session_get(storage, ops->protocol);
-  return !session || tc_scp_aes_in_phase(session, operation);
+  return tc_scp_aes_in_phase(tc_scp_aes_session_get(storage, ops->protocol), operation);
 }
 #endif
 
@@ -128,6 +144,9 @@ static int32_t response_ne(const ffi_scp_operations* ops, const TC_FFI_workspace
   if (!protected_ne || !ffi_workspace_disjoint(workspace, protected_ne, sizeof *protected_ne))
     return TC_FFI_ARGUMENT;
 #if TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
   const int ready = in_phase(ops, ffi_buffer(*workspace), TC_SCP_AES_RESPONSE_NE);
   return ffi_phase_result(ready, ops->response_ne(ffi_buffer(*workspace), clear_ne, protected_ne));
 #else
@@ -146,6 +165,9 @@ static int32_t message_capacity(const ffi_scp_operations* ops, const TC_FFI_work
       operation > TC_FFI_SCP_RESPONSE_UNPROTECT ||
       !tc_internal_ranges_disjoint(workspace, sizeof *workspace, required, sizeof *required))
     return TC_FFI_ARGUMENT;
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
   const int ready = in_phase(ops, ffi_buffer(*workspace), (tc_scp_aes_operation)operation);
   return ffi_phase_result(ready,
                           ops->capacity(ffi_buffer(*workspace), (TC_SCP_message_operation)operation,
@@ -196,6 +218,9 @@ static int32_t command(const ffi_scp_operations* ops, uint32_t operation,
   const TC_SCP_command request = {*cla, ins, p1, p2, source};
   TC_SCP_command result_command;
   const TC_buffer session = ffi_buffer(*workspace);
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
   const int ready = in_phase(ops, session, (tc_scp_aes_operation)operation);
   const TC_SCP_result result =
       protect ? ops->protect(session, request, target, &result_command, written)
@@ -236,6 +261,9 @@ static int32_t response(const ffi_scp_operations* ops, uint32_t operation,
   const TC_buffer target = {output, capacity};
   if (!ffi_scp_message_buffers(workspace, ops->alignment(), source, target, NULL, written))
     return TC_FFI_ARGUMENT;
+  const int32_t live = session_status(ops, workspace);
+  if (live != TC_FFI_OK)
+    return live;
   const int ready = in_phase(ops, ffi_buffer(*workspace), (tc_scp_aes_operation)operation);
   return ffi_phase_result(ready,
                           process(ffi_buffer(*workspace), source, status_word, target, written));

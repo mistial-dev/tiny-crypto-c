@@ -3,7 +3,7 @@
 #include <string.h>
 #include <tiny_crypto/scp.h>
 #include "internal_ffi.h"
-#include "scp_aes_message_internal.h"
+#include "scp_aes_ffi.h"
 
 int32_t TC_FFI_CALL TC_FFI_scp03_implementation_check(uint8_t implementation)
 {
@@ -21,16 +21,17 @@ static int ffi_scp03_workspace_valid(const TC_FFI_workspace* workspace)
   return ffi_workspace_valid(workspace, TC_SCP03_session_alignment());
 }
 
-/* NULL when the workspace holds no SCP03 session. The native call reports that. */
+/* OK when the workspace holds an SCP03 session. */
+static int32_t ffi_scp03_status(const TC_FFI_workspace* workspace)
+{
+  return ffi_scp_session_status(workspace, TC_SCP03_SESSION_MAGIC, TC_SCP03_session_alignment(),
+                                TC_SCP03_session_size(16));
+}
+
+/* Call after ffi_scp03_status reported OK. */
 static const tc_scp_aes_session* ffi_scp03_session(const TC_FFI_workspace* workspace)
 {
   return tc_scp_aes_session_get(ffi_buffer(*workspace), TC_SCP03_SESSION_MAGIC);
-}
-
-static int ffi_scp03_in_phase(const TC_FFI_workspace* workspace, tc_scp_aes_operation operation)
-{
-  const tc_scp_aes_session* session = ffi_scp03_session(workspace);
-  return !session || tc_scp_aes_in_phase(session, operation);
 }
 
 static int ffi_scp03_begin_buffers(const TC_FFI_workspace* workspace,
@@ -122,10 +123,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_begin_rmac(const TC_FFI_workspace* work
                                                     uint8_t response_security)
 {
 #if TC_SCP_ENABLE_03
-  if (!ffi_scp03_workspace_valid(workspace))
-    return TC_FFI_ARGUMENT;
-  const tc_scp_aes_session* session = ffi_scp03_session(workspace);
-  const int ready = !session || tc_scp_aes_rmac_in_phase(session, response_security);
+  const int32_t live = ffi_scp03_status(workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = tc_scp_aes_rmac_in_phase(ffi_scp03_session(workspace), response_security);
   return ffi_phase_result(ready,
                           TC_SCP03_session_begin_rmac(ffi_buffer(*workspace), response_security));
 #else
@@ -138,9 +139,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_session_begin_rmac(const TC_FFI_workspace* work
 int32_t TC_FFI_CALL TC_FFI_scp03_session_end_rmac(const TC_FFI_workspace* workspace)
 {
 #if TC_SCP_ENABLE_03
-  if (!ffi_scp03_workspace_valid(workspace))
-    return TC_FFI_ARGUMENT;
-  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_END_RMAC);
+  const int32_t live = ffi_scp03_status(workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = tc_scp_aes_in_phase(ffi_scp03_session(workspace), TC_SCP_AES_END_RMAC);
   return ffi_phase_result(ready, TC_SCP03_session_end_rmac(ffi_buffer(*workspace)));
 #else
   (void)workspace;
@@ -164,8 +166,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_command(const TC_FFI_workspace* w
   if (!tc_internal_writes_disjoint(writes, sizeof writes / sizeof writes[0], inputs,
                                    sizeof inputs / sizeof inputs[0]))
     return TC_FFI_ARGUMENT;
-
-  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_COMMAND);
+  const int32_t live = ffi_scp03_status(workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = tc_scp_aes_in_phase(ffi_scp03_session(workspace), TC_SCP_AES_EXTERNAL_COMMAND);
   TC_SCP_command command;
   const TC_SCP_result result = TC_SCP03_host_external_command(
       ffi_buffer(*workspace), cla, security_level, ffi_buffer(*output), &command);
@@ -186,9 +190,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_host_external_finish(const TC_FFI_workspace* wo
                                                       uint16_t status_word)
 {
 #if TC_SCP03_ENABLE_HOST
-  if (!ffi_scp03_workspace_valid(workspace))
-    return TC_FFI_ARGUMENT;
-  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_FINISH);
+  const int32_t live = ffi_scp03_status(workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = tc_scp_aes_in_phase(ffi_scp03_session(workspace), TC_SCP_AES_EXTERNAL_FINISH);
   return ffi_phase_result(ready,
                           TC_SCP03_host_external_finish(ffi_buffer(*workspace), status_word));
 #else
@@ -207,7 +212,10 @@ int32_t TC_FFI_CALL TC_FFI_scp03_card_external_accept(const TC_FFI_workspace* wo
   if (!ffi_scp03_workspace_valid(workspace) ||
       !tc_internal_writes_disjoint(&(TC_bytes){workspace->data, workspace->capacity}, 1, &body, 1))
     return TC_FFI_ARGUMENT;
-  const int ready = ffi_scp03_in_phase(workspace, TC_SCP_AES_EXTERNAL_ACCEPT);
+  const int32_t live = ffi_scp03_status(workspace);
+  if (live != TC_FFI_OK)
+    return live;
+  const int ready = tc_scp_aes_in_phase(ffi_scp03_session(workspace), TC_SCP_AES_EXTERNAL_ACCEPT);
   return ffi_phase_result(ready,
                           TC_SCP03_card_external_accept(ffi_buffer(*workspace),
                                                         (TC_SCP_command){cla, ins, p1, p2, body}));
@@ -244,6 +252,12 @@ static const scp03_keys* active_keys(const TC_FFI_workspace* storage)
                  (keys->mode == 8 || keys->mode == 16)
              ? keys
              : NULL;
+}
+
+/* The status of a call for which active_keys found no keys. */
+static int32_t no_keys(const TC_FFI_workspace* storage)
+{
+  return key_storage(storage) ? TC_FFI_STATE : TC_FFI_ARGUMENT;
 }
 
 static int valid_output(const TC_FFI_workspace* storage, TC_FFI_workspace output)
@@ -353,7 +367,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_cryptogram(const TC_FFI_workspace* storage, uin
 {
 #if TC_SCP_ENABLE_03
   const scp03_keys* k = active_keys(storage);
-  if (!k || (sender != TC_FFI_SCP_HOST && sender != TC_FFI_SCP_CARD))
+  if (!k)
+    return no_keys(storage);
+  if (sender != TC_FFI_SCP_HOST && sender != TC_FFI_SCP_CARD)
     return TC_FFI_ARGUMENT;
   if (!valid_output(storage, output))
     return TC_FFI_ARGUMENT;
@@ -383,7 +399,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_verify_cryptogram(const TC_FFI_workspace* stora
 {
 #if TC_SCP_ENABLE_03
   const scp03_keys* k = active_keys(storage);
-  if (!k || (sender != TC_FFI_SCP_HOST && sender != TC_FFI_SCP_CARD))
+  if (!k)
+    return no_keys(storage);
+  if (sender != TC_FFI_SCP_HOST && sender != TC_FFI_SCP_CARD)
     return TC_FFI_ARGUMENT;
 #if TC_SCP03_ENABLE_CARD
   if (sender == TC_FFI_SCP_HOST)
@@ -415,7 +433,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_command_mac(const TC_FFI_workspace* storage, TC
   const scp03_keys* k = active_keys(storage);
   const TC_bytes reads[] = {ffi_bytes(chain), ffi_bytes(header), ffi_bytes(data)};
   const TC_bytes writes[] = {{tag.data, tag.capacity}, {next.data, next.capacity}};
-  if (!k || header.length != 4 || !valid_output(storage, tag) || !valid_output(storage, next) ||
+  if (!k)
+    return no_keys(storage);
+  if (header.length != 4 || !valid_output(storage, tag) || !valid_output(storage, next) ||
       !tc_internal_writes_disjoint(writes, 2, reads, 3))
     return TC_FFI_ARGUMENT;
   TC_SCP_command command = {header.data[0], header.data[1], header.data[2], header.data[3],
@@ -440,7 +460,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_response_mac(const TC_FFI_workspace* storage, T
   const scp03_keys* k = active_keys(storage);
   const TC_bytes reads[] = {ffi_bytes(chain), ffi_bytes(data)};
   const TC_bytes write = {tag.data, tag.capacity};
-  if (!k || !valid_output(storage, tag) || !tc_internal_writes_disjoint(&write, 1, reads, 2))
+  if (!k)
+    return no_keys(storage);
+  if (!valid_output(storage, tag) || !tc_internal_writes_disjoint(&write, 1, reads, 2))
     return TC_FFI_ARGUMENT;
   return ffi_result(TC_SCP03_response_mac((TC_bytes){k->rmac, k->width}, (TC_SCP03_mode)k->mode,
                                           reads[0], reads[1], sw, ffi_buffer(tag)));
@@ -460,7 +482,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_encrypt(const TC_FFI_workspace* storage, uint32
 {
 #if TC_SCP_ENABLE_03
   const scp03_keys* k = active_keys(storage);
-  if (!k || !counter || !written || !valid_output(storage, data) ||
+  if (!k)
+    return no_keys(storage);
+  if (!counter || !written || !valid_output(storage, data) ||
       !ffi_workspace_disjoint(storage, written, sizeof *written) ||
       !tc_internal_ranges_disjoint(written, sizeof *written, data.data, data.capacity))
     return TC_FFI_ARGUMENT;
@@ -490,7 +514,9 @@ int32_t TC_FFI_CALL TC_FFI_scp03_decrypt(const TC_FFI_workspace* storage, uint32
 {
 #if TC_SCP_ENABLE_03
   const scp03_keys* k = active_keys(storage);
-  if (!k || !counter || !written || !valid_output(storage, data) ||
+  if (!k)
+    return no_keys(storage);
+  if (!counter || !written || !valid_output(storage, data) ||
       !ffi_workspace_disjoint(storage, written, sizeof *written) ||
       !tc_internal_ranges_disjoint(written, sizeof *written, data.data, data.capacity))
     return TC_FFI_ARGUMENT;
