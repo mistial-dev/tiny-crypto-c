@@ -239,6 +239,9 @@ typedef struct {
    * unresolved. Otherwise such a member is accepted and *uncovered_used is
    * set to 1 (tc_x509_path_revocation_coverage). */
   uint8_t* uncovered_used;
+  /* The view of the current path member, apart from the view that dependency
+   * nodes replace. Required by tc_x509_crl_path_operation. NULL otherwise. */
+  TC_X509_certificate* member;
 } tc_x509_crl_resolution_workspace;
 
 /* Node status of a certificate that no indexed CRL covers. It is stable for
@@ -289,7 +292,7 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
 enum { CRL_EXTRA_RESOLUTION, CRL_EXTRA_WORKSPACE, CRL_EXTRA_INPUT_COUNT };
 
 typedef struct {
-  TC_bytes nodes_storage, output_storage, inputs[CRL_EXTRA_INPUT_COUNT];
+  TC_bytes nodes_storage, output_storage, member_storage, inputs[CRL_EXTRA_INPUT_COUNT];
   const TC_X509_revocation_node* nodes;
   size_t count;
 } tc_x509_crl_extra_storage;
@@ -395,6 +398,7 @@ enum {
   CRL_SCOPE_NODES,
   CRL_SCOPE_OUTPUT,
   CRL_SCOPE_PATH_OUTPUT,
+  CRL_SCOPE_MEMBER,
   CRL_SCOPE_WRITES
 };
 
@@ -420,8 +424,8 @@ TC_TLV_result tc_x509_crl_scope_run(const tc_x509_crl_candidate_source* candidat
                                     const TC_bytes writes[CRL_SCOPE_WRITES], int* source_failed,
                                     TC_X509_search_report* out);
 
-/* Record the dependency-node, output and held-path result writes in the
- * CRL_SCOPE_NODES through CRL_SCOPE_PATH_OUTPUT slots. Absent storage records
+/* Record the dependency-node, output, held-path result and member view writes
+ * in the CRL_SCOPE_NODES through CRL_SCOPE_MEMBER slots. Absent storage records
  * an empty span so slot numbers stay fixed. */
 void tc_x509_crl_scope_plan_outputs(tc_pki_storage_plan* plan,
                                     const tc_x509_crl_extra_storage* extra,
@@ -597,8 +601,8 @@ typedef struct {
    * authenticated CRLs block a good result for it. */
   TC_bytes target;
   TC_TLV_result blocked;
-  /* The certificate parsed last. A path member and its dependency node share
-   * this view. */
+  /* The dependency node parsed last. A node with the bytes of the current path
+   * member uses workspace->member in its place. */
   TC_X509_certificate view;
   /* The current path member once it is known to need status evidence, so its
    * dependency node skips the noRevAvail lookup. */

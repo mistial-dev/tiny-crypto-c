@@ -104,7 +104,8 @@ typedef struct {
    TC_VALIDATION_ARRAY_BYTES_(revocation_nodes_, TC_CMS_credential_workspace, nodes) +             \
    TC_VALIDATION_ARRAY_BYTES_(crls_, TC_CMS_credential_workspace, scopes) +                        \
    TC_VALIDATION_ARRAY_BYTES_(path_, TC_CMS_credential_workspace, signer_path) +                   \
-   TC_VALIDATION_ARRAY_BYTES_(policies_, TC_CMS_credential_workspace, signer_policies))
+   TC_VALIDATION_ARRAY_BYTES_(policies_, TC_CMS_credential_workspace, signer_policies) +           \
+   TC_VALIDATION_ARRAY_BYTES_(1, TC_CMS_credential_workspace, member))
 /** TC_VALIDATION_ARENA_BYTES of a preset count list such as
  * TC_VALIDATION_MICRO_CAPACITY. */
 #define TC_VALIDATION_ARENA_BYTES_OF(...) TC_VALIDATION_ARENA_BYTES(__VA_ARGS__)

@@ -129,7 +129,7 @@ TC_TEST(shared_path_layout)
                                            .signature_bytes = 3,
                                            .crls = 1};
   /* Exact sizes for LP64 hosts with 8-byte alignment. */
-  static const size_t lp64_bytes[4] = {8784, 17824, 67456, 728};
+  static const size_t lp64_bytes[4] = {9088, 18128, 67760, 1032};
   for (size_t i = 0; i < 4; ++i) {
     const TC_validation_capacity* capacity = &capacities[i];
     const TC_X509_path_capacity path = path_capacity(capacity);
@@ -188,7 +188,8 @@ TC_TEST(shared_path_layout)
         {workspace.credential.nodes, capacity->revocation_nodes * sizeof(TC_X509_revocation_node)},
         {workspace.credential.scopes, capacity->crls * sizeof(TC_X509_revocation_scope)},
         {workspace.credential.signer_path, capacity->path * sizeof(TC_bytes)},
-        {workspace.credential.signer_policies, capacity->policies * sizeof(TC_bytes)}};
+        {workspace.credential.signer_policies, capacity->policies * sizeof(TC_bytes)},
+        {workspace.credential.member, sizeof(TC_X509_certificate)}};
     uintptr_t end = (uintptr_t)arena + path_bytes;
     for (size_t t = 0; t < sizeof tail / sizeof *tail; ++t) {
       if (!tail[t].bytes) {

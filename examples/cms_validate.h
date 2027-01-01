@@ -27,6 +27,7 @@ typedef struct {
   TC_X509_revocation_scope scopes[EXAMPLE_CMS_CRL_CAPACITY];
   TC_bytes signer_path[EXAMPLE_X509_PATH_CAPACITY];
   TC_bytes signer_policies[EXAMPLE_X509_POLICY_CAPACITY];
+  TC_X509_certificate member;
 } ExampleCMSCredentialWorkspace;
 
 TC_CMS_path_workspace example_cms_path_workspace(ExampleCMSPathWorkspace* storage);

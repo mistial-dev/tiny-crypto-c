@@ -197,8 +197,9 @@ TEST_CASE_FIXTURE(Chain, "X.509 path building and revocation share bounded scrat
   TC_X509_revocation_node nodes[2];
   TC_X509_revocation_scope scopes[1];
   bytes path[2], policies[16];
-  x509::revocation_workspace revocation{&validation, &search, states, 1, nodes,    2,
-                                        scopes,      1,       path,   2, policies, 16};
+  x509::certificate member;
+  x509::revocation_workspace revocation{&validation, &search, states,   1,  nodes,  2, scopes, 1,
+                                        path,        2,       policies, 16, &member};
   x509::revocation_report status{};
   REQUIRE(x509::check_revocation(chain, policy, revocation, work, status) == TC_OK);
   CHECK(status.status == TC_X509_REVOCATION_GOOD);

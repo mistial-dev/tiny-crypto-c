@@ -351,6 +351,32 @@ TC_TLV_result tc_cms_crl_resolve(const TC_X509_certificate* target,
   return x509_crl_resolve(target, &operation, workspace, out);
 }
 
+TC_TLV_result tc_cms_crl_resolve_member(const TC_X509_certificate* target,
+                                        const tc_cms_crl_resolution* resolution,
+                                        const tc_x509_crl_resolution_workspace* workspace,
+                                        unsigned held, TC_X509_certificate* dependency_view,
+                                        TC_X509_crl_evidence* out)
+{
+  tc_pki_store_candidates store;
+  TC_bytes metadata[3];
+  tc_x509_crl_operation_source source;
+  tc_x509_crl_resolution operation;
+  TC_X509_revocation_time time;
+  tc_x509_crl_prepared prepared;
+  TC_TLV_result result =
+      cms_crl_resolution_init(resolution, &store, metadata, &source, &time, &operation);
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_x509_crl_prepare(target, &operation, workspace, NULL, out, &prepared);
+  if (result != TC_TLV_OK)
+    return result;
+  if (held)
+    *workspace->member = *target;
+  result = tc_x509_crl_resolve_target(&prepared, target->encoded, out);
+  *dependency_view = prepared.view;
+  return result;
+}
+
 TC_TLV_result tc_cms_crl_path_resolve(const TC_bytes* chain, size_t count,
                                       const tc_cms_crl_resolution* resolution,
                                       const tc_x509_crl_resolution_workspace* workspace,
@@ -369,5 +395,14 @@ TC_TLV_result tc_cms_crl_path_resolve(const TC_bytes* chain, size_t count,
   held.chain = chain;
   held.count = count;
   held.out = out;
+  /* The harness callers' workspaces carry no member view. */
+  TC_X509_certificate member;
+  tc_x509_crl_resolution_workspace with_member;
+  if (workspace) {
+    with_member = *workspace;
+    if (!with_member.member)
+      with_member.member = &member;
+    workspace = &with_member;
+  }
   return tc_x509_crl_path_operation(&held, &operation, workspace, NULL);
 }

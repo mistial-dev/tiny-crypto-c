@@ -76,6 +76,9 @@ when AES key setup fails, so add the case to exhaustive switches.
   hand selects DER when zeroed, so set `TC_CMS_ENVELOPE_BER` for BER input.
 - `TC_PIV_CHUID_report` gained `twic_reader_policy`, and `TC_X509_revocation_scope` gained two
   `size_t` members. Size storage with `sizeof`.
+- `TC_X509_revocation_workspace` and `TC_CMS_credential_workspace` gained `member`. Point it at one
+  `TC_X509_certificate` that no other scratch array shares. A NULL pointer is an argument error.
+  `TC_validation_workspace_init` and `TC_VALIDATION_ARENA_BYTES` provide the storage.
 
 ### PIV card check inputs
 

@@ -82,6 +82,7 @@ static TC_result layout(const TC_validation_capacity* c, uint8_t* arena, TC_vali
       tc_x509_path_array(&storage, c->path, sizeof *w->credential.signer_path);
   w->credential.signer_policies =
       tc_x509_path_array(&storage, c->policies, sizeof *w->credential.signer_policies);
+  w->credential.member = tc_x509_path_array(&storage, 1, sizeof *w->credential.member);
   if (storage.overflow)
     return TC_RESULT_LIMIT;
 

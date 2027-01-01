@@ -107,6 +107,8 @@ call and lie outside every workspace array.
   `size_t` lookup links.
 - `signer_path`: `search.capacity` spans.
 - `signer_policies`: `validation.policy_capacity` spans.
+- `member`: one `TC_X509_certificate`. It keeps the path member parsed while CRL signer
+  certificates are parsed for their own status.
 
 The signer arrays borrow views into the fixed source snapshot. OCSP verification uses the
 validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.

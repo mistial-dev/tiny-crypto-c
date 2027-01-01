@@ -177,6 +177,8 @@ typedef struct {
   size_t signer_path_capacity;
   TC_bytes* signer_policies;
   size_t signer_policy_capacity;
+  /* As TC_X509_revocation_workspace.member. */
+  TC_X509_certificate* member;
 } TC_CMS_credential_workspace;
 
 #if TC_ENABLE_CMS_VALIDATION
@@ -188,7 +190,7 @@ typedef struct {
  * workflow takes CRL evidence only.
  * - workspace->path is the TC_CMS_path_workspace. held_path holds at least
  *   path->search.capacity spans and crl_states one byte per index record.
- *   nodes, scopes, signer_path and signer_policies follow
+ *   nodes, scopes, signer_path, signer_policies and member follow
  *   TC_X509_revocation_workspace. TC_validation_workspace_init sizes all of
  *   them from one arena.
  * - Request, source, options, revocation, index and all their bytes stay

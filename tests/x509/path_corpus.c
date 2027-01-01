@@ -389,6 +389,7 @@ TC_TEST(corpus_case)
   TC_X509_revocation_node dependencies[MAX_PATH_CERTIFICATES];
   TC_X509_revocation_scope scopes[MAX_CRLS];
   TC_bytes signer_path[MAX_PATH_CERTIFICATES], signer_policies[64];
+  TC_X509_certificate member;
   TC_X509_crl_record crl_records[MAX_CRLS];
   TC_X509_crl_index crl_index;
   TC_ECDSA_workspace ec;
@@ -515,7 +516,7 @@ TC_TEST(corpus_case)
     TC_X509_revocation_workspace workspace = {
         &validation,           &search, states,   sizeof states, dependencies,
         MAX_PATH_CERTIFICATES, scopes,  MAX_CRLS, signer_path,   MAX_PATH_CERTIFICATES,
-        signer_policies,       64};
+        signer_policies,       64,      &member};
     TC_X509_revocation_report evidence, saved_evidence;
     TC_TLV_result expected_checked;
     if (strcmp(expected_revocation, "unsupported") == 0)

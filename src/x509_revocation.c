@@ -332,6 +332,9 @@ TC_NOINLINE TC_TLV_result tc_x509_crl_prepare(const TC_X509_certificate* target,
                                              sizeof *workspace->nodes, &extra.nodes_storage);
   if (result == TC_TLV_OK && out)
     result = tc_pki_storage_span(out, 1, sizeof *out, &extra.output_storage);
+  if (result == TC_TLV_OK && workspace->member)
+    result =
+        tc_pki_storage_span(workspace->member, 1, sizeof *workspace->member, &extra.member_storage);
   if (result != TC_TLV_OK)
     return result;
   extra.inputs[CRL_EXTRA_RESOLUTION] = (TC_bytes){(const uint8_t*)resolution, sizeof *resolution};
@@ -359,6 +362,8 @@ TC_NOINLINE TC_TLV_result tc_x509_crl_prepare(const TC_X509_certificate* target,
                                      path, &prepared->scratch, prepared->writes);
   if (result != TC_TLV_OK)
     return result;
+  if (workspace->member)
+    *workspace->member = (TC_X509_certificate){0};
   if (workspace->scopes) {
     result = tc_x509_crl_scopes_index(resolution->index, &resolution->options->parsing,
                                       workspace->tree, &workspace->validation->names,
@@ -433,13 +438,17 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   tc_x509_crl_prepared* prepared = node->prepared;
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   const tc_x509_crl_resolution_workspace* workspace = prepared->workspace;
-  TC_TLV_result result = tc_x509_crl_dependency_read(node->dependencies, index, &prepared->view);
+  TC_TLV_result result = TC_TLV_OK;
+  const TC_X509_certificate* certificate = workspace->member;
+  if (!certificate || !tc_pki_equal(workspace->nodes[index].certificate, certificate->encoded)) {
+    /* Nodes are evaluated one at a time, so the view holds through the scopes. */
+    certificate = &prepared->view;
+    result = tc_x509_crl_dependency_read(node->dependencies, index, &prepared->view);
+  }
   if (result != TC_TLV_OK) {
     *stop = 1;
     return result;
   }
-  /* Nodes are evaluated one at a time, so the view holds through the scopes. */
-  const TC_X509_certificate* certificate = &prepared->view;
   int exempt;
   result = x509_no_rev_avail(prepared, certificate, &exempt);
   if (result != TC_TLV_OK)
@@ -543,11 +552,11 @@ static void x509_ocsp_describe(tc_x509_crl_ocsp_members* ocsp, size_t index,
   ocsp->described = index;
 }
 
-/* Describe chain[index] while the shared view holds it, when the next member
- * has a response. */
+/* Describe chain[index] from the member view, when the next member has a
+ * response. */
 static void x509_ocsp_note_issuer(const x509_crl_path_context* path, size_t index)
 {
-  const TC_X509_certificate* view = &path->prepared->view;
+  const TC_X509_certificate* view = path->prepared->workspace->member;
   if (x509_ocsp_supplied(path, index + 1) && view->encoded.data == path->ocsp->chain[index].data &&
       view->encoded.length == path->ocsp->chain[index].length)
     x509_ocsp_describe(path->ocsp, index, view);
@@ -640,8 +649,8 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
 {
   TC_X509_ocsp_report verified;
   TC_TLV_result result = x509_ocsp_member_verify(path, index, certificate, &verified);
-  /* The response no longer needs this member's issuer, and the view still holds
-   * the member. */
+  /* The response no longer needs this member's issuer, and the member view
+   * holds the member. */
   x509_ocsp_note_issuer(path, index);
   if (result != TC_TLV_OK)
     return result;
@@ -745,8 +754,8 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
   return tc_x509_crl_resolve_target(path->prepared, encoded, evidence);
 }
 
-/* Read one path member to decide whether noRevAvail exempts it. Its view stays
- * for the dependency node of the same certificate. */
+/* Read one path member into the member view to decide whether noRevAvail
+ * exempts it. The view stays for the dependency node of the same certificate. */
 static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context* path,
                                                     TC_bytes encoded, int* exempt)
 {
@@ -756,9 +765,10 @@ static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context*
   TC_TLV_result result = tc_pki_storage_input(prepared->writes, CRL_SCOPE_WRITES, encoded, work);
   if (result == TC_TLV_OK)
     result = tc_x509_crl_certificate_view(encoded, &prepared->resolution->options->parsing,
-                                          prepared->workspace->validation, work, &prepared->view);
+                                          prepared->workspace->validation, work,
+                                          prepared->workspace->member);
   if (result == TC_TLV_OK)
-    result = x509_no_rev_avail(prepared, &prepared->view, exempt);
+    result = x509_no_rev_avail(prepared, prepared->workspace->member, exempt);
   if (result == TC_TLV_OK && !*exempt)
     prepared->listed = encoded;
   return result;
@@ -828,7 +838,7 @@ TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
                                          tc_x509_crl_ocsp_members* ocsp)
 {
   tc_x509_crl_prepared prepared;
-  if (!held || !held->chain || !held->count || !held->out)
+  if (!held || !held->chain || !held->count || !held->out || !workspace || !workspace->member)
     return TC_TLV_ARGUMENT;
   TC_TLV_result result = tc_x509_crl_prepare(NULL, resolution, workspace, held, NULL, &prepared);
   if (result != TC_TLV_OK)
@@ -867,7 +877,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
 {
   if (!options || !options->source || !options->signer_policy || !workspace ||
       !workspace->validation || !workspace->search || !workspace->scopes ||
-      !workspace->signer_path || !workspace->signer_policies || !work)
+      !workspace->signer_path || !workspace->signer_policies || !workspace->member || !work)
     return TC_TLV_ARGUMENT;
   /* CRL signer paths validate at signer_policy->at. Freshness and OCSP use
    * options->time.at. A single evaluation time keeps them consistent. */
@@ -927,7 +937,8 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
                                                     .scope_capacity = workspace->scope_capacity,
                                                     .signer_cache = &signer_cache,
                                                     .uncovered_used =
-                                                        report_uncovered ? &uncovered_used : NULL};
+                                                        report_uncovered ? &uncovered_used : NULL,
+                                                    .member = workspace->member};
   tc_x509_crl_held_path held = {0};
   held.chain = chain;
   held.count = count;

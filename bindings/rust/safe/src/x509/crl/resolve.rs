@@ -231,6 +231,7 @@ pub struct Workspace<
     nodes: [MaybeUninit<sys::TC_X509_revocation_node>; NODES],
     signer_path: [MaybeUninit<sys::TC_bytes>; DEPTH],
     signer_policies: [MaybeUninit<sys::TC_bytes>; POLICIES],
+    member: MaybeUninit<sys::TC_X509_certificate>,
 }
 
 crate::opaque_debug!([const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize] Workspace<CRLS, NODES, DEPTH, POLICIES>, Workspace);
@@ -246,6 +247,7 @@ impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: 
             nodes: [const { MaybeUninit::uninit() }; NODES],
             signer_path: [const { MaybeUninit::uninit() }; DEPTH],
             signer_policies: [const { MaybeUninit::uninit() }; POLICIES],
+            member: MaybeUninit::uninit(),
         }
     }
 }
@@ -512,6 +514,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                 signer_path_capacity: DEPTH,
                 signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
                 signer_policy_capacity: POLICIES,
+                member: workspace.member.as_mut_ptr(),
             };
             // SAFETY: Only scratch and the budget are writable. All evidence and the callback
             // stay live through this synchronous call. The report owns its fields.
