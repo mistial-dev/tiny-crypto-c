@@ -14,25 +14,33 @@ from ffi import matrix
 
 class AttributionTests(unittest.TestCase):
     human = "Developer <dev@example.org>"
-    disclosure = "Change\n\nAI assistance: OpenAI Codex (GPT-6)"
+    message = "Change\n\nReplay the vectors OpenAI Codex generated."
 
-    def test_disclosure_and_human_coauthor(self):
+    def test_tool_name_in_text_and_human_coauthor(self):
         checks.check_attribution(self.human, self.human,
-                                 self.disclosure + "\nCo-authored-by: " + self.human)
+                                 self.message + "\nCo-authored-by: " + self.human)
 
     def test_tool_identities(self):
         for value in ("OpenAI Codex <other@example.org>", "Other <CODEX@openai.com>",
-                      "codex[bot] <bot@example.org>"):
+                      "codex[bot] <bot@example.org>", "Claude <bot@example.org>",
+                      "Claude Code <bot@example.org>", "Claude Opus 5.6 <bot@example.org>",
+                      "claude-sonnet-5-6 <bot@example.org>", "Claude 3.5 Sonnet <bot@example.org>",
+                      "claude[bot] <bot@example.org>", "Other <noreply@anthropic.com>"):
             for role in ("author", "committer", "co-author"):
                 with self.subTest(value=value, role=role), self.assertRaisesRegex(SystemExit, role):
                     checks.check_attribution(
                         value if role == "author" else self.human,
                         value if role == "committer" else self.human,
-                        self.disclosure + ("\ncO-Authored-By: " + value if role == "co-author" else ""),
+                        self.message + ("\ncO-Authored-By: " + value if role == "co-author" else ""),
                     )
 
+    def test_people_named_claude(self):
+        for value in ("Claude Martin <claude@example.org>", "Jean-Claude Roy <jc@example.org>"):
+            with self.subTest(value=value):
+                checks.check_attribution(value, value, "Change\n\nCo-authored-by: " + value)
+
     def test_history_includes_non_tip_commits(self):
-        record = "a" * 40 + "\0" + self.human + "\0" + self.human + "\0" + self.disclosure + "\0"
+        record = "a" * 40 + "\0" + self.human + "\0" + self.human + "\0" + self.message + "\0"
         older = record.replace("a" * 40, "b" * 40).replace(self.human, "Codex <bot@example.org>", 1)
         with self.assertRaisesRegex(SystemExit, "bbbbbbbb"):
             checks.check_records(record + older)

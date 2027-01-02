@@ -21,7 +21,7 @@ later pull requests under the same agreement version.
 - If an employer or other organization owns your contribution, an authorized signer must accept
   the agreement for that organization.
 - Identify third-party material and its license in the pull request.
-- Disclose every AI tool and model used in the pull request and commit body, each on a
+- In the pull request, disclose every AI tool and model you used, each on a
   separate `AI assistance: ...` line. Reserve `Co-authored-by` trailers for people.
 - To contribute outside GitHub, email [opensource@mistial.dev](mailto:opensource@mistial.dev)
   before sending the change.
@@ -36,7 +36,7 @@ pre-commit install
 ```
 
 The commit message hook checks Git author and committer identities and co-author
-credits. Record AI assistance in the message body. CI checks every commit reachable
+credits. CI checks every commit reachable
 from the proposed merge, including side branches.
 
 The formatting hook formats staged first-party C and C++ files with clang-format 22.1.8 and Markdown with
@@ -57,11 +57,11 @@ pre-commit run --all-files --hook-stage manual
 
 Use `make check` for quick feedback and `make verify` to include affected tests.
 For a staged change, `make verify-staged` prints the author and committer and checks that
-the working tree matches the index. For AI-assisted commits, add `MESSAGE=/path/to/message`
-to check the disclosure in the proposed commit body.
+the working tree matches the index. Add `MESSAGE=/path/to/message`
+to check co-author credits in the proposed commit message.
 
-Run `make test` while developing. Before submitting or marking a pull request ready, run
-both full host suites. Use `make test-full` for C and C++ and run the
+Run `make test` while developing. Before marking a pull request ready, run
+both full host suites once. Use `make test-full` for C and C++ and run the
 [extended Rust suite](docs/rust-testing.md#run-the-extended-tests). For FFI changes, run the
 [installed ABI smoke tests](docs/ffi.md#interop-examples) in enabled, disabled and full configurations. Record the
 commands and results in the pull request. Routine CI runs the fast checks. The pre-release

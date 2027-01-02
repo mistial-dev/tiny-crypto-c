@@ -15,15 +15,15 @@ List both full-suite commands and results. Include the binding checks, feature s
 vectors, and platforms exercised. For FFI changes, cover enabled and disabled feature
 configurations. Record any required hardware run separately from host results.
 
-- [ ] Ran `make test-full` and the full extended Rust suite before submitting this PR.
+- [ ] Ran `make test-full` and the full extended Rust suite before marking this PR ready.
 - [ ] Checked API and behavior parity across affected C, C++, Rust, and FFI clients.
 - [ ] Added or updated focused tests without duplicating existing coverage.
 
 ## AI assistance
 
-List each AI tool and model used in this contribution, or write `None`. Include the same
-disclosure in the commit body as a separate `AI assistance: ...` line for each tool/model.
-Do not use AI `Co-authored-by` trailers.
+List each AI tool and model used in this contribution, or write `None`. Put each
+tool and model on a separate `AI assistance: ...` line. Reserve `Co-authored-by` trailers
+for people.
 
 ## Review focus
 
