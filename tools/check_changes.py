@@ -23,15 +23,21 @@ def changed_files(base):
     return sorted({os.fsdecode(name) for name in (tracked + added).split(b"\0") if name})
 
 
+# Claude is also a given name, so match the tool's own names and addresses.
+TOOL_IDENTITY = re.compile(
+    r"\bcodex\b|@anthropic\.com\b|\bclaude\[bot\]"
+    r"|^\s*claude(?:[\s-]+(?:code|opus|sonnet|haiku|fable|mythos|\d)[^<]*)?\s*(?:<|$)", re.I)
+
+
 def check_attribution(author, committer, message, where="Proposed commit"):
-    # Inspect credit fields only. The message may disclose tools and models.
+    # Inspect credit fields only. The message text may name tools.
     credits = [("author", author), ("committer", committer)]
     for match in re.finditer(r"^[ \t]*co-authored-by[ \t]*:[ \t]*(.*)$", message, re.I | re.M):
         credits.append(("co-author", match[1]))
     for role, identity in credits:
-        if re.search(r"\bcodex\b", identity, re.I):
+        if TOOL_IDENTITY.search(identity):
             raise SystemExit(f"{where} has a tool as {role}. Use your Git identity "
-                             "and put tool disclosures in AI assistance lines.")
+                             "and disclose tools in the pull request.")
 
 
 def check_proposed(message):
@@ -74,10 +80,6 @@ def verify_staged(message):
     if not staged:
         raise SystemExit("Stage the proposed changes before running verify-staged.")
     check_proposed(message)
-    if message:
-        body = message.read_text().partition("\n")[2]
-        if not re.search(r"^AI assistance: \S.+$", body, re.MULTILINE):
-            raise SystemExit("Include each AI tool and model on a separate AI assistance: line.")
     return subprocess.check_output(["git", "ls-files", "--stage", "-z"])
 
 
@@ -223,7 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("--build-dir", default="build")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--staged", action="store_true")
-    parser.add_argument("--message", type=Path, help="check the proposed AI-assisted commit body")
+    parser.add_argument("--message", type=Path, help="check co-author credits in the proposed message")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--history", action="store_true", help="check attribution throughout HEAD")
     mode.add_argument("--commit-msg", type=Path, help="check a proposed commit's attribution")

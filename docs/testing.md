@@ -223,10 +223,9 @@ and installs into a fresh prefix.
 
 Use `make verify-staged` with a clean working tree after staging a change. It prints the
 author and committer identities and checks that the staged contents stay unchanged.
-Pass `MESSAGE=path/to/message` to check co-author credits and the AI assistance disclosure.
+Pass `MESSAGE=path/to/message` to check co-author credits in the proposed message.
 Run `python3 tools/check_changes.py --history` in a full checkout before signing. The
 check reads raw author and committer fields and co-author credits throughout HEAD.
-Tool names are welcome in AI assistance lines.
 
 [Offline TWIC replay](twic-replay.md) covers SC QTL captures and optional PMO cases.
 

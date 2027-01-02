@@ -28,8 +28,7 @@ git grep -n 'TC_SHA256_digest' -- src ffi bindings tests examples
 - Keep C99 and C++11 interfaces idiomatic. Check safe Rust, Rust FFI, Python and
   .NET clients for each affected operation. Exercise each exposed boundary and
   reuse native tests for shared behavior.
-- Update callers, examples and documentation with API changes. For draft APIs,
-  prefer a clear contract over compatibility with earlier drafts.
+- Update callers, examples and documentation with API changes.
 - Explain ownership, lifetimes, mutability, overlap, workspace sizing, initialization,
   status values and cleanup. Keep signed bytes stable. Prefer borrowed spans and
   reuse scratch space when lifetimes permit. Measure stack, flash, RAM and repeated
@@ -43,8 +42,9 @@ git grep -n 'TC_SHA256_digest' -- src ffi bindings tests examples
   selection of TWIC policy and BER compatibility at the application boundary.
   Verify any additional alias against an authoritative source.
 - Explain invariants and standards requirements close to the code. Keep longer
-  guidance in the [documentation](docs/README.md). Describe the current API and its
-  limits. Include buildable public examples with error handling and cleanup.
+  guidance in the [documentation](docs/README.md). Say what the current API
+  does, and document each hazard on the [footgun pages](docs/footguns.md).
+  Include buildable public examples with error handling and cleanup.
   Keep test dependencies and corpora out of shipped libraries.
 
 ## Verification
@@ -57,7 +57,7 @@ make test
 cargo +stable test --locked --workspace --all-features
 ```
 
-Before submitting a pull request or marking it ready, run both full suites.
+Run both full suites once before marking a pull request ready.
 The full native suite uses the OpenSSL 3 development files.
 
 ```sh
@@ -83,5 +83,5 @@ and [resource checks](docs/flipper-resources.md). The SDK check builds one
 - Record the commands and results in the pull request. Review API usability,
   duplication, documentation and examples alongside the test results.
 - If you used AI assistance, disclose each tool and model on a separate
-  `AI assistance: ...` line in the commit body and pull request. Reserve author
-  and co-author credit for people.
+  `AI assistance: ...` line in the pull request. Reserve author and co-author
+  credit for people.
